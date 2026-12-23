@@ -30,6 +30,16 @@ static inline void tepui_detach_from_parent(GtkWidget *w) {
     if (!w) return;
     GtkWidget *parent = gtk_widget_get_parent(w);
     if (!parent) return;
+    // A window has its content in widgets of its own, and would later take it away from its new parent.
+    GtkRoot *root = gtk_widget_get_root(w);
+    if (ADW_IS_WINDOW(root) && adw_window_get_content(ADW_WINDOW(root)) == w) {
+        adw_window_set_content(ADW_WINDOW(root), NULL);
+        return;
+    }
+    if (ADW_IS_APPLICATION_WINDOW(root) && adw_application_window_get_content(ADW_APPLICATION_WINDOW(root)) == w) {
+        adw_application_window_set_content(ADW_APPLICATION_WINDOW(root), NULL);
+        return;
+    }
     if (GTK_IS_POPOVER(parent)) {
         if (gtk_popover_get_child(GTK_POPOVER(parent)) == w) {
             gtk_popover_set_child(GTK_POPOVER(parent), NULL);
@@ -428,6 +438,96 @@ static inline void tepui_scrolled_window_hold(GtkWidget *w, double x, double y) 
     tepui_adjustment_hold(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)), y);
 }
 
+typedef struct {
+    GtkWidget *scroller;
+    GtkAdjustment *adjustment;
+    int mode; // 0: free, 1: pages, 2: at the children of the widget with "tepui-snap-layout"
+    double settled;
+    guint timeout;
+} tepui_scroll_snap;
+
+static inline GtkWidget *tepui_find_snap_layout(GtkWidget *w, int depth) {
+    if (!w || depth > 14) return NULL;
+    if (g_object_get_data(G_OBJECT(w), "tepui-snap-layout")) return w;
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        GtkWidget *found = tepui_find_snap_layout(child, depth + 1);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+/// Keeps the better of two places to stop: the nearest one that isn't back where the scrolling came from.
+static inline void tepui_snap_consider(double place, double value, double settled, double *best) {
+    double moved = value - settled;
+    if (moved > 5 && place <= settled + 1) return;
+    if (moved < -5 && place >= settled - 1) return;
+    if (*best < 0 || ABS(place - value) < ABS(*best - value)) *best = place;
+}
+
+static inline gboolean tepui_on_scroll_settled(gpointer data) {
+    tepui_scroll_snap *snap = (tepui_scroll_snap *)data;
+    snap->timeout = 0;
+    if (!snap->mode) return G_SOURCE_REMOVE;
+    double value = gtk_adjustment_get_value(snap->adjustment), page = gtk_adjustment_get_page_size(snap->adjustment);
+    double most = MAX(gtk_adjustment_get_upper(snap->adjustment) - page, 0), best = -1;
+    gboolean is_vertical = snap->adjustment == gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(snap->scroller));
+    if (snap->mode == 1 && page > 0) {
+        for (double place = 0; place < most + page; place += page) tepui_snap_consider(MIN(place, most), value, snap->settled, &best);
+    } else {
+        GtkWidget *layout = tepui_find_snap_layout(snap->scroller, 0);
+        for (GtkWidget *child = layout ? gtk_widget_get_first_child(layout) : NULL; child; child = gtk_widget_get_next_sibling(child)) {
+            graphene_point_t zero = GRAPHENE_POINT_INIT(0, 0), at;
+            if (!gtk_widget_compute_point(child, snap->scroller, &zero, &at)) continue;
+            tepui_snap_consider(CLAMP(value + (is_vertical ? at.y : at.x), 0, most), value, snap->settled, &best);
+        }
+    }
+    if (best < 0) best = snap->mode == 1 ? value : CLAMP(value, 0, most);
+    snap->settled = best;
+    if (ABS(best - value) >= 1) {
+        AdwAnimationTarget *target = adw_property_animation_target_new(G_OBJECT(snap->adjustment), "value");
+        AdwAnimation *animation = adw_timed_animation_new(snap->scroller, value, best, 200, target);
+        adw_animation_play(animation);
+        g_object_unref(animation);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_on_snapping_scroll(GtkAdjustment *adj, gpointer data) {
+    (void)adj;
+    tepui_scroll_snap *snap = (tepui_scroll_snap *)data;
+    if (snap->timeout) g_source_remove(snap->timeout);
+    snap->timeout = snap->mode ? g_timeout_add(120, tepui_on_scroll_settled, snap) : 0;
+}
+
+static inline void tepui_scroll_snap_free(gpointer data) {
+    tepui_scroll_snap *snap = (tepui_scroll_snap *)data;
+    if (snap->timeout) g_source_remove(snap->timeout);
+    g_free(snap);
+}
+
+/// Where a scroll view stops: 0 anywhere, 1 at pages, 2 at the views of its target layout.
+static inline void tepui_scrolled_window_snap(GtkWidget *w, int mode) {
+    if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return;
+    GtkAdjustment *both[2] = { gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(w)), gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)) };
+    const char *keys[2] = { "tepui-snap-h", "tepui-snap-v" };
+    for (int i = 0; i < 2; i++) {
+        tepui_scroll_snap *snap = (tepui_scroll_snap *)g_object_get_data(G_OBJECT(w), keys[i]);
+        if (!snap) {
+            if (!mode || !both[i]) continue;
+            snap = g_new0(tepui_scroll_snap, 1);
+            snap->scroller = w;
+            snap->adjustment = both[i];
+            g_object_set_data_full(G_OBJECT(w), keys[i], snap, tepui_scroll_snap_free);
+            g_signal_connect(both[i], "value-changed", G_CALLBACK(tepui_on_snapping_scroll), snap);
+        }
+        snap->mode = mode;
+    }
+}
+
+static inline void tepui_widget_set_snap_layout(GtkWidget *w, gboolean is_layout) {
+    if (w) g_object_set_data(G_OBJECT(w), "tepui-snap-layout", is_layout ? GINT_TO_POINTER(1) : NULL);
+}
+
 static inline gboolean tepui_scrolled_window_allows_horizontal(GtkWidget *w) {
     if (!w) return FALSE;
     GtkPolicyType h = GTK_POLICY_NEVER;
@@ -788,12 +888,122 @@ static inline void tepui_status_page_configure(GtkWidget *page, const char *titl
     adw_status_page_set_icon_name(ADW_STATUS_PAGE(page), icon ? icon : "dialog-information-symbolic");
 }
 
+/// End, Home and the page keys in a list whose far rows aren't built: it scrolls there, which has them
+/// built, and then the row there gets the focus.
+typedef struct {
+    double y;
+    /// -1 to the start, 1 to the end, 0 to `y`.
+    int edge;
+    int ticks;
+    gboolean selects;
+    gboolean extends;
+} tepui_row_jump;
+
+static inline gboolean tepui_list_row_is_unbuilt(GtkListBoxRow *row) {
+    GtkWidget *child = row ? gtk_list_box_row_get_child(row) : NULL;
+    return child && g_object_get_data(G_OBJECT(child), "tepui-lazy-watch") != NULL;
+}
+
+static inline GtkListBoxRow *tepui_list_box_edge_row(GtkListBox *box, int edge) {
+    GtkWidget *row = edge < 0 ? gtk_widget_get_first_child(GTK_WIDGET(box)) : gtk_widget_get_last_child(GTK_WIDGET(box));
+    while (row && !(GTK_IS_LIST_BOX_ROW(row) && gtk_widget_get_child_visible(row))) {
+        row = edge < 0 ? gtk_widget_get_next_sibling(row) : gtk_widget_get_prev_sibling(row);
+    }
+    return row ? GTK_LIST_BOX_ROW(row) : NULL;
+}
+
+static inline GtkAdjustment *tepui_list_box_scroll(GtkWidget *box, double *top) {
+    GtkWidget *scroller = gtk_widget_get_ancestor(box, GTK_TYPE_SCROLLED_WINDOW);
+    GtkWidget *content = scroller ? gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroller)) : NULL;
+    if (content && GTK_IS_VIEWPORT(content)) content = gtk_viewport_get_child(GTK_VIEWPORT(content));
+    graphene_rect_t bounds;
+    if (!content || !gtk_widget_compute_bounds(box, content, &bounds)) return NULL;
+    *top = bounds.origin.y;
+    return gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller));
+}
+
+static inline gboolean tepui_on_row_jump_tick(GtkWidget *box, GdkFrameClock *clock, gpointer data) {
+    (void)clock;
+    tepui_row_jump *jump = (tepui_row_jump *)data;
+    double top = 0;
+    GtkAdjustment *scroll = tepui_list_box_scroll(box, &top);
+    if (!scroll || ++jump->ticks > 90) return G_SOURCE_REMOVE;
+    GtkListBoxRow *row = jump->edge ? tepui_list_box_edge_row(GTK_LIST_BOX(box), jump->edge)
+        : gtk_list_box_get_row_at_y(GTK_LIST_BOX(box), (int)jump->y);
+    if (!row) return G_SOURCE_REMOVE;
+    if (tepui_list_row_is_unbuilt(row)) {
+        double page = gtk_adjustment_get_page_size(scroll);
+        double height = gtk_widget_get_height(box);
+        double y = jump->edge < 0 ? 0 : jump->edge > 0 ? height - page : jump->y - page / 2;
+        gtk_adjustment_set_value(scroll, top + MAX(0, y));
+        return G_SOURCE_CONTINUE;
+    }
+    if (jump->selects && gtk_list_box_row_get_selectable(row)) {
+        if (!jump->extends && gtk_list_box_get_selection_mode(GTK_LIST_BOX(box)) == GTK_SELECTION_MULTIPLE) {
+            gtk_list_box_unselect_all(GTK_LIST_BOX(box));
+        }
+        gtk_list_box_select_row(GTK_LIST_BOX(box), row);
+    }
+    gtk_widget_grab_focus(GTK_WIDGET(row));
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_on_list_box_move_cursor(
+    GtkListBox *box, GtkMovementStep step, int count, gboolean extend, gboolean modify, gpointer data
+) {
+    (void)data;
+    if (count == 0 || (step != GTK_MOVEMENT_BUFFER_ENDS && step != GTK_MOVEMENT_PAGES)) return;
+    double top = 0, y = 0;
+    GtkAdjustment *scroll = tepui_list_box_scroll(GTK_WIDGET(box), &top);
+    if (!scroll) return;
+    int edge = count < 0 ? -1 : 1;
+    if (step == GTK_MOVEMENT_PAGES) {
+        GtkWidget *focus = gtk_widget_get_focus_child(GTK_WIDGET(box));
+        graphene_rect_t bounds;
+        if (!focus || !gtk_widget_compute_bounds(focus, GTK_WIDGET(box), &bounds)) return;
+        y = bounds.origin.y + count * gtk_adjustment_get_page_size(scroll);
+        if (y > 0 && y < gtk_widget_get_height(GTK_WIDGET(box))) edge = 0;
+    }
+    GtkListBoxRow *row = edge ? tepui_list_box_edge_row(box, edge) : gtk_list_box_get_row_at_y(box, (int)y);
+    if (!tepui_list_row_is_unbuilt(row)) return; // GTK gets there itself.
+    g_signal_stop_emission_by_name(box, "move-cursor");
+    tepui_row_jump *jump = g_new0(tepui_row_jump, 1);
+    jump->y = y;
+    jump->edge = edge;
+    jump->selects = !modify;
+    jump->extends = extend;
+    gtk_widget_add_tick_callback(GTK_WIDGET(box), tepui_on_row_jump_tick, jump, g_free);
+}
+
+static inline void tepui_list_box_reach_unbuilt_rows(GtkWidget *box) {
+    g_signal_connect(box, "move-cursor", G_CALLBACK(tepui_on_list_box_move_cursor), NULL);
+}
+
+static inline GtkWidget *tepui_list_box_unwrap(GtkWidget *w);
+
+/// Which row of a list has the focus: its place among the rows, and whether it is one that isn't built.
+static inline int tepui_test_focused_row(GtkWidget *lb, gboolean *is_unbuilt) {
+    lb = tepui_list_box_unwrap(lb);
+    GtkWidget *row = lb ? gtk_widget_get_focus_child(lb) : NULL;
+    if (!row || !GTK_IS_LIST_BOX_ROW(row)) return -1;
+    *is_unbuilt = tepui_list_row_is_unbuilt(GTK_LIST_BOX_ROW(row));
+    return gtk_list_box_row_get_index(GTK_LIST_BOX_ROW(row));
+}
+
+static inline void tepui_test_move_cursor(GtkWidget *lb, gboolean pages, int count) {
+    lb = tepui_list_box_unwrap(lb);
+    if (!lb) return;
+    if (!gtk_widget_get_focus_child(lb)) gtk_widget_grab_focus(GTK_WIDGET(gtk_list_box_get_row_at_index(GTK_LIST_BOX(lb), 0)));
+    g_signal_emit_by_name(lb, "move-cursor", pages ? GTK_MOVEMENT_PAGES : GTK_MOVEMENT_BUFFER_ENDS, count, FALSE, FALSE);
+}
+
 static inline GtkWidget *tepui_scrolled_list_new(void) {
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_widget_set_hexpand(sw, TRUE);
     gtk_widget_set_vexpand(sw, TRUE);
     GtkWidget *lb = gtk_list_box_new();
+    tepui_list_box_reach_unbuilt_rows(lb);
     gtk_widget_add_css_class(lb, "tepui-list");
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(lb), GTK_SELECTION_NONE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), lb);
@@ -878,18 +1088,44 @@ static inline void tepui_list_box_clear_and_append(GtkWidget *listBox, GtkWidget
     }
 }
 
-static inline void tepui_list_box_set_selection_mode(GtkWidget *listBox, gboolean selectable) {
+/// 0 no selection, 1 one row, 2 several.
+static inline void tepui_list_box_set_selection_mode(GtkWidget *listBox, int mode) {
     listBox = tepui_list_box_unwrap(listBox);
     if (!listBox) return;
-    gtk_list_box_set_selection_mode(
-        GTK_LIST_BOX(listBox),
-        selectable ? GTK_SELECTION_SINGLE : GTK_SELECTION_NONE
-    );
+    GtkSelectionMode wanted = mode == 2 ? GTK_SELECTION_MULTIPLE : mode == 1 ? GTK_SELECTION_SINGLE : GTK_SELECTION_NONE;
+    if (gtk_list_box_get_selection_mode(GTK_LIST_BOX(listBox)) != wanted) {
+        gtk_list_box_set_selection_mode(GTK_LIST_BOX(listBox), wanted);
+    }
+    // A click that activates a row ignores Control and Shift.
+    gtk_list_box_set_activate_on_single_click(GTK_LIST_BOX(listBox), mode != 2);
+}
+
+static inline gboolean tepui_list_box_is_row_selected(GtkWidget *lb, int index) {
+    lb = tepui_list_box_unwrap(lb);
+    GtkListBoxRow *row = lb && index >= 0 ? gtk_list_box_get_row_at_index(GTK_LIST_BOX(lb), index) : NULL;
+    return row && gtk_list_box_row_is_selected(row);
+}
+
+static inline void tepui_list_box_set_row_selected(GtkWidget *lb, int index, gboolean selected) {
+    lb = tepui_list_box_unwrap(lb);
+    GtkListBoxRow *row = lb && index >= 0 ? gtk_list_box_get_row_at_index(GTK_LIST_BOX(lb), index) : NULL;
+    if (!row || gtk_list_box_row_is_selected(row) == selected) return;
+    if (selected) gtk_list_box_select_row(GTK_LIST_BOX(lb), row);
+    else gtk_list_box_unselect_row(GTK_LIST_BOX(lb), row);
+}
+
+/// Whether Control or Shift is held, with which a click changes a selection instead of starting a new one.
+static inline gboolean tepui_extends_selection(void) {
+    GdkDisplay *display = gdk_display_get_default();
+    GdkSeat *seat = display ? gdk_display_get_default_seat(display) : NULL;
+    GdkDevice *keyboard = seat ? gdk_seat_get_keyboard(seat) : NULL;
+    return keyboard && (gdk_device_get_modifier_state(keyboard) & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) != 0;
 }
 
 /// The list box inside a section, for rows that can be selected. `tepui_list_box_*` find it by the section.
 static inline GtkWidget *tepui_section_make_rows(GtkWidget *section) {
     GtkWidget *rows = gtk_list_box_new();
+    tepui_list_box_reach_unbuilt_rows(rows);
     gtk_widget_add_css_class(rows, "tepui-list");
     gtk_widget_add_css_class(rows, "navigation-sidebar");
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(rows), GTK_SELECTION_SINGLE);
@@ -1263,6 +1499,28 @@ static inline gulong tepui_connect_clicked(GtkWidget *button, tepui_void_fn fn, 
         tepui_free_closure,
         (GConnectFlags)0
     );
+}
+
+static inline void tepui_on_state_flags_changed(GtkWidget *widget, GtkStateFlags old, gpointer user_data) {
+    tepui_bool_closure *c = (tepui_bool_closure *)user_data;
+    gboolean pressed = (gtk_widget_get_state_flags(widget) & GTK_STATE_FLAG_ACTIVE) != 0;
+    if (c && c->fn && pressed != ((old & GTK_STATE_FLAG_ACTIVE) != 0)) c->fn(c->ctx, pressed);
+}
+
+/// Tells when a button is pressed and released.
+static inline gulong tepui_connect_pressed(GtkWidget *button, tepui_bool_fn fn, void *ctx) {
+    tepui_bool_closure *c = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(button), "state-flags-changed", G_CALLBACK(tepui_on_state_flags_changed), c, tepui_free_closure, (GConnectFlags)0);
+}
+
+/// For tests: the state a button has while it is pressed.
+static inline void tepui_harness_set_pressed(GtkWidget *button, gboolean pressed) {
+    if (pressed) gtk_widget_set_state_flags(button, GTK_STATE_FLAG_ACTIVE, FALSE);
+    else gtk_widget_unset_state_flags(button, GTK_STATE_FLAG_ACTIVE);
 }
 
 static inline void tepui_on_switch_notify_active(GObject *object, GParamSpec *pspec, gpointer user_data) {
@@ -1862,6 +2120,10 @@ static inline void tepui_window_close(GtkWidget *win) {
     }
 }
 
+static inline void tepui_window_set_resizable(GtkWidget *win, gboolean is_resizable) {
+    if (GTK_IS_WINDOW(win)) gtk_window_set_resizable(GTK_WINDOW(win), is_resizable);
+}
+
 static inline void tepui_window_set_default_size(GtkWidget *win, int width, int height) {
     if (win) {
         gtk_window_set_default_size(GTK_WINDOW(win), width, height);
@@ -1932,6 +2194,32 @@ static inline void tepui_overlay_sync(
     }
 }
 
+/// What has the focus in a widget that is about to change its parent, which takes the focus away.
+typedef struct { GtkWidget *widget; int start, end; } tepui_kept_focus;
+
+static inline tepui_kept_focus tepui_focus_keep(GtkWidget *around) {
+    tepui_kept_focus kept = { NULL, 0, 0 };
+    GtkRoot *root = around ? gtk_widget_get_root(around) : NULL;
+    GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
+    if (!focus || (focus != around && !gtk_widget_is_ancestor(focus, around))) return kept;
+    kept.widget = g_object_ref(focus);
+    if (GTK_IS_TEXT(focus)) gtk_editable_get_selection_bounds(GTK_EDITABLE(focus), &kept.start, &kept.end);
+    return kept;
+}
+
+static inline void tepui_focus_restore(tepui_kept_focus kept) {
+    if (!kept.widget) return;
+    if (!gtk_widget_get_root(kept.widget)) {
+        // It was taken out for good.
+    } else if (GTK_IS_TEXT(kept.widget)) {
+        gtk_text_grab_focus_without_selecting(GTK_TEXT(kept.widget));
+        gtk_editable_select_region(GTK_EDITABLE(kept.widget), kept.start, kept.end);
+    } else {
+        gtk_widget_grab_focus(kept.widget);
+    }
+    g_object_unref(kept.widget);
+}
+
 static inline void tepui_overlay_clear_and_set(
     GtkWidget *overlay,
     GtkWidget *const *children,
@@ -1941,7 +2229,9 @@ static inline void tepui_overlay_clear_and_set(
 ) {
     if (!overlay) return;
     GtkWidget *first = count > 0 && children ? children[0] : NULL;
+    tepui_kept_focus kept = { NULL, 0, 0 };
     if (gtk_overlay_get_child(GTK_OVERLAY(overlay)) != first) {
+        kept = tepui_focus_keep(overlay);
         gtk_overlay_set_child(GTK_OVERLAY(overlay), NULL);
         if (first) {
             if (gtk_widget_get_parent(first) == overlay) gtk_overlay_remove_overlay(GTK_OVERLAY(overlay), first);
@@ -1949,7 +2239,10 @@ static inline void tepui_overlay_clear_and_set(
             gtk_overlay_set_child(GTK_OVERLAY(overlay), first);
         }
     }
+    if (first && halign_codes) gtk_widget_set_halign(first, tepui_align_from_code(halign_codes[0]));
+    if (first && valign_codes) gtk_widget_set_valign(first, tepui_align_from_code(valign_codes[0]));
     tepui_overlay_sync(overlay, children, 1, children ? count : 0, halign_codes, valign_codes, TRUE);
+    tepui_focus_restore(kept);
 }
 
 static inline void tepui_overlay_set_children_unmeasured(
@@ -2082,6 +2375,18 @@ static inline GtkWidget *tepui_window_title_new(const char *title) {
 static inline void tepui_window_title_set_title(GtkWidget *wt, const char *title) {
     if (!wt || !ADW_IS_WINDOW_TITLE(wt)) return;
     adw_window_title_set_title(ADW_WINDOW_TITLE(wt), title ? title : "");
+}
+
+static inline void tepui_window_title_set_subtitle(GtkWidget *wt, const char *subtitle) {
+    if (!wt || !ADW_IS_WINDOW_TITLE(wt)) return;
+    adw_window_title_set_subtitle(ADW_WINDOW_TITLE(wt), subtitle ? subtitle : "");
+}
+
+/// Gives the list row that `child` is in a class.
+static inline void tepui_row_add_css_class(GtkWidget *child, const char *name) {
+    for (int i = 0; child && i < 4 && !GTK_IS_LIST_BOX(child); i++, child = gtk_widget_get_parent(child)) {
+        if (GTK_IS_LIST_BOX_ROW(child)) { gtk_widget_add_css_class(child, name); return; }
+    }
 }
 
 static inline const char *tepui_window_title_get_title(GtkWidget *wt) {
@@ -3586,9 +3891,14 @@ static inline GtkWidget *tepui_header_sort_button_new(
     return btn;
 }
 
-static inline void tepui_on_list_box_row_selected(GtkListBox *box, GtkListBoxRow *row, gpointer user_data) {
-    (void)box;
+/// Gets the index of the selected row, or -1 if several can be selected: then any may have changed.
+static inline void tepui_on_list_box_rows_changed(GtkListBox *box, gpointer user_data) {
     tepui_int_closure *c = (tepui_int_closure *)user_data;
+    if (c && c->fn && gtk_list_box_get_selection_mode(box) == GTK_SELECTION_MULTIPLE) {
+        c->fn(c->ctx, -1);
+        return;
+    }
+    GtkListBoxRow *row = gtk_list_box_get_selected_row(box);
     if (c && c->fn && row) {
         int idx = gtk_list_box_row_get_index(row);
         if (idx >= 0) {
@@ -3606,8 +3916,8 @@ static inline gulong tepui_connect_list_box_selected(GtkWidget *lb, tepui_int_fn
     c->ctx = ctx;
     return g_signal_connect_data(
         G_OBJECT(lb),
-        "row-selected",
-        G_CALLBACK(tepui_on_list_box_row_selected),
+        "selected-rows-changed",
+        G_CALLBACK(tepui_on_list_box_rows_changed),
         c,
         tepui_free_closure,
         (GConnectFlags)0
@@ -4557,14 +4867,15 @@ static inline gboolean tepui_widget_compute_bounds_in(
     return TRUE;
 }
 
-static inline gboolean tepui_harness_snapshot_png(GtkWidget *widget, const char *path) {
-    if (!widget || !path) return FALSE;
+/// A picture of the widget as it looks now, or NULL.
+static inline cairo_surface_t *tepui_harness_picture(GtkWidget *widget) {
+    if (!widget) return NULL;
     int w = gtk_widget_get_width(widget);
     int h = gtk_widget_get_height(widget);
-    if (w <= 0 || h <= 0) return FALSE;
+    if (w <= 0 || h <= 0) return NULL;
 
     GdkPaintable *paintable = gtk_widget_paintable_new(widget);
-    if (!paintable) return FALSE;
+    if (!paintable) return NULL;
     GtkSnapshot *snapshot = gtk_snapshot_new();
     gdk_paintable_snapshot(paintable, snapshot, (double)w, (double)h);
     GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
@@ -4582,10 +4893,29 @@ static inline gboolean tepui_harness_snapshot_png(GtkWidget *widget, const char 
         gsk_render_node_draw(node, cr);
         gsk_render_node_unref(node);
     }
-    cairo_status_t st = cairo_surface_write_to_png(surface, path);
     cairo_destroy(cr);
+    cairo_surface_flush(surface);
+    return surface;
+}
+
+static inline gboolean tepui_harness_snapshot_png(GtkWidget *widget, const char *path) {
+    cairo_surface_t *surface = path ? tepui_harness_picture(widget) : NULL;
+    if (!surface) return FALSE;
+    cairo_status_t st = cairo_surface_write_to_png(surface, path);
     cairo_surface_destroy(surface);
     return st == CAIRO_STATUS_SUCCESS ? TRUE : FALSE;
+}
+
+/// The color, 0xRRGGBB, at a place in the widget given as fractions of its size; -1 if it isn't shown.
+static inline int tepui_harness_color_at(GtkWidget *widget, double x, double y) {
+    cairo_surface_t *surface = tepui_harness_picture(widget);
+    if (!surface) return -1;
+    int px = CLAMP((int)(x * cairo_image_surface_get_width(surface)), 0, cairo_image_surface_get_width(surface) - 1);
+    int py = CLAMP((int)(y * cairo_image_surface_get_height(surface)), 0, cairo_image_surface_get_height(surface) - 1);
+    unsigned char *row = cairo_image_surface_get_data(surface) + py * cairo_image_surface_get_stride(surface);
+    int color = (int)(((guint32 *)(void *)row)[px] & 0xFFFFFF);
+    cairo_surface_destroy(surface);
+    return color;
 }
 
 static inline GtkWidget *tepui_widget_first_child(GtkWidget *w) {
@@ -6190,6 +6520,97 @@ static inline guint tepui_widget_add_position_observer(GtkWidget *w, tepui_size_
     return tepui_frame_observer_add(w, 2, fn, ctx);
 }
 
+// Drawing a view off screen, for ImageRenderer. Only mapped widgets are drawn, so the view becomes a
+// child of a window for a moment; the window has no time to show it before it is taken out again.
+static inline GtkWidget *tepui_picture_attach(GtkWidget *content, gboolean *is_own) {
+    GtkWidget *window = NULL;
+    GList *windows = gtk_window_list_toplevels();
+    for (GList *l = windows; l && !window; l = l->next) {
+        if (gtk_widget_get_mapped(GTK_WIDGET(l->data))) window = GTK_WIDGET(l->data);
+    }
+    g_list_free(windows);
+    *is_own = window == NULL;
+    if (!window) {
+        window = gtk_window_new();
+        gtk_window_set_decorated(GTK_WINDOW(window), FALSE);
+        gtk_window_set_default_size(GTK_WINDOW(window), 1, 1);
+        gtk_widget_set_opacity(window, 0);
+        gtk_window_present(GTK_WINDOW(window));
+    }
+    gtk_widget_set_parent(content, window);
+    if (!gtk_widget_get_mapped(content)) gtk_widget_map(content);
+    return window;
+}
+
+static inline void tepui_picture_detach(GtkWidget *content, GtkWidget *window, gboolean is_own) {
+    gtk_widget_unparent(content);
+    if (is_own) gtk_window_destroy(GTK_WINDOW(window));
+}
+
+static inline void tepui_picture_report_frames(GtkWidget *w) {
+    for (guint id = 1; id <= 2; id++) {
+        gpointer o = g_object_get_data(G_OBJECT(w), tepui_frame_observer_key(id));
+        if (o) tepui_on_frame_drawn(NULL, o);
+    }
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        tepui_picture_report_frames(child);
+    }
+}
+
+static inline int tepui_picture_length(GtkWidget *content, GtkOrientation axis, int other, double proposed, gboolean fills) {
+    int least = 0, wanted = 0;
+    gtk_widget_measure(content, axis, other, &least, &wanted, NULL, NULL);
+    fills = fills || gtk_widget_compute_expand(content, axis);
+    // A view that fills any room is 10 points long if it is offered none, as Apple's.
+    if (proposed < 0) return fills ? MAX(wanted, 10) : wanted;
+    int room = (int)ceil(MIN(proposed, 16384.0));
+    return MAX(fills ? room : MIN(wanted, room), least);
+}
+
+/// Gives the view its size, negative for what isn't proposed, and tells the views that want to know theirs.
+static inline void tepui_picture_lay_out(
+    GtkWidget *content, double proposed_width, double proposed_height, gboolean fills_width, gboolean fills_height, int *width, int *height
+) {
+    *width = tepui_picture_length(content, GTK_ORIENTATION_HORIZONTAL, -1, proposed_width, fills_width);
+    *height = tepui_picture_length(content, GTK_ORIENTATION_VERTICAL, *width, proposed_height, fills_height);
+    if (*width <= 0 || *height <= 0) return;
+    gtk_widget_allocate(content, *width, *height, -1, NULL);
+    tepui_picture_report_frames(content);
+}
+
+/// Draws the view into `rgba`, which has 4 bytes for each pixel.
+static inline gboolean tepui_picture_draw(GtkWidget *content, GtkWidget *window, double scale, int width, int height, unsigned char *rgba) {
+    GtkSnapshot *snapshot = gtk_snapshot_new();
+    gtk_widget_snapshot_child(window, content, snapshot);
+    GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+    cairo_t *cr = cairo_create(surface);
+    cairo_scale(cr, scale, scale);
+    if (node) {
+        gsk_render_node_draw(node, cr);
+        gsk_render_node_unref(node);
+    }
+    gboolean is_drawn = cairo_status(cr) == CAIRO_STATUS_SUCCESS;
+    cairo_destroy(cr);
+    cairo_surface_flush(surface);
+    const unsigned char *data = cairo_image_surface_get_data(surface);
+    if (is_drawn && data) {
+        int stride = cairo_image_surface_get_stride(surface);
+        for (int y = 0; y < height; y++) {
+            const guint32 *row = (const guint32 *)(const void *)(data + y * stride);
+            for (int x = 0; x < width; x++, rgba += 4) {
+                guint32 p = row[x], a = p >> 24;
+                rgba[0] = a ? (unsigned char)MIN(255, (((p >> 16) & 0xFF) * 255 + a / 2) / a) : 0;
+                rgba[1] = a ? (unsigned char)MIN(255, (((p >> 8) & 0xFF) * 255 + a / 2) / a) : 0;
+                rgba[2] = a ? (unsigned char)MIN(255, ((p & 0xFF) * 255 + a / 2) / a) : 0;
+                rgba[3] = (unsigned char)a;
+            }
+        }
+    }
+    cairo_surface_destroy(surface);
+    return is_drawn && data != NULL;
+}
+
 static inline void tepui_widget_set_layout_position(GtkWidget *w, int x, int y) {
     if (!w) return;
     gtk_widget_set_margin_start(w, x > 0 ? x : 0);
@@ -6197,10 +6618,98 @@ static inline void tepui_widget_set_layout_position(GtkWidget *w, int x, int y) 
     gtk_widget_set_overflow(w, GTK_OVERFLOW_VISIBLE);
 }
 
+// A box that draws its children inside an outline, if it has one.
+static inline void tepui_clip_box_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
+    GtkWidgetClass *base = GTK_WIDGET_CLASS(g_type_class_peek(GTK_TYPE_BOX));
+#if GTK_CHECK_VERSION(4, 14, 0)
+    GskPath *path = (GskPath *)g_object_get_data(G_OBJECT(w), "tepui-clip-path");
+    if (path) {
+        gtk_snapshot_push_fill(snapshot, path, GSK_FILL_RULE_WINDING);
+        base->snapshot(w, snapshot);
+        gtk_snapshot_pop(snapshot);
+        return;
+    }
+#endif
+    base->snapshot(w, snapshot);
+}
+
+static inline void tepui_clip_box_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->snapshot = tepui_clip_box_snapshot;
+}
+
+static inline GtkWidget *tepui_clip_box_new(void) {
+    // Each module that includes this has its own copy of a static variable, so look the type up.
+    GType type = g_type_from_name("TepuiClipBox");
+    if (!type) {
+        type = g_type_register_static_simple(
+            GTK_TYPE_BOX, "TepuiClipBox", sizeof(GtkBoxClass), tepui_clip_box_class_init, sizeof(GtkBox), NULL, (GTypeFlags)0
+        );
+    }
+    return GTK_WIDGET(g_object_new(type, "orientation", GTK_ORIENTATION_VERTICAL, NULL));
+}
+
+// An overlay whose last child isn't drawn, but cuts the others.
+static inline void tepui_mask_stack_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
+    GtkWidget *mask = gtk_widget_get_last_child(w);
+    if (!mask) return;
+    gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
+    gtk_widget_snapshot_child(w, mask, snapshot);
+    gtk_snapshot_pop(snapshot);
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child && child != mask; child = gtk_widget_get_next_sibling(child)) {
+        gtk_widget_snapshot_child(w, child, snapshot);
+    }
+    gtk_snapshot_pop(snapshot);
+}
+
+static inline void tepui_mask_stack_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->snapshot = tepui_mask_stack_snapshot;
+}
+
+static inline GtkWidget *tepui_mask_stack_new(void) {
+    GType type = g_type_from_name("TepuiMaskStack");
+    if (!type) {
+        GTypeQuery overlay;
+        g_type_query(GTK_TYPE_OVERLAY, &overlay);
+        type = g_type_register_static_simple(
+            GTK_TYPE_OVERLAY, "TepuiMaskStack", overlay.class_size, tepui_mask_stack_class_init, overlay.instance_size, NULL, (GTypeFlags)0
+        );
+    }
+    return GTK_WIDGET(g_object_new(type, NULL));
+}
+
+/// A context to trace an outline with, for `tepui_clip_box_take_path`.
+static inline cairo_t *tepui_path_context_new(void) {
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);
+    cairo_t *cr = cairo_create(surface);
+    cairo_surface_destroy(surface);
+    return cr;
+}
+
+/// Clips to the outline traced in `cr`, which this frees. NULL ends the clipping.
+static inline void tepui_clip_box_take_path(GtkWidget *w, cairo_t *cr) {
+#if GTK_CHECK_VERSION(4, 14, 0)
+    if (w && (cr || g_object_get_data(G_OBJECT(w), "tepui-clip-path"))) {
+        GskPath *path = NULL;
+        if (cr) {
+            cairo_path_t *traced = cairo_copy_path(cr);
+            GskPathBuilder *builder = gsk_path_builder_new();
+            gsk_path_builder_add_cairo_path(builder, traced);
+            path = gsk_path_builder_free_to_path(builder);
+            cairo_path_destroy(traced);
+        }
+        g_object_set_data_full(G_OBJECT(w), "tepui-clip-path", path, path ? (GDestroyNotify)gsk_path_unref : NULL);
+        gtk_widget_queue_draw(w);
+    }
+#endif
+    if (cr) cairo_destroy(cr);
+}
+
 static inline GtkWidget *tepui_geometry_clamp_new(void) {
     GtkWidget *clamp = adw_clamp_new();
     gtk_widget_set_layout_manager(clamp, gtk_bin_layout_new());
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    GtkWidget *box = tepui_clip_box_new();
     gtk_widget_set_hexpand(box, TRUE);
     adw_clamp_set_child(ADW_CLAMP(clamp), box);
     return clamp;

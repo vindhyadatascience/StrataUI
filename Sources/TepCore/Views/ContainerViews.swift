@@ -32,11 +32,15 @@ public struct VStack<Content: View>: _BuiltinView {
         props.horizontalAlignment = alignment
         props.spacing = spacing ?? 8
         modifiers.applying(to: &props, environment: environment)
+        // A lazy stack is as wide as it can be, whatever rows it has built.
+        if isLazy, props.frame == nil, props.fixedSizeHorizontal != true { props.frame = FrameConstraints(maxWidth: .infinity) }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .vStack, properties: props)
         )
         node.laysOutRowsLazily = isLazy
+        var environment = environment
+        environment.stackAlignment = (alignment, nil)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -83,6 +87,8 @@ public struct HStack<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .hStack, properties: props)
         )
+        var environment = environment
+        environment.stackAlignment = (nil, alignment)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -105,6 +111,8 @@ public struct ZStack<Content: View>: _BuiltinView {
     nonisolated(unsafe) public let content: Content
     /// Set by `.overlay` / `.background`: which child sizes the stack.
     nonisolated let sizedBy: String?
+    /// Whether the last child cuts the others instead of covering them.
+    nonisolated let isMask: Bool
 
     nonisolated public init(
         alignment: Alignment = .center,
@@ -113,9 +121,11 @@ public struct ZStack<Content: View>: _BuiltinView {
         self.alignment = alignment
         self.content = content()
         self.sizedBy = nil
+        self.isMask = false
     }
 
-    nonisolated init(alignment: Alignment, sizedBy: String, @ViewBuilder content: () -> Content) {
+    nonisolated init(alignment: Alignment, sizedBy: String, isMask: Bool = false, @ViewBuilder content: () -> Content) {
+        self.isMask = isMask
         self.alignment = alignment
         self.content = content()
         self.sizedBy = sizedBy
@@ -130,11 +140,14 @@ public struct ZStack<Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.alignment = alignment
         props.stackSizedBy = sizedBy
+        if isMask { props.isMask = true }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .zStack, properties: props)
         )
+        var environment = environment
+        environment.stackAlignment = (alignment.horizontal, alignment.vertical)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -175,17 +188,52 @@ public struct ScrollView<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if !environment.scrollGeometrySinks.isEmpty {
+            var childEnvironment = environment
+            childEnvironment.scrollGeometrySinks = []
+            let id = node.identity.appending(.slot(1))
+            let tracked = reconciler.reconcile(
+                view: _TrackedScrollView(scrollView: self, sinks: environment.scrollGeometrySinks),
+                existing: node.childrenByIdentity[id],
+                identity: id,
+                environment: childEnvironment,
+                modifiers: modifiers,
+                parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [tracked])
+            return
+        }
         var props = WidgetProperties()
         props.scrollAxes = axes
         if !showsIndicators { props.scrollIndicatorsHidden = true }
         // For this scroll view, not for those inside it.
         props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
+        props.scrollSnap = modifiers.scrollSnap ?? environment.inheritedStyles.scrollSnap
         var environment = environment
         environment.inheritedStyles.scrollAnchor = nil
+        environment.inheritedStyles.scrollSnap = nil
+        var contentModifiers = ModifierContext()
+        contentModifiers.padding = environment.inheritedStyles.contentMargins
         modifiers.applying(to: &props, environment: environment)
+
+        let isHorizontal = axes == .horizontal
+        let container = node.scrollContainer.flatMap { $0.isHorizontal == isHorizontal ? $0 : nil } ?? _ScrollContainer(isHorizontal: isHorizontal)
+        node.scrollContainer = container
+        let targets = environment.scrollTargets.forScrollView
+        environment.scrollTargets = _ScrollTargetsScope(forLayout: targets)
+        if let targets {
+            targets.container = container
+            container.use()
+        }
+        container.onFirstUse = { [weak node] in node?.markDirty() }
+        let sizeChanged: @MainActor (CGSize) -> Void = { [weak container] size in container?.size = size }
+        environment.scrollContainer = container
+        environment.coordinateSpaces[_ScrollContainer.space] = container.source
+        if container.isUsed { props.positionSources = (props.positionSources ?? []) + [container.source] }
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .scrollView, properties: props)
+            descriptor: WidgetDescriptor(kind: .scrollView, properties: props),
+            geometryChanged: container.isUsed ? sizeChanged : nil
         )
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
@@ -194,10 +242,15 @@ public struct ScrollView<Content: View>: _BuiltinView {
             existing: existing,
             identity: childIdentity,
             environment: environment,
-            modifiers: ModifierContext(),
+            modifiers: contentModifiers,
             parent: node
         )
         reconciler.attachChildren([childNode], to: node)
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
     }
 }
 
@@ -372,6 +425,10 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             rowEnvironment.listRowIndex = { $0.base is SelectionValue ? rows.index(of: $0) : nil }
         }
         rowEnvironment.sectionRowIndex = rowEnvironment.listRowIndex
+        rowEnvironment.listTagIndex = nil
+        #if !os(Windows) // there a tagged row is a link, which selects only itself
+        if case .multiple = selectionMode { rowEnvironment.listTagIndex = rowEnvironment.listRowIndex }
+        #endif
         switch selectionMode {
         case .none:
             entries = []
@@ -406,7 +463,14 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 (value.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
             }
             entries = _extractEntries(from: content)
+            props.selectedIndices = entries.indices.filter { index in
+                (entries[index].tag?.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
+            }
             selectionHandler = { idx in
+                if idx == -1 {
+                    if !binding.wrappedValue.isEmpty { binding.wrappedValue = [] }
+                    return
+                }
                 guard let value = rows.value(at: idx, in: entries)?.base as? SelectionValue else { return }
                 var next = binding.wrappedValue
                 if next.contains(value) {
@@ -562,6 +626,20 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         var environment = environment
         environment.listRowIndex = environment.sectionRowIndex
         let isExpanded = isExpandedBinding?.wrappedValue ?? true
+        if environment.isFormRow {
+            let id = node.identity.appending(.slot(3))
+            let rows = Group {
+                if let headerView { headerView } else if let header, !header.isEmpty { Text(verbatim: header).fontWeight(.semibold) }
+                if isExpanded { content }
+                if let footerView { footerView }
+            }
+            let child = reconciler.reconcile(
+                view: rows, existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [child])
+            return
+        }
         var props = WidgetProperties()
         props.title = header
         props.isExpanded = isExpanded

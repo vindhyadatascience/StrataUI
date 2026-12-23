@@ -9,7 +9,9 @@ public struct SecureField: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let placeholder: String
+    public internal(set) var placeholder: String
+    /// The title, if a prompt is shown in its place.
+    var promptTitle: String?
     private let text: Binding<String>
 
     nonisolated public init(_ placeholder: String, text: Binding<String>) {
@@ -20,11 +22,13 @@ public struct SecureField: _BuiltinView {
     @_disfavoredOverload
     nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
         self.placeholder = prompt?.content ?? title
+        if prompt != nil { self.promptTitle = title }
         self.text = text
     }
 
     nonisolated public init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text? = nil) {
         self.placeholder = prompt?.content ?? titleKey.stringValue
+        if prompt != nil { self.promptTitle = titleKey.stringValue }
         self.text = text
     }
 
@@ -258,7 +262,8 @@ public struct Stepper<LabelView: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.title = title
+        let hidesLabel = modifiers.labelsHidden ?? environment.inheritedStyles.labelsHidden == true
+        props.title = hidesLabel && customLabel != nil ? _labelText(of: customLabel) : title
         props.doubleValue = getter()
         props.rangeLower = rangeLower
         props.rangeUpper = rangeUpper
@@ -270,7 +275,7 @@ public struct Stepper<LabelView: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .stepper, properties: props),
             doubleChanged: { setFn($0) }
         )
-        if let customLabel {
+        if !hidesLabel, let customLabel {
             let childID = node.identity.appending(.slot(0))
             let childNode = reconciler.reconcile(
                 view: customLabel,
@@ -430,6 +435,18 @@ public struct Form<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if environment.formStyle == .columns {
+            var columns = environment
+            columns.isFormRow = true
+            let id = node.identity.appending(.slot(1))
+            let grid = Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) { content }
+            let child = reconciler.reconcile(
+                view: grid, existing: node.childrenByIdentity[id], identity: id,
+                environment: columns, modifiers: modifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [child])
+            return
+        }
         var props = WidgetProperties()
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
@@ -871,8 +888,9 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
-        props.shapeKind = shape.shapeKind
-        props.cornerRadius = shape.shapeCornerRadius
+        let container = (shape as? ContainerRelativeShape)?.resolved(in: environment)
+        props.shapeKind = container?.kind ?? shape.shapeKind
+        props.cornerRadius = container == nil ? shape.shapeCornerRadius : container?.cornerRadius
         if let path = shape as? Path {
             var commands: [CanvasDrawCommand] = []
             if let stops = gradientStops, stops.count >= 2 {
@@ -1144,13 +1162,56 @@ public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
     }
 }
 
+struct _ContainerShape: Equatable, Sendable {
+    var kind: String
+    var cornerRadius: Double?
+}
+
+private struct ContainerShapeKey: EnvironmentKey {
+    static var defaultValue: _ContainerShape? { nil }
+}
+
+private struct BackgroundStyleColorKey: EnvironmentKey {
+    static var defaultValue: ColorValue? { nil }
+}
+
+private struct HidesColumnHeadersKey: EnvironmentKey {
+    static var defaultValue: Bool { false }
+}
+
+extension EnvironmentValues {
+    var containerShape: _ContainerShape? {
+        get { self[ContainerShapeKey.self] }
+        set { self[ContainerShapeKey.self] = newValue }
+    }
+
+    var backgroundStyleColor: ColorValue? {
+        get { self[BackgroundStyleColorKey.self] }
+        set { self[BackgroundStyleColorKey.self] = newValue }
+    }
+
+    var hidesColumnHeaders: Bool {
+        get { self[HidesColumnHeadersKey.self] }
+        set { self[HidesColumnHeadersKey.self] = newValue }
+    }
+}
+
 public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public var shapeKind: String { "roundedRectangle" }
     nonisolated public var shapeCornerRadius: Double? { 12 }
 
+    var insetAmount = 0.0
+
     nonisolated public init() {}
+
+    /// The container's shape. An inset one has a smaller corner radius, which keeps the edges parallel.
+    func resolved(in environment: EnvironmentValues) -> _ContainerShape {
+        var shape = environment.containerShape ?? _ContainerShape(kind: shapeKind, cornerRadius: shapeCornerRadius)
+        if shape.kind == "roundedRectangle", let radius = shape.cornerRadius { shape.cornerRadius = max(0, radius - insetAmount) }
+        return shape
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -1159,8 +1220,9 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
+        let shape = resolved(in: environment)
+        props.shapeKind = shape.kind
+        props.cornerRadius = shape.cornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

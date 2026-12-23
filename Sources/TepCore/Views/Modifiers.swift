@@ -158,6 +158,11 @@ public struct ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         let childIdentity = node.identity.appending(.explicit(AnyHashableSendable(explicitID)))
+        var environment = environment, modifiers = modifiers
+        if let targets = environment.scrollTargets.forRows {
+            modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(explicitID))]
+            environment.scrollTargets.forRows = nil
+        }
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
             view: content,
@@ -195,7 +200,7 @@ public struct OnAppearView<Content: View>: _BuiltinView {
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
-        if !reconciler.isMeasurementProbe && !node.hasAppeared {
+        if !reconciler.isMeasurementProbe, !environment.isPageCovered, !node.hasAppeared {
             node.hasAppeared = true
             action()
         }
@@ -215,7 +220,7 @@ public struct OnDisappearView<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        node.onDisappear = reconciler.isMeasurementProbe ? nil : action
+        node.onDisappear = reconciler.isMeasurementProbe || environment.isPageCovered ? nil : action
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(

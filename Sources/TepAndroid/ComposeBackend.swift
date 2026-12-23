@@ -131,6 +131,7 @@ public final class ComposeBackend: TepBackend {
     public init() {}
 
     public func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle {
+        let descriptor = descriptor.hidingLabel
         let handle = WidgetHandle(rawValue: nextID)
         nextID += 1
         liveWidgets[handle] = descriptor
@@ -140,6 +141,7 @@ public final class ComposeBackend: TepBackend {
     }
 
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
+        let descriptor = descriptor.hidingLabel
         liveWidgets[handle] = descriptor
         pendingMutations.append(.update(handle: handle, descriptor: descriptor))
     }
@@ -254,6 +256,7 @@ public final class ComposeBackend: TepBackend {
     }
 
     public var reportsPositions: Bool { true }
+    public var showsTransitionFrames: Bool { true }
     public internal(set) var eventLocation: CGPoint?
 
     public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {

@@ -499,18 +499,6 @@ public extension View {
         return self
     }
 
-    func navigationSubtitle<S: StringProtocol>(_ subtitle: S) -> Self {
-        _ = subtitle
-        _hasNoEffectYet()
-        return self
-    }
-
-    func navigationSubtitle(_ subtitle: Text) -> Self {
-        _ = subtitle
-        _hasNoEffectYet()
-        return self
-    }
-
     /// Where scroll views and lists start, and stay while they grow: `.bottom` for a chat.
     func defaultScrollAnchor(_ anchor: UnitPoint?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.scrollAnchor = .some(anchor) }

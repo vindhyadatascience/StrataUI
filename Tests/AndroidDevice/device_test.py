@@ -153,7 +153,7 @@ class Picture:
         red, green, blue = self.data[start:start + 3]
         for color, matches in {
             "red": red > 200 and green < 60 and blue < 60, "blue": red < 60 and green < 60 and blue > 200,
-            "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
+            "cyan": red < 60 and green > 200 and blue > 200, "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
         }.items():
             if matches:
                 return color
@@ -353,6 +353,13 @@ def screens():
     touch(find("Press long"), hold=900)
     expect("a long press is recognized", "action pressed")
 
+    show("picks", "One")
+    tap("Two")
+    tap("Three")
+    expect("several tagged rows can be selected", r"picks \[1, 2, 3\]")
+    tap("One")
+    expect("a second tap takes a row out", r"picks \[2, 3\]")
+
     show("chat", "Say more")
     expect("a list starts at its anchor", "message 99")
     tap("Say more")
@@ -393,11 +400,14 @@ def screens():
     expect("appending to a NavigationPath pushes", "word two")
     back()
     expect("Back takes the last value off the path", "number 1")
+    check("a page has a Back button", find("Back", seconds=2) is not None)
     back()
     expect("Back empties the path", "depth 0")
     tap("By value")
     expect("a value finds its navigationDestination", "number 3")
+    check("a page can hide its Back button", find("Back", seconds=1) is None)
     back()
+    expect("and the system's Back still goes back", "depth 0")
     tap("Go deep")
     tap("To the root")
     expect("an empty path goes to the root", "depth 0")
@@ -411,8 +421,15 @@ def screens():
     expect("a ViewModifier has state", "shouted 1")
     picture = Picture()
     picture.shows("an app's ButtonStyle draws the button", "wide button", (0.03, 0.1, "red"), (0.97, 0.9, "red"))
-    tap("wide button")
+    left, top, right, bottom = picture.places["wide button"]
+    x, y = (left + right) // 2, (top + bottom) // 2
+    held = threading.Thread(target=shell, args=(f"input swipe {x} {y} {x} {y} 5000",))
+    held.start()
+    time.sleep(2)
+    Picture(picture.places).shows("an app's ButtonStyle knows when it is pressed", "wide button", (0.03, 0.1, "blue"))
+    held.join()
     expect("a button with a style of the app acts", "refreshed 0 pressed 1")
+    Picture(picture.places).shows("and when it is released", "wide button", (0.03, 0.1, "red"))
     shell("input swipe 500 500 500 1500 400")
     expect("pulling down refreshes", "refreshed 1 pressed 1")
 
@@ -473,6 +490,13 @@ def screens():
     while Picture(places).at("arrives", 0.95, 0.5) != "red" and time.time() < end:
         time.sleep(1)
     Picture(places).shows("a transition ends in place", "arrives", (0.95, 0.5, "red"))
+    tap("Show")
+    time.sleep(2.5)
+    Picture(places).shows("a transition moves a removed view out", "arrives", (0.05, 0.5, "red"), (0.95, 0.5, "white"))
+    end = time.time() + 30
+    while Picture(places).at("arrives", 0.05, 0.5) != "white" and time.time() < end:
+        time.sleep(1)
+    Picture(places).shows("a removed view is gone in the end", "arrives", (0.05, 0.5, "white"))
     tap("Match")
     time.sleep(2.5)
     picture = Picture(places)
@@ -504,6 +528,66 @@ def screens():
     tap("Inspect")
     expect("an inspector opens", "in the inspector")
 
+    show("scrolling", "scrolled 0 of [1-9][0-9]*")
+    expect("a scroll view starts at its top", "line 0")
+    expect("onScrollVisibilityChange tells that a view is there", ".* top true")
+    expect("a representation is read instead of a view", "three of five stars")
+    check("and the view isn't", find("stars", seconds=1) is None)
+    shell("input swipe 500 1500 500 700 600")
+    _, top, _, bottom = bounds(find("tile 1"))
+    end = bounds(find("tile 2"))[2]
+    shell(f"input swipe {end} {(top + bottom) // 2} {end * 2 // 5} {(top + bottom) // 2} 900")
+    time.sleep(1)
+    expect("a scroll view stops at a view", "across [1-9]00 .*")
+    expect("onScrollVisibilityChange tells that a view has left", ".* top false")
+    expect("onScrollGeometryChange follows the finger", "scrolled [1-9][0-9]+ of [1-9][0-9]*")
+
+    show("form", "Main color")
+    starts = [bounds(find(control))[0] for control in ("1.2", "Look", "Ada", "Red")]
+    end = bounds(find("Version"))[2]
+    check("the controls of a form with columns start together", max(starts) - min(starts) <= 60 and 0 < min(starts) - end < 60, (starts, end))
+    expect("a toggle shows the label it was given", "Built label")
+    check("a hidden label isn't shown", not {"Hidden toggle", "Hidden stepper"} & {node.get("text") for node in nodes()})
+    check("but it still names the control", None not in (find("Hidden toggle", seconds=2), find("Hidden stepper", seconds=2)))
+
+    show("several", "Toggle more")
+    tap("Toggle more")
+    expect("several views in a window are all shown", "second view")
+    check("and are stacked", bounds(find("second view"))[1] >= bounds(find("Toggle more"))[3])
+    tap("Open sheet")
+    expect("a sheet shows its first view", "sheet one")
+    expect("and its second", "sheet two")
+    back()
+    tap("Toggle more")
+    check("one of them goes away again", find("second view", seconds=1) is None and find("Toggle more") is not None)
+
+    show("layers", "typed ")
+    touch(find("Layered"))
+    time.sleep(1)
+    for letter in "abc":
+        shell(f"input text {letter}")
+        time.sleep(0.4)
+    expect("a ZStack gets a view under the others", "below")
+    expect("and the field over it keeps the focus", "typed abc")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+
+    show("places", "line -1")
+    expect("a scroll position starts as the app's", "place -1 by app at 0")
+    for row in ("a3", "b3"):
+        left, top, right, bottom = bounds(find(row))
+        shell(f"input swipe {(left + right) // 2} {bottom} {(left + right) // 2} {max(bottom - 500, 60)} 900")
+        time.sleep(1)
+    expect("scrollPosition(id:) follows the finger", "line [1-9][0-9]*")
+    expect("ScrollPosition follows the finger", "place [1-9][0-9]* by user at [1-9][0-9]*")
+    time.sleep(1)
+    tap("Line 60")
+    tap("Point 500")
+    time.sleep(2)
+    expect("scrollPosition(id:) goes to a view", "a60")
+    expect("and stays what the app set", "line 60")
+    expect("ScrollPosition goes to a point", "place -1 by app at (499|500|501)")
+
     show("drawing", "tenths .*")
     time.sleep(1)
     picture = Picture()
@@ -517,6 +601,16 @@ def screens():
     picture.shows("a mesh gradient has its corners' colors", "mesh", (0.03, 0.5, "red"), (0.97, 0.5, "blue"))
     picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
     picture.shows("clipShape cuts to a circle", "clip", (0.5, 0.5, "red"), (0.1, 0.5, "white"), (0.2, 0.05, "white"))
+    picture.shows("clipShape cuts to an app's own shape", "cut", (0.5, 0.6, "red"), (0.1, 0.2, "white"), (0.9, 0.2, "white"))
+    picture.shows("a mask cuts a view", "mask", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
+    picture.shows("colorInvert turns red into cyan", "inverted", (0.5, 0.5, "cyan"))
+    picture.shows("blendMode multiplies colors", "blended", (0.5, 0.5, "blue"))
+    picture.shows("grayscale takes the color", "gray", (0.5, 0.5, "gray"))
+    picture.shows("a redacted text is a bar", "redacted", (0.5, 0.5, "gray"))
+    picture.shows("a grid's columns are as wide as their widest cell", "grid", (0.75, 0.17, "red"), (0.5, 0.5, "white"))
+    picture.shows("grid cells are aligned and span columns", "grid", (0.95, 0.5, "blue"), (0.85, 0.5, "white"), (0.9, 0.83, "blue"))
+    picture.shows("alignmentGuide moves a view", "guided", (0.83, 0.5, "red"), (0.2, 0.5, "white"))
+    picture.shows("rotation3DEffect turns a view edge on", "spun", (0.5, 0.5, "red"), (0.12, 0.5, "white"), (0.88, 0.5, "white"))
     picture.shows("a border lies at the edge", "border", (0.04, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("an overlay is on top, where it is aligned", "overlay", (0.9, 0.5, "blue"), (0.3, 0.5, "white"))
     (_, top, _, bottom), (_, moved, _, _) = picture.places["shadow"], picture.places["transform"]

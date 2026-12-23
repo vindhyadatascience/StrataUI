@@ -13,6 +13,9 @@ enum Localization {
         return Locale.preferredLanguages
     }()
 
+    /// While a view's `body` runs: the locale set for it with `.environment(\.locale, _)`.
+    @TaskLocal static var viewLocale: Locale?
+
     /// How the user writes numbers and dates.
     static let locale: Locale = {
         #if !canImport(Darwin) && !os(Windows)

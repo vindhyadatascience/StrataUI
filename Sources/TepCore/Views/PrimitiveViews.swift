@@ -343,9 +343,16 @@ public struct Button<LabelView: View>: _BuiltinView {
             }
         }
         let styled = environment.inheritedStyles.customButtonStyle.map { style in
-            style.body(ButtonStyleConfiguration(role: role, label: .init(content: labelForStyle)))
+            style.body(ButtonStyleConfiguration(role: role, label: .init(content: labelForStyle), isPressed: node.isPressed && !isDisabled))
         }
+        var pressChanged: (@MainActor (Bool) -> Void)?
         if styled != nil {
+            props.tracksPresses = true
+            pressChanged = { [weak node] isPressed in
+                guard let node, node.isPressed != isPressed else { return }
+                node.isPressed = isPressed
+                node.markDirty()
+            }
             // The style draws the button; the native one only takes the clicks, keys and focus.
             props.accessibilityLabel = props.accessibilityLabel ?? title
             props.title = nil
@@ -355,7 +362,8 @@ public struct Button<LabelView: View>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
-            action: combinedAction
+            action: combinedAction,
+            boolChanged: pressChanged
         )
         if let styled {
             var labelEnvironment = environment
@@ -431,7 +439,8 @@ public struct Toggle<LabelView: View>: _BuiltinView {
             return
         }
         var props = WidgetProperties()
-        props.title = title
+        let hidesLabel = modifiers.labelsHidden ?? environment.inheritedStyles.labelsHidden == true
+        props.title = hidesLabel && customLabel != nil ? _labelText(of: customLabel) : title
         props.isOn = isOn.wrappedValue
         modifiers.applying(to: &props, environment: environment)
         let binding = isOn
@@ -442,7 +451,7 @@ public struct Toggle<LabelView: View>: _BuiltinView {
                 binding.wrappedValue = newValue
             }
         )
-        if let customLabel {
+        if !hidesLabel, let customLabel {
             let childID = node.identity.appending(.slot(0))
             let childNode = reconciler.reconcile(
                 view: customLabel,
@@ -457,13 +466,20 @@ public struct Toggle<LabelView: View>: _BuiltinView {
     }
 }
 
+/// The words of a label that isn't shown.
+func _labelText(of label: (some View)?) -> String {
+    (label as? any _LabelDescriptorProvider)?._extractLabel().title ?? ""
+}
+
 // MARK: - TextField
 
 public struct TextField: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let placeholder: String
+    public internal(set) var placeholder: String
+    /// The title, if a prompt is shown in its place.
+    var promptTitle: String?
     public let isMultiline: Bool
     private let text: Binding<String>
 
@@ -476,6 +492,7 @@ public struct TextField: _BuiltinView {
     @_disfavoredOverload
     nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
         self.placeholder = prompt?.content ?? title
+        if prompt != nil { self.promptTitle = title }
         self.isMultiline = false
         self.text = text
     }
@@ -489,6 +506,7 @@ public struct TextField: _BuiltinView {
     @_disfavoredOverload
     nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?, axis: Axis) {
         self.placeholder = prompt?.content ?? title
+        if prompt != nil { self.promptTitle = title }
         self.isMultiline = (axis == .vertical)
         self.text = text
     }
@@ -502,6 +520,7 @@ public struct TextField: _BuiltinView {
         let built = label()
         if let prompt {
             self.placeholder = prompt.content
+            self.promptTitle = (built as? Text)?.content
         } else if let textLabel = built as? Text {
             self.placeholder = textLabel.content
         } else {
@@ -519,6 +538,7 @@ public struct TextField: _BuiltinView {
         prompt: Text? = nil
     ) where F.FormatOutput == String {
         self.placeholder = prompt?.content ?? title
+        if prompt != nil { self.promptTitle = title }
         self.isMultiline = false
         nonisolated(unsafe) let fmt = format
         self.text = Binding<String>(
@@ -539,6 +559,7 @@ public struct TextField: _BuiltinView {
         prompt: Text? = nil
     ) where F.FormatOutput == String {
         self.placeholder = prompt?.content ?? title
+        if prompt != nil { self.promptTitle = title }
         self.isMultiline = false
         nonisolated(unsafe) let fmt = format
         self.text = Binding<String>(

@@ -26,7 +26,7 @@ public final class Reconciler {
     /// The states of rows that are too far away to be built.
     private var waitingStates: [ViewIdentity: (viewTypeID: ObjectIdentifier, states: [Int: AnyObject])] = [:]
     /// While such rows are unmounted: the views whose state was kept.
-    private var keptIdentities: [ViewIdentity]?
+    private(set) var keptIdentities: [ViewIdentity]?
     private var flushAfterBatch = false
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
@@ -294,6 +294,9 @@ public final class Reconciler {
                 case .trailing: .trailing
                 }
                 backend.scrollIntoView(content, anchor: anchor)
+            case .point:
+                guard let content = node.scrollContentHandle(atEnd: false) else { continue }
+                backend.scrollIntoView(content, anchor: request.anchor)
             }
         }
     }
@@ -376,7 +379,7 @@ public final class Reconciler {
     }
 
     private func syncRootWidget() {
-        let nextRoot = rootNode?.collectWidgetHandles().first
+        let nextRoot = rootNode.flatMap { handlesAsOne(of: $0).first }
         if nextRoot != lastRootHandle {
             lastRootHandle = nextRoot
             backend.setRoot(nextRoot)
@@ -397,7 +400,11 @@ public final class Reconciler {
         defer { Self.bindingReader = outer }
         let nodeID = node.nodeID
         let queue = observationQueue
-        return ObservationBridge.track(read, onChange: { [weak self] in
+        let locale = node.environment.locale == Localization.locale ? nil : node.environment.locale
+        let localized = { @MainActor in
+            locale == Localization.viewLocale ? read() : Localization.$viewLocale.withValue(locale) { read() }
+        }
+        return ObservationBridge.track(localized, onChange: { [weak self] in
             queue.markDirty(nodeID, transaction: AnimationContext.transactionHere)
             Task { @MainActor [weak self] in
                 self?.scheduleFlushIfNeeded()
@@ -411,6 +418,10 @@ public final class Reconciler {
         let outer = Self.bindingReader
         Self.bindingReader = node
         defer { Self.bindingReader = outer }
+        if environment.isFormRow, let row = view as? any (_FormRow & View) {
+            row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
+            return
+        }
         view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
     }
 
@@ -639,6 +650,17 @@ public final class Reconciler {
                 descriptor.properties.color = own.foregroundColor ?? .primary
             }
         }
+        if let style = node.environment.backgroundStyleColor {
+            // `.background` as a style means the one that was set.
+            func styled(_ color: ColorValue?) -> ColorValue? {
+                guard let color, color.semantic == .background else { return color }
+                var style = style
+                style.opacity *= color.opacity
+                return style
+            }
+            descriptor.properties.backgroundColor = styled(descriptor.properties.backgroundColor)
+            if descriptor.kind == .shape { descriptor.properties.color = styled(descriptor.properties.color) }
+        }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
         let handle: WidgetHandle
@@ -651,10 +673,13 @@ public final class Reconciler {
                 if isMoved { propagateChildAttachmentUpward(from: node) }
             }
         } else {
-            if descriptor.properties.transitionName != nil, descriptor.properties.animationName == nil, !transaction.disablesAnimations {
+            if backend.showsTransitionFrames {
+                if let entrance = entrance(of: node, descriptor) { animator.start(entrance, of: node) }
+            } else if descriptor.properties.transitionName != nil, descriptor.properties.animationName == nil,
+                      !transaction.disablesAnimations {
                 descriptor.properties.animationName = transaction.animation?.name
             }
-            handle = backend.createWidget(descriptor)
+            handle = backend.createWidget(animator.passing(node, descriptor))
             node.widgetHandle = handle
             node.lastDescriptor = descriptor
         }
@@ -667,6 +692,16 @@ public final class Reconciler {
         if focusChanged == nil, descriptor.properties.isFocused != nil {
             // Any view can be `.focused`, not only a text field.
             focusChanged = sequence(first: node, next: \.parent).lazy.compactMap(\.focusHandler).first
+        }
+        let isTextInput = [.textField, .secureField, .textEditor].contains(descriptor.kind)
+        if isTextInput || focusChanged != nil, FocusedValuesStore.shared.hasOffers {
+            let own = focusChanged
+            focusChanged = { [weak node] isFocused in
+                own?(isFocused)
+                guard isFocused, let node else { return }
+                let offering = sequence(first: node, next: \.parent).filter(\.offersFocusedValue)
+                if !offering.isEmpty { FocusedValuesStore.shared.gainedFocus(in: offering) }
+            }
         }
         backend.setFocusChanged(batching(focusChanged), for: handle)
         backend.setSelectionChanged(batching(selectionChanged), for: handle)
@@ -698,13 +733,57 @@ public final class Reconciler {
         syncNativeChildren(of: containerNode)
     }
 
+    /// The widget of what goes in a place for one view, such as a window, a sheet or a column. As in
+    /// SwiftUI, several views there are stacked.
+    private func handlesAsOne(of node: ViewNode) -> [WidgetHandle] {
+        let handles = node.collectWidgetHandles()
+        guard handles.count > 1 else {
+            if let stack = node.stackHandle {
+                backend.setChildren([], of: stack)
+                backend.destroyWidget(stack)
+                node.stackHandle = nil
+                node.lastStackedHandles = []
+            }
+            return handles
+        }
+        let stack: WidgetHandle
+        if let existing = node.stackHandle {
+            stack = existing
+        } else {
+            var props = WidgetProperties()
+            props.horizontalAlignment = .center
+            props.spacing = 8
+            stack = backend.createWidget(WidgetDescriptor(kind: .vStack, properties: props))
+            node.stackHandle = stack
+        }
+        if node.lastStackedHandles != handles {
+            backend.setChildren(handles, of: stack)
+            node.lastStackedHandles = handles
+        }
+        return [stack]
+    }
+
+    /// How many of the children, from the first, may be several widgets. Hosts tell the others
+    /// apart by their places.
+    private func childrenWithSeveralWidgets(in container: ViewNode) -> Int {
+        switch container.lastDescriptor?.kind {
+        case .navigationStack, .navigationSplitView, .inspector: 0
+        case .tabView: container.presentedChildren == nil ? .max : 0 // without tabs, each view is a page
+        case .sheet, .popover: 1
+        default: .max
+        }
+    }
+
     func syncNativeChildren(of containerNode: ViewNode) {
         guard let handle = containerNode.widgetHandle else { return }
-        let childNodes = containerNode.presentedChildren ?? containerNode.children
-        var childHandles = childNodes.flatMap { $0.collectWidgetHandles() }
-        if containerNode.isAttachedPresentation, let attached = childNodes.first {
+        containerNode.hasShownChildren = true
+        let childNodes = containerNode.shownChildren
+        let several = childrenWithSeveralWidgets(in: containerNode)
+        var childHandles = childNodes.enumerated().flatMap { index, child in
+            if index >= several { return handlesAsOne(of: child) }
+            let handles = child.collectWidgetHandles()
             // Only the first view is inside it; the others are beside it (ViewNode).
-            childHandles = attached.collectWidgetHandles().prefix(1) + childNodes.dropFirst().flatMap { $0.collectWidgetHandles() }
+            return index == 0 && containerNode.isAttachedPresentation ? Array(handles.prefix(1)) : handles
         }
         // An overlay or background stack is sized by a child's place in it.
         if let stack = containerNode.lastDescriptor, stack.kind == .zStack, stack.properties.stackSizedBy == nil {
@@ -736,7 +815,7 @@ public final class Reconciler {
     func replaceChildren(of node: ViewNode, with newChildren: [ViewNode]) {
         let newIdentitySet = Set(newChildren.map(\.identity))
         for oldChild in node.children where !newIdentitySet.contains(oldChild.identity) {
-            unmountNode(oldChild)
+            if !letLeave(oldChild, from: node) { unmountNode(oldChild) }
         }
         node.children = newChildren
         var map: [ViewIdentity: ViewNode] = [:]
@@ -753,6 +832,9 @@ public final class Reconciler {
         let node = ViewNode(nodeID: id, identity: identity, viewTypeID: viewTypeID, reconciler: self)
         node.parent = parent
         nodesByID[id] = node
+        if let parent, let same = parent.leaving.first(where: { $0.node.identity == identity }) {
+            node.entersFrom = takeOver(from: same, of: parent)
+        }
         if !waitingStates.isEmpty, let waiting = waitingStates.removeValue(forKey: identity), waiting.viewTypeID == viewTypeID {
             node.stateBackings = waiting.states
             for case let state as any LastingState in waiting.states.values { state.attach(to: node) }
@@ -776,9 +858,10 @@ public final class Reconciler {
         node.activeTask?.cancel()
         node.activeTask = nil
         node.lastTaskID = nil
-        for child in node.children {
+        for child in node.children + node.leaving.map(\.node) {
             unmountNode(child)
         }
+        node.leaving.removeAll()
         if let onDisappear = node.onDisappear {
             node.onDisappear = nil
             onDisappear()
@@ -791,6 +874,11 @@ public final class Reconciler {
         node.children.removeAll()
         node.presentedChildren = nil
         node.childrenByIdentity.removeAll()
+        if let stack = node.stackHandle {
+            backend.destroyWidget(stack)
+            node.stackHandle = nil
+            node.lastStackedHandles = []
+        }
         if let handle = node.widgetHandle {
             backend.destroyWidget(handle)
             node.widgetHandle = nil
@@ -837,6 +925,14 @@ public struct ModifierContext {
         public var shadowY: Double?
         public var animationName: String?
         public var transitionName: String?
+        public var colorEffects: [_ColorEffect]?
+        /// For a view in a `gridRow`: how many columns it covers, its column's alignment and its own.
+        public var gridCellColumns: Int?
+        public var gridColumnAlignment: HorizontalAlignment?
+        public var gridCellAnchor: UnitPoint?
+        /// The directions in which it asks a grid for no room of its own.
+        public var gridCellUnsizedAxes: Axis.Set?
+        public var transitionTiming: _TransitionTiming?
         public var opacity: Double?
         public var isDisabled: Bool?
         public var isFocused: Bool?
@@ -867,9 +963,17 @@ public struct ModifierContext {
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
         public var listRowBackground: ColorValue?
+        public var navigationSubtitle: String?
+        public var barBackground: ColorValue?
+        public var sheetBackground: ColorValue?
+        public var sheetCornerRadius: Double?
+        public var hidesScrollBackground: Bool?
+        public var rotationX: Double?
+        public var rotationY: Double?
         var listRowIndex: Int?
         var listRowIsSelected: Bool?
         public var navigationBarHidden: Bool?
+        var hidesBackButton: Bool?
         var hasLargeTitle: Bool?
         var menuStyleName: String?
         public var sensoryFeedback: SensoryFeedbackRequest?
@@ -879,6 +983,9 @@ public struct ModifierContext {
         public var menuIndicatorHidden: Bool?
         public var scrollIndicatorsHidden: Bool?
         var scrollAnchor: UnitPoint??
+        var scrollSnap: String??
+        var blendMode: String?
+        var isScrollTargetLayout: Bool?
         public var toggleStyleName: String?
         public var textFieldStyleName: String?
         public var pickerStyleName: String?
@@ -969,6 +1076,7 @@ public struct ModifierContext {
             if let shadowY { properties.shadowY = shadowY }
             if let animationName { properties.animationName = animationName }
             if let transitionName { properties.transitionName = transitionName }
+            if let transitionTiming { properties.transitionTiming = transitionTiming }
             if let opacity { properties.opacity = opacity }
             let disabled = isDisabled ?? (!environment.isEnabled)
             if disabled {
@@ -993,9 +1101,19 @@ public struct ModifierContext {
             if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
             if let textContentType { properties.textContentType = textContentType }
             if let listRowBackground { properties.listRowBackground = listRowBackground }
+            if let blendMode { properties.blendMode = blendMode }
+            if let isScrollTargetLayout { properties.isScrollTargetLayout = isScrollTargetLayout }
+            if let navigationSubtitle { properties.navigationSubtitle = navigationSubtitle }
+            if let barBackground { properties.barBackground = barBackground }
+            if let sheetBackground { properties.sheetBackground = sheetBackground }
+            if let sheetCornerRadius { properties.sheetCornerRadius = sheetCornerRadius }
+            if let hidesScrollBackground { properties.hidesScrollBackground = hidesScrollBackground }
+            if let rotationX { properties.rotationX = rotationX }
+            if let rotationY { properties.rotationY = rotationY }
             if let listRowIndex { properties.listRowIndex = listRowIndex }
             if let listRowIsSelected { properties.listRowIsSelected = listRowIsSelected }
             if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
+            if let hidesBackButton { properties.hidesBackButton = hidesBackButton }
             if let hasLargeTitle { properties.hasLargeTitle = hasLargeTitle }
             if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
             if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
@@ -1043,6 +1161,11 @@ public struct ModifierContext {
             if let hidesWindowToolbar { properties.hidesWindowToolbar = hidesWindowToolbar }
             if let progressViewStyleName { properties.progressViewStyleName = progressViewStyleName }
             if let blurRadius { properties.blurRadius = blurRadius }
+            if let colorEffects { properties.colorEffects = colorEffects }
+            if let gridCellColumns { properties.gridCellColumns = gridCellColumns }
+            if let gridColumnAlignment { properties.gridColumnAlignment = gridColumnAlignment }
+            if let gridCellAnchor { properties.gridCellAnchor = gridCellAnchor }
+            if let gridCellUnsizedAxes { properties.gridCellUnsizedAxes = gridCellUnsizedAxes }
             if let glassEffect { properties.glassEffect = glassEffect }
             if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
             if let listRowInsets { properties.listRowInsets = listRowInsets }

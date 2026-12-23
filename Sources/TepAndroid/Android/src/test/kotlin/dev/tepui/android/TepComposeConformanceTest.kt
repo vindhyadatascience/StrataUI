@@ -2302,12 +2302,84 @@ class TepComposeConformanceTest {
     }
 
     @Test
-    fun transitionsAreReadFromTheirNames() {
-        assertEquals(TepEntrance(fromX = -1f), tepEntrance("move(leading)"))
-        assertEquals(TepEntrance(fromY = 1f, fades = true), tepEntrance("move(bottom)+opacity"))
-        assertEquals(TepEntrance(scale = 0.5f), tepEntrance("scale(0.5,0.5,0.5)"))
-        assertEquals(TepEntrance(byX = 10f, byY = -4f), tepEntrance("asymmetric(offset(10.0,-4.0),move(top)+opacity)"))
-        assertEquals(TepEntrance(), tepEntrance("identity"))
+    fun aBarShowsTheSubtitleOfItsPage() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "page", "navigationTitle": "Title", "navigationSubtitle": "Below" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val title = composeRule.onNodeWithText("Title").getUnclippedBoundsInRoot()
+        val subtitle = composeRule.onNodeWithText("Below").getUnclippedBoundsInRoot()
+        assertTrue("$title $subtitle", subtitle.top >= title.bottom - 1.dp && abs((subtitle.left - title.left).value) < 1f)
+        assertTrue(composeRule.onNodeWithText("page").getUnclippedBoundsInRoot().top >= subtitle.bottom)
+    }
+
+    @Test
+    fun aFlingGoesOnePageOn() {
+        assertEquals(0f, tepSnapPage(40f, 0f, 100, false))
+        assertEquals(100f, tepSnapPage(60f, 0f, 100, false))
+        assertEquals(100f, tepSnapPage(10f, 900f, 100, true))
+        assertEquals(100f, tepSnapPage(190f, -900f, 100, true))
+        assertEquals(7f, tepSnapPage(7f, 900f, 0, true))
+    }
+
+    @Test
+    fun columnsShareTheRoomThatNarrowOnesLeave() {
+        assertEquals(listOf(50, 100), tepShareWidth(listOf(50, 100), 300))
+        assertEquals(listOf(50, 125, 125), tepShareWidth(listOf(50, null, null), 300))
+        assertEquals(listOf(50, 150), tepShareWidth(listOf(50, 400), 200))
+        assertEquals(listOf(0, 0), tepShareWidth(listOf(50, null), -10))
+    }
+
+    @Test
+    fun aGridHasColumnsAsWideAsTheirWidestCell() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "grid", "spacing": 0, "gridHorizontalSpacing": 10, "alignment": "center_leading" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "gridRow" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", "accessibilityIdentifier": "a", "width": 100, "height": 20 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "color", "accessibilityIdentifier": "b", "width": 40, "height": 20 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "gridRow" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "color", "accessibilityIdentifier": "c", "width": 20, "height": 20 } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "color", "accessibilityIdentifier": "d", "width": 20, "height": 20, "gridColumnAlignment": "trailing" } }""",
+            """{ "op": "create", "handle": 8, "widget": { "kind": "gridRow" } }""",
+            """{ "op": "create", "handle": 9, "widget": { "kind": "color", "accessibilityIdentifier": "wide", "width": 30, "height": 20, "gridCellColumns": 2,
+                "gridCellAnchorX": 1, "gridCellAnchorY": 0 } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4] }""",
+            """{ "op": "setChildren", "handle": 5, "children": [6, 7] }""",
+            """{ "op": "setChildren", "handle": 8, "children": [9] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 5, 8] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun left(text: String) = composeRule.onNodeWithTag(text).getUnclippedBoundsInRoot().left.value
+        val start = left("a")
+        assertEquals(110f, left("b") - start, 1f)
+        assertEquals(0f, left("c") - start, 1f)
+        assertEquals("the end of the column", 130f, left("d") - start, 1f)
+        assertEquals("the end of the grid", 120f, left("wide") - start, 1f)
+    }
+
+    @Test
+    fun aLeavingViewTakesNoRoomInItsStack() {
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "leaving" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "stays" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun top(text: String) = composeRule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        val before = top("leaving")
+        assertTrue(top("stays") > before)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 2,
+                    "widget": { "kind": "text", "text": "leaving", "collapses": "vertical" } } ] }""",
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(before, top("stays"), 0.5f)
+        composeRule.onNodeWithText("leaving").assertExists()
     }
 
     @Test

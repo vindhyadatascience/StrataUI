@@ -362,11 +362,7 @@ while let header = readExactly(8) {
             let extSyntax = req["extendedTypeSyntax"] as? [String: Any]
             let extendedType = (extSyntax?["source"] as? String ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !extendedType.isEmpty {
-                expansions = ["extension \(extendedType): Animatable {}"]
-            } else {
-                expansions = []
-            }
+            expansions = extendedType.isEmpty ? [] : [expandAnimatableMacro(declaration: declSource, extendedType: extendedType)]
         } else {
             let extendedType = ((req["extendedTypeSyntax"] as? [String: Any])?["source"] as? String)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)

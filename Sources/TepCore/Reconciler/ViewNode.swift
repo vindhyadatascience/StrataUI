@@ -19,8 +19,11 @@ public final class ViewNode {
     var isGeometryReportScheduled = false
     /// Where this node's widget is in its window.
     var positionSource: PositionSource?
+    var scrollContainer: _ScrollContainer?
     /// What `.focused` does when the widget in it gets or loses the focus.
     var focusHandler: (@MainActor (Bool) -> Void)?
+    /// For a button with a style of the app.
+    var isPressed = false
     /// For a drag gesture host: the drag that is going on.
     var drag: DragProgress?
 
@@ -39,12 +42,24 @@ public final class ViewNode {
 
     /// Last child widget handles attached to `widgetHandle`.
     var lastAttachedChildHandles: [WidgetHandle] = []
+    /// A native stack around the widgets here, while there are several in a place for one.
+    var stackHandle: WidgetHandle?
+    var lastStackedHandles: [WidgetHandle] = []
 
     /// Child reconciler nodes (ordered).
     var children: [ViewNode] = []
 
     /// The children that are shown, if not all: a navigation stack keeps the pages under the top one.
     var presentedChildren: [ViewNode]?
+
+    /// Removed children that are still shown, on their way out.
+    var leaving: [LeavingView] = []
+    /// What goes on of this node's widget coming in or leaving.
+    var passage: Passage?
+    /// For a view that came back while it was leaving: how far out it was.
+    var entersFrom: Double?
+    /// Whether this widget's children were attached before.
+    var hasShownChildren = false
 
     /// Keyed child lookup for O(1) structural / `ForEach` reconciliation.
     var childrenByIdentity: [ViewIdentity: ViewNode] = [:]
@@ -61,8 +76,14 @@ public final class ViewNode {
     /// Tells "no value yet" from an observed `nil`.
     var hasObservedValue = false
 
+    /// Set for `.focusedValue`, which wants to know when the focus comes into it.
+    var offersFocusedValue = false
+
     /// Upward preference values emitted by `.preference(key:value:)` on this node.
     var preferences: [ObjectIdentifier: Any] = [:]
+
+    /// What `.transformPreference` on this node does to the values from inside it, by key.
+    var preferenceChanges: [ObjectIdentifier: Any] = [:]
 
     /// Set by views that read the preferences of what is in them: called after something inside was
     /// updated on its own.
@@ -135,6 +156,6 @@ public final class ViewNode {
     /// The outermost nodes here that have a widget.
     func collectWidgetNodes() -> [ViewNode] {
         if widgetHandle != nil { return [self] + viewsBesideAttached }
-        return (presentedChildren ?? children).flatMap { $0.collectWidgetNodes() }
+        return shownChildren.flatMap { $0.collectWidgetNodes() }
     }
 }

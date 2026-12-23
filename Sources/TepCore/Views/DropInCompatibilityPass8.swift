@@ -159,10 +159,12 @@ public extension View {
         sheet(item: item, onDismiss: onDismiss, content: content)
     }
 
-    nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> Self {
-        _ = hidesBackButton
+    /// The page has no Back button. The system's Back on Android, and Escape on Linux, still go back.
+    nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> ModifierView<Self> {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.hidesBackButton = hidesBackButton }
     }
 
     nonisolated func navigationBarHidden(_ hidden: Bool) -> ModifierView<Self> {
@@ -173,42 +175,15 @@ public extension View {
         ModifierView(content: self) { if mode != .automatic { $0.hasLargeTitle = mode == .large } }
     }
 
-    nonisolated func imageScale(_ scale: Image.Scale) -> Self {
-        _ = scale
-        _hasNoEffectYet()
-        return self
-    }
-
     nonisolated func layoutPriority(_ value: Double) -> ModifierView<Self> {
         ModifierView(content: self) { $0.layoutPriority = value }
     }
 
-    nonisolated func redacted(reason: RedactionReasons) -> Self {
-        _ = reason
+    nonisolated func tableColumnHeaders(_ visibility: Visibility) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func unredacted() -> Self {
-        self
-    }
-
-    nonisolated func privacySensitive(_ sensitive: Bool = true) -> Self {
-        _ = sensitive
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func selectionDisabled(_ isDisabled: Bool = true) -> Self {
-        _ = isDisabled
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func tableColumnHeaders(_ visibility: Visibility) -> Self {
-        _ = visibility
-        _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.hidesColumnHeaders) { $0 = visibility == .hidden }
     }
 
     nonisolated func tableStyle<S: TableStyle>(_ style: S) -> Self {
@@ -226,35 +201,6 @@ public extension View {
     nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> ModifierView<Self> {
         _ = opaque
         return ModifierView(content: self) { $0.blurRadius = max(0, Double(radius)) }
-    }
-
-    nonisolated func grayscale(_ amount: Double) -> Self {
-        _ = amount
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func brightness(_ amount: Double) -> Self {
-        _ = amount
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func contrast(_ amount: Double) -> Self {
-        _ = amount
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func saturation(_ amount: Double) -> Self {
-        _ = amount
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func colorInvert() -> Self {
-        _hasNoEffectYet()
-        return self
     }
 
     nonisolated func compositingGroup() -> Self {
@@ -292,10 +238,9 @@ public extension View {
         return self
     }
 
-    nonisolated func backgroundStyle<S: ShapeStyle>(_ style: S) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
+    /// What `.background` as a style is in this view: of a gradient, its first color.
+    nonisolated func backgroundStyle<S: ShapeStyle>(_ style: S) -> some View {
+        transformEnvironment(\.backgroundStyleColor) { $0 = style.resolvedColorValue }
     }
 
     @_disfavoredOverload
@@ -318,12 +263,6 @@ public extension View {
         return self
     }
 
-    nonisolated func defaultFocus<Value: Hashable>(_ binding: FocusState<Value>.Binding, _ value: Value) -> Self {
-        _ = (binding, value)
-        _hasNoEffectYet()
-        return self
-    }
-
     nonisolated func focusSection() -> Self {
         _hasNoEffectYet()
         return self
@@ -335,17 +274,6 @@ public extension View {
         return self
     }
 
-    nonisolated func presentationBackground<S: ShapeStyle>(_ style: S) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func presentationCornerRadius(_ radius: CGFloat?) -> Self {
-        _ = radius
-        _hasNoEffectYet()
-        return self
-    }
 }
 
 public extension Scene {

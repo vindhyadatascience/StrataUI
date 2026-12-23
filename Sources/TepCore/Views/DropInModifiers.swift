@@ -112,9 +112,16 @@ public struct AnyTransition: Equatable, Hashable, Sendable {
     public static let scale = AnyTransition(name: "scale")
     public static let identity = AnyTransition(name: "identity")
 
+    var timing: _TransitionTiming?
+
+    nonisolated init(name: String, timing: _TransitionTiming? = nil) {
+        self.name = name
+        self.timing = timing
+    }
+
+    /// Animates the transition with this and not with the animation of the update.
     nonisolated public func animation(_ animation: Animation?) -> AnyTransition {
-        _ = animation
-        return self
+        AnyTransition(name: name, timing: animation.map { _TransitionTiming(insertion: $0, removal: $0) })
     }
 }
 
@@ -247,6 +254,7 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
 
     let content: Content
     let taskID: ID
+    var priority: TaskPriority?
     let action: @MainActor () async -> Void
 
     func _reconcile(
@@ -265,7 +273,7 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
-        guard !reconciler.isMeasurementProbe else { return }
+        guard !reconciler.isMeasurementProbe, !environment.isPageCovered else { return }
 
         let sameAsPrevious = node.lastTaskIDEquals?(taskID) ?? false
         if !sameAsPrevious {
@@ -277,7 +285,7 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
                 return typed == capturedID
             }
             let taskAction = action
-            node.activeTask = Task { @MainActor in
+            node.activeTask = Task(priority: priority) { @MainActor in
                 await taskAction()
                 PreferencesChangeHub.shared.noticeDirectWrites()
             }
@@ -357,11 +365,8 @@ public extension View {
         ModifierView(content: self) { $0.cornerRadius = Double(radius) }
     }
 
-    func clipShape<S: Shape>(_ shape: S) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.cornerRadius = shape.shapeCornerRadius
-            if ["circle", "ellipse"].contains(shape.shapeKind) { $0.clipShapeKind = shape.shapeKind }
-        }
+    func clipShape<S: Shape>(_ shape: S) -> _ClipShapeView<Self, S> {
+        _ClipShapeView(content: self, shape: shape)
     }
 
     func overlay<Overlay: View>(
@@ -379,6 +384,18 @@ public extension View {
 
     func task(_ action: @escaping @MainActor () async -> Void) -> TaskModifierView<Self, Int> {
         TaskModifierView(content: self, taskID: 0, action: action)
+    }
+
+    func task(priority: TaskPriority, _ action: @escaping @MainActor () async -> Void) -> TaskModifierView<Self, Int> {
+        TaskModifierView(content: self, taskID: 0, priority: priority, action: action)
+    }
+
+    func task<ID: Equatable>(
+        id value: ID,
+        priority: TaskPriority,
+        _ action: @escaping @MainActor () async -> Void
+    ) -> TaskModifierView<Self, ID> {
+        TaskModifierView(content: self, taskID: value, priority: priority, action: action)
     }
 
     func task<ID: Equatable>(

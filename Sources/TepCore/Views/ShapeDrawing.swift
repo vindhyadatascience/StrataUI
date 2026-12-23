@@ -83,6 +83,87 @@ extension Shape {
     }
 }
 
+/// `.clipShape`: a native box clips to round corners; other outlines are sent at the size that the
+/// view was laid out at.
+public struct _ClipShapeView<Content: View, S: Shape>: _BuiltinView, Animatable {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+    nonisolated(unsafe) var shape: S
+
+    nonisolated public var animatableData: S.AnimatableData {
+        get { shape.animatableData }
+        set { shape.animatableData = newValue }
+    }
+
+    func _reconcile(
+        into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) {
+        let kind = shape.shapeKind
+        let isPath = shape is Path || shape.isDrawn(in: nil) || (kind == "circle" && !reconciler.backend.clipsToCircles)
+        if isPath {
+            ModifierView(content: _PathClipView(content: content, shape: shape)) { $0.clipShapeKind = "custom" }
+                ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        } else {
+            ModifierView(content: content) {
+                $0.cornerRadius = shape.shapeCornerRadius
+                if ["circle", "ellipse"].contains(kind) { $0.clipShapeKind = kind }
+            }
+            ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        }
+    }
+}
+
+/// A group that reports its size and draws its view inside an outline of that size.
+struct _PathClipView<Content: View, S: Shape>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+    nonisolated(unsafe) let shape: S
+
+    func _reconcile(
+        into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.gestureKind = "geometry"
+        var own = modifiers
+        own.clipShapeKind = nil
+        own.applying(to: &props, environment: environment)
+        // For hosts that don't clip to paths.
+        props.cornerRadius = shape.shapeCornerRadius
+        if let size = node.laidOutSize {
+            props.clipPath = shape.path(in: CGRect(x: 0, y: 0, width: size.width, height: size.height)).elements
+        }
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            geometryChanged: { [weak node] size in
+                guard let node, node.laidOutSize != size else { return }
+                node.laidOutSize = size
+                node.markDirty()
+            }
+        )
+        let childID = node.identity.appending(.slot(0))
+        let child = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        reconciler.attachChildren([child], to: node)
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+    }
+}
+
 /// Part of a shape's outline.
 public struct _TrimmedShape<Base: Shape>: Shape {
     nonisolated(unsafe) var base: Base

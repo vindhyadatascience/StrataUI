@@ -15,7 +15,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 119 | 6 | 40 |
-| Linux | 90 | 47 | 28 |
+| Linux | 94 | 45 | 26 |
 | Windows | 91 | 32 | 42 |
 | Android | 142 | 13 | 10 |
 
@@ -33,10 +33,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
 | `@FocusedValue` | all | a value is there even when its view has no focus (strata-y3n) |
 | `@FocusedBinding` | all | a value is there even when its view has no focus (strata-y3n) |
-| `ZStack` | all | a view put before the others replaces the native views behind it (state is kept) |
-| `List` | Linux | End and Page Down can't reach rows that aren't built yet |
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
-| `Form` | all | forms are always grouped: .formStyle(.columns) looks the same |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
 | `Menu` | Windows | .buttonStyle(.borderedProminent) changes nothing for menus |
 | `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
@@ -50,9 +47,9 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.transition / AnyTransition` | Android | views that go away do so at once (strata-8st) |
 | `.visualEffect / .scrollTransition` | all | .scrollTransition does nothing (strata-auz) |
-| `ImageRenderer` | all | the image is blank (strata-q94) |
-| `.clipShape / .cornerRadius` | all | an app's own shape doesn't clip (strata-4tg) |
-| `.clipShape / .cornerRadius` | Linux | Circle() clips to a pill unless the view is square (strata-4tg) |
+| `ImageRenderer` | Android | the image is nil (strata-q94) |
+| `ImageRenderer` | Windows | the image is nil (strata-q94) |
+| `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-4tg) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-4tg) |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
 | `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
@@ -132,7 +129,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | --- | --- | --- | --- |
 | `VStack` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `HStack` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ZStack` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
+| `ZStack` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Spacer` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Divider` | untested | 🟡 shown | ✅ works | ✅ works |
 | `Grid` | untested | ✅ works | ✅ works | ✅ works |
@@ -160,11 +157,11 @@ Files that import something TepUI has no replacement for are left out, and count
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `List` | ✅ works | ✅ works (gap) | ✅ works | ✅ works |
+| `List` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ForEach` | ✅ works | ✅ works | untested | ✅ works |
 | `ScrollView` | untested (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Form` | untested (gap) | 🟡 shown (gap) | ✅ works (gap) | ✅ works (gap) |
+| `Form` | untested | 🟡 shown | ✅ works | ✅ works |
 | `Section` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `Group` | ✅ works | untested | untested | ✅ works |
 | `GroupBox` | untested | 🟡 shown | ✅ works | 🟡 shown |
@@ -240,8 +237,8 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | --- | --- | --- | --- |
 | `Image` | ✅ works | ✅ works (gap) | ✅ works | ✅ works |
 | `AsyncImage` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
-| `Color` | untested | 🟡 shown | ✅ works | ✅ works |
-| `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `Color` | untested | ✅ works | ✅ works | ✅ works |
+| `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LinearGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `RadialGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `AngularGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
@@ -253,7 +250,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.matchedGeometryEffect` | untested | 🟡 shown | 🟡 shown | ✅ works |
 | `.visualEffect / .scrollTransition` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
-| `ImageRenderer` | ✅ works (gap) | untested (gap) | untested (gap) | untested (gap) |
+| `ImageRenderer` | ✅ works | ✅ works | untested (gap) | untested (gap) |
 
 ### Styling & Modifiers
 
@@ -263,7 +260,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.foregroundStyle / .foregroundColor` | untested | 🟡 shown | ✅ works | ✅ works |
 | `.tint` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.opacity` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `.clipShape / .cornerRadius` | ✅ works (gap) | untested (gap) | ✅ works (gap) | ✅ works (gap) |
+| `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.border` | 🟡 shown | untested | untested | ✅ works |
 | `.shadow` | untested | 🟡 shown | ✅ works | ✅ works |
 | `.buttonStyle / ButtonStyle` | ✅ works | untested | ✅ works | ✅ works |

@@ -334,6 +334,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         let shownColumns = columns.filter { $0.isVisible(in: customization) }
         var props = WidgetProperties()
         props.columnTitles = shownColumns.map(\.title)
+        if environment.hidesColumnHeaders { props.hidesColumnHeaders = true }
         props.tableColumnWidths = shownColumns.map { $0.width ?? 0 }
         props.tableColumnMinWidths = shownColumns.map { $0.minWidth ?? 0 }
         if columnCustomization != nil {

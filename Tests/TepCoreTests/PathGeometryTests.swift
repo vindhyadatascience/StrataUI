@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import TepAndroid
 @testable import TepCore
 
 /// The expected values are what Apple's SwiftUI gives.
@@ -163,6 +164,31 @@ struct ShapeDrawingTests {
         else { Issue.record("no circle"); return }
         #expect(r.size.width == 40 && r.size.height == 40 && r.origin.x == 10)
         #expect(commands(Circle().fill(.red).frame(width: 40, height: 40)).isEmpty, "a native round box will do")
+    }
+
+    @Test("clipShape sends the outline of an app's own shape, at the size that the view gets")
+    func clip() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(
+            Text("t").padding(3).clipShape(Triangle()).padding(5).background(.blue)
+        )
+        func host() throws -> WidgetDescriptor {
+            try #require(backend.findWidgets(where: { $0.descriptor.properties.gestureKind == "geometry" }).first).descriptor
+        }
+        let handle = try #require(backend.findWidgets(where: { $0.descriptor.properties.gestureKind == "geometry" }).first).handle
+        #expect(try host().properties.clipPath == nil)
+        backend.layOut(handle, size: CGSize(width: 80, height: 40))
+        #expect(try host().properties.clipPath?.first == .move(to: LayoutPoint(x: 40, y: 0)))
+        backend.layOut(handle, size: CGSize(width: 20, height: 40))
+        #expect(try host().properties.clipPath?.first == .move(to: LayoutPoint(x: 10, y: 0)))
+        // What is inside is clipped, what is outside isn't.
+        #expect(try host().properties.padding == nil && host().properties.backgroundColor == nil)
+        #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "t" }).first?.descriptor.properties.padding?.top == 3)
+        #expect(backend.findWidgets(where: { $0.descriptor.properties.backgroundColor != nil }).first?.descriptor.properties.padding?.top == 5)
+        let json = String(decoding: try JSONEncoder().encode(WireWidgetPayload(descriptor: host())), as: UTF8.self)
+        #expect(json.contains(#""clipPath":["#))
+        withExtendedLifetime(reconciler) {}
     }
 
     @Test("A shape without a fill has the foreground color")

@@ -12,6 +12,11 @@ struct Screens: View {
         case "dates": DatesScreen()
         case "state": StateScreen()
         case "lists": ListsScreen()
+        case "picks": PicksScreen()
+        case "places": PlacesScreen()
+        case "layers": LayersScreen()
+        case "form": FormScreen()
+        case "several": SeveralScreen()
         case "covers": CoversScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
@@ -22,6 +27,7 @@ struct Screens: View {
         case "effects": EffectsScreen()
         case "styles": StylesScreen()
         case "drawing": DrawingScreen()
+        case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
         case "motion": MotionScreen()
         default: Text(verbatim: "no screen \(name)")
@@ -148,6 +154,106 @@ private struct FromEnvironment: View {
     var body: some View { Text(verbatim: "environment \(old.count)") }
 }
 
+/// Several views without a stack around them, in the window and in a sheet.
+private struct SeveralScreen: View {
+    @State private var showsMore = false
+    @State private var showsSheet = false
+
+    var body: some View {
+        Button("Toggle more") { showsMore.toggle() }
+            .sheet(isPresented: $showsSheet) {
+                Text(verbatim: "sheet one")
+                Text(verbatim: "sheet two")
+            }
+        if showsMore {
+            Text(verbatim: "second view")
+            Button("Open sheet") { showsSheet = true }
+        }
+    }
+}
+
+private struct FormScreen: View {
+    @State private var name = "Ada"
+    @State private var color = "Red"
+    @State private var hasSounds = true
+
+    var body: some View {
+        VStack {
+        Form {
+            TextField("Name", text: $name)
+            Section("Look") {
+                Picker("Main color", selection: $color) { Text("Red").tag("Red"); Text("Blue").tag("Blue") }
+                LabeledContent("Version", value: "1.2")
+                Toggle("Sounds", isOn: $hasSounds)
+                Toggle(isOn: $hasSounds) { Label("Built label", systemImage: "star") }
+            }
+            Button("Save changes") {}
+        }
+        .formStyle(.columns)
+        .padding()
+        HStack {
+            Toggle("Hidden toggle", isOn: $hasSounds)
+            Stepper("Hidden stepper", value: .constant(1))
+        }
+        .labelsHidden()
+        }
+    }
+}
+
+/// Typing puts a view under the field.
+private struct LayersScreen: View {
+    @State private var text = ""
+
+    var body: some View {
+        ZStack {
+            if !text.isEmpty { Text("below").offset(y: -120) }
+            TextField("Layered", text: $text)
+            Text(verbatim: "typed \(text)").offset(y: 120)
+        }
+    }
+}
+
+private struct PlacesScreen: View {
+    @State private var line: Int?
+    @State private var place = ScrollPosition()
+    @State private var offset = 0
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "line \(line ?? -1)")
+            Text(verbatim: "place \(place.viewID(type: Int.self) ?? -1) by \(place.isPositionedByUser ? "user" : "app") at \(offset)")
+            HStack {
+                Button("Line 60") { line = 60 }
+                Button("Point 500") { place.scrollTo(y: 500) }
+            }
+            ScrollView {
+                LazyVStack(spacing: 0) { ForEach(0..<100) { Text(verbatim: "a\($0)").frame(height: 40) } }.scrollTargetLayout()
+            }
+            .scrollPosition(id: $line)
+            ScrollView {
+                VStack(spacing: 0) { ForEach(0..<100) { Text(verbatim: "b\($0)").frame(height: 40) } }.scrollTargetLayout()
+            }
+            .scrollPosition($place)
+            .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.y.rounded()) }) { _, new in offset = new }
+        }
+    }
+}
+
+private struct PicksScreen: View {
+    @State private var picks: Set<Int> = [1]
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "picks \(picks.sorted())")
+            List(selection: $picks) {
+                Text("One").tag(1)
+                Text("Two").tag(2)
+                Section("More") { Text("Three").tag(3) }
+            }
+        }
+    }
+}
+
 private struct ListsScreen: View {
     @State private var rows = ["Ada", "Ben", "Cy"]
     @State private var action = "none"
@@ -234,7 +340,9 @@ private struct PathsScreen: View {
                 Button("Go deep") { path.append(1); path.append("two") }
                 NavigationLink("By value", value: 3)
             }
-            .navigationDestination(for: Int.self) { Text(verbatim: "number \($0)") }
+            .navigationDestination(for: Int.self) { number in
+                Text(verbatim: "number \(number)").navigationBarBackButtonHidden(number == 3)
+            }
             .navigationDestination(for: String.self) { word in
                 VStack {
                     Text(verbatim: "word \(word)")
@@ -262,7 +370,8 @@ private struct Shout: ViewModifier {
 
 private struct WideButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.frame(width: 200, height: 60).background(Color(red: 1, green: 0, blue: 0))
+        configuration.label.frame(width: 200, height: 60)
+            .background(configuration.isPressed ? Color(red: 0, green: 0, blue: 1) : Color(red: 1, green: 0, blue: 0))
     }
 }
 
@@ -360,7 +469,7 @@ private struct EffectsScreen: View {
     var body: some View {
         VStack(spacing: 8) {
             Text(verbatim: "page \(page)")
-            Button("Show") { withAnimation(.linear(duration: 10)) { shows = true } }
+            Button("Show") { withAnimation(.linear(duration: 10)) { shows.toggle() } }
             Button("Match") { withAnimation(.linear(duration: 10)) { moved = true } }
             Color.white.frame(width: 300, height: 30).overlay(alignment: .leading) {
                 if shows { red.frame(width: 300, height: 30).transition(.move(edge: .leading)) }
@@ -435,6 +544,37 @@ private struct Triangle: Shape {
     }
 }
 
+private struct ScrollingScreen: View {
+    @State private var offset = 0
+    @State private var height = 0
+    @State private var across = 0
+    @State private var isTopVisible = false
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "scrolled \(offset) of \(height)")
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) { ForEach(0..<20) { Text(verbatim: "tile \($0)").frame(width: 100, height: 40) } }.scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.x.rounded()) }) { _, new in across = new }
+            Text(verbatim: "across \(across) top \(isTopVisible)")
+            Text("stars").accessibilityRepresentation { Text("three of five stars") }
+            ScrollView {
+                LazyVStack(spacing: 0) { ForEach(0..<100) { line in
+                        Text(verbatim: "line \(line)").frame(height: 40)
+                            .scrollTransition { effect, phase in effect.scaleEffect(phase.isIdentity ? 1 : 0.5) }
+                            .onScrollVisibilityChange { if line == 0 { isTopVisible = $0 } }
+                    } }
+            }
+            .onScrollGeometryChange(for: CGRect.self, of: { CGRect(origin: $0.contentOffset, size: $0.contentSize) }) { _, new in
+                offset = Int(new.minY)
+                height = Int(new.height)
+            }
+        }
+    }
+}
+
 private struct DrawingScreen: View {
     private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
 
@@ -481,8 +621,28 @@ private struct DrawingScreen: View {
                 .fill(red).swatch("slice")
                 red.frame(width: 30, height: 10).rotationEffect(.degrees(90), anchor: .topLeading).swatch("turned")
                 Circle().fill(blue).swatch("circle")
-                Color.white.swatch("blank")
+                red.clipShape(Triangle()).swatch("cut")
             }
+            HStack {
+                red.mask(alignment: .leading) { Rectangle().frame(width: 30, height: 40) }.swatch("mask")
+                red.colorInvert().swatch("inverted")
+                ZStack { Color(red: 0, green: 1, blue: 1); Color(red: 1, green: 0, blue: 1).blendMode(.multiply) }.swatch("blended")
+            }
+            HStack {
+                red.grayscale(1).swatch("gray")
+                Text(verbatim: "XXXXXXXX").redacted(reason: .placeholder).swatch("redacted")
+                Color.white.frame(width: 60, height: 40).overlay(alignment: .leading) {
+                    red.frame(width: 20, height: 40).alignmentGuide(.leading) { $0.width - 60 }
+                }
+                .swatch("guided")
+                red.frame(width: 60, height: 30).rotation3DEffect(.degrees(70), axis: (x: 0, y: 1, z: 0)).swatch("spun")
+            }
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow { red.frame(width: 160, height: 12); red.frame(width: 40, height: 12) }
+                GridRow { red.frame(width: 40, height: 12); blue.frame(width: 20, height: 12).gridColumnAlignment(.trailing) }
+                GridRow { blue.frame(width: 40, height: 12).gridCellColumns(2).gridCellAnchor(.trailing) }
+            }
+            .accessibilityElement().accessibilityLabel("grid")
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(verbatim: "tenths \(Int(context.date.timeIntervalSince1970 * 10) % 10000)")
             }

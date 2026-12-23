@@ -1342,12 +1342,6 @@ public extension View {
         return ModifierView(content: self) { $0.progressViewStyleName = styleName }
     }
 
-    /// Forms are always grouped: `.columns` looks like `.grouped`.
-    nonisolated func formStyle(_ style: FormStyleDescriptor) -> Self {
-        _ = style
-        return self
-    }
-
     /// Draws the view over its siblings in a `ZStack` with a lower value.
     func zIndex(_ value: Double) -> ModifierView<Self> {
         ModifierView(content: self) { $0.zIndex = value }
@@ -1435,13 +1429,13 @@ public extension View {
         ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
-    /// Only colors are drawn, and only on Android so far.
+    /// Only colors are drawn, on Android and Linux.
     func listRowBackground<V: View>(_ view: V?) -> ModifierView<Self> {
         let color = (view as? Color)?.value
-        #if os(Android)
-        if view != nil, color == nil { _hasNoEffectYet() }
-        #else
+        #if os(Windows)
         _hasNoEffectYet()
+        #else
+        if view != nil, color == nil { _hasNoEffectYet() }
         #endif
         return ModifierView(content: self) { $0.listRowBackground = color }
     }
@@ -1562,24 +1556,6 @@ public extension View {
         return GeometryChangeModifierView(content: self, transform: transform, action: action)
     }
 
-    nonisolated func alignmentGuide(
-        _ g: HorizontalAlignment,
-        computeValue: @escaping (ViewDimensions) -> CGFloat
-    ) -> Self {
-        _ = (g, computeValue)
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func alignmentGuide(
-        _ g: VerticalAlignment,
-        computeValue: @escaping (ViewDimensions) -> CGFloat
-    ) -> Self {
-        _ = (g, computeValue)
-        _hasNoEffectYet()
-        return self
-    }
-
     func focusedSceneValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> FocusedValueModifierView<Self, T> {
         FocusedValueModifierView(content: self, keyPath: keyPath, value: value)
     }
@@ -1658,12 +1634,6 @@ public enum WindowResizability: String, Equatable, Hashable, Sendable {
 }
 
 public extension Scene {
-    func windowResizability(_ resizability: WindowResizability) -> Self {
-        _ = resizability
-        _hasNoEffectYet()
-        return self
-    }
-
     func handlesExternalEvents(matching conditions: Set<String>) -> Self {
         _ = conditions
         return self
@@ -1688,11 +1658,15 @@ public extension AnyTransition {
     }
 
     static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition {
-        AnyTransition(name: "asymmetric(\(insertion.name),\(removal.name))")
+        AnyTransition(
+            name: "asymmetric(\(insertion.name),\(removal.name))",
+            timing: insertion.timing == nil && removal.timing == nil
+                ? nil : _TransitionTiming(insertion: insertion.timing?.insertion, removal: removal.timing?.removal)
+        )
     }
 
     func combined(with other: AnyTransition) -> AnyTransition {
-        AnyTransition(name: "\(name)+\(other.name)")
+        AnyTransition(name: "\(name)+\(other.name)", timing: timing ?? other.timing)
     }
 }
 
@@ -1910,13 +1884,7 @@ public struct LabeledContent<LabelView: View, Content: View>: View {
         self.content = content()
     }
 
-    public var body: some View {
-        HStack(spacing: 8) {
-            label
-            Spacer()
-            content
-        }
-    }
+    public var body: some View { _LabeledContentBody(label: label, content: content) }
 }
 
 // MARK: - ToolbarContent Protocol
@@ -1965,105 +1933,7 @@ public struct ToolbarItemGroup<Content: View>: _BuiltinView {
     }
 }
 
-// MARK: - FocusedValues & Additional Environment Keys
-
-public protocol FocusedValueKey {
-    associatedtype Value
-}
-
-public struct FocusedValues {
-    private var storage: [ObjectIdentifier: Any] = [:]
-    nonisolated public init() {}
-    public subscript<Key: FocusedValueKey>(key: Key.Type) -> Key.Value? {
-        get { storage[ObjectIdentifier(key)] as? Key.Value }
-        set { storage[ObjectIdentifier(key)] = newValue }
-    }
-}
-
-@MainActor
-public final class FocusedValuesStore {
-    public static let shared = FocusedValuesStore()
-    public var values: FocusedValues = FocusedValues()
-    private init() {}
-}
-
-public struct FocusedValueModifierView<Content: View, Value>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    nonisolated(unsafe) public let content: Content
-    nonisolated(unsafe) public let keyPath: WritableKeyPath<FocusedValues, Value?>
-    nonisolated(unsafe) public let value: Value?
-
-    nonisolated public init(
-        content: Content,
-        keyPath: WritableKeyPath<FocusedValues, Value?>,
-        value: Value?
-    ) {
-        self.content = content
-        self.keyPath = keyPath
-        self.value = value
-    }
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        let kp = keyPath
-        FocusedValuesStore.shared.values[keyPath: kp] = value
-        if node.cleanupActions.isEmpty {
-            node.cleanupActions.append {
-                FocusedValuesStore.shared.values[keyPath: kp] = nil
-            }
-        }
-        let childID = node.identity.appending(.slot(0))
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[childID],
-            identity: childID,
-            environment: environment,
-            modifiers: modifiers,
-            parent: node
-        )
-        reconciler.replaceChildren(of: node, with: [childNode])
-    }
-}
-
-@propertyWrapper
-public struct FocusedValue<Value> {
-    nonisolated(unsafe) private let keyPath: KeyPath<FocusedValues, Value?>
-    nonisolated public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
-        self.keyPath = keyPath
-    }
-    @MainActor
-    public var wrappedValue: Value? {
-        FocusedValuesStore.shared.values[keyPath: keyPath]
-    }
-}
-
-@propertyWrapper
-public struct FocusedBinding<Value> {
-    nonisolated(unsafe) private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
-    nonisolated public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
-        self.keyPath = keyPath
-    }
-    @MainActor
-    public var wrappedValue: Value? {
-        get { FocusedValuesStore.shared.values[keyPath: keyPath]?.wrappedValue }
-        nonmutating set {
-            if let newValue {
-                FocusedValuesStore.shared.values[keyPath: keyPath]?.wrappedValue = newValue
-            }
-        }
-    }
-
-    @MainActor
-    public var projectedValue: Binding<Value?> {
-        Binding(get: { wrappedValue }, set: { wrappedValue = $0 })
-    }
-}
+// MARK: - Additional Environment Keys
 
 public enum ScenePhase: String, Comparable, Hashable, Sendable {
     case active, inactive, background
@@ -2269,34 +2139,9 @@ public extension View {
         }
     }
 
-    func gridColumnAlignment(_ guide: HorizontalAlignment) -> Self {
-        _ = guide
-        _hasNoEffectYet()
-        return self
-    }
-
-    func gridCellColumns(_ count: Int) -> Self {
-        _ = count
-        _hasNoEffectYet()
-        return self
-    }
-
-    func gridCellAnchor(_ anchor: UnitPoint) -> Self {
-        _ = anchor
-        _hasNoEffectYet()
-        return self
-    }
-
-    func gridCellUnsizedAxes(_ axes: Axis.Set) -> Self {
-        _ = axes
-        _hasNoEffectYet()
-        return self
-    }
-
-    func containerShape<S: Shape>(_ shape: S) -> Self {
-        _ = shape
-        _hasNoEffectYet()
-        return self
+    /// The shape that a `ContainerRelativeShape` in this view has.
+    func containerShape<S: Shape>(_ shape: S) -> some View {
+        transformEnvironment(\.containerShape) { $0 = _ContainerShape(kind: shape.shapeKind, cornerRadius: shape.shapeCornerRadius) }
     }
 }
 
@@ -2411,11 +2256,7 @@ public struct ScrollPosition: Equatable, Sendable {
     nonisolated public init(idType: Any.Type = AnyHashable.self, x: CGFloat? = nil, y: CGFloat? = nil) {
         _ = idType
         self.edge = nil
-        if let x, let y {
-            self.point = CGPoint(x: x, y: y)
-        } else {
-            self.point = nil
-        }
+        self.point = x == nil && y == nil ? nil : CGPoint(x: x ?? 0, y: y ?? 0)
         self.isPositionedByUser = false
     }
 
@@ -2435,15 +2276,34 @@ public struct ScrollPosition: Equatable, Sendable {
         self.edge = edge
         self.point = nil
         id = nil
+        isPositionedByUser = false
         requests += 1
     }
 
     public mutating func scrollTo(x: CGFloat? = nil, y: CGFloat? = nil) {
-        self.point = CGPoint(x: x ?? point?.x ?? 0, y: y ?? point?.y ?? 0)
+        scrollTo(point: CGPoint(x: x ?? point?.x ?? 0, y: y ?? point?.y ?? 0))
     }
 
     public mutating func scrollTo(point: CGPoint) {
         self.point = point
+        edge = nil
+        id = nil
+        isPositionedByUser = false
+        requests += 1
+    }
+
+    /// The view that was scrolled to, by the app or the user.
+    public func viewID<T: Hashable & Sendable>(type: T.Type) -> T? { id?.base as? T }
+
+    /// Where the user has scrolled to.
+    func scrolledByUser(to id: AnyHashableSendable?) -> ScrollPosition {
+        var new = self
+        new.isPositionedByUser = true
+        new.id = id
+        new.anchor = nil
+        new.edge = nil
+        new.point = nil
+        return new
     }
 
     public mutating func scrollTo<ID: Hashable>(id: ID, anchor: UnitPoint? = nil) {
@@ -2451,6 +2311,7 @@ public struct ScrollPosition: Equatable, Sendable {
         self.anchor = anchor
         edge = nil
         point = nil
+        isPositionedByUser = false
         requests += 1
     }
 }
@@ -2765,12 +2626,6 @@ public extension View {
         }
     }
 
-    func buttonBorderShape(_ shape: ButtonBorderShape) -> Self {
-        _ = shape
-        _hasNoEffectYet()
-        return self
-    }
-
     func fontWeight(_ weight: Font.Weight?) -> ModifierView<Self> {
         ModifierView(content: self) { ctx in
             if let weight {
@@ -2866,32 +2721,6 @@ public extension View {
         return self
     }
 
-    func scrollContentBackground(_ visibility: Visibility) -> Self {
-        _ = visibility
-        _hasNoEffectYet()
-        return self
-    }
-
-    func contentMargins(
-        _ edges: Edge.Set = .all,
-        _ length: CGFloat?,
-        for placement: ContentMarginPlacement = .automatic
-    ) -> Self {
-        _ = (edges, length, placement)
-        _hasNoEffectYet()
-        return self
-    }
-
-    func contentMargins(
-        _ edges: Edge.Set = .all,
-        _ insets: EdgeInsets,
-        for placement: ContentMarginPlacement = .automatic
-    ) -> Self {
-        _ = (edges, insets, placement)
-        _hasNoEffectYet()
-        return self
-    }
-
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
         _ = (visibility, edges)
         _hasNoEffectYet()
@@ -2948,30 +2777,21 @@ public extension View {
         }
     }
 
-    /// Scrolls when the app changes the position. The binding does not follow the user's scrolling,
-    /// and positions given as a point are ignored.
+    /// Scrolls when the app changes the position, and tells when the user has scrolled and to which
+    /// view of a `scrollTargetLayout`. On Windows it doesn't follow the user, and points are ignored.
     func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> some View {
-        _ScrollPositionView(content: self, position: position) { position in
-            let target: ScrollTarget? = position.id.map { .id($0) } ?? position.edge.map { .edge($0) }
+        _ScrollPositionView(content: self, position: position, anchor: anchor, needsGeometry: true, target: { position in
+            let target: ScrollTarget? = position.id.map { .id($0) } ?? position.edge.map { .edge($0) } ?? position.point.map { .point($0) }
             return target.map { ($0, position.anchor ?? anchor) }
-        }
+        }, scrolled: { $0.scrolledByUser(to: $1) })
     }
 
-    /// Scrolls when the app changes the id. The binding does not follow the user's scrolling.
+    /// Scrolls when the app changes the id, and sets it to the view of a `scrollTargetLayout` that is
+    /// at the anchor, or else nearest to the start, as the user scrolls. On Windows it isn't set.
     func scrollPosition<ID: Hashable>(id: Binding<ID?>, anchor: UnitPoint? = nil) -> some View {
-        _ScrollPositionView(content: self, position: id) { id in
+        _ScrollPositionView(content: self, position: id, anchor: anchor, target: { id in
             id.map { (.id(AnyHashableSendable($0)), anchor) }
-        }
-    }
-
-    func onScrollGeometryChange<T: Equatable>(
-        for type: T.Type,
-        of transform: @escaping (ScrollGeometry) -> T,
-        action: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> Void
-    ) -> Self {
-        _ = (type, transform, action)
-        _hasNoEffectYet()
-        return self
+        }, scrolled: { old, new in new?.base as? ID ?? old })
     }
 
     func accessibilityChartDescriptor<R: AXChartDescriptorRepresentable>(_ representable: R) -> Self {
@@ -3016,18 +2836,6 @@ public extension View {
 
     func glassEffectTransition(_ transition: GlassEffectTransition) -> Self {
         _ = transition
-        return self
-    }
-
-    func deleteDisabled(_ isDisabled: Bool) -> Self {
-        _ = isDisabled
-        _hasNoEffectYet()
-        return self
-    }
-
-    func moveDisabled(_ isDisabled: Bool) -> Self {
-        _ = isDisabled
-        _hasNoEffectYet()
         return self
     }
 
@@ -3206,11 +3014,6 @@ public enum InterfaceOrientation: String, Equatable, Hashable, Sendable, CaseIte
 }
 
 public extension View {
-    func symbolVariant(_ variant: SymbolVariants) -> Self {
-        _ = variant
-        _hasNoEffectYet()
-        return self
-    }
 
     @_disfavoredOverload
     func navigationBarTitle(_ title: String) -> ModifierView<Self> {
@@ -3601,24 +3404,6 @@ public extension View {
         content: @escaping @MainActor () -> Alert
     ) -> LegacyAlertModifierView<Self> {
         LegacyAlertModifierView(content: self, isPresented: isPresented, alertBuilder: content)
-    }
-
-    func toolbarBackground<S: ShapeStyle>(
-        _ style: S,
-        for bars: ToolbarPlacement...
-    ) -> Self {
-        _ = (style, bars)
-        _hasNoEffectYet()
-        return self
-    }
-
-    func toolbarBackground(
-        _ visibility: Visibility,
-        for bars: ToolbarPlacement...
-    ) -> Self {
-        _ = (visibility, bars)
-        _hasNoEffectYet()
-        return self
     }
 
     func toolbarColorScheme(

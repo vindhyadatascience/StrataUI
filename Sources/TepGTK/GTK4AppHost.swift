@@ -449,6 +449,8 @@ public final class GTK4AppHost {
             )
             mainHostWindow = hostWindow
             initialEnv.hostWindow = hostWindow
+            var fitsContent = false
+            hostWindow.setFitsContent = { fitsContent = $0 }
             TepPlatformURLOpener.handler = { url in
                 url.absoluteString.withCString { cURI in
                     tepui_gtk_open_uri(window, cURI)
@@ -507,6 +509,8 @@ public final class GTK4AppHost {
                     present: { tepui_window_present(auxWin) }
                 )
                 auxEnv.hostWindow = auxHostWindow
+                var auxFitsContent = false
+                auxHostWindow.setFitsContent = { auxFitsContent = $0 }
                 auxEnv.viewportSize = CGSize(width: Double(auxWidth), height: Double(auxHeight))
                 auxEnv.horizontalSizeClass = auxWidth >= 600 ? .regular : .compact
                 auxEnv.verticalSizeClass = auxHeight >= 500 ? .regular : .compact
@@ -529,6 +533,7 @@ public final class GTK4AppHost {
                     auxTitle.withCString { cTitle in
                         tepui_adw_window_set_managed_content(auxWin, cTitle, rootPtr, hasOwnHeader ? 1 : 0)
                     }
+                    tepui_window_set_resizable(auxWin, auxFitsContent && !auxBackend.contentStretches ? 0 : 1)
                 }
                 let auxWakeup = GTK4MainQueueBridge(reconciler: auxReconciler)
                 auxReconciler.mount(request.makeRootView())
@@ -621,6 +626,7 @@ public final class GTK4AppHost {
             backend.onRootChanged = { rootPtr in
                 latestRootPtr = rootPtr
                 syncManagedWindowContent()
+                tepui_window_set_resizable(window, fitsContent && !backend.contentStretches ? 0 : 1)
             }
             TepPlatformWindowBridge.shared.onTitleBarHiddenChanged = { _ in
                 syncManagedWindowContent()

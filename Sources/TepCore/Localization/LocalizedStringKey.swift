@@ -6,8 +6,10 @@ public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleBySt
     let format: LocalizedFormat
 
     /// The text in the user's language, without the marks of its Markdown: titles of controls have one style.
+    ///
+    /// In the `body` of a view below `.environment(\.locale, _)` it is in that language.
     public var stringValue: String {
-        LocalizedText(format: format, table: nil, roots: nil).pieces().map(\.text).joined()
+        LocalizedText(format: format, table: nil, roots: nil).pieces(for: Localization.viewLocale).map(\.text).joined()
     }
 
     nonisolated public init(_ value: String) { format = LocalizedFormat(verbatim: value) }
@@ -58,8 +60,8 @@ private struct LocaleKey: EnvironmentKey {
 }
 
 public extension EnvironmentValues {
-    /// Setting this translates the `Text` views below into that language. Titles given as strings to
-    /// controls and modifiers stay in the user's language.
+    /// Setting this translates the views below into that language. Titles given to controls and
+    /// modifiers in the same `body` as this stay in the user's language; a `Text` doesn't.
     var locale: Locale {
         get { self[LocaleKey.self] }
         set { self[LocaleKey.self] = newValue }
@@ -67,6 +69,23 @@ public extension EnvironmentValues {
 }
 
 #if !canImport(Darwin)
+/// Foundation's own reads `.strings` files but not string catalogs.
+public func NSLocalizedString(_ key: String, comment: String) -> String {
+    Localization.string(LocalizedFormat(verbatim: key))
+}
+
+public func NSLocalizedString(_ key: String, bundle: Bundle, comment: String) -> String {
+    Localization.string(LocalizedFormat(verbatim: key), roots: Localization.roots(of: bundle))
+}
+
+public func NSLocalizedString(_ key: String, tableName: String?, comment: String) -> String {
+    Localization.string(LocalizedFormat(verbatim: key), table: tableName)
+}
+
+public func NSLocalizedString(_ key: String, tableName: String?, bundle: Bundle, comment: String) -> String {
+    Localization.string(LocalizedFormat(verbatim: key), table: tableName, roots: Localization.roots(of: bundle))
+}
+
 public extension String {
     struct LocalizationValue: ExpressibleByStringLiteral, ExpressibleByStringInterpolation, Equatable, Hashable, Sendable {
         let format: LocalizedFormat

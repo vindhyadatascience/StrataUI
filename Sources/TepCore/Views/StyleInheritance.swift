@@ -13,6 +13,7 @@ struct _InheritedStyles {
     var isTextSelectable: Bool?
     var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
     var scrollAnchor: UnitPoint?
+    var scrollSnap: String?
     var textContentType: String?
     var toggleStyleName: String?
     var customToggleStyle: _CustomToggleStyle?
@@ -34,6 +35,13 @@ struct _InheritedStyles {
     var labelStyle: _LabelStyleBox?
     var allowsHitTesting: Bool?
     var autocorrectionDisabled: Bool?
+    var redactionReasons: RedactionReasons = []
+    var isPrivacySensitive = false
+    var symbolVariants: SymbolVariants?
+    var imageScale: Image.Scale?
+    var buttonBorderShape: String?
+    /// For scroll views.
+    var contentMargins: EdgeInsets?
 
     /// Fills in what the widget does not set itself.
     func apply(to descriptor: inout WidgetDescriptor) {
@@ -43,6 +51,7 @@ struct _InheritedStyles {
             }
         }
         fill(allowsHitTesting, \.allowsHitTesting)
+        applyToContent(of: &descriptor)
         switch descriptor.kind {
         case .button:
             fill(buttonStyleName, \.buttonStyleName)
@@ -56,7 +65,7 @@ struct _InheritedStyles {
         case .toggle:
             fill(toggleStyleName, \.toggleStyleName)
             fill(labelsHidden, \.labelsHidden)
-        case .stepper, .datePicker, .slider:
+        case .stepper, .datePicker, .slider, .colorPicker:
             fill(labelsHidden, \.labelsHidden)
         case .textField:
             fill(textFieldStyleName, \.textFieldStyleName)
@@ -107,6 +116,7 @@ extension EnvironmentValues {
         if let value = own.isTextSelectable { inheritedStyles.isTextSelectable = value }
         if let value = own.scrollDismissesKeyboard { inheritedStyles.scrollDismissesKeyboard = value }
         if let value = own.scrollAnchor { inheritedStyles.scrollAnchor = value }
+        if let value = own.scrollSnap { inheritedStyles.scrollSnap = value }
         if let value = own.textContentType { inheritedStyles.textContentType = value }
         if let value = own.controlSize { inheritedStyles.controlSize = value }
         if let value = own.textFieldStyleName { inheritedStyles.textFieldStyleName = value }
@@ -155,6 +165,7 @@ extension ModifierContext {
         if let value = own.opacity, let outer = outer.opacity { self.opacity = value * outer }
         if let value = own.offsetX, let outer = outer.offsetX { self.offsetX = value + outer }
         if let value = own.offsetY, let outer = outer.offsetY { self.offsetY = value + outer }
+        if let value = own.colorEffects, let outer = outer.colorEffects { self.colorEffects = value + outer }
     }
 }
 
@@ -183,6 +194,7 @@ extension ModifierContext.Values {
         if own.padding != nil, positionSources != nil { return true }
         // What is outside of a moved, turned or scaled view stays where it is, and as it is.
         let isTransformed = own.rotationDegrees != nil || own.scaleX != nil || own.scaleY != nil
+            || own.rotationX != nil || own.rotationY != nil
         if isTransformed || own.offsetX != nil || own.offsetY != nil {
             if frame != nil || backgroundColor != nil || borderColor != nil { return true }
         }
@@ -190,6 +202,12 @@ extension ModifierContext.Values {
         let scales = scaleX != nil || scaleY != nil
         if own.rotationDegrees != nil, rotationDegrees != nil || scales { return true }
         if own.scaleX != nil || own.scaleY != nil, scales || (rotationDegrees != nil && transformAnchor != own.transformAnchor) { return true }
+        // What is outside of an outline isn't clipped to it.
+        if own.clipShapeKind == "custom" {
+            if frame != nil || padding != nil || backgroundColor != nil || borderColor != nil { return true }
+            if shadowColor != nil || cornerRadius != nil || clipShapeKind != nil { return true }
+        }
+        if own.colorEffects != nil, backgroundColor != nil || borderColor != nil || shadowColor != nil { return true }
         // What is outside the clipping keeps its room and its color.
         if own.isClipped == true, frame != nil || padding != nil || backgroundColor != nil { return true }
         return false
@@ -217,6 +235,9 @@ extension ModifierContext.Values {
         move(\.cornerRadius)
         move(\.opacity)
         move(\.rotationDegrees)
+        move(\.rotationX)
+        move(\.blendMode)
+        move(\.rotationY)
         move(\.scaleX)
         move(\.scaleY)
         move(\.transformAnchor)
@@ -234,6 +255,11 @@ extension ModifierContext.Values {
         move(\.offsetX)
         move(\.offsetY)
         move(\.blurRadius)
+        move(\.colorEffects)
+        move(\.gridCellColumns)
+        move(\.gridColumnAlignment)
+        move(\.gridCellAnchor)
+        move(\.gridCellUnsizedAxes)
         move(\.glassEffect)
         move(\.layoutPriority)
         move(\.fixedSizeHorizontal)
@@ -242,6 +268,7 @@ extension ModifierContext.Values {
         move(\.ignoresTopSafeArea)
         move(\.hidesWindowToolbar)
         move(\.transitionName)
+        move(\.transitionTiming)
         move(\.matchedGeometryID)
         move(\.sidebarWidth)
         move(\.helpText)

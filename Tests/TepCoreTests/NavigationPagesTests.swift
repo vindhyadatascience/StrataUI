@@ -116,4 +116,66 @@ struct NavigationPagesTests {
         try press("B", backend)
         #expect(shown(backend).contains("Detail B") && !shown(backend).contains("Page 1 count 0"))
     }
+
+    @Observable @MainActor
+    fileprivate final class Model {
+        var owner = "o1"
+        var push: (@MainActor () -> Void)?
+    }
+
+    /// Its pages show what the owner of the stack has, and what the root has.
+    private struct Owner: View {
+        let model: Model
+        let log: Log
+        var body: some View {
+            let owner = model.owner
+            NavigationStack {
+                Inner(owner: owner, model: model, log: log)
+            }
+        }
+    }
+
+    private struct Inner: View {
+        let owner: String
+        let model: Model
+        let log: Log
+        @State private var count = 0
+        var body: some View {
+            VStack {
+                NavigationLink("By value", value: 1)
+                NavigationLink("Inline") { Text("inline \(owner) \(count)") }
+            }
+            .onAppear { log.events.append("appears"); model.push = { count += 1 } }
+            .onDisappear { log.events.append("disappears") }
+            .task { log.events.append("task") }
+            .navigationDestination(for: Int.self) { _ in Text("value \(owner) \(count)") }
+        }
+    }
+
+    @Test("The page on top follows the views under it", arguments: [("By value", "value"), ("Inline", "inline")])
+    func pagesFollow(link: String, kind: String) async throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        let model = Model(), log = Log()
+        reconciler.mount(Owner(model: model, log: log))
+        func settle() async {
+            for _ in 0..<5 { await Task.yield(); reconciler.flushIfNeeded() }
+        }
+        await settle()
+        #expect(log.events == ["appears", "task"])
+        try press(link, backend)
+        #expect(shown(backend).contains("\(kind) o1 0"), "\(shown(backend))")
+        model.owner = "o2"
+        await settle()
+        #expect(shown(backend).contains("\(kind) o2 0"), "\(shown(backend))")
+        model.push?() // the state of the covered root
+        await settle()
+        #expect(shown(backend).contains("\(kind) o2 1"), "\(shown(backend))")
+        // The root stays covered: it neither appears nor starts its task until it is back.
+        #expect(log.events == ["appears", "task", "disappears"], "\(log.events)")
+        try goBack(backend)
+        await settle()
+        #expect(log.events == ["appears", "task", "disappears", "appears", "task"], "\(log.events)")
+        withExtendedLifetime(reconciler) {}
+    }
 }

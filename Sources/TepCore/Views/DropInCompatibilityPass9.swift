@@ -222,8 +222,9 @@ extension Ellipse: InsettableShape {
 
 extension ContainerRelativeShape: InsettableShape {
     nonisolated public func inset(by amount: CGFloat) -> ContainerRelativeShape {
-        _ = amount
-        return self
+        var shape = self
+        shape.insetAmount += Double(amount)
+        return shape
     }
 }
 
@@ -969,22 +970,6 @@ public extension View {
         return self
     }
 
-    nonisolated func accessibilityRepresentation<V: View>(
-        @ViewBuilder representation: () -> V
-    ) -> Self {
-        _ = representation
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func accessibilityChildren<V: View>(
-        @ViewBuilder children: () -> V
-    ) -> Self {
-        _ = children
-        _hasNoEffectYet()
-        return self
-    }
-
     nonisolated func accessibilityLinkedGroup<ID: Hashable>(
         id: ID,
         in namespace: Namespace.ID
@@ -1476,21 +1461,25 @@ public extension Text {
 public struct SharePreview<PreviewImage, PreviewIcon> {
     public let title: String
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, image: PreviewImage, icon: PreviewIcon) {
         _ = (image, icon)
         self.title = title
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, image: PreviewImage) where PreviewIcon == Never {
         _ = image
         self.title = title
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, icon: PreviewIcon) where PreviewImage == Never {
         _ = icon
         self.title = title
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String) where PreviewImage == Never, PreviewIcon == Never {
         self.title = title
     }
@@ -1659,6 +1648,9 @@ public protocol VisualEffect: Sendable {
     var _recordedOffsetY: Double? { get }
     var _recordedBlurRadius: Double? { get }
     var _recordedRotationDegrees: Double? { get }
+    var _recordedRotationX: Double? { get }
+    var _recordedRotationY: Double? { get }
+    var _recordedColorEffects: [_ColorEffect] { get }
 }
 
 public extension VisualEffect {
@@ -1669,6 +1661,9 @@ public extension VisualEffect {
     var _recordedOffsetY: Double? { nil }
     var _recordedBlurRadius: Double? { nil }
     var _recordedRotationDegrees: Double? { nil }
+    var _recordedRotationX: Double? { nil }
+    var _recordedRotationY: Double? { nil }
+    var _recordedColorEffects: [_ColorEffect] { [] }
 }
 
 public struct EmptyVisualEffect: VisualEffect, Sendable {
@@ -1679,8 +1674,33 @@ public struct EmptyVisualEffect: VisualEffect, Sendable {
     public var _recordedOffsetY: Double?
     public var _recordedBlurRadius: Double?
     public var _recordedRotationDegrees: Double?
+    public var _recordedRotationX: Double?
+    public var _recordedRotationY: Double?
+    public var _recordedColorEffects: [_ColorEffect] = []
 
     nonisolated public init() {}
+
+    /// Part of the way from one effect to another.
+    init(from: any VisualEffect, to: any VisualEffect, part: Double) {
+        func mixed(_ a: Double?, _ b: Double?, _ usual: Double) -> Double? {
+            a == nil && b == nil ? nil : (a ?? usual) + ((b ?? usual) - (a ?? usual)) * part
+        }
+        _recordedOpacity = mixed(from._recordedOpacity, to._recordedOpacity, 1)
+        _recordedScaleX = mixed(from._recordedScaleX, to._recordedScaleX, 1)
+        _recordedScaleY = mixed(from._recordedScaleY, to._recordedScaleY, 1)
+        _recordedOffsetX = mixed(from._recordedOffsetX, to._recordedOffsetX, 0)
+        _recordedOffsetY = mixed(from._recordedOffsetY, to._recordedOffsetY, 0)
+        _recordedBlurRadius = mixed(from._recordedBlurRadius, to._recordedBlurRadius, 0)
+        _recordedRotationDegrees = mixed(from._recordedRotationDegrees, to._recordedRotationDegrees, 0)
+        _recordedRotationX = mixed(from._recordedRotationX, to._recordedRotationX, 0)
+        _recordedRotationY = mixed(from._recordedRotationY, to._recordedRotationY, 0)
+        let a = from._recordedColorEffects, b = to._recordedColorEffects
+        if a.map(\.kind) == b.map(\.kind) {
+            _recordedColorEffects = zip(a, b).map { _ColorEffect(kind: $0.kind, amount: $0.amount + ($1.amount - $0.amount) * part) }
+        } else {
+            _recordedColorEffects = part < 0.5 ? a : b
+        }
+    }
 
     nonisolated public func opacity(_ opacity: Double) -> EmptyVisualEffect {
         var copy = self
@@ -1744,35 +1764,29 @@ public struct EmptyVisualEffect: VisualEffect, Sendable {
         anchorZ: CGFloat = 0,
         perspective: CGFloat = 1
     ) -> EmptyVisualEffect {
-        _ = (axis, anchor, anchorZ, perspective)
+        let length = (axis.x * axis.x + axis.y * axis.y + axis.z * axis.z).squareRoot()
+        let degrees = length == 0 ? 0 : angle.degrees / Double(length)
         var copy = self
-        copy._recordedRotationDegrees = angle.degrees
+        copy._recordedRotationX = degrees * Double(axis.x)
+        copy._recordedRotationY = degrees * Double(axis.y)
+        if axis.z != 0 { copy._recordedRotationDegrees = degrees * Double(axis.z) }
         return copy
     }
 
-    nonisolated public func saturation(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func saturation(_ amount: Double) -> EmptyVisualEffect { adding(.saturation, amount) }
 
-    nonisolated public func brightness(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func brightness(_ amount: Double) -> EmptyVisualEffect { adding(.brightness, amount) }
 
-    nonisolated public func contrast(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func contrast(_ amount: Double) -> EmptyVisualEffect { adding(.contrast, amount) }
 
-    nonisolated public func grayscale(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func grayscale(_ amount: Double) -> EmptyVisualEffect { adding(.saturation, 1 - amount) }
 
-    nonisolated public func hueRotation(_ angle: Angle) -> EmptyVisualEffect {
-        _ = angle
-        return self
+    nonisolated public func hueRotation(_ angle: Angle) -> EmptyVisualEffect { adding(.hueRotation, angle.degrees) }
+
+    nonisolated private func adding(_ kind: _ColorEffect.Kind, _ amount: Double) -> EmptyVisualEffect {
+        var copy = self
+        copy._recordedColorEffects.append(_ColorEffect(kind: kind, amount: amount))
+        return copy
     }
 }
 
@@ -1878,6 +1892,21 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let evaluate: @Sendable (GeometryProxy) -> any VisualEffect
+    /// For `.scrollTransition`: the effect at a phase, and the axis if it isn't the scroll view's.
+    var scrollEffect: (@Sendable (ScrollTransitionPhase) -> any VisualEffect)?
+    var scrollAxis: Axis?
+
+    /// Fades between the effects with how much of the view is hidden.
+    private func effect(in container: _ScrollContainer?, _ proxy: GeometryProxy) -> any VisualEffect {
+        guard let scrollEffect else { return evaluate(proxy) }
+        container?.use()
+        let frame = proxy.frame(in: .named(_ScrollContainer.space))
+        guard let container, let size = container.size, proxy.source?.isComplete == true else { return scrollEffect(.identity) }
+        let isHorizontal = scrollAxis.map { $0 == .horizontal } ?? container.isHorizontal
+        let hidden = _ScrollContainer.hiddenPart(of: frame, in: size, isHorizontal: isHorizontal)
+        guard hidden != 0 else { return scrollEffect(.identity) }
+        return EmptyVisualEffect(from: scrollEffect(.identity), to: scrollEffect(hidden < 0 ? .topLeading : .bottomTrailing), part: abs(hidden))
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -1892,7 +1921,7 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         source.onChange = { [weak node] in node?.markDirty() }
         source.onFirstUse = { [weak node] in node?.markDirty() }
         source.isBuilding = true
-        let resolved = evaluate(GeometryProxy(size: node.laidOutSize ?? environment.viewportSize, source: source))
+        let resolved = effect(in: environment.scrollContainer, GeometryProxy(size: node.laidOutSize ?? environment.viewportSize, source: source))
         source.isBuilding = false
 
         var props = WidgetProperties()
@@ -1917,6 +1946,9 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         effects.offsetY = resolved._recordedOffsetY
         effects.blurRadius = resolved._recordedBlurRadius
         effects.rotationDegrees = resolved._recordedRotationDegrees
+        effects.rotationX = resolved._recordedRotationX
+        effects.rotationY = resolved._recordedRotationY
+        if !resolved._recordedColorEffects.isEmpty { effects.colorEffects = resolved._recordedColorEffects }
 
         let childID = node.identity.appending(.slot(0))
         let child = reconciler.reconcile(
@@ -1938,21 +1970,23 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
 }
 
 public extension View {
-    nonisolated func mask<Mask: View>(
-        alignment: Alignment = .center,
-        @ViewBuilder _ mask: () -> Mask
-    ) -> Self {
-        _ = (alignment, mask)
-        _hasNoEffectYet()
-        return self
-    }
-
-    @_disfavoredOverload
-    nonisolated func mask<Mask: View>(_ mask: Mask) -> Self {
+    /// Shows this view where `mask` is opaque.
+    nonisolated func mask<Mask: View>(alignment: Alignment = .center, @ViewBuilder _ mask: () -> Mask) -> some View {
+        #if os(Windows)
         _ = mask
         _hasNoEffectYet()
         return self
+        #else
+        let layer = ZStack(alignment: alignment, content: mask).foregroundStyle(Color.black)
+        return ZStack(alignment: .center, sizedBy: "first", isMask: true) {
+            self
+            layer.allowsHitTesting(false).accessibilityHidden(true)
+        }
+        #endif
     }
+
+    @_disfavoredOverload
+    nonisolated func mask<Mask: View>(_ mask: Mask) -> some View { self.mask { mask } }
 
     nonisolated func visualEffect(
         _ effect: @escaping @Sendable (EmptyVisualEffect, GeometryProxy) -> some VisualEffect
@@ -1962,43 +1996,43 @@ public extension View {
         }
     }
 
+    /// The effect grows as the view leaves the visible part of the `ScrollView` around it, whatever
+    /// the configuration, except `.identity`.
     nonisolated func scrollTransition(
         _ configuration: ScrollTransitionConfiguration = .interactive,
         axis: Axis? = nil,
         transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
     ) -> _VisualEffectModifierView<Self> {
-        _ = (configuration, axis)
-        return _VisualEffectModifierView(content: self) { _ in
-            transition(EmptyVisualEffect(), .identity)
+        #if os(Windows)
+        _hasNoEffectYet()
+        #endif
+        var view = _VisualEffectModifierView(content: self) { _ in transition(EmptyVisualEffect(), .identity) }
+        if configuration.name != "identity" { view.scrollEffect = { transition(EmptyVisualEffect(), $0) } }
+        view.scrollAxis = axis
+        return view
+    }
+
+    /// The views directly in this stack are where a `.viewAligned` scroll view stops.
+    /// They are also what `.scrollPosition` tells of.
+    nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> some View {
+        ModifierView(content: transformEnvironment(\.scrollTargets) { $0.forRows = isEnabled ? $0.forLayout : nil }) {
+            $0.isScrollTargetLayout = isEnabled
         }
     }
 
-    nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> Self {
-        _ = isEnabled
+    /// Where scroll views stop. Of behaviors of an app's own, nothing shows.
+    nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> ModifierView<Self> {
+        let snap: String? = if behavior is PagingScrollTargetBehavior { "paging" } else if behavior is ViewAlignedScrollTargetBehavior { "aligned" } else { nil }
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> Self {
-        _ = behavior
-        _hasNoEffectYet()
-        return self
+        #else
+        if snap == nil { _hasNoEffectYet() }
+        #endif
+        return ModifierView(content: self) { $0.scrollSnap = .some(snap) }
     }
 
     nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> Self {
         _ = disabled
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func rotation3DEffect(
-        _ angle: Angle,
-        axis: (x: CGFloat, y: CGFloat, z: CGFloat),
-        anchor: UnitPoint = .center,
-        anchorZ: CGFloat = 0,
-        perspective: CGFloat = 1
-    ) -> Self {
-        _ = (angle, axis, anchor, anchorZ, perspective)
         _hasNoEffectYet()
         return self
     }
@@ -3279,69 +3313,14 @@ public enum ColorRenderingMode: String, Equatable, Hashable, Sendable {
 }
 
 public extension View {
-    nonisolated func blendMode(_ blendMode: BlendMode) -> Self {
-        _ = blendMode
+    /// Mixes the view's colors with what is behind it. On Android; version 9 only knows multiply, screen,
+    /// overlay, darken, lighten and plusLighter.
+    nonisolated func blendMode(_ blendMode: BlendMode) -> ModifierView<Self> {
+        #if !os(Android)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.blendMode = blendMode == .normal ? nil : blendMode.rawValue }
     }
-}
-
-/// SwiftUI `ImageRenderer` compatibility class for rendering a `View` into raster bytes / `CGImage`.
-@MainActor
-public final class ImageRenderer<Content: View>: ObservableObject {
-    public var content: Content
-    public var proposedSize: ProposedViewSize = .unspecified
-    public var scale: CGFloat = 1.0
-    public var isOpaque: Bool = false
-    public var colorMode: ColorRenderingMode = .nonLinear
-
-    public init(content: Content) {
-        self.content = content
-    }
-
-    /// Renders a placeholder raster buffer matching `proposedSize` (or 1x1 when unspecified)
-    /// and returns standard PNG bytes suitable for `Image(data:)` or export pipelines.
-    public var pngData: Data? {
-        let w = max(1, Int((proposedSize.width ?? 1).rounded(.up)))
-        let h = max(1, Int((proposedSize.height ?? 1).rounded(.up)))
-        let alpha: UInt8 = isOpaque ? 255 : 0
-        var rgba = [UInt8](repeating: 0, count: w * h * 4)
-        if alpha != 0 {
-            var i = 3
-            while i < rgba.count {
-                rgba[i] = alpha
-                i += 4
-            }
-        }
-        return TepRasterImageEncoder.encodePNG(rgba: Data(rgba), width: w, height: h)
-    }
-
-    #if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
-    public var cgImage: CGImage? {
-        let w = max(1, Int((proposedSize.width ?? 1).rounded(.up)))
-        let h = max(1, Int((proposedSize.height ?? 1).rounded(.up)))
-        let alpha: UInt8 = isOpaque ? 255 : 0
-        var rgba = [UInt8](repeating: 0, count: w * h * 4)
-        if alpha != 0 {
-            var i = 3
-            while i < rgba.count {
-                rgba[i] = alpha
-                i += 4
-            }
-        }
-        guard let provider = CGDataProvider(data: Data(rgba)) else { return nil }
-        return CGImage(
-            width: w,
-            height: h,
-            bitsPerComponent: 8,
-            bitsPerPixel: 32,
-            bytesPerRow: w * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
-            provider: provider
-        )
-    }
-    #endif
 }
 
 // MARK: - Pass 10 Drop-In Parity: Accessibility Env Keys, AccessibilityActionKind, SymbolEffect, fontDesign, Transferable & UndoManager
@@ -3537,209 +3516,3 @@ public extension View {
         }
     }
 }
-
-// MARK: - CoreTransferable Compatibility (Transferable, DataRepresentation, CodableRepresentation, FileRepresentation)
-
-#if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
-public protocol TransferRepresentation<Item> {
-    associatedtype Item
-}
-
-public protocol Transferable {
-    associatedtype Representation: TransferRepresentation
-    @TransferRepresentationBuilder<Self>
-    static var transferRepresentation: Representation { get }
-}
-
-public struct SentTransferredFile: Equatable, Hashable, Sendable {
-    public let file: URL
-    public let allowAccessingOriginalFile: Bool
-
-    nonisolated public init(_ file: URL, allowAccessingOriginalFile: Bool = false) {
-        self.file = file
-        self.allowAccessingOriginalFile = allowAccessingOriginalFile
-    }
-}
-
-public struct ReceivedTransferredFile: Equatable, Hashable, Sendable {
-    public let file: URL
-    public let isOriginalFile: Bool
-
-    nonisolated public init(_ file: URL, isOriginalFile: Bool = false) {
-        self.file = file
-        self.isOriginalFile = isOriginalFile
-    }
-}
-
-public struct DataRepresentation<Item>: TransferRepresentation {
-    public let contentType: UTType
-    private let exporter: (@Sendable (Item) async throws -> Data)?
-    private let importer: (@Sendable (Data) async throws -> Item)?
-
-    nonisolated public init(
-        contentType: UTType,
-        exporting: @escaping @Sendable (Item) async throws -> Data,
-        importing: @escaping @Sendable (Data) async throws -> Item
-    ) {
-        self.contentType = contentType
-        self.exporter = exporting
-        self.importer = importing
-    }
-
-    nonisolated public init(
-        exportedContentType contentType: UTType,
-        exporting: @escaping @Sendable (Item) async throws -> Data
-    ) {
-        self.contentType = contentType
-        self.exporter = exporting
-        self.importer = nil
-    }
-
-    nonisolated public init(
-        importedContentType contentType: UTType,
-        importing: @escaping @Sendable (Data) async throws -> Item
-    ) {
-        self.contentType = contentType
-        self.exporter = nil
-        self.importer = importing
-    }
-
-    public func exportedData(for item: Item) async throws -> Data? {
-        try await exporter?(item)
-    }
-
-    public func importedItem(from data: Data) async throws -> Item? {
-        try await importer?(data)
-    }
-}
-
-public struct CodableRepresentation<Item: Codable, Encoder, Decoder>: TransferRepresentation {
-    public let contentType: UTType
-
-    nonisolated public init(for itemType: Item.Type = Item.self, contentType: UTType) where Encoder == JSONEncoder, Decoder == JSONDecoder {
-        _ = itemType
-        self.contentType = contentType
-    }
-
-    nonisolated public init(
-        for itemType: Item.Type = Item.self,
-        contentType: UTType,
-        encoder: Encoder,
-        decoder: Decoder
-    ) {
-        _ = (itemType, encoder, decoder)
-        self.contentType = contentType
-    }
-}
-
-public struct FileRepresentation<Item>: TransferRepresentation {
-    public let contentType: UTType
-
-    nonisolated public init(
-        contentType: UTType,
-        shouldAttemptToOpenInPlace: Bool = false,
-        exporting: @escaping @Sendable (Item) async throws -> SentTransferredFile,
-        importing: @escaping @Sendable (ReceivedTransferredFile) async throws -> Item
-    ) {
-        _ = (shouldAttemptToOpenInPlace, exporting, importing)
-        self.contentType = contentType
-    }
-
-    nonisolated public init(
-        exportedContentType contentType: UTType,
-        shouldAllowToOpenInPlace: Bool = false,
-        exporting: @escaping @Sendable (Item) async throws -> SentTransferredFile
-    ) {
-        _ = (shouldAllowToOpenInPlace, exporting)
-        self.contentType = contentType
-    }
-
-    nonisolated public init(
-        importedContentType contentType: UTType,
-        shouldAttemptToOpenInPlace: Bool = false,
-        importing: @escaping @Sendable (ReceivedTransferredFile) async throws -> Item
-    ) {
-        _ = (shouldAttemptToOpenInPlace, importing)
-        self.contentType = contentType
-    }
-}
-
-public struct ProxyRepresentation<Item, Proxy: Transferable>: TransferRepresentation {
-    nonisolated public init(
-        exporting: @escaping @Sendable (Item) async throws -> Proxy,
-        importing: @escaping @Sendable (Proxy) async throws -> Item
-    ) {
-        _ = (exporting, importing)
-    }
-
-    nonisolated public init(exporting: @escaping @Sendable (Item) async throws -> Proxy) {
-        _ = exporting
-    }
-
-    nonisolated public init(importing: @escaping @Sendable (Proxy) async throws -> Item) {
-        _ = importing
-    }
-}
-
-public struct _CombinedTransferRepresentation<First: TransferRepresentation, Second: TransferRepresentation>: TransferRepresentation where First.Item == Second.Item {
-    public typealias Item = First.Item
-    public let first: First
-    public let second: Second
-
-    nonisolated public init(_ first: First, _ second: Second) {
-        self.first = first
-        self.second = second
-    }
-}
-
-@resultBuilder
-public struct TransferRepresentationBuilder<Item> {
-    nonisolated public static func buildExpression<R: TransferRepresentation>(
-        _ expression: R
-    ) -> R where R.Item == Item {
-        expression
-    }
-
-    nonisolated public static func buildPartialBlock<R: TransferRepresentation>(
-        first: R
-    ) -> R where R.Item == Item {
-        first
-    }
-
-    nonisolated public static func buildPartialBlock<R0: TransferRepresentation, R1: TransferRepresentation>(
-        accumulated: R0,
-        next: R1
-    ) -> _CombinedTransferRepresentation<R0, R1> where R0.Item == Item, R1.Item == Item {
-        _CombinedTransferRepresentation(accumulated, next)
-    }
-}
-
-extension Data: Transferable {
-    public static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(contentType: .data) { $0 } importing: { $0 }
-    }
-}
-
-/// Can be received, not sent, as an `Image` may be a symbol or a name.
-extension Image: Transferable {
-    public static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(importedContentType: .image) { Image(data: $0) }
-    }
-}
-
-extension String: Transferable {
-    public static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(contentType: .utf8PlainText) { Data($0.utf8) } importing: {
-            String(decoding: $0, as: UTF8.self)
-        }
-    }
-}
-
-extension URL: Transferable {
-    public static var transferRepresentation: DataRepresentation<URL> {
-        DataRepresentation(contentType: .url) { Data($0.absoluteString.utf8) } importing: {
-            URL(string: String(decoding: $0, as: UTF8.self)) ?? URL(fileURLWithPath: "/")
-        }
-    }
-}
-#endif

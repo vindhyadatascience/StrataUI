@@ -291,6 +291,7 @@ public extension View {
     func transition(_ t: AnyTransition) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.transitionName = t.name
+            $0.transitionTiming = t.timing
         }
     }
 

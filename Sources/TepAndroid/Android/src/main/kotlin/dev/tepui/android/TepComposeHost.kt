@@ -5,7 +5,13 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.layout.size
 import kotlin.math.roundToInt
 import kotlinx.coroutines.ensureActive
@@ -71,7 +77,9 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -226,6 +234,8 @@ private val LocalTepInHorizontalRow = compositionLocalOf { false }
 private val LocalTepInList = compositionLocalOf { false }
 /** The list that a row is in, which is told when the row is selected. */
 private val LocalTepList = compositionLocalOf { 0L }
+/** The color of the cards of a list. */
+private val LocalTepListColor = compositionLocalOf<Color?> { null }
 private val LocalTepInInsetList = compositionLocalOf { false }
 private val LocalTepInVerticalScroll = compositionLocalOf { false }
 private val LocalTepInModal = compositionLocalOf { false }
@@ -518,26 +528,15 @@ private fun TepRenderNode(
         return
     }
     val colorScheme = MaterialTheme.colorScheme
-    // TepCore animates what changes about a view, frame by frame. What appears or moves because of
-    // a change is animated here.
-    val transitionAnimation = remember(handle) { node.animationName ?: store.lastBatchAnimationName }
-    val transitionProgress = remember(handle) {
-        Animatable(if (node.transitionName != null && transitionAnimation != null) 0f else 1f)
-    }
-    LaunchedEffect(handle) {
-        if (transitionProgress.value < 1f) {
-            val dur = parseAnimationDurationMs(transitionAnimation).coerceAtLeast(250)
-            transitionProgress.animateTo(1f, animationSpec = tween(durationMillis = dur))
-        }
-    }
+    // TepCore animates what changes about a view, and views that come and go, frame by frame. What
+    // moves because of a change is animated here.
+    val batchAnimation = remember(handle) { node.animationName ?: store.lastBatchAnimationName }
     val hasFixedFrame = node.widthDp != null || node.heightDp != null
     val usesTextGlyphShadow = node.kind == "text" && node.backgroundColor == null && (node.shadowRadiusDp ?: 0f) > 0f
     val skipOffset = handle in LocalTepSuppressedOffsetHandles.current
     var baseModifier = Modifier.applyTepWidgetModifiers(
         node = node,
         colorScheme = colorScheme,
-        transitionName = node.transitionName,
-        transitionProgress = transitionProgress.value,
         skipBoxShadow = usesTextGlyphShadow,
         skipOffset = skipOffset,
         onAccessibilityAction = { action, increments -> bridge.onAccessibilityAction(handle, action, increments) },
@@ -545,8 +544,9 @@ private fun TepRenderNode(
     if (node.ignoresSafeArea && !node.fixedSizeHorizontal && node.kind !in setOf("text", "label", "button", "image")) {
         baseModifier = Modifier.tepIgnoreSafeArea().then(baseModifier)
     }
+    baseModifier = Modifier.tepCollapses(node.collapses).tepDrawnWith(tepBlendMode(node.blendMode)).tepColorMatrix(node.colorMatrix).then(baseModifier)
     node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
-        baseModifier = Modifier.tepMatchedGeometry(id, handle, transitionAnimation, store).then(baseModifier)
+        baseModifier = Modifier.tepMatchedGeometry(id, handle, batchAnimation, store).then(baseModifier)
     }
     if (node.tracksFocus && !node.isDisabled && node.kind in setOf("text", "label", "image", "vStack", "hStack", "zStack", "shape", "color", "group")) {
         baseModifier = baseModifier.tepFocus(handle, node.isFocused, bridge)
@@ -556,6 +556,7 @@ private fun TepRenderNode(
     if (node.children.any { store.nodes[it]?.accessibilitySortPriority != null }) {
         baseModifier = baseModifier.semantics { isTraversalGroup = true }
     }
+    LocalTepSnapTargets.current?.let { targets -> baseModifier = baseModifier.onPlaced { targets.placed[handle] = it } }
     if (node.reportsPosition) {
         val density = LocalDensity.current.density
         baseModifier = baseModifier.onGloballyPositioned { coordinates ->
@@ -766,8 +767,10 @@ private fun TepRenderNode(
                             colors = checkboxColors,
                             onCheckedChange = null,
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text(node.title.orEmpty())
+                        if (node.hasLabel) {
+                            Spacer(Modifier.width(8.dp))
+                            TepControlLabel(node, store, bridge)
+                        }
                     }
                 }
                 "button" -> {
@@ -775,7 +778,7 @@ private fun TepRenderNode(
                         selected = node.isOn,
                         enabled = !node.isDisabled,
                         onClick = { bridge.onBoolChanged(handle, !node.isOn) },
-                        label = { Text(node.title.orEmpty()) },
+                        label = { TepControlLabel(node, store, bridge) },
                         leadingIcon = if (node.isOn) {
                             {
                                 Icon(
@@ -800,7 +803,7 @@ private fun TepRenderNode(
                     } else {
                         SwitchDefaults.colors()
                     }
-                    val rowMod = (if (node.widthDp != null) baseModifier else baseModifier.fillMaxWidth())
+                    val rowMod = (if (node.widthDp != null || !node.hasLabel) baseModifier else baseModifier.fillMaxWidth())
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .pointerHoverIcon(PointerIcon.Hand)
@@ -816,8 +819,10 @@ private fun TepRenderNode(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(node.title.orEmpty(), modifier = Modifier.weight(1f, fill = false))
-                        Spacer(Modifier.width(12.dp))
+                        if (node.hasLabel) {
+                            TepControlLabel(node, store, bridge, Modifier.weight(1f, fill = false))
+                            Spacer(Modifier.width(12.dp))
+                        }
                         Switch(
                             checked = node.isOn,
                             enabled = !node.isDisabled,
@@ -1054,7 +1059,7 @@ private fun TepRenderNode(
                             value = currentLabel,
                             onValueChange = {},
                             readOnly = true,
-                            label = node.title?.let { { Text(it) } },
+                            label = node.title?.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !node.isDisabled).fillMaxWidth(),
                         )
@@ -1158,7 +1163,7 @@ private fun TepRenderNode(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(node.title.orEmpty(), modifier = Modifier.weight(1f))
+                if (node.hasLabel) TepControlLabel(node, store, bridge, Modifier.weight(1f))
                 FilledTonalIconButton(
                     onClick = {
                         val next = node.doubleValue - step
@@ -1330,40 +1335,23 @@ private fun TepRenderNode(
                 }
             }
         }
-        "grid" -> {
-            val hSpacing = node.gridHorizontalSpacingDp ?: node.spacingDp
-            val maxCols = node.children
-                .mapNotNull { store.nodes[it] }
-                .filter { it.kind == "gridRow" }
-                .maxOfOrNull { it.children.size }
-                ?.coerceAtLeast(1) ?: 1
-            Column(
-                modifier = baseModifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
-            ) {
-                node.children.forEachKeyed { childHandle ->
-                    val childNode = store.nodes[childHandle]
-                    if (childNode?.kind == "gridRow") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(hSpacing.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            childNode.children.forEachKeyed { cell ->
-                                Box(modifier = Modifier.weight(1f)) {
-                                    TepRenderNode(cell, store, bridge)
-                                }
-                            }
-                            repeat((maxCols - childNode.children.size).coerceAtLeast(0)) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    } else {
-                        TepRenderNode(childHandle, store, bridge)
-                    }
-                }
-            }
-        }
+        "grid" -> TepGridLayout(
+            cells = tepGridCells(
+                node, store.nodes,
+                growsX = { cell ->
+                    val view = store.nodes[cell]
+                    (view != null && view.widthDp == null && view.kind in setOf("color", "shape", "divider", "slider", "spacer")) ||
+                        containsHorizontalExpandingChild(cell, store)
+                },
+                growsY = { cell ->
+                    val view = store.nodes[cell]
+                    (view != null && view.heightDp == null && view.kind in setOf("color", "shape")) || containsVerticalExpandingChild(cell, store)
+                },
+            ),
+            rowSpacing = node.spacingDp,
+            columnSpacing = node.gridHorizontalSpacingDp ?: node.spacingDp,
+            modifier = baseModifier,
+        ) { cell -> TepRenderNode(cell, store, bridge) }
         "divider" -> {
             val divColor = (node.foregroundColor ?: node.fillColor)?.resolve(colorScheme) ?: DividerDefaults.color
             if (LocalTepInHorizontalRow.current) {
@@ -2050,7 +2038,14 @@ private fun TepRenderNode(
         "scrollView" -> {
             val viewport = remember { mutableStateOf(IntSize.Zero) }
             baseModifier = baseModifier.onSizeChanged { viewport.value = it }
-            CompositionLocalProvider(LocalTepScrollViewport provides viewport) {
+            if (node.reportsPosition) {
+                val density = LocalDensity.current.density
+                LaunchedEffect(viewport.value) {
+                    bridge.onSizeChanged(handle, (viewport.value.width / density).toDouble(), (viewport.value.height / density).toDouble())
+                }
+            }
+            val snapTargets = remember { TepSnapTargets() }
+            CompositionLocalProvider(LocalTepScrollViewport provides viewport, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }) {
             when (node.scrollAxes) {
             "horizontal" -> {
                 val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
@@ -2058,7 +2053,9 @@ private fun TepRenderNode(
                 Box(modifier = baseModifier) {
                     Row(
                         modifier = Modifier
-                            .unboundedWidthToContent().horizontalScroll(hScroll)
+                            .unboundedWidthToContent()
+                            .horizontalScroll(hScroll, flingBehavior = tepSnapFling(node, hScroll, false, snapTargets, store))
+                            .onPlaced { snapTargets.content = it }
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
                         node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
@@ -2102,7 +2099,11 @@ private fun TepRenderNode(
                 TepHoldScroll(vScroll, node.scrollAnchorY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
                 Box(modifier = baseModifier) {
                     CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
-                        Column(modifier = Modifier.fillMaxWidth().unboundedHeightToContent().verticalScroll(vScroll)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().unboundedHeightToContent()
+                                .verticalScroll(vScroll, flingBehavior = tepSnapFling(node, vScroll, true, snapTargets, store))
+                                .onPlaced { snapTargets.content = it },
+                        ) {
                             node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }
@@ -2123,12 +2124,14 @@ private fun TepRenderNode(
             TepRevealRow(listState, node, store)
             TepHoldList(listState, node.scrollAnchorY, store.kept(handle, "listAnchor") { TepListHold() })
             val hasSections = node.children.any { store.nodes[it]?.kind == "section" }
+            val listColor = if (node.hidesScrollBackground) Color.Transparent else colorScheme.surfaceContainerLow
             val listContent: @Composable (Modifier) -> Unit = { listMod ->
                 CompositionLocalProvider(
                     LocalTepScrollViewport provides viewport,
                     LocalTepInList provides true,
                     LocalTepList provides handle,
                     LocalTepInInsetList provides isInsetCard,
+                    LocalTepListColor provides listColor,
                     LocalTepInVerticalScroll provides true,
                 ) {
                 Box(modifier = listMod.fillMaxWidth()) {
@@ -2143,7 +2146,7 @@ private fun TepRenderNode(
                             } else {
                                 val next = node.children.getOrNull(rowIdx + 1)?.takeIf { store.nodes[it]?.kind != "section" }
                                 // Sections have cards of their own, so rows beside them do too.
-                                val cardColor = if (isInsetCard && hasSections) colorScheme.surfaceContainerLow else Color.Transparent
+                                val cardColor = if (isInsetCard && hasSections) listColor else Color.Transparent
                                 Column(modifier = Modifier.clip(if (isInsetCard && hasSections) MaterialTheme.shapes.medium else RectangleShape).background(cardColor)) {
                                     TepListRow(child, next, isInsetCard, store, bridge)
                                 }
@@ -2163,7 +2166,7 @@ private fun TepRenderNode(
             } else if (isInsetCard) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = colorScheme.surfaceContainerLow,
+                    color = listColor,
                     modifier = baseModifier.fillMaxWidth().padding(horizontal = 4.dp),
                 ) {
                     listContent(Modifier)
@@ -2203,7 +2206,7 @@ private fun TepRenderNode(
                 if (inList && rows.isNotEmpty()) {
                     Surface(
                         shape = if (isInsetCard) MaterialTheme.shapes.medium else RectangleShape,
-                        color = if (isInsetCard) colorScheme.surfaceContainerLow else Color.Transparent,
+                        color = if (isInsetCard) LocalTepListColor.current ?: colorScheme.surfaceContainerLow else Color.Transparent,
                         contentColor = LocalContentColor.current,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -2629,6 +2632,8 @@ private fun TepRenderNode(
                 if (node.isPresented && sheetChild != null) {
                     val detents = tepFind(sheetChild, store) { it.detentFractions.isNotEmpty() || it.detentHeights.isNotEmpty() }
                     val isLocked = tepFind(sheetChild, store) { it.interactiveDismissDisabled } != null
+                    val sheetColor = tepFind(sheetChild, store) { it.sheetBackground != null }?.sheetBackground?.resolve(colorScheme)
+                    val sheetRadius = tepFind(sheetChild, store) { it.sheetCornerRadius != null }?.sheetCornerRadius
                     val screenHeight = LocalConfiguration.current.screenHeightDp
                     // A full sheet, with the 48 dp its drag handle takes, stays below the status bar.
                     val bars = WindowInsets.systemBars.asPaddingValues()
@@ -2646,7 +2651,8 @@ private fun TepRenderNode(
                         ) {
                             val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
                             Surface(
-                                shape = RoundedCornerShape(24.dp),
+                                shape = RoundedCornerShape((sheetRadius ?: 24f).dp),
+                                color = sheetColor ?: colorScheme.surface,
                                 tonalElevation = 6.dp,
                                 modifier = escMod
                                     .padding(24.dp)
@@ -2670,6 +2676,8 @@ private fun TepRenderNode(
                                 skipPartiallyExpanded = heights.size < 2,
                                 confirmValueChange = mayChange,
                             ),
+                            shape = sheetRadius?.let { RoundedCornerShape(topStart = it.dp, topEnd = it.dp) } ?: BottomSheetDefaults.ExpandedShape,
+                            containerColor = sheetColor ?: BottomSheetDefaults.ContainerColor,
                             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !isLocked),
                         ) {
                             val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
@@ -2971,7 +2979,7 @@ private fun TepImageNode(
         val height = node.imagePointHeightDp ?: 0f
         Box(if (node.imageResizable || hasFixedFrame || width <= 0f || height <= 0f) modifier else modifier.size(width.dp, height.dp))
     } else {
-        val iconSizeDp = when {
+        val textIconSizeDp = when {
             node.fontSizeSp != null && node.fontSizeSp > 0f -> node.fontSizeSp
             else -> when (node.fontTextStyle) {
                 "largeTitle" -> 32f
@@ -2985,6 +2993,7 @@ private fun TepImageNode(
                 else -> null
             }
         }
+        val iconSizeDp = if (node.imageScale == 1f) textIconSizeDp else (textIconSizeDp ?: 24f) * node.imageScale
         val iconTint = node.foregroundColor?.resolve(colorScheme)
             ?: node.tintColor?.resolve(colorScheme)
             ?: LocalContentColor.current
@@ -3076,9 +3085,22 @@ private fun TepButtonOrNavLinkNode(
 
     // SwiftUI `.buttonStyle(.plain)` means unstyled clickable container with zero M3 button chrome or forced primary tint.
     if (node.buttonStyle == "plain") {
+        val presses = remember(handle) { MutableInteractionSource() }
+        if (node.tracksPresses) {
+            LaunchedEffect(handle) {
+                presses.interactions.collect { interaction ->
+                    when (interaction) {
+                        is PressInteraction.Press -> bridge.onBoolChanged(handle, true)
+                        is PressInteraction.Release, is PressInteraction.Cancel -> bridge.onBoolChanged(handle, false)
+                    }
+                }
+            }
+        }
+        // The app's style shows that it is pressed.
+        val indication = if (node.tracksPresses) null else LocalIndication.current
         val plainMod = modifier
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(enabled = !node.isDisabled) { bridge.onClick(handle) }
+            .clickable(presses, indication, enabled = !node.isDisabled) { bridge.onClick(handle) }
         val plainTint = if (isDestructive) colorScheme.error else (node.foregroundColor?.resolve(colorScheme) ?: LocalContentColor.current)
         CompositionLocalProvider(LocalContentColor provides plainTint) {
             if (node.children.isNotEmpty()) {
@@ -3112,6 +3134,13 @@ private fun TepButtonOrNavLinkNode(
         return
     }
 
+    val borderShape = node.buttonBorderShape?.let { name ->
+        when {
+            name == "capsule" -> CircleShape
+            name == "circle" -> CircleShape
+            else -> RoundedCornerShape((name.substringAfter("(", "").trimEnd(')').toFloatOrNull() ?: 8f).dp)
+        }
+    } ?: ButtonDefaults.shape
     val filledColors = when {
         isDestructive -> ButtonDefaults.buttonColors(
             containerColor = colorScheme.error,
@@ -3190,6 +3219,7 @@ private fun TepButtonOrNavLinkNode(
             )
         }
         node.buttonStyle == "borderedProminent" || node.buttonStyle == "glassProminent" -> Button(
+            shape = borderShape,
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = filledColors,
@@ -3198,6 +3228,7 @@ private fun TepButtonOrNavLinkNode(
             content = content,
         )
         node.buttonStyle == "bordered" || node.buttonStyle == "glass" -> OutlinedButton(
+            shape = borderShape,
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = outlinedColors,
@@ -3207,6 +3238,7 @@ private fun TepButtonOrNavLinkNode(
             content = content,
         )
         node.buttonRole == "close" -> FilledTonalButton(
+            shape = borderShape,
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             contentPadding = compactButtonPadding,
@@ -3214,6 +3246,7 @@ private fun TepButtonOrNavLinkNode(
             content = content,
         )
         node.buttonRole == "cancel" -> OutlinedButton(
+            shape = borderShape,
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = outlinedColors,
@@ -3222,6 +3255,7 @@ private fun TepButtonOrNavLinkNode(
             content = content,
         )
         else -> TextButton(
+            shape = borderShape,
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = textColors,
@@ -3269,9 +3303,13 @@ private fun TepZStackNode(
     if ((node.stackSizedBy == "first" || node.stackSizedBy == "last") && node.children.size >= 2) {
         Layout(
             content = {
-                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                val shown = if (node.isMask) node.children.dropLast(1) else node.children
+                shown.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                if (node.isMask) {
+                    Box(Modifier.tepCutsWhatIsBelow(), propagateMinConstraints = true) { TepRenderNode(node.children.last(), store, bridge) }
+                }
             },
-            modifier = zModifier,
+            modifier = if (node.isMask) zModifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen) else zModifier,
         ) { measurables, constraints ->
             if (measurables.isEmpty()) {
                 return@Layout layout(constraints.minWidth, constraints.minHeight) {}
@@ -3286,7 +3324,9 @@ private fun TepZStackNode(
                 } else {
                     val childNode = node.children.getOrNull(idx)?.let { store.nodes[it] }
                     val isGreedyOverlayOrBg = childNode?.kind in setOf("shape", "color", "linearGradient", "radialGradient", "canvas")
-                    val childConstraints = if (isGreedyOverlayOrBg) {
+                    val childConstraints = if (node.isMask && idx == measurables.lastIndex) {
+                        Constraints.fixed(w, h)
+                    } else if (isGreedyOverlayOrBg) {
                         Constraints(
                             minWidth = if (childNode?.widthDp == null) w else 0,
                             maxWidth = w,
@@ -3507,7 +3547,7 @@ private fun TepTableNode(
                 }
             },
     ) {
-        if (node.columnTitles.isNotEmpty()) {
+        if (node.columnTitles.isNotEmpty() && !node.hidesColumnHeaders) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3921,6 +3961,11 @@ private fun TepNavigationPage(
     val isBarHidden = node.children.firstNotNullOfOrNull { child ->
         tepFind(child, store, stopAt = "navigationStack") { it.navigationBarHidden != null }
     }?.navigationBarHidden == true
+    // The system's Back still works: without it, it would leave the app.
+    val hidesBack = node.children.firstNotNullOfOrNull { child ->
+        tepFind(child, store, stopAt = "navigationStack") { it.hidesBackButton != null }
+    }?.hidesBackButton == true
+    val backButton = goBack.takeIf { !hidesBack }
     val titleScrolling = if (node.children.firstNotNullOfOrNull { child ->
             tepFind(child, store, stopAt = "navigationStack") { it.hasLargeTitle != null }
         }?.hasLargeTitle == true
@@ -3929,7 +3974,11 @@ private fun TepNavigationPage(
     } else {
         null
     }
-    val hasTopBar = !isBarHidden && (title != null || goBack != null ||
+    val subtitle = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { !it.navigationSubtitle.isNullOrEmpty() } }
+        ?.navigationSubtitle
+    val barColor = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.barBackground != null } }
+        ?.barBackground?.resolve(colorScheme) ?: Color.Transparent
+    val hasTopBar = !isBarHidden && (title != null || backButton != null ||
         (hoistedParts != null && (hoistedParts.leading.isNotEmpty() || hoistedParts.principal.isNotEmpty() || hoistedParts.trailing.isNotEmpty())))
     val useDesktopPaneShell = LocalTepWindowWidthDp.current >= 840.dp && !LocalTepInModal.current
     val mergedHoisted = LocalTepHoistedToolbarHandles.current + hoistedToolbarHandles.toSet()
@@ -3947,13 +3996,14 @@ private fun TepNavigationPage(
                     if (hasTopBar) {
                         Row(
                             modifier = Modifier
+                                .background(barColor)
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (goBack != null) {
-                                IconButton(onClick = goBack) {
+                            if (backButton != null) {
+                                IconButton(onClick = backButton) {
                                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                                 }
                             }
@@ -3967,12 +4017,23 @@ private fun TepNavigationPage(
                                     }
                                 }
                             } else if (!title.isNullOrEmpty()) {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Column {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (subtitle != null) {
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                             if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
                                 CompositionLocalProvider(LocalTepInToolbar provides true) {
@@ -4042,23 +4103,34 @@ private fun TepNavigationPage(
                             }
                         }
                     } else {
-                        Text(
-                            text = title.orEmpty(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Column {
+                            Text(
+                                text = title.orEmpty(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (subtitle != null) {
+                                Text(
+                                    text = subtitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
                 val navigationIcon: @Composable () -> Unit = {
-                    val hasLeading = goBack != null || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
+                    val hasLeading = backButton != null || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
                     if (hasLeading) {
                         Row(
                             modifier = Modifier.padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            if (goBack != null) {
-                                IconButton(onClick = goBack) {
+                            if (backButton != null) {
+                                IconButton(onClick = backButton) {
                                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                                 }
                             }
@@ -4088,8 +4160,8 @@ private fun TepNavigationPage(
                         navigationIcon = navigationIcon,
                         actions = actions,
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent,
-                            scrolledContainerColor = Color.Transparent,
+                            containerColor = barColor,
+                            scrolledContainerColor = barColor,
                         ),
                         scrollBehavior = titleScrolling,
                     )
@@ -4098,7 +4170,7 @@ private fun TepNavigationPage(
                         title = barTitle,
                         navigationIcon = navigationIcon,
                         actions = actions,
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor),
                     )
                 }
             }
@@ -4150,46 +4222,85 @@ private fun Modifier.tepShadow(shape: Shape, color: Color, radius: Dp, offset: D
     }
 }
 
-/** Where a view comes from: a part of its own size, some dp, and a scale. */
-internal data class TepEntrance(
-    val fromX: Float = 0f, val fromY: Float = 0f, val byX: Float = 0f, val byY: Float = 0f,
-    val scale: Float = 1f, val fades: Boolean = false,
-)
+/** Leaves of what was drawn before only what is under the opaque parts of this. */
+private fun Modifier.tepCutsWhatIsBelow(): Modifier = tepDrawnWith(BlendMode.DstIn)
 
-/** Reads the names that AnyTransition has, such as "move(leading)+opacity". */
-internal fun tepEntrance(name: String): TepEntrance {
-    fun split(text: String, separator: Char): List<String> {
-        val parts = mutableListOf(StringBuilder())
-        var depth = 0
-        for (char in text) {
-            if (char == '(') depth += 1 else if (char == ')') depth -= 1
-            if (char == separator && depth == 0) parts += StringBuilder() else parts.last().append(char)
+private fun tepBlendMode(name: String?): BlendMode? = when (name) {
+    "multiply" -> BlendMode.Multiply
+    "screen" -> BlendMode.Screen
+    "overlay" -> BlendMode.Overlay
+    "darken" -> BlendMode.Darken
+    "lighten" -> BlendMode.Lighten
+    "colorDodge" -> BlendMode.ColorDodge
+    "colorBurn" -> BlendMode.ColorBurn
+    "softLight" -> BlendMode.Softlight
+    "hardLight" -> BlendMode.Hardlight
+    "difference" -> BlendMode.Difference
+    "exclusion" -> BlendMode.Exclusion
+    "hue" -> BlendMode.Hue
+    "saturation" -> BlendMode.Saturation
+    "color" -> BlendMode.Color
+    "luminosity" -> BlendMode.Luminosity
+    "sourceAtop" -> BlendMode.SrcAtop
+    "destinationOver" -> BlendMode.DstOver
+    "destinationOut" -> BlendMode.DstOut
+    "plusLighter" -> BlendMode.Plus
+    "plusDarker" -> BlendMode.Darken // Skia has none of its own.
+    else -> null
+}
+
+private val TepWidgetNode.hasLabel: Boolean get() = !title.isNullOrEmpty() || children.isNotEmpty()
+
+/** The title of a control, or the views it was given for a label. */
+@Composable
+private fun TepControlLabel(node: TepWidgetNode, store: TepStore, bridge: TepEventBridge, modifier: Modifier = Modifier) {
+    if (!node.title.isNullOrEmpty()) {
+        Text(node.title, modifier = modifier)
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
         }
-        return parts.map { it.toString() }
     }
-    return split(name, '+').fold(TepEntrance()) { all, part ->
-        val values = split(part.substringAfter('(', "").removeSuffix(")"), ',')
-        fun number(index: Int, default: Float) = values.getOrNull(index)?.toFloatOrNull() ?: default
-        when (part.substringBefore('(')) {
-            "identity" -> all
-            "slide" -> all.copy(fromX = -1f)
-            "move" -> when (values[0]) {
-                "top" -> all.copy(fromY = -1f)
-                "bottom" -> all.copy(fromY = 1f)
-                "trailing" -> all.copy(fromX = 1f)
-                else -> all.copy(fromX = -1f)
-            }
-            "offset" -> all.copy(byX = number(0, 0f), byY = number(1, 0f))
-            "scale" -> all.copy(scale = number(0, 0f))
-            "asymmetric" -> tepEntrance(values[0]).let { own ->
-                TepEntrance(
-                    all.fromX + own.fromX, all.fromY + own.fromY, all.byX + own.byX, all.byY + own.byY,
-                    all.scale * own.scale, all.fades || own.fades,
-                )
-            }
-            else -> all.copy(fades = true)
+}
+
+/**
+ * Mixes the view, as a whole, with what was drawn before it. Android 9 can only multiply, screen,
+ * overlay, darken, lighten and add; Compose draws the view as usual for the other color modes.
+ */
+private fun Modifier.tepDrawnWith(mode: BlendMode?): Modifier {
+    if (mode == null) return this
+    // Android 9 multiplies the opacities too, so there the view is put on white, which changes nothing.
+    val multipliesAll = mode == BlendMode.Multiply && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+    val paint = Paint().apply { blendMode = if (multipliesAll) BlendMode.Modulate else mode }
+    return drawWithContent {
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(Rect(Offset.Zero, size), paint)
+            if (multipliesAll) drawRect(Color.White)
+            drawContent()
+            canvas.restore()
         }
     }
+}
+
+/** Changes the colors of a view and all that is in it. */
+private fun Modifier.tepColorMatrix(rows: List<Float>?): Modifier {
+    if (rows?.size != 20) return this
+    // Compose adds from 0 to 255.
+    val matrix = ColorMatrix(FloatArray(20) { if (it % 5 == 4) rows[it] * 255 else rows[it] })
+    val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(matrix) }
+    return drawWithContent {
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(Rect(Offset.Zero, size), paint)
+            drawContent()
+            canvas.restore()
+        }
+    }
+}
+
+/** A removed view on its way out has its size, but in this direction the views after it are laid out as if it were gone. */
+private fun Modifier.tepCollapses(direction: String?): Modifier = if (direction == null) this else layout { measurable, constraints ->
+    val view = measurable.measure(constraints)
+    layout(if (direction == "horizontal") 0 else view.width, if (direction == "vertical") 0 else view.height) { view.place(0, 0) }
 }
 
 /** Reaches out from the edges of the safe area to those of the window, and keeps its place for its siblings. */
@@ -4288,8 +4399,6 @@ private fun Modifier.applyTepWidgetModifiers(
     node: TepWidgetNode,
     colorScheme: ColorScheme,
     effectiveOpacity: Float = node.opacity,
-    transitionName: String? = null,
-    transitionProgress: Float = 1f,
     skipBoxShadow: Boolean = false,
     skipOffset: Boolean = false,
     onAccessibilityAction: (Int, Boolean) -> Unit = { _, _ -> },
@@ -4373,7 +4482,9 @@ private fun Modifier.applyTepWidgetModifiers(
                 offset = DpOffset((shadowXDp ?: 0f).dp, (shadowYDp ?: 0f).dp),
             )
         }
-        if (shapeKind == "circle" || shapeKind == "capsule" || shapeKind == "ellipse" || cornerRadiusDp != null || isClipped) {
+        if (clipPathJson != null) {
+            decorated = decorated.clip(TepPathShape(clipPathJson))
+        } else if (shapeKind == "circle" || shapeKind == "capsule" || shapeKind == "ellipse" || cornerRadiusDp != null || isClipped) {
             decorated = decorated.clip(decorationShape)
         }
         backgroundColor?.let { bg ->
@@ -4439,27 +4550,22 @@ private fun Modifier.applyTepWidgetModifiers(
         paddingInsideBackground || paddingInsideFrame -> applyPadding(applySemantics(applyDecorations(mod)))
         else -> applySemantics(applyDecorations(applyPadding(mod)))
     }
-    val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null
-    val hasActiveTransition = transitionName != null && transitionProgress < 0.999f
-    if (hasActiveTransition || hasExplicitTransform) {
+    val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null || rotationX != 0f || rotationY != 0f
+    val turnX = rotationX
+    val turnY = rotationY
+    if (hasExplicitTransform || shiftX != 0f || shiftY != 0f) {
         mod = mod.graphicsLayer {
             val baseScaleX = scaleX ?: 1f
             val baseScaleY = scaleY ?: 1f
             rotationZ = rotationDegrees ?: 0f
+            this.rotationX = turnX
+            this.rotationY = turnY
             if (anchorX != null && anchorY != null) transformOrigin = TransformOrigin(anchorX, anchorY)
-            if (hasActiveTransition) {
-                val entrance = tepEntrance(transitionName.orEmpty())
-                val rest = 1f - transitionProgress
-                this.scaleX = baseScaleX * (1f - rest * (1f - entrance.scale))
-                this.scaleY = baseScaleY * (1f - rest * (1f - entrance.scale))
-                translationX = (entrance.fromX * size.width + entrance.byX * density) * rest
-                translationY = (entrance.fromY * size.height + entrance.byY * density) * rest
-                alpha = if (entrance.fades) effectiveOpacity * transitionProgress else effectiveOpacity
-            } else {
-                this.scaleX = baseScaleX
-                this.scaleY = baseScaleY
-                alpha = effectiveOpacity
-            }
+            this.scaleX = baseScaleX
+            this.scaleY = baseScaleY
+            translationX = shiftX * size.width
+            translationY = shiftY * size.height
+            alpha = effectiveOpacity
         }
     } else if (effectiveOpacity < 1f) {
         mod = mod.alpha(effectiveOpacity)
@@ -4972,11 +5078,11 @@ private fun TepDatePickerNode(
     val formattedDate = remember(millis) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis)) }
     val formattedTime = remember(millis) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis)) }
     Row(
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        modifier = (if (node.title.isNullOrEmpty()) modifier else modifier.fillMaxWidth()).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(node.title.orEmpty().ifEmpty { "Date" }, modifier = Modifier.weight(1f, fill = false))
+        if (!node.title.isNullOrEmpty()) Text(node.title, modifier = Modifier.weight(1f, fill = false))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showDate) {
                 OutlinedButton(onClick = { showDateDialog = true }, enabled = !node.isDisabled) {
@@ -5069,7 +5175,7 @@ private fun TepColorPickerNode(
         Color(0xFF6366F1), Color(0xFFA855F7), Color(0xFFEC4899), Color(0xFF64748B),
     )
     ListItem(
-        headlineContent = { Text(node.title.orEmpty().ifEmpty { "Color" }) },
+        headlineContent = { Text(node.title.orEmpty()) },
         trailingContent = {
             Box(
                 modifier = Modifier
@@ -5656,6 +5762,14 @@ internal fun resolveTepKeyboardOptions(
         keyboardType = kbType,
         imeAction = if (isMultiline) ImeAction.Default else ImeAction.Done,
     )
+}
+
+/** An outline in points from the top left corner. */
+internal data class TepPathShape(private val json: String) : androidx.compose.ui.graphics.Shape {
+    private val elements by lazy(LazyThreadSafetyMode.NONE) { runCatching { JSONArray(json) }.getOrDefault(JSONArray()) }
+
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline =
+        androidx.compose.ui.graphics.Outline.Generic(buildComposeCanvasPath(elements, density.density))
 }
 
 internal fun resolveTepShape(

@@ -121,6 +121,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let listRowIndex: Int?
     public let listRowIsSelected: Bool?
     public let navigationBarHidden: Bool?
+    public let hidesBackButton: Bool?
+    public let hidesColumnHeaders: Bool?
     public let hasLargeTitle: Bool?
     public let sensoryFeedback: String?
     public let minimumScaleFactor: Double?
@@ -181,6 +183,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let opacity: Double?
     public let isDisabled: Bool?
     public let isFocused: Bool?
+    public let tracksPresses: Bool?
     public let isSelected: Bool?
     public let accessibilityLabel: String?
     public let accessibilityHint: String?
@@ -256,6 +259,29 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityActions: [String]?
     public let allowsHitTesting: Bool?
     public let isClipped: Bool?
+    public let clipPath: [Path.Element]?
+    public let colorMatrix: [Double]?
+    public let imageScale: Double?
+    public let blendMode: String?
+    public let scrollSnap: String?
+    public let isScrollTargetLayout: Bool?
+    public let navigationSubtitle: String?
+    public let barBackground: WireRGBA?
+    public let sheetBackground: WireRGBA?
+    public let sheetCornerRadius: Double?
+    public let hidesScrollBackground: Bool?
+    public let rotationX: Double?
+    public let rotationY: Double?
+    public let buttonBorderShape: String?
+    public let gridCellColumns: Int?
+    public let gridColumnAlignment: String?
+    public let gridCellAnchorX: Double?
+    public let gridCellAnchorY: Double?
+    public let gridCellUnsizedHorizontally: Bool?
+    public let gridCellUnsizedVertically: Bool?
+    public let shiftX: Double?
+    public let shiftY: Double?
+    public let collapses: String?
     public let autocorrectionDisabled: Bool?
     public let offsetX: Double?
     public let offsetY: Double?
@@ -275,6 +301,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let compactColumn: Int?
     public let sidebarWidth: Double?
     public let stackSizedBy: String?
+    public let isMask: Bool?
     public let windowSceneID: String?
     public let matchedGeometryID: String?
 
@@ -318,6 +345,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.listRowIndex = p.listRowIndex
         self.listRowIsSelected = p.listRowIsSelected
         self.navigationBarHidden = p.navigationBarHidden
+        self.hidesBackButton = p.hidesBackButton
+        self.hidesColumnHeaders = p.hidesColumnHeaders
         self.hasLargeTitle = p.hasLargeTitle
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView
@@ -393,6 +422,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isFocused = p.isFocused
+        self.tracksPresses = p.tracksPresses
         self.isSelected = p.isSelected
         self.accessibilityLabel = p.accessibilityLabel
         self.accessibilityHint = p.accessibilityHint
@@ -472,6 +502,29 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityChildren = p.accessibilityChildren?.rawValue
         self.allowsHitTesting = p.allowsHitTesting
         self.isClipped = p.isClipped
+        self.clipPath = p.clipPath
+        self.colorMatrix = p.colorEffects.map(_ColorEffect.matrix(of:))
+        self.imageScale = p.imageScale
+        self.blendMode = p.blendMode
+        self.scrollSnap = p.scrollSnap
+        self.isScrollTargetLayout = p.isScrollTargetLayout
+        self.navigationSubtitle = p.navigationSubtitle
+        self.barBackground = p.barBackground.map(WireRGBA.init)
+        self.sheetBackground = p.sheetBackground.map(WireRGBA.init)
+        self.sheetCornerRadius = p.sheetCornerRadius
+        self.hidesScrollBackground = p.hidesScrollBackground
+        self.rotationX = p.rotationX
+        self.rotationY = p.rotationY
+        self.buttonBorderShape = p.buttonBorderShape
+        self.gridCellColumns = p.gridCellColumns
+        self.gridColumnAlignment = p.gridColumnAlignment?.rawValue
+        self.gridCellAnchorX = p.gridCellAnchor?.x
+        self.gridCellAnchorY = p.gridCellAnchor?.y
+        self.gridCellUnsizedHorizontally = p.gridCellUnsizedAxes?.contains(.horizontal) == true ? true : nil
+        self.gridCellUnsizedVertically = p.gridCellUnsizedAxes?.contains(.vertical) == true ? true : nil
+        self.shiftX = p.shiftX
+        self.shiftY = p.shiftY
+        self.collapses = p.collapses
         self.autocorrectionDisabled = p.autocorrectionDisabled
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
@@ -491,6 +544,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.compactColumn = p.compactColumn
         self.sidebarWidth = p.sidebarWidth
         self.stackSizedBy = p.stackSizedBy
+        self.isMask = p.isMask
         self.windowSceneID = p.windowSceneID
         self.matchedGeometryID = p.matchedGeometryID
     }

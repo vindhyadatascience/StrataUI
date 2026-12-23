@@ -63,7 +63,9 @@ struct GroupPresentationTests {
             Text("c").sheet(isPresented: .constant(true)) { Text("d"); Text("e") }
         })
         #expect(backend.findWidgets { $0.descriptor.kind == .contextMenu }.first!.children.count == 2)
-        #expect(backend.findWidgets { $0.descriptor.kind == .sheet }.first!.children.count == 3)
+        let sheet = backend.findWidgets { $0.descriptor.kind == .sheet }.first!
+        #expect(sheet.children.count == 2) // c, and a stack of d and e
+        #expect(backend.widgets[sheet.children[1]]?.children.count == 2)
         #expect(backend.findWidgets { $0.descriptor.kind == .vStack }.first!.children.count == 2)
     }
 }
