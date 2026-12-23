@@ -2170,6 +2170,20 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun negativeSpacingMakesViewsOverlap() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "hStack", "spacing": -10 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "shape", "shapeKind": "rectangle", "width": 30, "height": 30, "accessibilityIdentifier": "one" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "shape", "shapeKind": "rectangle", "width": 30, "height": 30, "accessibilityIdentifier": "two" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val one = composeRule.onNodeWithTag("one", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val two = composeRule.onNodeWithTag("two", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(20f, (two.left - one.left).value, 0.6f)
+    }
+
+    @Test
     fun aDoubleTapNeedsTwoTaps() {
         val (_, bridge) = show(*gestureBox("tap", 2))
         composeRule.onNodeWithText("Target").performTouchInput { click() }

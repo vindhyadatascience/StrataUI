@@ -313,7 +313,12 @@ def screens():
     shell("input text abc")
     shell("input keyevent ENTER")
     expect("a secure field takes text, and Return submits it", "values Pear Week 1 3 yes")
-    check("a secure field hides what it has", any(node.get("password") == "true" for node in nodes()))
+    hidden = []
+    for _ in range(10):  # A reading is empty while the screen still changes.
+        hidden = [node for node in nodes() if node.get("password") == "true"]
+        if hidden:
+            break
+    check("a secure field hides what it has", hidden)
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
     tap("Notes")

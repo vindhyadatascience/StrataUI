@@ -4558,6 +4558,57 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Observable final class Apart { var spacing = -10.0 }
+
+    private struct Overlapping: View {
+        let model: Apart
+
+        var body: some View {
+            VStack {
+                HStack(spacing: model.spacing) { parts }.accessibilityIdentifier("row")
+                VStack(spacing: model.spacing) { parts }.accessibilityIdentifier("column")
+            }
+        }
+
+        @ViewBuilder private var parts: some View {
+            Color(red: 1, green: 0, blue: 0).frame(width: 30, height: 30)
+            Color(red: 0, green: 0, blue: 1).frame(width: 30, height: 30)
+        }
+    }
+
+    @Test("Views overlap in a stack with negative spacing, the later ones in front")
+    func negativeSpacing() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let model = Apart()
+        reconciler.mount(Overlapping(model: model))
+        func stack(_ name: String) throws -> WidgetHandle {
+            try #require(backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }?.key)
+        }
+        let row = try stack("row"), column = try stack("column")
+        await backend.withLiveTestWindow(width: 200, height: 200) {
+            @MainActor func settle() async {
+                for _ in 0..<15 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await settle()
+            #expect(backend.liveSize(of: row) == CGSize(width: 50, height: 30))
+            #expect(backend.liveSize(of: column) == CGSize(width: 30, height: 50))
+            #expect([0.3, 0.5, 0.9].map { backend.liveColor(of: row, x: $0, y: 0.5) } == [0xFF0000, 0x0000FF, 0x0000FF])
+            #expect([0.3, 0.5, 0.9].map { backend.liveColor(of: column, x: 0.5, y: $0) } == [0xFF0000, 0x0000FF, 0x0000FF])
+            model.spacing = 10
+            await settle()
+            #expect(backend.liveSize(of: row) == CGSize(width: 70, height: 30))
+            model.spacing = -20
+            await settle()
+            #expect(backend.liveSize(of: row) == CGSize(width: 40, height: 30))
+        }
+    }
+
     private struct Lockable: View {
         @TepCore.State private var isLocked = true
         var body: some View {
