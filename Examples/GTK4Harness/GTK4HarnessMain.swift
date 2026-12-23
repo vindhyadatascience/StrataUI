@@ -22,6 +22,7 @@ struct GTK4HarnessMain {
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
         "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
+        "relaunch",
     ]
 
     static func main() {
@@ -125,6 +126,7 @@ struct GTK4HarnessMain {
         case "stateflow": runStateFlow(runner)
         case "containers": runContainers(runner)
         case "scenes": runScenes(runner)
+        case "relaunch": runRelaunch(runner)
         default:
             runner.check("harness.unknown", false, "Unknown scenario '\(name)'")
         }
@@ -1074,6 +1076,41 @@ struct GTK4HarnessMain {
     }
 
     // MARK: - 25. scenes (`scenes.*`)
+    /// An app that is started, quits, and is started again.
+    private static func runRelaunch(_ r: ScenarioRunner) {
+        struct Probe: View {
+            static var seen: [String] = []
+            let window: String
+            @SceneStorage("launches") private var launches = 0
+            @Environment(\.openWindow) private var openWindow
+            var body: some View {
+                Text("Launches \(launches)").onAppear {
+                    Self.seen.append("\(window) \(launches)")
+                    launches += 1
+                    if window == "main" { openWindow(id: "other") }
+                }
+            }
+        }
+        struct RelaunchApp: App {
+            var body: some Scene {
+                WindowGroup { Probe(window: "main") }
+                Window("Other", id: "other") { Probe(window: "other") }
+            }
+        }
+        let state = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-relaunch-\(ProcessInfo.processInfo.processIdentifier)")
+        setenv("XDG_STATE_HOME", state.path, 1)
+        setenv("TEPUI_AUTO_EXIT_MS", "500", 1)
+        defer {
+            unsetenv("XDG_STATE_HOME")
+            unsetenv("TEPUI_AUTO_EXIT_MS")
+            try? FileManager.default.removeItem(at: state)
+        }
+        for _ in 0..<2 {
+            GTK4AppHost(applicationID: "dev.tepui.harness.relaunch", title: "Relaunch").run(app: RelaunchApp())
+        }
+        r.check("relaunch.scene-storage", Probe.seen == ["main 0", "other 0", "main 1", "other 1"], "\(Probe.seen)")
+    }
+
     private static func runScenes(_ r: ScenarioRunner) {
         let s = GTK4HarnessSession(title: "scenes", width: 820, height: 680)
         defer { s.close() }

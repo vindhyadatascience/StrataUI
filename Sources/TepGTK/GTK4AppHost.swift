@@ -283,6 +283,20 @@ public final class GTK4AppHost {
         return "dev.tepui." + element
     }
 
+    /// What a window keeps in `@SceneStorage`, also between launches: a file for each window of the
+    /// app, in the folder that the desktop has for the state of apps.
+    static func sceneStorage(
+        applicationID: String,
+        window: String,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> FilePreferencesStore {
+        // As the XDG specification has it, a path that isn't absolute doesn't count.
+        let state = environment["XDG_STATE_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".local/state")
+        let name = window.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "window"
+        return FilePreferencesStore(fileURL: state.appendingPathComponent("\(applicationID)/scenes/\(name).json"))
+    }
+
     /// Extracts `argv[0]` plus any positional URI arguments (`scheme://...` or RFC 8252
     /// `reverse.dns.scheme:/...`) suitable for forwarding into `GApplication`
     /// (`G_APPLICATION_HANDLES_OPEN`) without confusing GLib with app-specific CLI flags.
@@ -393,6 +407,7 @@ public final class GTK4AppHost {
             let clipboard = GTK4Clipboard()
             clipboard.connectPasteboards()
             initialEnv.clipboard = clipboard
+            initialEnv.sceneStorageStore = Self.sceneStorage(applicationID: self.applicationID, window: "main")
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
             TepPlatformURLOpener.handler = { url in
                 url.absoluteString.withCString { cURI in
@@ -440,6 +455,7 @@ public final class GTK4AppHost {
                 auxBackend.managesWindowChrome = true
                 var auxEnv = initialEnv
                 auxEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: auxWin)
+                auxEnv.sceneStorageStore = Self.sceneStorage(applicationID: self.applicationID, window: "window " + request.id)
                 auxEnv.viewportSize = CGSize(width: Double(auxWidth), height: Double(auxHeight))
                 auxEnv.horizontalSizeClass = auxWidth >= 600 ? .regular : .compact
                 auxEnv.verticalSizeClass = auxHeight >= 500 ? .regular : .compact

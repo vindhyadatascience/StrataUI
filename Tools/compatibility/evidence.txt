@@ -99,9 +99,9 @@ shared works @AppStorage follows what an app writes to UserDefaults itself
 [@SceneStorage]
 shared works @SceneStorage isolates per-window state
 gtk works stateflow.object-receive-scene
+gtk works relaunch.scene-storage
 winui works stateflow: Scene: saved-1 | Pref: ready
 android works device: @SceneStorage and settings outlive the end of the process
-gap gtk lost when the app quits (strata-0dt)
 gap winui lost when the app quits (strata-0dt)
 [@FocusState]
 shared works @FocusState syncs programmatically
