@@ -403,6 +403,10 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 modifiers.listRowIsSelected = environment.listIsSelected?(AnyHashable(id)) ?? false
                 childEnv.listRowIndex = nil // what is in the row isn't a row
             }
+            if let targets = environment.scrollTargets.forRows {
+                modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(id))]
+                childEnv.scrollTargets.forRows = nil
+            }
             if isEditing && hasEditActions {
                 let rowIdx = idx
                 let editing = _RowEditing()

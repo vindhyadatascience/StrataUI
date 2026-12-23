@@ -158,6 +158,11 @@ public struct ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         let childIdentity = node.identity.appending(.explicit(AnyHashableSendable(explicitID)))
+        var environment = environment, modifiers = modifiers
+        if let targets = environment.scrollTargets.forRows {
+            modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(explicitID))]
+            environment.scrollTargets.forRows = nil
+        }
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
             view: content,

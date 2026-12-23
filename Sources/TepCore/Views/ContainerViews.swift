@@ -219,6 +219,12 @@ public struct ScrollView<Content: View>: _BuiltinView {
         let isHorizontal = axes == .horizontal
         let container = node.scrollContainer.flatMap { $0.isHorizontal == isHorizontal ? $0 : nil } ?? _ScrollContainer(isHorizontal: isHorizontal)
         node.scrollContainer = container
+        let targets = environment.scrollTargets.forScrollView
+        environment.scrollTargets = _ScrollTargetsScope(forLayout: targets)
+        if let targets {
+            targets.container = container
+            container.use()
+        }
         container.onFirstUse = { [weak node] in node?.markDirty() }
         let sizeChanged: @MainActor (CGSize) -> Void = { [weak container] size in container?.size = size }
         environment.scrollContainer = container

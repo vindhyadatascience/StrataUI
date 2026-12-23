@@ -4695,6 +4695,71 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("scrollPosition follows the user, and scrolls to points")
+    func scrollPositions() async throws {
+        final class Seen { var id: Int?; var position = ScrollPosition(); var scroll: ((inout ScrollPosition) -> Void) -> Void = { _ in }; var jump: (Int) -> Void = { _ in } }
+        struct Rows: View {
+            let seen: Seen
+            @State var id: Int?
+            @State var position = ScrollPosition(y: 300)
+            var body: some View {
+                seen.id = id
+                seen.position = position
+                seen.scroll = { $0(&position) }
+                seen.jump = { id = $0 }
+                return HStack {
+                    ScrollView {
+                        LazyVStack(spacing: 0) { ForEach(0..<30, id: \.self) { Text(verbatim: "a\($0)").frame(width: 100, height: 100) } }
+                            .scrollTargetLayout()
+                    }
+                    .scrollPosition(id: $id)
+                    ScrollView {
+                        VStack(spacing: 0) { ForEach(0..<30, id: \.self) { Text(verbatim: "b\($0)").frame(width: 100, height: 100) } }
+                            .scrollTargetLayout()
+                    }
+                    .scrollPosition($position, anchor: .bottom)
+                }
+            }
+        }
+        let seen = Seen()
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Rows(seen: seen))
+        @MainActor func settle(_ rounds: Int = 20) async {
+            for _ in 0..<rounds {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 400, height: 250) {
+            await settle()
+            let scrollers = backend.liveWidgets.filter { $0.value.kind == .scrollView }.keys.sorted { $0.rawValue < $1.rawValue }
+            let offset = { (index: Int) in backend.liveScrollOffset(for: scrollers[index]) }
+            #expect(seen.id == nil && offset(0) == 0, "nothing was scrolled")
+            #expect(abs(offset(1) - 300) < 2 && !seen.position.isPositionedByUser, "a point: \(offset(1))")
+            await settle(40)
+
+            backend.scrollLive(scrollers[0], to: 420)
+            backend.scrollLive(scrollers[1], to: 420)
+            await settle()
+            #expect(seen.id == 4 && abs(offset(0) - 420) < 2, "\(String(describing: seen.id)) \(offset(0))")
+            #expect(seen.position.viewID(type: Int.self) == 6 && seen.position.isPositionedByUser, "\(seen.position)")
+            #expect(abs(offset(1) - 420) < 2, "telling doesn't scroll: \(offset(1))")
+
+            seen.jump(20)
+            seen.scroll { $0.scrollTo(y: 1000) }
+            await settle(40)
+            #expect(seen.id == 20 && offset(0) > 1700, "\(String(describing: seen.id)) \(offset(0))")
+            #expect(abs(offset(1) - 1000) < 2 && !seen.position.isPositionedByUser, "\(offset(1)) \(seen.position)")
+
+            backend.scrollLive(scrollers[0], to: 0)
+            await settle()
+            #expect(seen.id == 0)
+        }
+    }
+
     @Test("onScrollGeometryChange follows a scroll view", arguments: [false, true])
     func scrollGeometry(isLazy: Bool) async throws {
         final class Seen { var last: ScrollGeometry?; var count = 0 }

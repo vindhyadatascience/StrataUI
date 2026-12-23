@@ -13,6 +13,7 @@ struct Screens: View {
         case "state": StateScreen()
         case "lists": ListsScreen()
         case "picks": PicksScreen()
+        case "places": PlacesScreen()
         case "covers": CoversScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
@@ -148,6 +149,32 @@ private struct ObjectControls: View {
 private struct FromEnvironment: View {
     @EnvironmentObject private var old: OldCounter
     var body: some View { Text(verbatim: "environment \(old.count)") }
+}
+
+private struct PlacesScreen: View {
+    @State private var line: Int?
+    @State private var place = ScrollPosition()
+    @State private var offset = 0
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "line \(line ?? -1)")
+            Text(verbatim: "place \(place.viewID(type: Int.self) ?? -1) by \(place.isPositionedByUser ? "user" : "app") at \(offset)")
+            HStack {
+                Button("Line 60") { line = 60 }
+                Button("Point 500") { place.scrollTo(y: 500) }
+            }
+            ScrollView {
+                LazyVStack(spacing: 0) { ForEach(0..<100) { Text(verbatim: "a\($0)").frame(height: 40) } }.scrollTargetLayout()
+            }
+            .scrollPosition(id: $line)
+            ScrollView {
+                VStack(spacing: 0) { ForEach(0..<100) { Text(verbatim: "b\($0)").frame(height: 40) } }.scrollTargetLayout()
+            }
+            .scrollPosition($place)
+            .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.y.rounded()) }) { _, new in offset = new }
+        }
+    }
 }
 
 private struct PicksScreen: View {

@@ -2269,11 +2269,7 @@ public struct ScrollPosition: Equatable, Sendable {
     nonisolated public init(idType: Any.Type = AnyHashable.self, x: CGFloat? = nil, y: CGFloat? = nil) {
         _ = idType
         self.edge = nil
-        if let x, let y {
-            self.point = CGPoint(x: x, y: y)
-        } else {
-            self.point = nil
-        }
+        self.point = x == nil && y == nil ? nil : CGPoint(x: x ?? 0, y: y ?? 0)
         self.isPositionedByUser = false
     }
 
@@ -2293,15 +2289,34 @@ public struct ScrollPosition: Equatable, Sendable {
         self.edge = edge
         self.point = nil
         id = nil
+        isPositionedByUser = false
         requests += 1
     }
 
     public mutating func scrollTo(x: CGFloat? = nil, y: CGFloat? = nil) {
-        self.point = CGPoint(x: x ?? point?.x ?? 0, y: y ?? point?.y ?? 0)
+        scrollTo(point: CGPoint(x: x ?? point?.x ?? 0, y: y ?? point?.y ?? 0))
     }
 
     public mutating func scrollTo(point: CGPoint) {
         self.point = point
+        edge = nil
+        id = nil
+        isPositionedByUser = false
+        requests += 1
+    }
+
+    /// The view that was scrolled to, by the app or the user.
+    public func viewID<T: Hashable & Sendable>(type: T.Type) -> T? { id?.base as? T }
+
+    /// Where the user has scrolled to.
+    func scrolledByUser(to id: AnyHashableSendable?) -> ScrollPosition {
+        var new = self
+        new.isPositionedByUser = true
+        new.id = id
+        new.anchor = nil
+        new.edge = nil
+        new.point = nil
+        return new
     }
 
     public mutating func scrollTo<ID: Hashable>(id: ID, anchor: UnitPoint? = nil) {
@@ -2309,6 +2324,7 @@ public struct ScrollPosition: Equatable, Sendable {
         self.anchor = anchor
         edge = nil
         point = nil
+        isPositionedByUser = false
         requests += 1
     }
 }
@@ -2774,22 +2790,22 @@ public extension View {
         }
     }
 
-    /// Scrolls when the app changes the position. The binding does not follow the user's scrolling,
-    /// and positions given as a point are ignored.
+    /// Scrolls when the app changes the position, and tells when the user has scrolled and to which
+    /// view of a `scrollTargetLayout`. On Windows it doesn't follow the user, and points are ignored.
     func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> some View {
-        _ScrollPositionView(content: self, position: position) { position in
-            let target: ScrollTarget? = position.id.map { .id($0) } ?? position.edge.map { .edge($0) }
+        _ScrollPositionView(content: self, position: position, anchor: anchor, needsGeometry: true, target: { position in
+            let target: ScrollTarget? = position.id.map { .id($0) } ?? position.edge.map { .edge($0) } ?? position.point.map { .point($0) }
             return target.map { ($0, position.anchor ?? anchor) }
-        }
+        }, scrolled: { $0.scrolledByUser(to: $1) })
     }
 
-    /// Scrolls when the app changes the id. The binding does not follow the user's scrolling.
+    /// Scrolls when the app changes the id, and sets it to the view of a `scrollTargetLayout` that is
+    /// at the anchor, or else nearest to the start, as the user scrolls. On Windows it isn't set.
     func scrollPosition<ID: Hashable>(id: Binding<ID?>, anchor: UnitPoint? = nil) -> some View {
-        _ScrollPositionView(content: self, position: id) { id in
+        _ScrollPositionView(content: self, position: id, anchor: anchor, target: { id in
             id.map { (.id(AnyHashableSendable($0)), anchor) }
-        }
+        }, scrolled: { old, new in new?.base as? ID ?? old })
     }
-
 
     func accessibilityChartDescriptor<R: AXChartDescriptorRepresentable>(_ representable: R) -> Self {
         _ = representable

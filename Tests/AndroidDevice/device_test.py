@@ -539,6 +539,22 @@ def screens():
     expect("onScrollVisibilityChange tells that a view has left", ".* top false")
     expect("onScrollGeometryChange follows the finger", "scrolled [1-9][0-9]+ of [1-9][0-9]*")
 
+    show("places", "line -1")
+    expect("a scroll position starts as the app's", "place -1 by app at 0")
+    for row in ("a3", "b3"):
+        left, top, right, bottom = bounds(find(row))
+        shell(f"input swipe {(left + right) // 2} {bottom} {(left + right) // 2} {max(bottom - 500, 60)} 900")
+        time.sleep(1)
+    expect("scrollPosition(id:) follows the finger", "line [1-9][0-9]*")
+    expect("ScrollPosition follows the finger", "place [1-9][0-9]* by user at [1-9][0-9]*")
+    time.sleep(1)
+    tap("Line 60")
+    tap("Point 500")
+    time.sleep(2)
+    expect("scrollPosition(id:) goes to a view", "a60")
+    expect("and stays what the app set", "line 60")
+    expect("ScrollPosition goes to a point", "place -1 by app at (499|500|501)")
+
     show("drawing", "tenths .*")
     time.sleep(1)
     picture = Picture()

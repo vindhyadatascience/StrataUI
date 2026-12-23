@@ -13,7 +13,7 @@ public enum IdentityComponent: Hashable, Sendable {
 
 /// Sendable type-erased wrapper for explicit `.id(...)` and `ForEach` element keys.
 public struct AnyHashableSendable: Hashable, @unchecked Sendable {
-    private let base: AnyHashable
+    let base: AnyHashable
 
     public init<H: Hashable>(_ value: H) {
         self.base = AnyHashable(value)

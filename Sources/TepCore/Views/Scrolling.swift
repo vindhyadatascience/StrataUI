@@ -4,6 +4,8 @@ enum ScrollTarget {
     /// A `ForEach` element's id or an `.id(_:)`.
     case id(AnyHashableSendable)
     case edge(Edge)
+    /// How far the content is scrolled. The anchor puts it there.
+    case point(CGPoint)
 }
 
 extension ViewNode {
@@ -40,17 +42,142 @@ extension ViewNode {
     }
 }
 
+/// Which of the rows in a `scrollTargetLayout` is where the anchor of a `.scrollPosition` is, as the
+/// user scrolls. Hosts report where the rows are.
+@MainActor
+final class _ScrollTargets {
+    /// Its widget has the source, so it goes when the row does.
+    private struct Row { weak var source: PositionSource? }
+
+    var anchor: UnitPoint?
+    weak var container: _ScrollContainer?
+    /// The user has scrolled. Gets the row that is there now, if any row has a place.
+    var onScroll: (@MainActor (AnyHashableSendable?) -> Void)?
+    /// What `onScroll` set the position to: that isn't a request to scroll there.
+    var reported: Any?
+    var geometry: ScrollGeometry?
+    /// A point to scroll to once the size of the content is known.
+    var pendingPoint: CGPoint?
+
+    private var rows: [AnyHashableSendable: Row] = [:]
+    private var current: AnyHashableSendable?
+    private var hasNewOffset = false
+    private var isScheduled = false
+    /// While the app scrolls, the position stays what the app set. That lasts until things have
+    /// stood still for a moment, or one second if nothing had to move.
+    private var requestedAt: ContinuousClock.Instant?
+    private var lastMove: ContinuousClock.Instant?
+
+    func willScroll() {
+        requestedAt = .now
+        lastMove = nil
+    }
+
+    func source(for id: AnyHashableSendable) -> PositionSource {
+        if let source = rows[id]?.source { return source }
+        let source = PositionSource()
+        source.onChange = { [weak self] in self?.moved() }
+        rows[id] = Row(source: source)
+        return source
+    }
+
+    func geometryChanged(_ new: ScrollGeometry) {
+        let old = geometry
+        geometry = new
+        guard let old, old.contentOffset != new.contentOffset else { return }
+        hasNewOffset = true
+        moved()
+    }
+
+    private func moved() {
+        let now = ContinuousClock.now
+        if let requestedAt, lastMove.map({ now - $0 > .milliseconds(400) }) ?? (now - requestedAt > .seconds(1)) {
+            self.requestedAt = nil
+        }
+        lastMove = now
+        guard !isScheduled else { return }
+        isScheduled = true
+        Task { @MainActor [weak self] in self?.update() } // when all rows have reported
+    }
+
+    private func update() {
+        isScheduled = false
+        let old = current, new = rowAtAnchor()
+        if let new { current = new }
+        let hasScrolled = hasNewOffset || (old != nil && new != nil && old != new)
+        hasNewOffset = false
+        if hasScrolled, requestedAt == nil { onScroll?(new) }
+    }
+
+    private func rowAtAnchor() -> AnyHashableSendable? {
+        rows = rows.filter { $0.value.source != nil }
+        guard let container, let start = container.source.origin, let size = container.size else { return nil }
+        let isHorizontal = container.isHorizontal
+        let places = rows.compactMap { id, row -> (id: AnyHashableSendable, along: CGFloat, across: CGFloat)? in
+            guard let origin = row.source?.origin else { return nil }
+            let x = origin.x - start.x, y = origin.y - start.y
+            return isHorizontal ? (id, x, y) : (id, y, x)
+        }
+        guard let anchor else { return places.min { (abs($0.along), $0.across) < (abs($1.along), $1.across) }?.id }
+        let line = isHorizontal ? anchor.x * size.width : anchor.y * size.height
+        let started = places.filter { $0.along <= (line > 0 ? line - 0.5 : 0.5) }
+        return (started.isEmpty ? places : started).min { (-$0.along, $0.across) < (-$1.along, $1.across) }?.id
+    }
+}
+
+private struct ScrollTargetsKey: EnvironmentKey {
+    static var defaultValue: _ScrollTargetsScope { _ScrollTargetsScope() }
+}
+
+/// Each step down hands the targets on: `.scrollPosition` to the next scroll view, that to its
+/// `scrollTargetLayout`, and that to its rows.
+struct _ScrollTargetsScope {
+    var forScrollView: _ScrollTargets?
+    var forLayout: _ScrollTargets?
+    var forRows: _ScrollTargets?
+}
+
+extension EnvironmentValues {
+    var scrollTargets: _ScrollTargetsScope {
+        get { self[ScrollTargetsKey.self] }
+        set { self[ScrollTargetsKey.self] = newValue }
+    }
+}
+
 struct _ScrollPositionView<Content: View, Position: Equatable>: _BuiltinView {
     typealias Body = Never
     var body: Never { fatalError() }
 
     let content: Content
     let position: Binding<Position>
+    let anchor: UnitPoint?
+    /// Whether to follow scrolling also where there are no targets, and to scroll to points.
+    var needsGeometry = false
     let target: @MainActor (Position) -> (ScrollTarget, UnitPoint?)?
+    /// The position once the user has scrolled to a row, or somewhere.
+    let scrolled: @MainActor (Position, AnyHashableSendable?) -> Position
 
     func _reconcile(
         into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
     ) {
+        let targets = node.stateBackings[104] as? _ScrollTargets ?? _ScrollTargets()
+        node.stateBackings[104] = targets
+        targets.anchor = anchor
+        targets.onScroll = { [weak targets, position, scrolled] id in
+            let old = position.wrappedValue, new = scrolled(old, id)
+            guard new != old else { return }
+            targets?.reported = new
+            position.wrappedValue = new
+        }
+        var environment = environment
+        environment.scrollTargets.forScrollView = targets
+        if needsGeometry {
+            environment.scrollGeometrySinks.append { [weak targets, weak reconciler, weak node] geometry in
+                guard let targets, let reconciler, let node else { return }
+                targets.geometryChanged(geometry)
+                if let point = targets.pendingPoint { scroll(to: point, targets, reconciler, node) }
+            }
+        }
         let childID = node.identity.appending(.slot(0))
         let child = reconciler.reconcile(
             view: content, existing: node.childrenByIdentity[childID], identity: childID,
@@ -61,6 +188,31 @@ struct _ScrollPositionView<Content: View, Position: Equatable>: _BuiltinView {
         guard !node.hasObservedValue || node.previousObservedValue as? Position != new else { return }
         node.hasObservedValue = true
         node.previousObservedValue = new
-        if let (target, anchor) = target(new) { reconciler.scroll(to: target, anchor: anchor, in: node) }
+        let isReported = targets.reported as? Position == new
+        targets.reported = nil
+        guard !isReported, let (target, anchor) = target(new) else { return }
+        targets.willScroll()
+        targets.pendingPoint = nil
+        if case .point(let point) = target {
+            scroll(to: point, targets, reconciler, node)
+        } else {
+            reconciler.scroll(to: target, anchor: anchor, in: node)
+        }
+    }
+
+    /// Lines up the same part of the content and of what shows of it, which puts the content there.
+    private func scroll(to point: CGPoint, _ targets: _ScrollTargets, _ reconciler: Reconciler, _ node: ViewNode) {
+        guard let geometry = targets.geometry else {
+            targets.pendingPoint = point
+            return
+        }
+        targets.pendingPoint = nil
+        func part(_ offset: CGFloat, _ hidden: CGFloat) -> CGFloat { hidden > 0 ? min(1, max(0, offset / hidden)) : 0 }
+        let anchor = UnitPoint(
+            x: part(point.x, geometry.contentSize.width - geometry.containerSize.width),
+            y: part(point.y, geometry.contentSize.height - geometry.containerSize.height)
+        )
+        targets.willScroll()
+        reconciler.scroll(to: .point(point), anchor: anchor, in: node)
     }
 }

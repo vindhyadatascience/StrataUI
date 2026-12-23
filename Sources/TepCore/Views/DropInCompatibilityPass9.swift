@@ -2008,8 +2008,11 @@ public extension View {
     }
 
     /// The views directly in this stack are where a `.viewAligned` scroll view stops.
-    nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isScrollTargetLayout = isEnabled }
+    /// They are also what `.scrollPosition` tells of.
+    nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> some View {
+        ModifierView(content: transformEnvironment(\.scrollTargets) { $0.forRows = isEnabled ? $0.forLayout : nil }) {
+            $0.isScrollTargetLayout = isEnabled
+        }
     }
 
     /// Where scroll views stop. Of behaviors of an app's own, nothing shows.

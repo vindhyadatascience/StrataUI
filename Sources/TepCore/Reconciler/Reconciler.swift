@@ -294,6 +294,9 @@ public final class Reconciler {
                 case .trailing: .trailing
                 }
                 backend.scrollIntoView(content, anchor: anchor)
+            case .point:
+                guard let content = node.scrollContentHandle(atEnd: false) else { continue }
+                backend.scrollIntoView(content, anchor: request.anchor)
             }
         }
     }
