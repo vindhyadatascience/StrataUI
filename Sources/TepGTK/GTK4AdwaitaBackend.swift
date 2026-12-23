@@ -5950,7 +5950,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return gtk_separator_new(GTK_ORIENTATION_HORIZONTAL)
         case .spacer:
             // Axis expansion is set by the enclosing HStack/VStack in setChildren.
-            return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
+            return tepui_stack_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
         case .color, .shape, .linearGradient, .radialGradient:
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
         case .canvas:
@@ -6011,13 +6011,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return gtk_grid_new()
         case .vStack, .table:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
-            return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing)
+            return tepui_stack_box_new(GTK_ORIENTATION_VERTICAL, spacing)
         case .group:
             if descriptor.properties.gestureKind == "geometry" {
                 return tepui_geometry_clamp_new()
             }
             let spacing = Int32(descriptor.properties.spacing ?? 8)
-            return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing)
+            return tepui_stack_box_new(GTK_ORIENTATION_VERTICAL, spacing)
         case .form:
             return tepui_form_new()
         case .section:
@@ -6032,13 +6032,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8)
         case .hStack, .gridRow, .tableRow:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
-            return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing)
+            return tepui_stack_box_new(GTK_ORIENTATION_HORIZONTAL, spacing)
         case .hSplitView:
             return gtk_paned_new(GTK_ORIENTATION_HORIZONTAL)
         case .vSplitView:
             return gtk_paned_new(GTK_ORIENTATION_VERTICAL)
         case .zStack:
-            return descriptor.properties.isMask == true ? tepui_mask_stack_new() : gtk_overlay_new()
+            return descriptor.properties.isMask == true ? tepui_mask_stack_new() : tepui_stack_overlay_new()
         case .scrollView:
             let sw = gtk_scrolled_window_new()
             if let sw {
@@ -6873,6 +6873,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         ) && descriptor.kind != .text && descriptor.kind != .button
         tepui_widget_set_overflow_hidden(ptr, shouldClipOverflow || props.isClipped == true ? 1 : 0)
         gtk_widget_set_can_target(ptr, props.allowsHitTesting == false ? 0 : 1)
+        tepui_stack_set_solid(ptr, props.backgroundColor != nil ? 1 : 0)
     }
 
     private func updateWidgetSharedCSS(

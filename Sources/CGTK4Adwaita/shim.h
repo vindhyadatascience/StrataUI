@@ -6689,6 +6689,45 @@ static inline void tepui_widget_set_layout_position(GtkWidget *w, int x, int y) 
     gtk_widget_set_overflow(w, GTK_OVERFLOW_VISIBLE);
 }
 
+/// Whether a click on the empty room of a stack is for the stack. If nothing is drawn there or
+/// listens, it goes to what is behind.
+static inline gboolean tepui_stack_contains(GtkWidget *w, double x, double y) {
+    if (x < 0 || y < 0 || x >= gtk_widget_get_width(w) || y >= gtk_widget_get_height(w)) return FALSE;
+    // GTK looks for children in a widget that clips only where it contains the point.
+    if (g_object_get_data(G_OBJECT(w), "tepui-solid") || gtk_widget_get_overflow(w) == GTK_OVERFLOW_HIDDEN
+        || gtk_widget_get_cursor(w) || gtk_widget_get_has_tooltip(w)) return TRUE;
+    GListModel *controllers = gtk_widget_observe_controllers(w);
+    gboolean listens = g_list_model_get_n_items(controllers) > 0;
+    g_object_unref(controllers);
+    return listens;
+}
+
+static inline void tepui_stack_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->contains = tepui_stack_contains;
+}
+
+static inline GType tepui_stack_type(GType base, const char *name) {
+    GType type = g_type_from_name(name);
+    if (type) return type;
+    GTypeQuery query;
+    g_type_query(base, &query);
+    return g_type_register_static_simple(base, name, query.class_size, tepui_stack_class_init, query.instance_size, NULL, (GTypeFlags)0);
+}
+
+/// A box, and an overlay, whose empty room lets clicks through.
+static inline GtkWidget *tepui_stack_box_new(GtkOrientation orientation, int spacing) {
+    return GTK_WIDGET(g_object_new(tepui_stack_type(GTK_TYPE_BOX, "TepuiStackBox"), "orientation", orientation, "spacing", spacing, NULL));
+}
+
+static inline GtkWidget *tepui_stack_overlay_new(void) {
+    return GTK_WIDGET(g_object_new(tepui_stack_type(GTK_TYPE_OVERLAY, "TepuiStackOverlay"), NULL));
+}
+
+static inline void tepui_stack_set_solid(GtkWidget *w, gboolean solid) {
+    if (w) g_object_set_data(G_OBJECT(w), "tepui-solid", GINT_TO_POINTER(solid));
+}
+
 // A box that draws its children inside an outline, if it has one.
 static inline void tepui_clip_box_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
     GtkWidgetClass *base = GTK_WIDGET_CLASS(g_type_class_peek(GTK_TYPE_BOX));

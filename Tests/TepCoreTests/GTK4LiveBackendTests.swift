@@ -346,7 +346,7 @@ struct GTK4LiveBackendTests {
         let panes = backend.children(of: rootHandle)
         #expect(panes.count == 2)
         let detailStack = panes[1]
-        #expect(backend.liveWidgetTypeName(for: detailStack) == "GtkBox")
+        #expect(backend.liveWidgetTypeName(for: detailStack) == "TepuiStackBox")
 
         let detailChildren = backend.children(of: detailStack)
         #expect(detailChildren.count == 4)
@@ -778,7 +778,7 @@ struct GTK4LiveBackendTests {
         reconciler.mount(OverlayView())
 
         let root = backend.currentRoot!
-        #expect(backend.liveWidgetTypeName(for: root) == "GtkOverlay")
+        #expect(backend.liveWidgetTypeName(for: root) == "TepuiStackOverlay")
         #expect(backend.liveOverlayChildCount(for: root) == 3)
         for child in backend.children(of: root) {
             #expect(backend.liveWidgetHasNativeParent(for: child) == true)
@@ -4499,6 +4499,44 @@ struct GTK4LiveBackendTests {
                 let w = backend.liveSize(of: btn).width
                 #expect(abs(w - 220) <= 2, "expected widened card width ~220, got \(w)")
             }
+        }
+    }
+
+    @Test("A click on the empty room of a stack goes to what is behind it")
+    func emptyRoomLetsClicksThrough() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        func layers(_ name: String, @ViewBuilder _ front: () -> some View) -> some View {
+            ZStack {
+                Color.red.frame(width: 100, height: 100).accessibilityIdentifier("behind " + name)
+                front()
+            }
+            .frame(width: 100, height: 100)
+        }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(HStack {
+            layers("empty") { VStack { Spacer().accessibilityIdentifier("empty"); Text("low") }.frame(width: 100, height: 100) }
+            layers("filled") { VStack { Spacer().accessibilityIdentifier("filled"); Text("low") }.frame(width: 100, height: 100).background(Color.blue) }
+            layers("tapped") { VStack { Spacer().accessibilityIdentifier("tapped"); Text("low") }.frame(width: 100, height: 100).onTapGesture {} }
+        }.accessibilityIdentifier("all"))
+        func handle(_ name: String) throws -> WidgetHandle {
+            try #require(backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }?.key)
+        }
+        let root = try handle("all")
+        await backend.withLiveTestWindow(width: 400, height: 200) {
+            @MainActor func reachesBehind(_ name: String) -> Bool? {
+                guard let spacer = try? handle(name), let behind = try? handle("behind " + name) else { return nil }
+                return backend.livePick(centerOf: spacer, in: root).hit.contains(behind)
+            }
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            #expect(backend.liveSize(of: root).height >= 100)
+            #expect(reachesBehind("empty") == true)
+            #expect(reachesBehind("filled") == false)
+            #expect(reachesBehind("tapped") == false)
         }
     }
 

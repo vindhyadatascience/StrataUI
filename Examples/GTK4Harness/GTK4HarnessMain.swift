@@ -189,7 +189,7 @@ struct GTK4HarnessMain {
         let back = r.findText(s, "Back layer text")
         let front = r.findText(s, "Front")
         if let zStack, let back, let front, let bBack = s.bounds(of: back), let bFront = s.bounds(of: front) {
-            r.check("layout.zstack-overlay", s.backend.liveWidgetTypeName(for: zStack) == "GtkOverlay" && bFront.size.width > 0 && bBack.size.width > 0,
+            r.check("layout.zstack-overlay", s.backend.liveWidgetTypeName(for: zStack)?.hasSuffix("Overlay") == true && bFront.size.width > 0 && bBack.size.width > 0,
                     "ZStack type \(s.backend.liveWidgetTypeName(for: zStack) ?? "nil")")
         } else {
             r.check("layout.zstack-overlay", false, "Missing ZStack nodes")
