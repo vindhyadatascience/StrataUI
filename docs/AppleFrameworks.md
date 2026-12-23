@@ -219,7 +219,7 @@ Keep a record of purchases on your own server if people should have them on ever
 | **AVKit** `VideoPlayer` | TepUI's stand-in for simple playback from a URL |
 | **AVFoundation** | a service for recording, editing or custom playback: Media3 and CameraX on Android, `MediaPlayer` and `MediaCapture` on Windows, GStreamer on Linux |
 | **PDFKit**, `UIGraphicsPDFRenderer` | show a PDF by opening it in the system's viewer. To make one, use a service: `PdfDocument` on Android, Cairo on Linux; on Windows use a library |
-| **Metal**, **MetalKit** | not covered yet (`strata-7rca`). Keep the renderer behind a protocol. A view of your own can host `GtkGLArea` on Linux, a `SurfaceView` or `TextureView` on Android and a `SwapChainPanel` on Windows, with a [`TepNativeViewRepresentable`](#uikit-and-appkit). Shaders in Metal's language have to be written again |
+| **Metal**, **MetalKit** | not covered yet (`strata-7rca`); a [prototype with WebGPU](../Examples/WebGPU/README.md) runs on Android and Linux. Keep the renderer behind a protocol. A view of your own can host `GtkGLArea` on Linux, a `SurfaceView` or `TextureView` on Android and a `SwapChainPanel` on Windows, with a [`TepNativeViewRepresentable`](#uikit-and-appkit). Shaders in Metal's language have to be written again |
 | **SwiftUI shaders** (`colorEffect`, `layerEffect`, `distortionEffect`) | not covered yet. `saturation`, `brightness`, `contrast`, `hueRotation`, `colorInvert`, gradients and `Canvas` need no shader |
 | **QuickLook** | open the file in the system's own app |
 | **Vision**, **CoreML**, **Speech** | a service. ML Kit and LiteRT on Android; ONNX Runtime runs on all three |

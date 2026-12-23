@@ -1,0 +1,4 @@
+.build/
+.wgpu/
+Sources/CWebGPU/include/webgpu.h
+Sources/CWebGPU/include/wgpu.h

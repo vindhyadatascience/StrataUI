@@ -1,0 +1,4 @@
+module CWebGPU {
+  header "CWebGPU.h"
+  export *
+}
