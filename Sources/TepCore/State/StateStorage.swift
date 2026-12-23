@@ -325,8 +325,14 @@ protocol EnvironmentPropertyInstallable {
 
 // MARK: - @State
 
+/// State that a view can have back after it was unmounted.
 @MainActor
-final class StateBacking<Value> {
+protocol LastingState: AnyObject {
+    func attach(to node: ViewNode)
+}
+
+@MainActor
+final class StateBacking<Value>: LastingState {
     var value: Value
     var onDidSet: (@MainActor () -> Void)?
 
@@ -337,6 +343,10 @@ final class StateBacking<Value> {
     func set(_ newValue: Value) {
         value = newValue
         onDidSet?()
+    }
+
+    func attach(to node: ViewNode) {
+        onDidSet = { [weak node] in node?.markDirty() }
     }
 }
 
@@ -380,9 +390,7 @@ public struct State<Value>: StatePropertyInstallable {
             location.backing = existing
         } else {
             let backing = location.backing
-            backing.onDidSet = { [weak node] in
-                node?.markDirty()
-            }
+            backing.attach(to: node)
             node.stateBackings[slot] = backing
         }
     }

@@ -257,13 +257,13 @@ winui shown drawing: Relative Box
 android works device: containerRelativeFrame divides the container
 
 [List]
+shared works A row that scrolls far away and back has its state
 shared works A long list builds its first rows
 gtk works test: GTK4: a long list builds the rows
 winui works longlists: longlists.steady
 android works test: listComposesAndShowsFarRows
 android works device: a link opens a list
 gap gtk End and Page Down can't reach rows that aren't built yet
-gap all rows far out of view lose their @State
 [ForEach]
 shared works ForEach preserves widget handles and @State
 gtk works test: GTK4: rows that are added, removed and moved
@@ -758,6 +758,6 @@ android works device: a lazy grid fills its rows first
 android works device: fixedSize text keeps its width, in the middle
 [@Environment(\.layoutDirection)]
 shared works A direction set for part of an app reaches every widget in it
-shared works Part of an app can go from right to left
+gtk works test: Part of an app can go from right to left
 android works device: part of an app can go from right to left
 android works test: partOfAnAppCanHaveTheOtherDirection

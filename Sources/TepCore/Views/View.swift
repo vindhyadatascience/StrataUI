@@ -427,6 +427,12 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             }
             newChildren.append(childNode)
         }
+        _LazyRows.unmountRows(
+            notIn: newChildren,
+            of: node,
+            ids: { Set(data.map { AnyHashableSendable(idProvider($0)) }) },
+            reconciler: reconciler
+        )
         newChildren = _LazyRows.addingPlaceholders(to: newChildren, built: built, total: total, in: node, reconciler: reconciler)
         reconciler.replaceChildren(of: node, with: newChildren)
     }

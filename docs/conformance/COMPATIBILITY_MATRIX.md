@@ -15,7 +15,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 112 | 6 | 47 |
-| Linux | 85 | 48 | 32 |
+| Linux | 86 | 48 | 31 |
 | Windows | 91 | 32 | 42 |
 | Android | 115 | 13 | 37 |
 
@@ -33,7 +33,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
 | `ZStack` | all | a view put before the others replaces the native views behind it (state is kept) |
 | `List` | Linux | End and Page Down can't reach rows that aren't built yet |
-| `List` | all | rows far out of view lose their @State |
 | `ScrollView` | all | .defaultScrollAnchor does nothing for a List, and short content isn't moved to the anchor (strata-7vc) |
 | `Form` | all | .formStyle(.grouped) changes nothing (strata-roi.9) |
 | `.navigationTitle` | Android | .large isn't a large title (strata-roi.9) |
@@ -152,7 +151,7 @@ Files that import something TepUI has no replacement for are left out, and count
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `List` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
+| `List` | ✅ works | ✅ works (gap) | ✅ works | ✅ works |
 | `ForEach` | ✅ works | ✅ works | untested | ✅ works |
 | `ScrollView` | untested (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -288,7 +287,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.onSubmit` | ✅ works | untested | untested | ✅ works |
 | `@Environment(\.openURL)` | ✅ works | ✅ works | untested | ✅ works |
 | `@Environment(\.colorScheme)` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `@Environment(\.layoutDirection)` | ✅ works | untested | untested | ✅ works |
+| `@Environment(\.layoutDirection)` | ✅ works | ✅ works | untested | ✅ works |
 | `Asset Catalog (.xcassets)` | ✅ works | untested | untested | untested |
 | `NativeRepresentable Escape Hatch` | ✅ works | 🟡 shown | 🟡 shown | untested |
 

@@ -23,6 +23,10 @@ public final class Reconciler {
     private var flushScheduled: Bool = false
     private var batchDepth = 0
     private var scrollRequests: [ScrollRequest] = []
+    /// The states of rows that are too far away to be built.
+    private var waitingStates: [ViewIdentity: (viewTypeID: ObjectIdentifier, states: [Int: AnyObject])] = [:]
+    /// While such rows are unmounted: the views whose state was kept.
+    private var keptIdentities: [ViewIdentity]?
     private var flushAfterBatch = false
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
@@ -740,7 +744,23 @@ public final class Reconciler {
         let node = ViewNode(nodeID: id, identity: identity, viewTypeID: viewTypeID, reconciler: self)
         node.parent = parent
         nodesByID[id] = node
+        if !waitingStates.isEmpty, let waiting = waitingStates.removeValue(forKey: identity), waiting.viewTypeID == viewTypeID {
+            node.stateBackings = waiting.states
+            for case let state as any LastingState in waiting.states.values { state.attach(to: node) }
+        }
         return node
+    }
+
+    /// Unmounts a view that will be back, and returns the ones in it whose state waits for that.
+    func unmountKeepingState(_ node: ViewNode) -> [ViewIdentity] {
+        keptIdentities = []
+        unmountNode(node)
+        defer { keptIdentities = nil }
+        return keptIdentities ?? []
+    }
+
+    func forgetStates(of views: [ViewIdentity]) {
+        for view in views { waitingStates[view] = nil }
     }
 
     func unmountNode(_ node: ViewNode) {
@@ -767,6 +787,13 @@ public final class Reconciler {
             node.widgetHandle = nil
             node.lastDescriptor = nil
             node.lastAttachedChildHandles.removeAll()
+        }
+        if keptIdentities != nil {
+            let states = node.stateBackings.filter { $0.value is any LastingState }
+            if !states.isEmpty {
+                waitingStates[node.identity] = (node.viewTypeID, states)
+                keptIdentities?.append(node.identity)
+            }
         }
         node.stateBackings.removeAll()
         node.reevaluateSelf = nil
