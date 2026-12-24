@@ -1762,7 +1762,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_widget_set_align(parentPtr, -1, 0)
             }
             tepui_stack_set_shares(parentPtr, children.contains { hasFixedRatio($0) } ? 1 : 0)
-            childPtrs.withUnsafeBufferPointer { buf in
+            let ordered = descriptor.properties.sectionPart == .section ? partsOfSection(children, in: parentPtr) : childPtrs
+            ordered.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
         case .hStack:
@@ -1805,7 +1806,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             tepui_stack_set_shares(parentPtr, children.contains { hasFixedRatio($0) } ? 1 : 0)
-            childPtrs.withUnsafeBufferPointer { buf in
+            let ordered = descriptor.properties.sectionPart == .section ? partsOfSection(children, in: parentPtr) : childPtrs
+            ordered.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
         case .tableRow:
@@ -4910,12 +4912,24 @@ public final class GTK4AdwaitaBackend: TepBackend {
         keepOnlyChildren(children, inGrid: parentPtr)
 
         let tracks = max(1, plan.trackCount)
-        for (idx, childHandle) in children.enumerated() {
+        var line = 0, track = 0
+        for childHandle in children {
             guard let childPtr = nativePointers[childHandle] else { continue }
-            let col = isVertical ? (idx % tracks) : (idx / tracks)
-            let row = isVertical ? (idx / tracks) : (idx % tracks)
-            let trackIdx = isVertical ? col : row
-            if trackIdx < plan.fixedTrackSizes.count, let fixedSize = plan.fixedTrackSizes[trackIdx] {
+            if track == tracks || (track > 0 && liveWidgets[childHandle]?.properties.sectionPart == .section) {
+                (line, track) = (line + 1, 0)
+            }
+            if liveWidgets[childHandle]?.properties.sectionPart == .section {
+                // A row or column of its own, across all tracks.
+                if isVertical { gtk_widget_set_hexpand(childPtr, 1) } else { gtk_widget_set_vexpand(childPtr, 1) }
+                tepui_widget_set_align(childPtr, isVertical ? 0 : -1, isVertical ? -1 : 0)
+                tepui_grid_attach(
+                    parentPtr, childPtr, isVertical ? 0 : Int32(line), isVertical ? Int32(line) : 0,
+                    isVertical ? Int32(tracks) : 1, isVertical ? 1 : Int32(tracks)
+                )
+                line += 1
+                continue
+            }
+            if track < plan.fixedTrackSizes.count, let fixedSize = plan.fixedTrackSizes[track] {
                 if isVertical {
                     tepui_widget_set_size_request(childPtr, Int32(fixedSize), -1)
                     gtk_widget_set_hexpand(childPtr, 0)
@@ -4928,8 +4942,45 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 gtk_widget_set_vexpand(childPtr, 1)
             }
-            tepui_grid_attach(parentPtr, childPtr, Int32(col), Int32(row), 1, 1)
+            // Where a cell smaller than its room is: in the middle, unless its `GridItem` says otherwise.
+            let specs = descriptor.properties.gridColumnSpecs ?? []
+            let spec = specs.count == tracks ? specs[track] : specs.count == 1 ? specs[0] : ""
+            let names = spec.split(separator: "@").dropFirst().first?.split(separator: ",") ?? []
+            func code(_ name: Substring?) -> Int32 { name == "leading" || name == "top" ? 1 : name == "trailing" || name == "bottom" ? 3 : 2 }
+            let frame = liveWidgets[childHandle]?.properties.frame
+            tepui_widget_set_align(
+                childPtr,
+                frame?.width == nil && expandsHorizontally(childHandle) ? 0 : code(names.first),
+                frame?.height == nil && expandsVertically(childHandle) ? 0 : code(names.last)
+            )
+            tepui_grid_attach(parentPtr, childPtr, Int32(isVertical ? track : line), Int32(isVertical ? line : track), 1, 1)
+            track += 1
         }
+        // GTK has no tracks without a child in them, so the others would be wider.
+        if line == 0, track > 0, track < tracks, let filler = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0) {
+            if isVertical { gtk_widget_set_hexpand(filler, 1) } else { gtk_widget_set_vexpand(filler, 1) }
+            tepui_grid_attach(
+                parentPtr, filler, isVertical ? Int32(track) : 0, isVertical ? 0 : Int32(track),
+                isVertical ? Int32(tracks - track) : 1, isVertical ? 1 : Int32(tracks - track)
+            )
+        }
+    }
+
+    /// Prepares the box of a section. Its header and footer come after the rows, so that they are above them.
+    private func partsOfSection(_ children: [WidgetHandle], in box: UnsafeMutablePointer<GtkWidget>) -> [UnsafeMutablePointer<GtkWidget>?] {
+        tepui_section_configure(box)
+        func place(_ child: WidgetHandle) -> Int32 {
+            switch liveWidgets[child]?.properties.sectionPart {
+            case .header: 1
+            case .footer: 2
+            case .pinnedHeader: 5
+            case .pinnedFooter: 6
+            case .section, nil: 0
+            }
+        }
+        if children.contains(where: { place($0) > 4 }) { tepui_section_follow_place(box) }
+        for child in children { tepui_section_set_part(nativePointers[child], place(child)) }
+        return (children.filter { place($0) == 0 } + children.filter { place($0) != 0 }).map { nativePointers[$0] }
     }
 
     private func layoutTable(

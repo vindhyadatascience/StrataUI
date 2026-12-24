@@ -50,6 +50,10 @@ public sealed partial class TepWinUIRenderer
         content is TextBlock or RichTextBlock or Image or IconElement ||
         content is ProgressRing && (IsRoomy(node.Width) || IsRoomy(node.Height) || IsRoomy(node.MinWidth) || IsRoomy(node.MinHeight));
 
+    /// <summary>One line that gets smaller to fit, in a <see cref="TepShrinkHost"/> inside its wrapper.</summary>
+    private static bool WantsShrinking(TepWinUIWidgetNode node, UIElement content) =>
+        node is { MinimumScaleFactor: not null, LineLimit: 1, FixedSizeHorizontal: false } && content is TextBlock;
+
     /// <summary>More than a spinner's own size: it sits in such a frame rather than stretching to it.</summary>
     private static bool IsRoomy(double? size) => size > 32;
 
@@ -68,7 +72,7 @@ public sealed partial class TepWinUIRenderer
         var hasWrapper = _decorations.TryGetValue(node.Handle, out var decoration);
         var content = hasWrapper ? decoration!.Content : element;
 
-        if (!hasWrapper && (WantsOverlay(node) || WantsFrameWrapper(node, content) || (WantsDecoration(node) && !CanDecorateNatively(content))))
+        if (!hasWrapper && (WantsOverlay(node) || WantsFrameWrapper(node, content) || WantsShrinking(node, content) || (WantsDecoration(node) && !CanDecorateNatively(content))))
         {
             var wrapper = new Border();
             decoration = new Decoration(wrapper, content);
@@ -80,7 +84,14 @@ public sealed partial class TepWinUIRenderer
 
         if (hasWrapper)
         {
-            ApplyWrapper(node, decoration!.Wrapper, decoration.Content);
+            // It stays once made: with 1 as its limit it changes nothing.
+            if (decoration!.Wrapper.Child == content && WantsShrinking(node, content))
+            {
+                decoration.Wrapper.Child = null;
+                decoration.Wrapper.Child = new TepShrinkHost(content);
+            }
+            if (decoration.Wrapper.Child is TepShrinkHost host) host.Minimum = WantsShrinking(node, content) ? node.MinimumScaleFactor!.Value : 1;
+            ApplyWrapper(node, decoration.Wrapper, decoration.Content);
             SyncShadow(node, decoration, attached);
         }
         else if (WantsDecoration(node) || node.CornerRadius is not null)
@@ -208,6 +219,11 @@ public sealed partial class TepWinUIRenderer
             fe.VerticalAlignment = node.FillMaxHeight || fills ? FillVertical(node, fe) : ToVertical(node.FrameVerticalAlignment);
             if (node.FillMaxWidth) wrapper.HorizontalAlignment = HorizontalAlignment.Stretch;
             if (node.FillMaxHeight) wrapper.VerticalAlignment = VerticalAlignment.Stretch;
+            if (wrapper.Child is TepShrinkHost host)
+            {
+                (host.HorizontalAlignment, host.VerticalAlignment) = (fe.HorizontalAlignment, fe.VerticalAlignment);
+                (fe.HorizontalAlignment, fe.VerticalAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Stretch);
+            }
         }
     }
 

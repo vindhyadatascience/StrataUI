@@ -316,6 +316,7 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
     public let alignment: HorizontalAlignment
     public let spacing: Double?
     nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) var pinnedViews: PinnedScrollableViews = []
 
     nonisolated public init(
         columns: [GridItem],
@@ -344,6 +345,10 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .lazyVGrid, properties: props)
+        )
+        node.pinnedViews = pinnedViews
+        node.sectionGrid = SectionGrid(
+            tracks: columns, spacing: spacing, horizontal: alignment, isVertical: true, viewportWidth: environment.viewportWidth
         )
         var childEnv = environment
         if columns.count > 1 {
@@ -375,6 +380,7 @@ public struct LazyHGrid<Content: View>: _BuiltinView {
     public let alignment: VerticalAlignment
     public let spacing: Double?
     nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) var pinnedViews: PinnedScrollableViews = []
 
     nonisolated public init(
         rows: [GridItem],
@@ -403,6 +409,10 @@ public struct LazyHGrid<Content: View>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .lazyHGrid, properties: props)
+        )
+        node.pinnedViews = pinnedViews
+        node.sectionGrid = SectionGrid(
+            tracks: rows, spacing: spacing, vertical: alignment, isVertical: false, viewportWidth: environment.viewportWidth
         )
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(

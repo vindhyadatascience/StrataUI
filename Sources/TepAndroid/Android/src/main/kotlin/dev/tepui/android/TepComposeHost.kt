@@ -1384,24 +1384,38 @@ internal fun TepRenderNode(
                 availableWidthDp = maxWidth.value,
                 spacingDp = node.spacingDp,
             )
-            val rows = node.children.chunked(cols)
+            val rows = tepGridLines(node.children, cols, store)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
                 rows.forEach { rowChildren ->
+                    if (store.nodes[rowChildren.first()]?.sectionPart == "section") {
+                        key(rowChildren.first()) { TepRenderNode(rowChildren.first(), store, bridge) }
+                        return@forEach
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            node.spacingDp.dp,
+                            // What columns of a fixed width leave is around them.
+                            when (node.horizontalAlignment) {
+                                "leading" -> Alignment.Start
+                                "trailing" -> Alignment.End
+                                else -> Alignment.CenterHorizontally
+                            },
+                        ),
                     ) {
-                        rowChildren.forEachKeyed { child ->
-                            Box(modifier = Modifier.weight(1f)) {
+                        rowChildren.forEachIndexedKeyed { column, child ->
+                            Box(
+                                modifier = tepTrackWidth(node.gridColumnSpecs, column, cols).align(tepCellPlace(node.gridColumnSpecs, column, cols)),
+                                contentAlignment = tepCellAlignment(node.gridColumnSpecs, column, cols),
+                                propagateMinConstraints = tepFills(child, store, horizontal = true),
+                            ) {
                                 TepRenderNode(child, store, bridge)
                             }
                         }
-                        repeat(cols - rowChildren.size) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
+                        for (column in rowChildren.size until cols) Spacer(modifier = tepTrackWidth(node.gridColumnSpecs, column, cols))
                     }
                 }
             }
@@ -1802,10 +1816,17 @@ internal fun TepRenderNode(
                                 (c.heightDp == null && (c.fillMaxHeight || containsVerticalExpandingChild(id, store) || containsAspectRatioFitChild(id, store)))
                             )
                     }
+                    val sectionEnds = tepSectionEnds(node, store)
                     CompositionLocalProvider(LocalTepInHorizontalRow provides false) {
                         node.children.forEachKeyed { child ->
                             val childNode = store.nodes[child]
                             when {
+                                sectionEnds != null && childNode?.sectionPart != null -> {
+                                    val width = if (tepFills(child, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier
+                                    Box(Modifier.tepSectionPart(childNode.sectionPart, sectionEnds, node.spacingDp.dp, isVertical = true, LocalTepPins.current).then(width), propagateMinConstraints = true) {
+                                        TepRenderNode(child, store, bridge)
+                                    }
+                                }
                                 childNode?.kind == "spacer" -> {
                                     // Only its least length beside what fills the column.
                                     val minLen = (childNode.minLengthDp ?: 0f).dp
@@ -1852,7 +1873,7 @@ internal fun TepRenderNode(
 
         "lazyHGrid" -> {
             val rows = (node.gridColumnSpecs.size.takeIf { it > 0 } ?: node.gridColumnCount ?: 2).coerceAtLeast(1)
-            val cols = node.children.chunked(rows)
+            val cols = tepGridLines(node.children, rows, store)
             val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
             Row(
                 modifier = baseModifier
@@ -1902,6 +1923,7 @@ internal fun TepRenderNode(
                 val hasFillingSibling = sharesWidth && node.children.any { id ->
                     store.nodes[id]?.kind != "spacer" && (tepFills(id, store, horizontal = true) || takesWidth(id))
                 }
+                val sectionEnds = tepSectionEnds(node, store)
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) {
                     node.children.forEachIndexedKeyed { idx, child ->
                         val childNode = store.nodes[child]
@@ -1914,6 +1936,12 @@ internal fun TepRenderNode(
                             !childNode.fixedSizeHorizontal &&
                             (childNode.kind == "menu" || childNode.kind == "hStack")
                         when {
+                            sectionEnds != null && childNode?.sectionPart != null -> {
+                                val height = if (tepFills(child, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
+                                Box(Modifier.tepSectionPart(childNode.sectionPart, sectionEnds, node.spacingDp.dp, isVertical = false, LocalTepPins.current).then(height), propagateMinConstraints = true) {
+                                    TepRenderNode(child, store, bridge)
+                                }
+                            }
                             childNode?.kind == "spacer" && hasFillingSibling ->
                                 Spacer(modifier = Modifier.width((childNode.minLengthDp ?: 0f).dp))
                             childNode?.kind == "spacer" -> {
@@ -2265,7 +2293,7 @@ internal fun TepRenderNode(
                             .onPlaced { snapTargets.content = it }
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
-                        CompositionLocalProvider(LocalTepInHorizontalScroll provides true) {
+                        CompositionLocalProvider(LocalTepInHorizontalScroll provides true, LocalTepPins provides remember(hScroll) { TepPins(hScroll, false, snapTargets) }) {
                             node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }
@@ -2285,9 +2313,14 @@ internal fun TepRenderNode(
                         modifier = Modifier
                             .unboundedHeightToContent().verticalScroll(vScroll, enabled = !node.scrollDisabled)
                             .unboundedWidthToContent().horizontalScroll(hScroll, enabled = !node.scrollDisabled)
+                            .onPlaced { snapTargets.content = it }
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
-                        CompositionLocalProvider(LocalTepInVerticalScroll provides true, LocalTepInHorizontalScroll provides true) {
+                        CompositionLocalProvider(
+                            LocalTepInVerticalScroll provides true,
+                            LocalTepInHorizontalScroll provides true,
+                            LocalTepPins provides remember(vScroll) { TepPins(vScroll, true, snapTargets) },
+                        ) {
                             Column {
                                 node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                             }
@@ -2307,7 +2340,7 @@ internal fun TepRenderNode(
                 val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
                 TepHoldScroll(vScroll, node.scrollAnchorY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
                 Box(modifier = baseModifier) {
-                    CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
+                    CompositionLocalProvider(LocalTepInVerticalScroll provides true, LocalTepPins provides remember(vScroll) { TepPins(vScroll, true, snapTargets) }) {
                         Column(
                             modifier = Modifier.fillMaxWidth().unboundedHeightToContent()
                                 .verticalScroll(vScroll, enabled = !node.scrollDisabled, flingBehavior = tepSnapFling(node, vScroll, true, snapTargets, store))
@@ -4103,7 +4136,7 @@ private fun TepGroupNode(
                         node.frameHorizontalAlignment,
                         node.frameVerticalAlignment,
                     ),
-                    propagateMinConstraints = node.children.firstOrNull()?.let { tepFillsBoth(it, store) } == true,
+                    propagateMinConstraints = node.children.firstOrNull()?.let { tepFillsRoomOf(node, it, store) } == true,
                 ) {
                     node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
@@ -5819,6 +5852,52 @@ internal fun partitionToolbarChildren(children: List<Long>, store: TepStore): To
     return ToolbarPartitions(leading, principal, trailing, bottom, content)
 }
 
+/** The `GridItem` of a column; one that adapts makes them all. */
+private fun tepTrack(specs: List<String>, column: Int, columns: Int): String? =
+    if (specs.size == columns) specs[column] else specs.singleOrNull()
+
+/** For the stack around a section; null for others. */
+@Composable
+private fun tepSectionEnds(node: TepWidgetNode, store: TepStore): TepSectionEnds? {
+    if (node.sectionPart != "section") return null
+    val ends = remember { TepSectionEnds() }
+    if (node.children.none { store.nodes[it]?.sectionPart?.endsWith("eader") == true }) ends.header = 0
+    if (node.children.none { store.nodes[it]?.sectionPart?.endsWith("ooter") == true }) ends.footer = 0
+    return ends
+}
+
+private fun RowScope.tepTrackWidth(specs: List<String>, column: Int, columns: Int): Modifier {
+    val fixed = tepTrack(specs, column, columns)?.takeIf { it.startsWith("fixed:") }
+    val width = fixed?.removePrefix("fixed:")?.substringBefore('@')?.toFloatOrNull() ?: return Modifier.weight(1f)
+    return Modifier.width(width.dp)
+}
+
+private fun tepCellPlace(specs: List<String>, column: Int, columns: Int): Alignment.Vertical =
+    when (tepTrack(specs, column, columns)?.substringAfter(',', "")) {
+        "top" -> Alignment.Top
+        "bottom" -> Alignment.Bottom
+        else -> Alignment.CenterVertically
+    }
+
+/** Where a cell is in its room: in the middle, unless its `GridItem` says otherwise. */
+internal fun tepCellAlignment(specs: List<String>, column: Int, columns: Int): Alignment {
+    val names = tepTrack(specs, column, columns)?.substringAfter('@', "")?.split(',')?.takeIf { it.size == 2 } ?: return Alignment.Center
+    return resolveFrameAlignment(names[0], names[1])
+}
+
+/** The rows of a vertical grid, or the columns of a horizontal one. A section has one of its own. */
+internal fun tepGridLines(children: List<Long>, tracks: Int, store: TepStore): List<List<Long>> {
+    val lines = mutableListOf<MutableList<Long>>()
+    var isOpen = false
+    for (child in children) {
+        val isSection = store.nodes[child]?.sectionPart == "section"
+        if (isSection || !isOpen || lines.last().size >= tracks) lines.add(mutableListOf())
+        lines.last().add(child)
+        isOpen = !isSection
+    }
+    return lines
+}
+
 internal fun computeLazyGridColumnCount(
     specs: List<String>,
     fallbackCount: Int?,
@@ -6408,6 +6487,14 @@ internal fun tepFills(handle: Long, store: TepStore, horizontal: Boolean, depth:
         else -> return false
     }
     return node.gestureKind != "geometry" && sizing.any { tepFills(it, store, horizontal, depth + 1) }
+}
+
+/** Whether the only view of a group is as large as the group in each direction in which that has a size from outside. */
+private fun tepFillsRoomOf(group: TepWidgetNode, child: Long, store: TepStore): Boolean {
+    val across = tepFills(child, store, horizontal = true)
+    val down = tepFills(child, store, horizontal = false)
+    return (across || down) && (across || (group.widthDp == null && group.minWidthDp == null && !group.fillMaxWidth)) &&
+        (down || (group.heightDp == null && group.minHeightDp == null && !group.fillMaxHeight))
 }
 
 private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =

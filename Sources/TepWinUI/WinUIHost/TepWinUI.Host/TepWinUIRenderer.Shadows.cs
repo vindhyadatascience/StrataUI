@@ -109,6 +109,7 @@ public sealed partial class TepWinUIRenderer
         }
         var origin = caster.TransformToVisual(host).TransformPoint(new Windows.Foundation.Point(0, 0));
         var size = new Vector2((float)caster.ActualWidth, (float)caster.ActualHeight);
+        if (caster != wrapper && wrapper.Child is TepShrinkHost shrinking) size *= (float)shrinking.Scale;
         sprite.Offset = new Vector3((float)origin.X, (float)origin.Y, 0);
         sprite.Size = size;
         sprite.IsVisible = true;

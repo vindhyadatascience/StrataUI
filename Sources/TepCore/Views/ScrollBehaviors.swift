@@ -475,9 +475,11 @@ public struct PinnedScrollableViews: OptionSet, Sendable {
     nonisolated public static let sectionHeaders = PinnedScrollableViews(rawValue: 1 << 0)
     nonisolated public static let sectionFooters = PinnedScrollableViews(rawValue: 1 << 1)
 
-    /// Headers and footers scroll with the rest for now.
+    /// A host that doesn't move them lets them scroll with the rest.
     nonisolated func note() {
+        #if os(Windows)
         if !isEmpty { _hasNoEffectYet("pinnedViews") }
+        #endif
     }
 }
 
@@ -488,6 +490,7 @@ public extension LazyVStack {
     ) {
         pinnedViews.note()
         self.init(alignment: alignment, spacing: spacing, content: content)
+        self.pinnedViews = pinnedViews
     }
 }
 
@@ -498,6 +501,7 @@ public extension LazyHStack {
     ) {
         pinnedViews.note()
         self.init(alignment: alignment, spacing: spacing, content: content)
+        self.pinnedViews = pinnedViews
     }
 }
 
@@ -508,6 +512,7 @@ public extension LazyVGrid {
     ) {
         pinnedViews.note()
         self.init(columns: columns, alignment: alignment, spacing: spacing.map { Double($0) }, content: content)
+        self.pinnedViews = pinnedViews
     }
 }
 
@@ -518,5 +523,6 @@ public extension LazyHGrid {
     ) {
         pinnedViews.note()
         self.init(rows: rows, alignment: alignment, spacing: spacing.map { Double($0) }, content: content)
+        self.pinnedViews = pinnedViews
     }
 }

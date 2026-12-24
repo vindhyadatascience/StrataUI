@@ -1061,6 +1061,62 @@ static inline void tepui_stack_measure(
     }
 }
 
+/// A section's header is its first view and its footer the last, but GTK draws and picks the last child on top, so
+/// those come after the rows. 0 for rows, 1 for a header, 2 for a footer; 4 more if it stays in view.
+static inline int tepui_section_part(GtkWidget *child) {
+    return GPOINTER_TO_INT(g_object_get_data(G_OBJECT(child), "tepui-section-part"));
+}
+
+static inline void tepui_section_on_scrolled(GtkWidget *section) {
+    gtk_widget_queue_allocate(section);
+}
+
+/// How far to move the header (or footer) at `place` of its section so that the scroll view shows it. As Apple's, a header
+/// goes no further than the end of the rows, and a footer no further back than their start.
+static inline int tepui_section_shift(GtkWidget *section, int part, int place, int length, int room, int rows_start, int rows_end, gboolean across, gboolean mirrored) {
+    GtkWidget *scroller = gtk_widget_get_ancestor(section, GTK_TYPE_SCROLLED_WINDOW);
+    GtkWidget *port = scroller ? gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroller)) : NULL;
+    GtkWidget *content = port && GTK_IS_VIEWPORT(port) ? gtk_viewport_get_child(GTK_VIEWPORT(port)) : NULL;
+    if (!content) return 0;
+    GtkAdjustment *scroll = across ? gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scroller)) : gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller));
+    GtkAdjustment *followed = (GtkAdjustment *)g_object_get_data(G_OBJECT(section), "tepui-followed");
+    if (followed != scroll) {
+        if (followed) g_signal_handlers_disconnect_by_func(followed, (gpointer)tepui_section_on_scrolled, section);
+        g_signal_connect_object(scroll, "value-changed", G_CALLBACK(tepui_section_on_scrolled), section, G_CONNECT_SWAPPED);
+        g_object_set_data_full(G_OBJECT(section), "tepui-followed", g_object_ref(scroll), g_object_unref);
+    }
+    graphene_point_t origin;
+    if (!gtk_widget_compute_point(section, content, &GRAPHENE_POINT_INIT(0, 0), &origin)) return 0;
+    int own = (int)(across ? origin.x : origin.y);
+    if (mirrored) own = gtk_widget_get_width(content) - own - room;
+    int from = (int)gtk_adjustment_get_value(scroll), page = (int)gtk_adjustment_get_page_size(scroll);
+    // GTK counts from the left in either direction of writing.
+    if (mirrored) from = (int)gtk_adjustment_get_upper(scroll) - from - page;
+    int start = own + place;
+    return (part & 3) == 1 ? CLAMP(from - start, 0, MAX(rows_end - place - length, 0)) : CLAMP(from + page - start - length, -MAX(place - rows_start, 0), 0);
+}
+
+static inline void tepui_section_allocate(GtkWidget *w, GtkRequestedSize *sizes, int n, int width, int height, gboolean across, gboolean mirrored) {
+    static const int order[] = { 1, 0, 2 };
+    int place = 0, room = across ? width : height, rows_start = 0, rows_end = room;
+    for (int i = 0; i < n; i++) {
+        int part = tepui_section_part(GTK_WIDGET(sizes[i].data)) & 3, taken = sizes[i].minimum_size + tepui_stack_spacing(w);
+        if (part == 1) rows_start += taken;
+        if (part == 2) rows_end -= taken;
+    }
+    for (int turn = 0; turn < 3; turn++) {
+        for (int i = 0; i < n; i++) {
+            GtkWidget *child = GTK_WIDGET(sizes[i].data);
+            int part = tepui_section_part(child), length = sizes[i].minimum_size, at = place;
+            if ((part & 3) != order[turn]) continue;
+            if (part & 4) at += tepui_section_shift(w, part, place, length, room, rows_start, rows_end, across, mirrored);
+            GtkAllocation frame = across ? (GtkAllocation){ mirrored ? width - at - length : at, 0, length, height } : (GtkAllocation){ 0, at, width, length };
+            gtk_widget_size_allocate(child, &frame, -1);
+            place += length + tepui_stack_spacing(w);
+        }
+    }
+}
+
 static inline void tepui_stack_allocate(GtkWidget *w, int width, int height, int baseline) {
     (void)baseline;
     gboolean across = tepui_stack_axis(w) == GTK_ORIENTATION_HORIZONTAL;
@@ -1068,6 +1124,11 @@ static inline void tepui_stack_allocate(GtkWidget *w, int width, int height, int
     int spacing = tepui_stack_spacing(w);
     int n = 0, least = 0, wanted = 0, place = 0;
     GtkRequestedSize *sizes = tepui_stack_lengths(w, across ? height : width, across ? width : height, &n, &least, &wanted);
+    if (g_object_get_data(G_OBJECT(w), "tepui-section")) {
+        tepui_section_allocate(w, sizes, n, width, height, across, mirrored);
+        g_free(sizes);
+        return;
+    }
     for (int i = 0; i < n; i++) {
         int length = sizes[i].minimum_size;
         GtkAllocation frame = across ? (GtkAllocation){ mirrored ? width - place - length : place, 0, length, height } : (GtkAllocation){ 0, place, width, length };
@@ -1080,7 +1141,7 @@ static inline void tepui_stack_allocate(GtkWidget *w, int width, int height, int
 /// Gives the box the layout that its spacing and children need.
 static inline void tepui_stack_update_layout(GtkWidget *box) {
     int spacing = tepui_stack_spacing(box);
-    gboolean own = spacing < 0 || g_object_get_data(G_OBJECT(box), "tepui-stack-shares");
+    gboolean own = spacing < 0 || g_object_get_data(G_OBJECT(box), "tepui-stack-shares") || g_object_get_data(G_OBJECT(box), "tepui-section");
     gboolean had = tepui_stack_has_own_layout(box);
     if (own && !had) {
         g_object_set_data(G_OBJECT(box), "tepui-stack-axis", GINT_TO_POINTER(gtk_orientable_get_orientation(GTK_ORIENTABLE(box))));
@@ -1099,6 +1160,17 @@ static inline void tepui_box_set_spacing(GtkWidget *box, int spacing) {
     if (!box || !GTK_IS_BOX(box)) return;
     g_object_set_data(G_OBJECT(box), "tepui-stack-spacing", GINT_TO_POINTER(spacing));
     tepui_stack_update_layout(box);
+}
+
+/// Makes the box that of a section, with its parts as `tepui_section_part` has them.
+static inline void tepui_section_configure(GtkWidget *box) {
+    if (!box || g_object_get_data(G_OBJECT(box), "tepui-section")) return;
+    g_object_set_data(G_OBJECT(box), "tepui-section", box);
+    tepui_stack_update_layout(box);
+}
+
+static inline void tepui_section_set_part(GtkWidget *child, int part) {
+    if (child) g_object_set_data(G_OBJECT(child), "tepui-section-part", GINT_TO_POINTER(part));
 }
 
 /// Whether there is a view of a fixed ratio in this stack.
@@ -7353,7 +7425,7 @@ static inline void tepui_on_observed_map(GtkWidget *w, gpointer user_data) {
 }
 
 static inline const char *tepui_frame_observer_key(guint id) {
-    return id == 1 ? "tepui-size-observer" : "tepui-position-observer";
+    return id == 1 ? "tepui-size-observer" : id == 2 ? "tepui-position-observer" : "tepui-section-observer";
 }
 
 static inline void tepui_widget_remove_geometry_observer(GtkWidget *w, guint id) {
@@ -7371,7 +7443,7 @@ static inline guint tepui_frame_observer_add(GtkWidget *w, guint id, tepui_size_
     o->fn = fn;
     o->ctx = ctx;
     o->widget = w;
-    o->is_position = id == 2;
+    o->is_position = id != 1;
     g_object_set_data(G_OBJECT(w), tepui_frame_observer_key(id), o);
     g_signal_connect(w, "map", G_CALLBACK(tepui_on_observed_map), o);
     g_signal_connect(w, "unmap", G_CALLBACK(tepui_on_observed_unmap), o);
@@ -7382,6 +7454,23 @@ static inline guint tepui_frame_observer_add(GtkWidget *w, guint id, tepui_size_
 /// Calls `fn` with the widget's size, now and whenever it changes.
 static inline guint tepui_widget_add_geometry_observer(GtkWidget *w, tepui_size_fn fn, void *ctx) {
     return tepui_frame_observer_add(w, 1, fn, ctx);
+}
+
+/// Also when what is above a section changes, its header has another place.
+static inline void tepui_section_on_moved(void *ctx, double x, double y) {
+    (void)x; (void)y;
+    gtk_widget_queue_allocate((GtkWidget *)ctx);
+}
+
+static inline void tepui_section_on_destroyed(GtkWidget *section, gpointer data) {
+    (void)data;
+    tepui_widget_remove_geometry_observer(section, 3);
+}
+
+static inline void tepui_section_follow_place(GtkWidget *section) {
+    if (!section || g_object_get_data(G_OBJECT(section), tepui_frame_observer_key(3))) return;
+    tepui_frame_observer_add(section, 3, tepui_section_on_moved, section);
+    g_signal_connect(section, "destroy", G_CALLBACK(tepui_section_on_destroyed), NULL);
 }
 
 // The strip of `.windowTabs`: an AdwTabBar whose view is never shown, as the app shows the content itself. The app has

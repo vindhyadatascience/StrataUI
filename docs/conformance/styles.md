@@ -20,6 +20,7 @@ harness generates that image: 160×80, red left half, blue right half.
 | `styles.badge` | `Text("Inbox").badge(3)` in a List; `.tabItem { … }.badge(2)` | The row shows a 3 at its trailing edge, and the tab shows a 2. | harness `styles` (`InfoBadge`) | harness `styles` (label + tab badge) | verified on device (`Badge` trailing in List + `BadgedBox` on `NavigationBarItem`) |
 | `styles.image-mode` | `Image("tepui-sample").resizable().aspectRatio(contentMode: .fit / .fill).frame(width: 80, height: 60)` | Named images load. With `.fit` the whole image fits inside the frame; with `.fill` it covers the frame, and without `.clipped()` it overflows. | harness `styles` (`Stretch.Uniform` / `UniformToFill`) | harness `styles` (`GtkPicture` `contain` / `cover`) | verified on device (Android `assets/` loader + `ContentScale.Fit` / `Crop`) |
 | `styles.svg-style-sheet` | `Image("tepui-styled")`, an SVG whose shapes take their fill from a `<style>` sheet by class | The shapes are drawn in their colors. | harness `vector`; `SvgStylesTests` | not checked | not checked |
+| `styles.minimum-scale` | `Text(…).lineLimit(1).minimumScaleFactor(0.5)` in a narrow frame | The line gets smaller until it fits, but no smaller than its limit: past that it ends in an ellipsis. A line that fits keeps its size. | harness `styles` | unit test | unit test |
 
 Entry points: `tepui_demo_create_winui_styles_session`, `tepui_demo_create_android_styles_session`.
 

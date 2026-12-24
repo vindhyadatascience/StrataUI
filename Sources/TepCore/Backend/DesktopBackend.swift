@@ -386,6 +386,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var ignoresTopSafeArea: Bool?
         /// `.toolbar(.hidden, for: .windowToolbar)`: the window shows no title bar while this view is in it.
         public var hidesWindowToolbar: Bool?
+        /// What this is in the section of a stack or grid.
+        public var sectionPart: SectionPart?
         /// Tabs for the window's title bar (`.windowTabs`).
         public var windowTabs: WindowTabsDescriptor?
         public var progressViewStyleName: String?
