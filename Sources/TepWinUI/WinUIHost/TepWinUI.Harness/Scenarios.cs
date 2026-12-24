@@ -2952,12 +2952,19 @@ public static class Scenarios
             ctx.Expect(Math.Abs(box.Left - left) <= 1.5 && Math.Abs(box.Top - top) <= 1.5 && Math.Abs(box.Width - width) <= 1.5 && Math.Abs(box.Height - height) <= 1.5,
                 $"layout.overlay.{rule}: {what} should be {width:F0}x{height:F0} at {left:F0},{top:F0}, not {box.Width:F0}x{box.Height:F0} at {box.Left:F0},{box.Top:F0}");
 
-        var square = Box("square");
-        var (above, below, label) = (ctx.BoundsOfText("Top") ?? default, ctx.BoundsOfText("Bottom") ?? default, ctx.BoundsOfText("M") ?? default);
-        At("fits", "the square", square, square.Left, above.Bottom, 120, 120);
-        ctx.Expect(Math.Abs(below.Top - square.Bottom) <= 1.5, $"layout.overlay.fits: the text should follow the square directly ({below.Top:F0} after {square.Bottom:F0})");
-        ctx.Expect(Math.Abs(label.Top - square.Top) <= 1.5, $"layout.overlay.fits: the meter's label should be at the square's top ({label.Top:F0}, not {square.Top:F0})");
-        At("fits", "the meter", Box("meter"), square.Left - 30, label.Bottom + 2, 20, square.Bottom - label.Bottom - 2);
+        void MeterFits(string when, double side)
+        {
+            var square = Box("square");
+            var (below, label, meter) = (ctx.BoundsOfText("Bottom") ?? default, ctx.BoundsOfText("M") ?? default, Box("meter"));
+            At("fits", $"the {when} square", square, square.Left, square.Top, side, side);
+            At("fits", $"what is in the {when} square", Box("inside"), square.Left, square.Top, side, side);
+            At("fits", $"the {when} square's drawing", Box("drawing"), square.Left, square.Top, side, side);
+            ctx.Expect(Math.Abs(below.Top - square.Bottom) <= 1.5, $"layout.overlay.fits: the text should follow the {when} square directly ({below.Top:F0} after {square.Bottom:F0})");
+            ctx.Expect(Math.Abs(label.Top - square.Top) <= 1.5, $"layout.overlay.fits: the meter's label should be at the {when} square's top ({label.Top:F0}, not {square.Top:F0})");
+            At("fits", $"the {when} square's meter", meter, square.Left - 30, label.Bottom + 2, 20, square.Bottom - label.Bottom - 2);
+            At("fits", $"the {when} square's level", Box("level"), meter.Left, meter.Top + meter.Height / 4, 20, meter.Height * 3 / 4);
+        }
+        MeterFits("wide", 120);
         var low = Box("low square");
         At("fits", "the low square", low, low.Left, low.Top, 80, 80);
         At("fits", "its background", Box("back"), low.Left - 5, low.Top - 5, 90, 90);
@@ -2978,6 +2985,15 @@ public static class Scenarios
         var greedy = Box("greedy");
         ctx.Expect(greedy.Width > 150, $"layout.overlay.greedy: the view should fill its row ({greedy.Width:F0})");
         At("greedy", "what is over a view that fills", Box("over greedy"), greedy.Left, greedy.Top, greedy.Width, 30);
+
+        // Smaller, larger and smaller again: nothing keeps an earlier size.
+        foreach (var (when, side) in new[] { ("narrow", 60.0), ("widened", 120.0), ("narrowed", 60.0) })
+        {
+            await ctx.InvokeButtonAsync("Top");
+            await Task.Delay(500);
+            MeterFits(when, side);
+            await ctx.CaptureAsync(when);
+        }
 
         // Nothing is cut off: the corners of what reaches past its view are drawn.
         var frame = ((TepWinUIWindow)ctx.Window).RootHost;
