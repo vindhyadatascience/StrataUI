@@ -4642,7 +4642,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private static let cursorNames = [
-        "default": "default", "link": "pointer", "horizontalText": "text", "verticalText": "vertical-text",
+        "none": "none", "default": "default", "link": "pointer", "horizontalText": "text", "verticalText": "vertical-text",
         "grabIdle": "grab", "grabActive": "grabbing", "rowResize": "row-resize", "columnResize": "col-resize",
         "frameResize": "nwse-resize", "zoomIn": "zoom-in", "zoomOut": "zoom-out", "rectSelection": "crosshair",
     ]

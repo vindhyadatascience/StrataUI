@@ -910,6 +910,12 @@ def screens():
     y, width = (top + bottom) // 2, right - left
     shell(f"input swipe {left + width * 8 // 10} {y} {left + width // 8} {y} 600")
     expect("a slider stays in what can be chosen", "level 2")
+    tap("More")
+    expect("a button that repeats answers a tap once", "count 1")
+    left, top, right, bottom = bounds(find("More"))
+    x, y = (left + right) // 2, (top + bottom) // 2
+    shell(f"input swipe {x} {y} {x} {y} 1500")
+    expect("a held button repeats", r"count ([5-9]|1\d)")
 
     show("reorder", "rows Ape Bee Cat")
     def carry(item, target, x=None):

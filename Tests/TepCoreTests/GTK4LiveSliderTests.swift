@@ -11,6 +11,7 @@ private final class Levels {
     var stepped = 0.0
     var bent = 8.0
     var events: [Bool] = []
+    var count = 0
 }
 
 private struct SlidersView: View {
@@ -21,6 +22,7 @@ private struct SlidersView: View {
             Slider(value: $levels.stepped, in: 0...1, step: 0.25) { levels.events.append($0) }.frame(width: 300, height: 40)
             Slider(value: $levels.bent, in: 0...10, neutralValue: 5, enabledBounds: 2...9) { EmptyView() } ticks: { SliderTick("Five", 5) }
                 .sliderThumbVisibility(.hidden).tint(Color(red: 1, green: 0, blue: 0)).frame(width: 300, height: 60)
+            Button("More") { levels.count += 1 }.buttonRepeatBehavior(.enabled).frame(width: 300, height: 40)
         }
     }
 }
@@ -48,7 +50,7 @@ extension GTK4LiveBackendTests {
                 if !process.isRunning { rounds -= 1 }
             }
         }
-        await backend.withLiveTestWindow(width: 300, height: 100) {
+        await backend.withLiveTestWindow(width: 300, height: 140) {
             await run("mousemove 14 20 mousedown 1 sleep 0.05 mousemove 40 20 sleep 0.05 mousemove 90 20 sleep 0.05")
             #expect(levels.stepped == 0.25 && levels.events == [true], "\(levels.stepped) \(levels.events)")
             await run("mousemove 215 20 sleep 0.05 mouseup 1")
@@ -64,6 +66,11 @@ extension GTK4LiveBackendTests {
             levels.bent = 3
             await run("mousemove 299 99")
             #expect(isRed(0.4) && !isRed(0.6) && !isRed(0.2))
+
+            await run("mousemove 150 120 click 1")
+            #expect(levels.count == 1)
+            await run("mousedown 1 sleep 1.2 mouseup 1")
+            #expect((4...12).contains(levels.count), "\(levels.count)")
         }
     }
 }

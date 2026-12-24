@@ -772,6 +772,7 @@ public final class Reconciler {
         if descriptor.kind == .list || descriptor.kind == .section, let spacing = node.environment.listRowSpacing {
             descriptor.properties.listRowSpacing = Double(max(0, spacing))
         }
+        if descriptor.kind == .menu, node.environment.menuIndicatorVisibility == .hidden { descriptor.properties.menuIndicatorHidden = true }
         if descriptor.kind == .list { descriptor.properties.minListRowHeight = node.environment.minListRowHeight }
         if descriptor.kind == .list || descriptor.kind == .table {
             let style = node.environment.rowStyle
@@ -1157,7 +1158,6 @@ public struct ModifierContext {
         var customButtonStyle: _CustomButtonStyle?
         var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
         var customToggleStyle: _CustomToggleStyle?
-        public var menuIndicatorHidden: Bool?
         public var scrollIndicatorsHidden: Bool?
         public var scrollDisabled: Bool?
         var scrollAnchor: UnitPoint??
@@ -1313,7 +1313,6 @@ public struct ModifierContext {
             if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
             if let controlSize { properties.controlSize = controlSize }
             if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
-            if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
             if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
             if let scrollDisabled { properties.scrollDisabled = scrollDisabled }
             if let toggleStyleName { properties.toggleStyleName = toggleStyleName }

@@ -3278,6 +3278,16 @@ private fun TepButtonOrNavLinkNode(
     colorScheme: ColorScheme,
     modifier: Modifier,
 ) {
+    TepButtonContent(
+        handle, node, store, bridge, colorScheme,
+        if (node.tracksPresses && node.buttonStyle != "plain" && !node.isDisabled) modifier.tepTracksPresses(handle, bridge) else modifier,
+    )
+}
+
+@Composable
+private fun TepButtonContent(
+    handle: Long, node: TepWidgetNode, store: TepStore, bridge: TepEventBridge, colorScheme: ColorScheme, modifier: Modifier,
+) {
     val isDestructive = node.buttonRole == "destructive"
     val inToolbar = LocalTepInToolbar.current
     val inList = LocalTepInList.current
@@ -4916,6 +4926,7 @@ private fun Modifier.tepMatchedGeometry(id: String, handle: Long, animation: Str
 }
 
 private fun tepPointerIcon(style: String?): PointerIcon? = when (style) {
+    "none" -> android.view.PointerIcon.TYPE_NULL
     "default" -> android.view.PointerIcon.TYPE_ARROW
     "link" -> android.view.PointerIcon.TYPE_HAND
     "horizontalText" -> android.view.PointerIcon.TYPE_TEXT

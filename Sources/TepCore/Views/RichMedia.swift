@@ -848,36 +848,35 @@ public protocol ImageLoader: Sendable {
 public struct DefaultURLImageLoader: ImageLoader {
     nonisolated public init() {}
 
-    public func loadData(from url: URL) async throws -> Data {
-        if url.isFileURL {
-            return try Data(contentsOf: url)
-        }
-        #if canImport(FoundationNetworking)
-        let (data, response): (Data, URLResponse?) = try await withCheckedThrowingContinuation { continuation in
-            let task = URLSession.shared.dataTask(with: url) { data, response, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                    return
-                }
-                guard let data else {
-                    continuation.resume(throwing: ImageLoaderError.noData)
-                    return
-                }
-                continuation.resume(returning: (data, response))
+    public func loadData(from url: URL) async throws -> Data { try await loadData(for: URLRequest(url: url), in: .shared) }
+
+    /// Answers are kept as the server says and the request allows, in the session's cache.
+    func loadData(for request: URLRequest, in session: URLSession) async throws -> Data {
+        if let url = request.url, url.isFileURL { return try Data(contentsOf: url) }
+        let (data, response): (Data?, URLResponse?) = try await withCheckedThrowingContinuation { continuation in
+            session.dataTask(with: request) { data, response, error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: (data, response)) }
             }
-            task.resume()
+            .resume()
         }
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw ImageLoaderError.invalidResponse
-        }
-        guard !data.isEmpty else { throw ImageLoaderError.noData }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw ImageLoaderError.invalidResponse }
+        guard let data, !data.isEmpty else { throw ImageLoaderError.noData }
         return data
-        #else
-        let (data, _) = try await URLSession.shared.data(from: url)
-        guard !data.isEmpty else { throw ImageLoaderError.noData }
-        return data
-        #endif
     }
+}
+
+private struct ImageSessionKey: EnvironmentKey { static var defaultValue: URLSession { .shared } }
+
+extension EnvironmentValues {
+    var asyncImageURLSession: URLSession {
+        get { self[ImageSessionKey.self] }
+        set { self[ImageSessionKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// The session, and with it the cache, that `AsyncImage`s in this view load with.
+    public func asyncImageURLSession(_ urlSession: URLSession) -> some View { environment(\.asyncImageURLSession, urlSession) }
 }
 
 private struct ImageLoaderKey: EnvironmentKey {
@@ -910,7 +909,7 @@ public enum AsyncImagePhase {
 
 @MainActor
 private final class AsyncImageState {
-    var loadedURL: URL?
+    var loaded: URLRequest?
     var phase: AsyncImagePhase = .empty
 }
 
@@ -918,30 +917,56 @@ public struct AsyncImage<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let url: URL?
+    private let request: URLRequest?
+    private let scale: CGFloat
+    private let transaction: Transaction
     private let content: @MainActor (AsyncImagePhase) -> Content
 
+    public var url: URL? { request?.url }
+
     nonisolated public init(
-        url: URL?,
+        request: URLRequest?, scale: CGFloat = 1, transaction: Transaction = Transaction(),
         @ViewBuilder content: @escaping @MainActor (AsyncImagePhase) -> Content
     ) {
-        self.url = url
+        self.request = request
+        self.scale = scale
+        self.transaction = transaction
         self.content = content
     }
 
+    nonisolated public init(
+        url: URL?, scale: CGFloat = 1, transaction: Transaction = Transaction(),
+        @ViewBuilder content: @escaping @MainActor (AsyncImagePhase) -> Content
+    ) {
+        self.init(request: url.map { URLRequest(url: $0) }, scale: scale, transaction: transaction, content: content)
+    }
+
     nonisolated public init<I: View, P: View>(
-        url: URL?,
+        request: URLRequest?, scale: CGFloat = 1,
         @ViewBuilder content: @escaping @MainActor (Image) -> I,
         @ViewBuilder placeholder: @escaping @MainActor () -> P
     ) where Content == ConditionalView<I, P> {
-        self.url = url
-        self.content = { phase in
-            if case .success(let image) = phase {
-                return .first(content(image))
-            } else {
-                return .second(placeholder())
-            }
-        }
+        self.request = request
+        self.scale = scale
+        transaction = Transaction()
+        self.content = { phase in phase.image.map { .first(content($0)) } ?? .second(placeholder()) }
+    }
+
+    nonisolated public init<I: View, P: View>(
+        url: URL?, scale: CGFloat = 1,
+        @ViewBuilder content: @escaping @MainActor (Image) -> I,
+        @ViewBuilder placeholder: @escaping @MainActor () -> P
+    ) where Content == ConditionalView<I, P> {
+        self.init(request: url.map { URLRequest(url: $0) }, scale: scale, content: content, placeholder: placeholder)
+    }
+
+    /// Empty until the image is there.
+    nonisolated public init(url: URL?, scale: CGFloat = 1) where Content == ConditionalView<Image, Color> {
+        self.init(url: url, scale: scale) { $0 } placeholder: { Color.clear }
+    }
+
+    nonisolated public init(request: URLRequest, scale: CGFloat = 1) where Content == ConditionalView<Image, Color> {
+        self.init(request: request, scale: scale) { $0 } placeholder: { Color.clear }
     }
 
     func _reconcile(
@@ -959,24 +984,28 @@ public struct AsyncImage<Content: View>: _BuiltinView {
             state = created
         }
 
-        if state.loadedURL != url {
+        if state.loaded != request {
             node.activeTask?.cancel()
-            state.loadedURL = url
+            state.loaded = request
             state.phase = .empty
 
-            if let targetURL = url {
-                let loader = environment.imageLoader
-                node.activeTask = Task { @MainActor [weak node] in
+            if let request, let url = request.url {
+                let loader = environment.imageLoader, session = environment.asyncImageURLSession
+                node.activeTask = Task { @MainActor [weak node, scale, transaction] in
+                    let phase: AsyncImagePhase
                     do {
-                        let data = try await loader.loadData(from: targetURL)
-                        guard !Task.isCancelled else { return }
-                        state.phase = .success(Image(data: data))
-                        node?.markDirty()
+                        let data = if let loader = loader as? DefaultURLImageLoader {
+                            try await loader.loadData(for: request, in: session)
+                        } else {
+                            try await loader.loadData(from: url)
+                        }
+                        phase = .success(Image(data: data, scale: scale))
                     } catch {
-                        guard !Task.isCancelled else { return }
-                        state.phase = .failure(error)
-                        node?.markDirty()
+                        phase = .failure(error)
                     }
+                    guard !Task.isCancelled else { return }
+                    state.phase = phase
+                    withTransaction(transaction) { node?.markDirty() }
                 }
             }
         }

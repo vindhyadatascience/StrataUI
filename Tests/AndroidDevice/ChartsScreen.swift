@@ -123,6 +123,7 @@ struct ChartTouchScreen: View {
 struct SlidersScreen: View {
     @State private var stepped = 0.0
     @State private var level = 8.0
+    @State private var count = 0
     @State private var events = ""
 
     var body: some View {
@@ -134,6 +135,8 @@ struct SlidersScreen: View {
             Slider(value: $level, in: 0...10, neutralValue: 5, enabledBounds: 2...9) { Text("Bare") }
                 .sliderThumbVisibility(.hidden).tint(Color(red: 1, green: 0, blue: 0)).background(Color.white).named("neutral")
             Text(verbatim: "level \(Int(level.rounded()))")
+            Button("More") { count += 1 }.buttonStyle(.bordered).buttonRepeatBehavior(.enabled)
+            Text(verbatim: "count \(count)")
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

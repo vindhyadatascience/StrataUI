@@ -368,10 +368,23 @@ public struct Button<LabelView: View>: _BuiltinView {
             props.systemImage = nil
             props.buttonStyleName = "plain"
         }
+        var clicked = combinedAction
+        if environment.buttonRepeatBehavior == .enabled {
+            let repeating = node.stateBackings[108] as? _ButtonRepeating ?? _ButtonRepeating()
+            node.stateBackings[108] = repeating
+            repeating.action = combinedAction
+            if combinedAction != nil { clicked = { repeating.click() } }
+            props.tracksPresses = true
+            let own = pressChanged
+            pressChanged = { isPressed in
+                own?(isPressed)
+                repeating.pressChanged(isPressed)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
-            action: combinedAction,
+            action: clicked,
             boolChanged: pressChanged
         )
         if let styled {
