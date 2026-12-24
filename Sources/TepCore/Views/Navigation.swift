@@ -413,6 +413,7 @@ enum _NavigationPages {
     static func uncover(_ node: ViewNode) {
         for child in node.children { uncover(child) }
         node.hasAppeared = false
+        node.evaluatedInputs = nil // what is in it appears again
         if node.lastTaskIDEquals != nil {
             node.lastTaskID = nil
             node.lastTaskIDEquals = nil

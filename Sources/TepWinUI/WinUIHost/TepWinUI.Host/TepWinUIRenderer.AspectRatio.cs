@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using TepWinUI.Core;
+using Windows.Foundation;
 
 namespace TepWinUI.Host;
 
@@ -69,6 +70,28 @@ public sealed partial class TepWinUIRenderer
                 isReader ? 0.5 : Fraction(ToHorizontal(node.FrameHorizontalAlignment)),
                 isReader ? 0.5 : Fraction(ToVertical(node.FrameVerticalAlignment)));
         }
+    }
+
+    /// <summary>
+    /// In a drag that the app can't follow, a reader's content stays drawn for the size the app
+    /// last heard of. Stretched, it would be cut off or leave a gap; with a fixed ratio it can be
+    /// scaled instead.
+    /// </summary>
+    private void HoldRatios()
+    {
+        foreach (var (handle, box) in _ratioBoxes)
+        {
+            if (box.Held is null && box.Child is FrameworkElement view && _sentSizes.TryGetValue(handle, out var sent) && sent.Width > 0 && sent.Height > 0)
+                box.Held = new Size(sent.Width + view.Margin.Left + view.Margin.Right, sent.Height + view.Margin.Top + view.Margin.Bottom);
+        }
+    }
+
+    /// <summary>Lays the held views out in their boxes, which reports their new sizes.</summary>
+    private void ReleaseRatios()
+    {
+        var held = _ratioBoxes.Values.Where(b => b.Held is not null).ToList();
+        foreach (var box in held) box.Held = null;
+        foreach (var box in held) box.UpdateLayout();
     }
 
     /// <summary>Whether the node is a view that would take all the space, held to its aspect ratio.</summary>

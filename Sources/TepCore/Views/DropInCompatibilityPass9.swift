@@ -1190,17 +1190,6 @@ public struct MatchedTransitionSourceConfiguration: Sendable {
     nonisolated public init() {}
 }
 
-public struct NavigationTransition: Sendable {
-    public let name: String
-    nonisolated public init(_ name: String) { self.name = name }
-
-    nonisolated public static let automatic = NavigationTransition("automatic")
-    nonisolated public static func zoom(sourceID: some Hashable, in namespace: Namespace.ID) -> NavigationTransition {
-        _ = (sourceID, namespace)
-        return NavigationTransition("zoom")
-    }
-}
-
 public extension View {
     nonisolated func backgroundExtensionEffect() -> Self {
         self
@@ -1285,9 +1274,8 @@ public extension View {
         return self
     }
 
-    nonisolated func navigationTransition(_ style: NavigationTransition) -> Self {
-        _ = style
-        _hasNoEffectYet()
+    nonisolated func navigationTransition(_ style: some NavigationTransition) -> Self {
+        if !(style is AutomaticNavigationTransition) { _hasNoEffectYet() }
         return self
     }
 

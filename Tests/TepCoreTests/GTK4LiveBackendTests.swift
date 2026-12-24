@@ -5594,6 +5594,81 @@ struct GTK4LiveBackendTests {
     }
 
     #if os(Linux) && canImport(CGTK4Adwaita)
+    @Test("Views of a fixed ratio fit what a stack, a frame or a scroll view offers")
+    func aspectRatios() throws {
+        func sizes<V: View>(_ view: V, _ labels: [String]) throws -> [String] {
+            let session = GTK4HarnessSession(title: "RatioProbe", width: 400, height: 400)
+            defer { session.close() }
+            guard session.backend.isLiveDisplayActive else { return labels }
+            session.mountAndPresent(view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+            session.pump(ticks: 40)
+            return try labels.map { label in
+                let name = String(label.prefix { $0 != " " })
+                let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.accessibilityLabel == name }?.key, "\(name)")
+                let box = try #require(session.bounds(of: handle))
+                return "\(name) \(Int(box.size.width.rounded()))x\(Int(box.size.height.rounded()))"
+            }
+        }
+        func expect<V: View>(_ labels: String..., @ViewBuilder of view: () -> V) throws {
+            let found = try sizes(view(), labels)
+            #expect(found == labels, "\(found)")
+        }
+        let canvas = Canvas { context, size in context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.red)) }
+
+        try expect("square 120x120") {
+            VStack(spacing: 0) { canvas.accessibilityLabel("square").aspectRatio(1, contentMode: .fit); Spacer() }.frame(width: 120, height: 200)
+        }
+        try expect("inRow 120x120") {
+            HStack(spacing: 0) { canvas.accessibilityLabel("inRow").aspectRatio(1, contentMode: .fit); Spacer() }.frame(width: 200, height: 120)
+        }
+        try expect("reader 120x120") {
+            VStack(spacing: 0) {
+                GeometryReader { _ in Color.red }.accessibilityLabel("reader").aspectRatio(1, contentMode: .fit)
+                Spacer()
+            }.frame(width: 120, height: 200)
+        }
+        try expect("share 100x100", "rest 120x100") {
+            VStack(spacing: 0) {
+                Color.green.accessibilityLabel("share").aspectRatio(1, contentMode: .fit)
+                Color.orange.accessibilityLabel("rest")
+            }.frame(width: 120, height: 200)
+        }
+        try expect("framed 60x60") {
+            Color.red.accessibilityLabel("framed").aspectRatio(1, contentMode: .fit).frame(width: 120, height: 60)
+        }
+        try expect("scrolled 300x150") {
+            ScrollView { canvas.accessibilityLabel("scrolled").aspectRatio(2, contentMode: .fit) }.frame(width: 300, height: 200)
+        }
+    }
+
+    @Test("An inspector has its width, scopes are under the search field, and an accessory is under the page")
+    func barsAndTabs() throws {
+        let session = GTK4HarnessSession(title: "BarsProbe", width: 900, height: 500)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(TabView(selection: .constant(1)) {
+            Tab("One", systemImage: "star", value: 1) {
+                Text(verbatim: "page").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .searchable(text: .constant("query"))
+                    .searchScopes(.constant(0)) { Text("All").tag(0); Text("Mine").tag(1) }
+                    .inspector(isPresented: .constant(true)) {
+                        Text(verbatim: "panel").frame(maxWidth: .infinity).inspectorColumnWidth(410)
+                    }
+            }
+        }.tabViewBottomAccessory { Text(verbatim: "playing") })
+        session.pump(ticks: 40)
+        func box(_ matches: (WidgetDescriptor) -> Bool) throws -> LayoutRect {
+            let handle = try #require(session.backend.liveWidgets.first { matches($0.value) }?.key)
+            return try #require(session.bounds(of: handle))
+        }
+        let panel = try box { $0.properties.text == "panel" }, page = try box { $0.properties.text == "page" }
+        #expect(abs(panel.size.width - 410) < 12, "\(panel)")
+        let search = try box { $0.kind == .searchBar }, scopes = try box { $0.kind == .picker }
+        #expect(scopes.origin.y > search.origin.y && scopes.origin.y + scopes.size.height <= page.origin.y + 1, "\(search) \(scopes) \(page)")
+        let playing = try box { $0.properties.text == "playing" }
+        #expect(playing.origin.y >= page.origin.y + page.size.height)
+    }
+
     @Test("The fields of an alert are in it, and its button waits for them")
     func alertFields() throws {
         let session = GTK4HarnessSession(title: "AlertProbe", width: 500, height: 400)

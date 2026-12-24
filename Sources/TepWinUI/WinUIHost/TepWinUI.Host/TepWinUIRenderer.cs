@@ -813,6 +813,7 @@ public sealed partial class TepWinUIRenderer
     internal void QueueWindowSize(Microsoft.UI.Dispatching.DispatcherQueue queue, Size size, Action<Size> send)
     {
         _pacer.Resized(_clock.Elapsed);
+        if (_pacer.Delay(_clock.Elapsed) > TimeSpan.Zero) HoldRatios();
         _pendingWindowSize = size;
         _sendWindowSize = send;
         if (_sizeFlushQueued) return;
@@ -836,6 +837,7 @@ public sealed partial class TepWinUIRenderer
             _sizeTimer.Start();
             return;
         }
+        ReleaseRatios();
         var started = _clock.Elapsed;
         var isNews = false;
         if (_pendingWindowSize is { } windowSize && windowSize != _sentWindowSize)

@@ -1920,22 +1920,22 @@ internal fun TepRenderNode(
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            takesWidth(child) -> {
+                            sharesWidth && takesWidth(child) -> {
                                 Box(modifier = Modifier.weight(1f)) {
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            isFlexibleBeforeSpacer -> {
+                            sharesWidth && isFlexibleBeforeSpacer -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            childNode != null && (childNode.layoutPriority ?: 0f) > 0f && childNode.widthDp == null && !childNode.fixedSizeHorizontal -> {
+                            sharesWidth && childNode != null && (childNode.layoutPriority ?: 0f) > 0f && childNode.widthDp == null && !childNode.fixedSizeHorizontal -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            childNode?.kind == "text" && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
+                            sharesWidth && childNode?.kind == "text" && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
                                 (childNode.lineLimit == 1 && hasFollowingSibling || (hasMinSpacer && (childNode.text?.length ?: 0) > 4)) -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
@@ -2125,7 +2125,7 @@ internal fun TepRenderNode(
                         VerticalDivider()
                         Surface(
                             color = colorScheme.surfaceContainerLow,
-                            modifier = Modifier.width(280.dp).fillMaxHeight(),
+                            modifier = Modifier.width(store.nodes[panel]?.sidebarWidthDp?.takeIf { it > 0f }?.dp ?: 280.dp).fillMaxHeight(),
                         ) {
                             Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
                                 TepRenderNode(panel, store, bridge)
@@ -4759,6 +4759,10 @@ private fun Modifier.applyTepWidgetModifiers(
             max = maxHeightDp?.dp ?: androidx.compose.ui.unit.Dp.Unspecified,
         )
     }
+    if (hasFitAspectRatio && widthDp != null && heightDp != null) {
+        // The largest size of that ratio in the frame, not the frame's own.
+        mod = mod.wrapContentSize(resolveFrameAlignment(frameHorizontalAlignment, frameVerticalAlignment))
+    }
     if (aspectRatio != null && aspectRatio > 0f) {
         mod = mod.aspectRatio(
             ratio = aspectRatio,
@@ -5987,10 +5991,41 @@ private fun ColumnScope.TepMenuItems(
     onDismiss: () -> Unit,
     indentDp: Int = 0,
 ) {
-    itemHandles.forEach { itemHandle ->
-        val itemNode = store.nodes[itemHandle] ?: return@forEach
+    itemHandles.forEachIndexed { index, itemHandle ->
+        val itemNode = store.nodes[itemHandle] ?: return@forEachIndexed
         when (itemNode.kind) {
             "divider" -> HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+            "section" -> {
+                if (index > 0 && store.nodes[itemHandles[index - 1]]?.kind != "divider") {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                }
+                itemNode.title?.takeIf { it.isNotEmpty() }?.let { header ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = header,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = indentDp.dp),
+                            )
+                        },
+                        enabled = false,
+                        onClick = {},
+                    )
+                }
+                TepMenuItems(
+                    itemHandles = itemNode.children,
+                    store = store,
+                    bridge = bridge,
+                    onDismiss = onDismiss,
+                    indentDp = indentDp,
+                )
+                val nextKind = itemHandles.getOrNull(index + 1)?.let { store.nodes[it]?.kind }
+                if (nextKind != null && nextKind != "section" && nextKind != "divider") {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                }
+            }
 
             "group", "vStack", "hStack" -> {
                 TepMenuItems(

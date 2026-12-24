@@ -52,8 +52,11 @@ private fun cached(key: String, decode: () -> Bitmap?): Bitmap? =
 internal fun cachedNamedBitmap(context: Context, name: String): Bitmap? =
     when {
         name.isEmpty() -> null
-        // A file can be written again.
-        name.startsWith("/") -> cached("file:$name:${File(name).lastModified()}") { decodeNamed(context, name) }
+        // A file can be written again; route through decodeNamed so pluggable byte decoders (e.g., SVG) apply too.
+        name.startsWith("/") || name.startsWith("file://") -> {
+            val filePath = if (name.startsWith("file://")) name.removePrefix("file://") else name
+            cached("file:$filePath:${File(filePath).lastModified()}") { decodeNamed(context, name) }
+        }
         else -> cached("name:$name") { decodeNamed(context, name) }
     }
 
@@ -95,7 +98,11 @@ internal fun decodeNamed(context: Context, name: String): Bitmap? {
         if (file.isFile) {
             runCatching {
                 val bytes = file.readBytes()
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: TepImageDecoderRegistry.decodeBytes(bytes)
+                if (file.extension.equals("svg", ignoreCase = true)) {
+                    TepImageDecoderRegistry.decodeBytes(bytes) ?: BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                } else {
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: TepImageDecoderRegistry.decodeBytes(bytes)
+                }
             }.getOrNull()?.let { return it }
         }
     }

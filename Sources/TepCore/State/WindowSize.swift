@@ -14,6 +14,22 @@ final class WindowSize {
     nonisolated(unsafe) static var wasRead = false
 }
 
+/// The size of a `GeometryReader`, for what is in it. An object, so that a new size changes the
+/// environment only of what reads it.
+final class ContainerSize {
+    var width: CGFloat?
+    var height: CGFloat?
+
+    var readWidth: CGFloat? {
+        if width != nil { WindowSize.wasRead = true }
+        return width
+    }
+    var readHeight: CGFloat? {
+        if height != nil { WindowSize.wasRead = true }
+        return height
+    }
+}
+
 public extension EnvironmentValues {
     /// Current viewport size used by size-aware containers (`ViewThatFits`, custom `Layout`):
     /// the window's, or that of a container that knows its own.
@@ -27,14 +43,19 @@ public extension EnvironmentValues {
 }
 
 extension EnvironmentValues {
+    /// Whether the size of the window can be read from this.
+    var hasWindowSize: Bool {
+        (ownViewportWidth ?? container?.width) == nil || (ownViewportHeight ?? container?.height) == nil
+    }
+
     /// Setting one side leaves the other the window's, without reading it.
     var viewportWidth: CGFloat {
-        get { ownViewportWidth ?? sizeOfWindow.width }
+        get { ownViewportWidth ?? container?.readWidth ?? sizeOfWindow.width }
         set { ownViewportWidth = newValue }
     }
 
     var viewportHeight: CGFloat {
-        get { ownViewportHeight ?? sizeOfWindow.height }
+        get { ownViewportHeight ?? container?.readHeight ?? sizeOfWindow.height }
         set { ownViewportHeight = newValue }
     }
 
@@ -49,9 +70,10 @@ extension EnvironmentValues {
         windowSize = window
         ownViewportWidth = nil
         ownViewportHeight = nil
+        container = nil
     }
 
     func follows(_ window: WindowSize) -> Bool {
-        windowSize === window && ownViewportWidth == nil && ownViewportHeight == nil
+        windowSize === window && ownViewportWidth == nil && ownViewportHeight == nil && container == nil
     }
 }

@@ -539,6 +539,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public var clipsToCircles: Bool { false }
     public var showsTransitionFrames: Bool { true }
     public var boxesFramedStacks: Bool { true }
+    public var boxesFixedRatios: Bool { true }
 
     /// Whether a live GTK4 display server is initialized and backing widget handles.
     public private(set) var isLiveDisplayActive: Bool = false
@@ -1754,6 +1755,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 gtk_widget_set_vexpand(parentPtr, 1)
                 tepui_widget_set_align(parentPtr, -1, 0)
             }
+            tepui_stack_set_shares(parentPtr, children.contains { hasFixedRatio($0) } ? 1 : 0)
             childPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
@@ -1785,6 +1787,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     if childDesc.properties.frame?.height == nil && expandsVertically(childHandle) {
                         gtk_widget_set_vexpand(childPtr, 1)
                         tepui_widget_set_align(childPtr, -1, 0)
+                    } else if childDesc.properties.frame?.height == nil && hasFixedRatio(childHandle) {
+                        stackPlaces[childHandle] = (-1, 0)
+                        tepui_widget_set_align(childPtr, -1, 0)
                     } else if childDesc.properties.frame == nil || childDesc.properties.frame?.height != nil {
                         tepui_widget_set_align(childPtr, -1, crossAlign)
                     }
@@ -1793,6 +1798,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }
             }
+            tepui_stack_set_shares(parentPtr, children.contains { hasFixedRatio($0) } ? 1 : 0)
             childPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
@@ -1865,6 +1871,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if isGeometry {
                 syncCustomLayoutSlotPosition(slotHandle: parent, refreshChildCSS: true)
             }
+            syncFixedRatio(of: parent, ptr: parentPtr)
         case .form:
             if let formBox = tepui_form_get_box(parentPtr) {
                 childPtrs.withUnsafeBufferPointer { buf in
@@ -1896,7 +1903,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let base = childPtrs.count > 0 ? childPtrs[0] : nil
             let panel = childPtrs.count > 1 ? childPtrs[1] : nil
             let showSidebar = descriptor.properties.isPresented == true && panel != nil
-            tepui_inspector_configure(parentPtr, base, panel, showSidebar ? 1 : 0)
+            tepui_inspector_configure(parentPtr, base, panel, showSidebar ? 1 : 0, inspectorWidth(in: parent))
         case .toolbar:
             ensureToolbarStructure(for: parent, toolbarView: parentPtr)
             var leading: [UnsafeMutablePointer<GtkWidget>?] = []
@@ -4303,6 +4310,32 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// Whether this is the group around a view that takes a fixed ratio of what it is offered.
+    private func hasFixedRatio(_ handle: WidgetHandle) -> Bool {
+        guard let desc = liveWidgets[handle], desc.kind == .group, desc.properties.gestureKind == "ratio",
+              let child = childMap[handle]?.first, let view = liveWidgets[child] else { return false }
+        switch view.kind {
+        case .canvas: return true
+        case .image: return view.properties.isOn == true // resizable
+        default: return hasFixedRatio(child) || expandsHorizontally(child) || expandsVertically(child)
+        }
+    }
+
+    private func syncFixedRatio(of handle: WidgetHandle, ptr: UnsafeMutablePointer<GtkWidget>) {
+        guard let desc = liveWidgets[handle], desc.properties.gestureKind == "ratio" else { return }
+        let isFixed = hasFixedRatio(handle)
+        tepui_ratio_box_set_ratio(ptr, isFixed ? desc.properties.aspectRatio ?? 0 : 0)
+        guard isFixed, let child = childMap[handle]?.first, let childPtr = nativePointers[child] else { return }
+        if liveWidgets[child]?.kind == .canvas { tepui_drawing_area_set_content_size(childPtr, 0, 0) }
+        tepui_widget_set_align(childPtr, 0, 0)
+        // Its height follows from its width.
+        gtk_widget_set_vexpand(ptr, 0)
+        if desc.properties.frame?.width == nil {
+            gtk_widget_set_hexpand(ptr, 1)
+            if desc.properties.frame == nil { tepui_widget_set_align(ptr, 0, 0) }
+        }
+    }
+
     private func expandsHorizontally(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
         guard depth < 96, let desc = liveWidgets[handle] else { return false }
         if desc.properties.fixedSizeHorizontal == true { return false }
@@ -4311,6 +4344,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         switch desc.kind {
         case .scrollView, .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView,
              .textField, .secureField, .searchBar, .slider:
+            return true
+        case .group where hasFixedRatio(handle):
             return true
         case .color, .shape, .linearGradient, .radialGradient:
             return desc.properties.frame?.maxWidth == nil
@@ -4365,6 +4400,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         switch desc.kind {
         case .scrollView:
             return desc.properties.scrollAxes?.contains(.vertical) ?? true
+        case .group where hasFixedRatio(handle):
+            return false
         case .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView:
             return true
         case .color, .shape, .linearGradient, .radialGradient:
@@ -4410,6 +4447,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let found = self.handle(inside: child, depth: depth + 1, where: matches) { return found }
         }
         return nil
+    }
+
+    /// What `.inspectorColumnWidth` in an inspector asks for, or 0.
+    private func inspectorWidth(in handle: WidgetHandle) -> Double {
+        (childMap[handle] ?? []).dropFirst().first.flatMap { liveWidgets[$0]?.properties.sidebarWidth } ?? 0
     }
 
     /// What `.presentationSizing` in a sheet's content asks for, as high as the largest `.height` detent.
@@ -6301,7 +6343,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return gtk_separator_new(GTK_ORIENTATION_HORIZONTAL)
         case .spacer:
             // Axis expansion is set by the enclosing HStack/VStack in setChildren.
-            return tepui_stack_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
+            let spacer = tepui_stack_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
+            if let spacer { tepui_widget_mark_spacer(spacer) }
+            return spacer
         case .color, .shape, .linearGradient, .radialGradient:
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
         case .canvas:
@@ -6678,7 +6722,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let showSidebar = props.isPresented == true && (childMap[handle]?.count ?? 0) >= 2
             let base = (childMap[handle]?.count ?? 0) > 0 ? nativePointers[childMap[handle]![0]] : nil
             let panel = (childMap[handle]?.count ?? 0) > 1 ? nativePointers[childMap[handle]![1]] : nil
-            tepui_inspector_configure(ptr, base, panel, showSidebar ? 1 : 0)
+            tepui_inspector_configure(ptr, base, panel, showSidebar ? 1 : 0, inspectorWidth(in: handle))
         case .progress:
             if let value = props.doubleValue {
                 let total = props.rangeUpper ?? 1.0
@@ -7105,6 +7149,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             gtk_widget_set_vexpand(ptr, 0)
         }
         if placedInHeight.contains(handle) { gtk_widget_set_vexpand(ptr, 1) }
+        syncFixedRatio(of: handle, ptr: ptr)
         if let priority = props.layoutPriority, priority > 0 {
             if props.fixedSizeHorizontal != true {
                 gtk_widget_set_hexpand(ptr, 1)

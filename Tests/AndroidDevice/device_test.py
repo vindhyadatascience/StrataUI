@@ -890,6 +890,27 @@ def screens():
     expect("an alert's field is typed into", "renamed new")
     expect("a box in an alert can be ticked", "never again")
 
+    show("ratios", "ratios")
+    unit = (lambda box: (box[2] - box[0]) / 120)(bounds(find("rest")))
+    for name, width, height in [("square", 120, 120), ("reader", 120, 120), ("inRow", 100, 100), ("share", 80, 80), ("rest", 120, 80), ("framed", 60, 60), ("scrolled", 200, 100)]:
+        left, top, right, bottom = bounds(find(name))
+        size = (round((right - left) / unit), round((bottom - top) / unit))
+        check(f"a view of a fixed ratio fits what it is offered: {name}", abs(size[0] - width) <= 1 and abs(size[1] - height) <= 1, size)
+
+    show("barsAndTabs", "in everything")
+    playing, other = bounds(find("now playing")), bounds(find("Other"))
+    check("an accessory is between the page and the tab bar", bounds(find("in everything"))[3] <= playing[1] and playing[3] <= other[1], (playing, other))
+    check("scopes wait until the search is used", find("Favorites", seconds=1) is None)
+    touch(control("EditText"))
+    expect("scopes are under the search field", "Favorites")
+    tap("Favorites")
+    expect("a scope can be chosen", "in favorites")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()  # The keyboard covers the tab bar.
+    tap("Other")
+    expect("another tab shows", "other page")
+    check("with the same accessory", find("now playing") is not None)
+
     show("textDetails", "selected nothing")
     tap("Select word")
     tap("first word")

@@ -28,6 +28,19 @@ public struct ModifierView<Content: View>: _BuiltinView {
         transform(&own)
         let childIdentity = node.identity.appending(.slot(0))
 
+        if let ratio = own.aspectRatio, own.aspectRatioContentMode != "fill", reconciler.backend.boxesFixedRatios {
+            var props = WidgetProperties()
+            modifiers.applying(to: &props, environment: environment)
+            props.gestureKind = "ratio"
+            props.aspectRatio = ratio
+            _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+            reconciler.attachChildren([reconciler.reconcile(
+                view: content, existing: node.childrenByIdentity[childIdentity], identity: childIdentity,
+                environment: environment, modifiers: ModifierContext(), parent: node
+            )], to: node)
+            return
+        }
+
         var inner = modifiers
         let needsBox = modifiers.needsOwnBox(around: own, hugging: (content as? any _HuggingContent)?._hugsContent == true)
         if needsBox {

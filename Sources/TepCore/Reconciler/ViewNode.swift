@@ -110,6 +110,12 @@ public final class ViewNode {
     /// A `DataMotion` for the `animatableData` of this node's view.
     var dataMotion: AnyObject?
 
+    /// What this node's view was last evaluated with, an `_EvaluatedInputs`, if that can be left
+    /// out while it stays the same.
+    var evaluatedInputs: AnyObject?
+    /// For a `GeometryReader`: its size, for what is in it.
+    var containerSize: ContainerSize?
+
     /// Whether this node is currently marked dirty for the next flush.
     var isDirty: Bool = false
     /// The reconciler's count of evaluated views when this was last one of them.

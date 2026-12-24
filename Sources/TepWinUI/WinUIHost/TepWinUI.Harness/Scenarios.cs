@@ -2362,6 +2362,14 @@ public static class Scenarios
             var words = ctx.Find<TextBlock>(t => t.Text.StartsWith("Reader "))!.Text.Split(' ');
             return (int.Parse(words[1]), int.Parse(words[3]));
         }
+        TepAspectRatioBox Box() => ctx.Find<TepAspectRatioBox>(_ => true)!;
+        // The width of the view in the box, as laid out and as shown.
+        (double Laid, double Shown) Kept()
+        {
+            var view = (FrameworkElement)Box().Child!;
+            return (view.ActualWidth, view.ActualWidth * Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(view).Scale.X);
+        }
+        (double Box, double Laid, double Shown) dragged = default;
         async Task<int> DragAsync()
         {
             var before = Reader().Count;
@@ -2372,7 +2380,10 @@ public static class Scenarios
                 await Task.Delay(16);
             }
             var during = Reader().Count - before;
+            dragged = (Box().ActualWidth, Kept().Laid, Kept().Shown);
             await Task.Delay(800);
+            ctx.Expect(Math.Abs(Kept().Laid - Box().ActualWidth) <= 1 && Math.Abs(Kept().Shown - Box().ActualWidth) <= 1,
+                $"resize.ratio: at rest the view should be laid out in its box, {Box().ActualWidth:F0} wide, not {Kept()}");
             var expected = (int)Math.Round(root.ActualWidth);
             ctx.Expect(ctx.Find<TextBlock>(t => t.Text.StartsWith("Window ")) is { } window && Math.Abs(int.Parse(window.Text.Split(' ')[1]) - expected) <= 1,
                 $"resize: the app should have the window's last width, {expected}");
@@ -2414,6 +2425,9 @@ public static class Scenarios
         await Task.Delay(300);
         await DragAsync(); // the host finds out how long the view takes
         var slow = await DragAsync();
+        // resize.ratio: what the app hasn't drawn again is scaled to the space it has now.
+        ctx.Expect(Math.Abs(dragged.Shown - dragged.Box) <= 1 && dragged.Laid >= dragged.Box + 50,
+            $"resize.ratio: in a drag the view should be scaled to its box, not (box, laid out, shown) {dragged}");
         ctx.Expect(slow <= 2, $"resize.slow: a slow view should wait for the drag to rest, not hold it up {slow} times");
     }
 
