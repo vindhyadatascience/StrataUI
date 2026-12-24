@@ -2517,6 +2517,11 @@ public struct TepResizeDemoView: View {
             GeometryReader { geometry in
                 Text(verbatim: "Reader \(Int(geometry.size.width)) count \(evaluations.add(slowly: isSlow))")
             }
+            GeometryReader { geometry in
+                Color.teal.frame(width: geometry.size.width, height: geometry.size.height)
+                    .accessibilityIdentifier("kept ratio")
+            }
+            .aspectRatio(4, contentMode: .fit)
         }
     }
 }
