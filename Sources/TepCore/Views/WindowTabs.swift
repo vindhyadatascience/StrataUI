@@ -36,7 +36,7 @@ extension View {
         add: (@MainActor () -> Void)? = nil, close: (@MainActor (ID) -> Void)? = nil,
         move: (@MainActor (_ id: ID, _ index: Int) -> Void)? = nil
     ) -> some View {
-        #if !os(Windows)
+        #if !os(Windows) && !os(Android)
         _hasNoEffectYet()
         #endif
         return _WindowTabsView(content: self, tabs: tabs, selection: selection, add: add, close: close, move: move)

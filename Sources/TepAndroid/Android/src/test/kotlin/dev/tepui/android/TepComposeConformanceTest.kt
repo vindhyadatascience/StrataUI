@@ -2913,6 +2913,7 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(qualifiers = "w840dp-h600dp")
     fun commandMenuFlattensSectionChildrenIntoMenuItems() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "commandMenuRole": "bar" } }""",
@@ -2937,5 +2938,55 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Save").performClick()
         composeRule.waitForIdle()
         assertTrue("Expected menu item click inside Section to forward handle 7", bridge.clicks.contains(7L))
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp")
+    fun commandMenuBarHidesOnCompactPhoneViewport() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "commandMenuRole": "bar" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "menu", "title": "File", "commandMenuRole": "menu" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "title": "New Item" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Phone Workspace" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 4] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Phone Workspace").assertIsDisplayed()
+        composeRule.onNodeWithText("File").assertDoesNotExist()
+    }
+
+    @Test
+    fun windowTabsRendersMaterialTabsAndForwardsSelectCloseAdd() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "windowTabs", "windowTabs": { "tabs": [ { "key": "k1", "title": "Alpha", "isClosable": false }, { "key": "k2", "title": "Beta", "isClosable": true } ], "selected": "k1", "canAdd": true, "canMove": true } } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Document body" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Alpha").assertIsDisplayed()
+        composeRule.onNodeWithText("Beta").assertIsDisplayed()
+        composeRule.onNodeWithText("Document body").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Beta").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected selecting Beta tab to emit 'select k2', got ${bridge.textChanges}",
+            bridge.textChanges.contains(1L to "select k2"),
+        )
+
+        composeRule.onNodeWithContentDescription("Close Beta").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected closing Beta tab to emit 'close k2', got ${bridge.textChanges}",
+            bridge.textChanges.contains(1L to "close k2"),
+        )
+
+        composeRule.onNodeWithContentDescription("New Tab").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected add tab button to forward handle 1 click, got ${bridge.clicks}",
+            bridge.clicks.contains(1L),
+        )
     }
 }
