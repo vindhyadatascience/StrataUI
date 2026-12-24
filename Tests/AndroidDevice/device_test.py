@@ -831,6 +831,14 @@ def screens():
     ends = [bounds(find(text)) for text in ("0", "9")]
     check("a gauge leaves room for the labels of its ends", ends[1][2] - ends[1][0] > 10 and ends[0][2] < ends[1][0], ends)
 
+    show("spacers", "spacers")
+    boxes = [bounds(find(name)) for name in ("one", "two", "three", "four")]
+    unit = (boxes[0][2] - boxes[0][0]) / 100
+    heights = [round((bottom - top) / unit) for _, top, _, bottom in boxes]
+    check("a view that fills leaves a spacer only its least length", heights == [100, 80, 50, 50], heights)
+    left, _, right, _ = bounds(control("EditText"))
+    check("and so does a text field", (right - left) / unit > 160, (left, right, unit))
+
     show("layout", "first")
     (_, y1, _, _), (_, y2, _, _) = bounds(find("first")), bounds(find("second"))
     tap("Turn")

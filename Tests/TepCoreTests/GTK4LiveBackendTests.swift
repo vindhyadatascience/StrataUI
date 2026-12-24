@@ -5569,6 +5569,35 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    // Measured in SwiftUI on macOS 27.3.
+    @Test("A view that fills leaves a Spacer only its least length")
+    func spacerYields() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack {
+            VStack(spacing: 0) { Color.red; Spacer(minLength: 0) }.frame(width: 40, height: 100)
+            VStack(spacing: 0) { Color.red; Spacer(minLength: 20) }.frame(width: 40, height: 100)
+            VStack(spacing: 0) { Color.red; Color.blue; Spacer(minLength: 0) }.frame(width: 40, height: 100)
+            HStack(spacing: 0) { TextField("", text: .constant("")); Spacer(minLength: 0) }.frame(width: 200)
+        })
+        await backend.withLiveTestWindow(width: 400, height: 600) {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            @MainActor func sizes(_ kind: WidgetKind) -> [CGSize] {
+                backend.liveWidgets.filter { $0.value.kind == kind }.keys.sorted { $0.rawValue < $1.rawValue }.map { backend.liveSize(of: $0) }
+            }
+            let heights = sizes(.color).map(\.height)
+            #expect(heights == [100, 80, 50, 50], "\(heights)")
+            // An entry tells its width without its padding, so the spacer beside it is looked at.
+            #expect(sizes(.spacer).last?.width == 0 && sizes(.spacer).map(\.height).prefix(3) == [0, 20, 0], "\(sizes(.spacer))")
+        }
+    }
+
     @Test("Rows of a list and of a section keep the row spacing, and lines have the color asked for")
     func rowSpacingAndTint() async throws {
         let backend = GTK4AdwaitaBackend()

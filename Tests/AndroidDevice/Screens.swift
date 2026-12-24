@@ -41,6 +41,7 @@ struct Screens: View {
         case "charts": ChartsScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
+        case "spacers": SpacersScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -972,6 +973,23 @@ private struct LockedScreen: View {
             .scrollDisabled(isLocked)
         }
         .alert(item: $problem) { Alert(title: Text("Broken " + $0.id)) }
+    }
+}
+
+/// A `Spacer` beside something that fills.
+private struct SpacersScreen: View {
+    @State private var text = ""
+
+    private func part(_ color: Color, _ name: String) -> some View { color.accessibilityElement().accessibilityLabel(name) }
+
+    var body: some View {
+        VStack {
+            Text("spacers")
+            VStack(spacing: 0) { part(.red, "one"); Spacer(minLength: 0) }.frame(width: 100, height: 100)
+            VStack(spacing: 0) { part(.red, "two"); Spacer(minLength: 20) }.frame(width: 100, height: 100)
+            VStack(spacing: 0) { part(.red, "three"); part(.blue, "four"); Spacer(minLength: 0) }.frame(width: 100, height: 100)
+            HStack(spacing: 0) { TextField("field", text: $text); Spacer(minLength: 0) }.frame(width: 200)
+        }
     }
 }
 
