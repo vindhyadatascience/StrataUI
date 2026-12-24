@@ -5762,6 +5762,41 @@ static inline void tepui_cairo_set_gradient(
     cairo_pattern_destroy(pat);
 }
 
+/// Colors over a mesh: `corners` are those of its cells, and a corner at `i` of a row or column is mixed from
+/// the color at `from[i]` and the next one, by `part[i]`. `colors` has four numbers for each.
+static inline void tepui_cairo_paint_mesh(
+    cairo_t *cr, int columns, int rows, int across, int down, const double *corners, const int *from, const double *part, const double *colors
+) {
+    if (!cr || across < 2 || down < 2) return;
+    double *mixed = g_new(double, (gsize)(across * down * 4));
+    for (int y = 0; y < down; y++) for (int x = 0; x < across; x++) {
+        int c0 = from[x], c1 = MIN(c0 + 1, columns - 1), r0 = from[y], r1 = MIN(r0 + 1, rows - 1);
+        for (int i = 0; i < 4; i++) {
+            double top = colors[(r0 * columns + c0) * 4 + i] * (1 - part[x]) + colors[(r0 * columns + c1) * 4 + i] * part[x];
+            double bottom = colors[(r1 * columns + c0) * 4 + i] * (1 - part[x]) + colors[(r1 * columns + c1) * 4 + i] * part[x];
+            mixed[(y * across + x) * 4 + i] = top * (1 - part[y]) + bottom * part[y];
+        }
+    }
+    cairo_pattern_t *mesh = cairo_pattern_create_mesh();
+    for (int y = 0; y < down - 1; y++) for (int x = 0; x < across - 1; x++) {
+        int at[4] = { y * across + x, y * across + x + 1, (y + 1) * across + x + 1, (y + 1) * across + x };
+        cairo_mesh_pattern_begin_patch(mesh);
+        cairo_mesh_pattern_move_to(mesh, corners[at[0] * 2], corners[at[0] * 2 + 1]);
+        for (int i = 1; i < 4; i++) cairo_mesh_pattern_line_to(mesh, corners[at[i] * 2], corners[at[i] * 2 + 1]);
+        for (int i = 0; i < 4; i++) {
+            double *color = mixed + at[i] * 4;
+            cairo_mesh_pattern_set_corner_color_rgba(mesh, (guint)i, color[0], color[1], color[2], color[3]);
+        }
+        cairo_mesh_pattern_end_patch(mesh);
+    }
+    cairo_save(cr);
+    cairo_set_source(cr, mesh);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    cairo_pattern_destroy(mesh);
+    g_free(mixed);
+}
+
 static inline void tepui_cairo_set_even_odd(cairo_t *cr, int even_odd) {
     if (cr) cairo_set_fill_rule(cr, even_odd ? CAIRO_FILL_RULE_EVEN_ODD : CAIRO_FILL_RULE_WINDING);
 }

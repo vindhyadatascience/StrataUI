@@ -4795,6 +4795,40 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A mesh gradient follows its points, also as the fill of a shape")
+    func meshGradients() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        func mesh(_ middle: Float) -> MeshGradient {
+            MeshGradient(width: 3, height: 2, points: [[0, 0], [middle, 0], [1, 0], [0, 1], [middle, 1], [1, 1]], colors: [red, blue, red, red, blue, red])
+        }
+        reconciler.mount(VStack(spacing: 0) {
+            mesh(0.2).frame(width: 100, height: 60).accessibilityIdentifier("left")
+            mesh(0.8).frame(width: 100, height: 60).accessibilityIdentifier("right")
+            Circle().fill(mesh(0.5)).frame(width: 100, height: 100).accessibilityIdentifier("circle")
+        })
+        await backend.withLiveTestWindow(width: 100, height: 220) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            /// How blue, in percent.
+            @MainActor func blue(_ name: String, _ x: Double, _ y: Double = 0.5) -> Int? {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.flatMap { backend.liveColor(of: $0.key, x: x, y: y) }
+                    .map { ($0 & 0xFF) * 100 / 255 }
+            }
+            func isNear(_ value: Int?, _ expected: Int) -> Bool { value.map { abs($0 - expected) < 6 } ?? false }
+            // What SwiftUI has at each tenth: 53, 100, 96, 84, 68, 50, 32, 16, 4.
+            let left = stride(from: 0.105, to: 1, by: 0.2).map { blue("left", $0) }
+            #expect(zip(left, [54, 96, 68, 32, 4]).allSatisfy(isNear), "\(left)")
+            #expect(isNear(blue("right", 0.8), 100) && isNear(blue("right", 0.5), 68))
+            #expect(isNear(blue("circle", 0.5), 100) && blue("circle", 0.02, 0.02) == blue("circle", 0.98, 0.98))
+        }
+    }
+
     @Test("Views overlap in a stack with negative spacing, the later ones in front")
     func negativeSpacing() async throws {
         let backend = GTK4AdwaitaBackend()

@@ -2890,8 +2890,10 @@ public extension View {
 public struct AnyShapeStyle: ShapeStyle, Sendable {
     public let resolvedColorValue: ColorValue?
     let paint: _ShapePaint?
+    let viewStyle: (any _ViewPaintingStyle)?
 
     nonisolated public init<S: ShapeStyle>(_ style: S) {
+        self.viewStyle = style as? any _ViewPaintingStyle
         self.resolvedColorValue = style.resolvedColorValue
         self.paint = (style as? any _PaintingStyle)?.paint
     }

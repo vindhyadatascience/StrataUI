@@ -1626,6 +1626,26 @@ class TepComposeConformanceTest {
         }
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aMeshHasItsColorsAtItsCorners() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        fun color(r: Int, b: Int) = """{ "semantic": "custom", "r": $r, "g": 0, "b": $b, "a": 1 }"""
+        // Two columns of one patch, the middle at a fifth of the width.
+        val corners = listOf(0, 0, 10, 0, 20, 0, 60, 0, 100, 0, 0, 25, 10, 25, 20, 25, 60, 25, 100, 25, 0, 50, 10, 50, 20, 50, 60, 50, 100, 50)
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "create", "handle": 1, "widget": { "kind": "canvas", "width": 100, "height": 50,
+                "canvasCommands": [ { "mesh": { "_0": { "columns": 3, "rows": 2, "steps": 2, "isSmooth": false, "corners": $corners,
+                "colors": [ ${listOf(color(1, 0), color(0, 1), color(1, 0), color(1, 0), color(0, 1), color(1, 0)).joinToString()} ] } } } ] } },
+                { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        val picture = composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), -1.0, -1.0, 1.0) }!!
+        val blue = listOf(1, 10, 20, 60, 98).map { android.graphics.Color.blue(picture.getPixel(it, 25)) * 100 / 255 }
+        assertTrue("$blue", blue.zip(listOf(7, 52, 99, 50, 2)).all { (found, wanted) -> kotlin.math.abs(found - wanted) < 6 })
+    }
+
     private fun placeAfterSwipe(kind: String, disabled: Boolean): Float {
         val rows = (10..60).toList()
         show(

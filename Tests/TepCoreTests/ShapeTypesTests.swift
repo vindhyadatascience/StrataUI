@@ -80,6 +80,34 @@ struct ShapeTypesTests {
         #expect(drawn.count == 2 && drawn.allSatisfy { if case .fillLinearGradient = $0[0] { true } else { false } })
     }
 
+    @Test("A mesh's colors are where its points are, on the curves between them")
+    func meshes() throws {
+        func mesh(_ points: [SIMD2<Double>], _ columns: Int, isSmooth: Bool = true) throws -> CanvasMesh {
+            try #require(CanvasMesh(
+                columns: columns, rows: points.count / columns, places: CanvasMesh.places(through: points, columns: columns, rows: points.count / columns),
+                colors: points.map { _ in .red }, isSmooth: isSmooth, in: CGSize(width: 100, height: 100)
+            ))
+        }
+        let bent = try mesh([[0, 0], [0.5, 0.4], [1, 0], [0, 1], [0.5, 1], [1, 1]], 3)
+        #expect(bent.cornersInRow == 17 && bent.cornersInColumn == 9 && bent.corners.count == 17 * 9 * 2)
+        #expect(bent.corners[16] == 50 && bent.corners[17] == 40 && Array(bent.corners.suffix(2)) == [100, 100])
+        // SwiftUI on macOS 27 has the edge at these heights, for every tenth of the width up to the middle.
+        for (x, y) in [(10.0, 9.9), (20, 21.4), (30, 31.6), (40, 37.9)] {
+            let edge = (0..<17).map { (bent.corners[2 * $0], bent.corners[2 * $0 + 1]) }
+            let after = try #require(edge.firstIndex { $0.0 >= x }), (a, b) = (edge[after - 1], edge[after])
+            let height = a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0)
+            #expect(abs(height - y) < 0.6, "\(x): \(height)")
+        }
+        #expect((0...8).map { bent.mix(at: $0).part }[2] == 0.15625 && bent.mix(at: 8) == (1, 0) && bent.mix(at: 16) == (2, 0))
+        #expect(try mesh([[0, 0], [1, 0], [0, 1], [1, 1]], 2, isSmooth: false).mix(at: 2).part == 0.25)
+
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        let gradient = MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .blue, .red, .blue])
+        reconciler.mount(VStack { Circle().fill(gradient); Rectangle().fill(AnyShapeStyle(gradient)).frame(width: 20, height: 20) })
+        defer { reconciler.unmount() }
+        #expect(backend.findWidgets { $0.descriptor.kind == .canvas }.count == 2, "a shape can be filled with one")
+    }
+
     @Test("A partial sweep fills the rest with its last and first colors, half each")
     func angularStops() {
         let red = ColorValue(semantic: .custom, red: 1, green: 0, blue: 0), blue = ColorValue(semantic: .custom, red: 0, green: 0, blue: 1)

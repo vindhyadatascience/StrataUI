@@ -812,6 +812,7 @@ def screens():
     picture.shows("an even-odd fill leaves holes", "hole", (0.1, 0.5, "red"), (0.5, 0.5, "white"))
     picture.shows("a shape may be outside of its frame", "beside", (1.15, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("a mesh gradient has its corners' colors", "mesh", (0.03, 0.5, "red"), (0.97, 0.5, "blue"))
+    picture.shows("a mesh gradient follows its points, in a shape", "meshCircle", (0.24, 0.5, "blue"), (0.8, 0.5, "red"), (0.04, 0.08, "white"))
     picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
     picture.shows("a canvas stretches an image, and a copy of its context moves alone", "stretched", (0.05, 0.1, "red"), (0.45, 0.9, "red"), (0.55, 0.1, "blue"), (0.95, 0.9, "blue"))
     picture.shows("an image in a canvas has its own size around its point", "centered", (0.4, 0.5, "red"), (0.6, 0.5, "blue"), (0.25, 0.5, "white"), (0.5, 0.15, "white"))

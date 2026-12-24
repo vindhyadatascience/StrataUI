@@ -7771,6 +7771,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_cairo_fill(cr)
                     tepui_cairo_set_even_odd(cr, 0)
                 }
+            case .mesh(let mesh):
+                let colors = mesh.colors.map { resolvedCanvasRGBA($0, widget: widgetPtr) }
+                let mixes = (0..<max(mesh.cornersInRow, mesh.cornersInColumn)).map(mesh.mix)
+                tepui_cairo_paint_mesh(
+                    cr, Int32(mesh.columns), Int32(mesh.rows), Int32(mesh.cornersInRow), Int32(mesh.cornersInColumn), mesh.corners,
+                    mixes.map { Int32($0.from) }, mixes.map(\.part), colors.flatMap { [$0.0, $0.1, $0.2, $0.3] }
+                )
             case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold):
                 let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
                 tepui_cairo_set_rgba(cr, r, g, b, a)

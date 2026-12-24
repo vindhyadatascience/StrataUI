@@ -861,6 +861,8 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     /// A gradient that isn't a linear one.
     var paint: _ShapePaint?
     var strokePaint: _ShapePaint?
+    /// A style that is a view.
+    var viewStyle: (any _ViewPaintingStyle)?
     var eoFill = false
     var dash: [Double] = []
     var ends: StrokeEnds?
@@ -902,6 +904,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         )
         view.paint = paint
         view.eoFill = eoFill
+        view.viewStyle = viewStyle
         view.strokePaint = (content as? any _PaintingStyle)?.paint
         view.dash = style.dash
         view.ends = StrokeEnds(style)
@@ -924,6 +927,22 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if let painting = viewStyle?.painting {
+            let outline = strokeColor.map { color in
+                var view = StrokedShapeView(shape: shape, strokeColor: color, lineWidth: strokeWidth ?? 1)
+                view.strokePaint = strokePaint
+                view.dash = dash
+                view.ends = ends
+                return view
+            }
+            let id = node.identity.appending(.slot(92))
+            let child = reconciler.reconcile(
+                view: painting.clipShape(shape).overlay { outline }, existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.releaseWidget(of: node)
+            return reconciler.replaceChildren(of: node, with: [child])
+        }
         var props = WidgetProperties()
         if let path = shape as? Path {
             // A path is its own outline, wherever that is: hosts draw it as a canvas. As a shape
@@ -1029,7 +1048,9 @@ public extension Shape {
             view.paint = paint
             return view
         }
-        return FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+        var view = FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+        view.viewStyle = content as? any _ViewPaintingStyle
+        return view
     }
 
     nonisolated func path(in rect: CGRect) -> Path {

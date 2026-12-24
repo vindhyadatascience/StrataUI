@@ -1074,6 +1074,10 @@ private struct DrawingScreen: View {
                 AngularGradient(colors: [red, blue], center: .center).swatch("angular")
                 MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [red, blue, red, blue])
                     .swatch("mesh")
+                Circle().fill(MeshGradient(
+                    width: 3, height: 2, points: [[0, 0], [0.2, 0], [1, 0], [0, 1], [0.2, 1], [1, 1]], colors: [red, blue, red, red, blue, red]
+                ))
+                .swatch("meshCircle")
             }
             HStack {
                 Canvas { context, size in

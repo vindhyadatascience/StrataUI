@@ -136,6 +136,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
@@ -5649,6 +5652,11 @@ private fun TepCanvasNode(
                 }
                 continue
             }
+            val mesh = cmd.optJSONObject("mesh")
+            if (mesh != null) {
+                drawMesh(mesh.optJSONObject("_0") ?: continue, scale, colorScheme)
+                continue
+            }
             val painting = cmd.optJSONObject("paint")
             if (painting != null) {
                 val brush = canvasBrush(painting.optJSONObject("paint") ?: continue, scale, colorScheme)
@@ -5751,6 +5759,59 @@ private fun Modifier.paintedOver(brush: Brush?): Modifier = if (brush == null) t
         drawContent()
         drawRect(brush, blendMode = BlendMode.SrcIn)
     }
+
+/** A `CanvasMesh` of Swift. */
+private fun DrawScope.drawMesh(mesh: JSONObject, scale: Float, colorScheme: ColorScheme) {
+    val columns = mesh.optInt("columns")
+    val rows = mesh.optInt("rows")
+    val steps = mesh.optInt("steps").coerceAtLeast(1)
+    val isSmooth = mesh.optBoolean("isSmooth")
+    val given = mesh.optJSONArray("colors") ?: return
+    val corners = mesh.optJSONArray("corners") ?: return
+    val across = (columns - 1) * steps + 1
+    val down = (rows - 1) * steps + 1
+    if (columns < 2 || rows < 2 || given.length() < columns * rows || corners.length() < across * down * 2) return
+    val colors = List(given.length()) { parseCanvasColor(given.optJSONObject(it), colorScheme) }
+    val places = FloatArray(across * down * 2) { corners.optDouble(it).toFloat() * scale }
+    fun part(index: Int): Float = ((index % steps).toFloat() / steps).let { if (isSmooth) it * it * (3 - 2 * it) else it }
+    fun mix(a: Color, b: Color, part: Float) = Color(
+        a.red + (b.red - a.red) * part, a.green + (b.green - a.green) * part, a.blue + (b.blue - a.blue) * part, a.alpha + (b.alpha - a.alpha) * part,
+    )
+    // As many as there are numbers in `places`: older systems ask for that.
+    val mixed = IntArray(places.size)
+    for (y in 0 until down) for (x in 0 until across) {
+        val c0 = x / steps
+        val c1 = (c0 + 1).coerceAtMost(columns - 1)
+        val r0 = y / steps * columns
+        val r1 = (y / steps + 1).coerceAtMost(rows - 1) * columns
+        mixed[y * across + x] = mix(mix(colors[r0 + c0], colors[r0 + c1], part(x)), mix(colors[r1 + c0], colors[r1 + c1], part(x)), part(y)).toArgb()
+    }
+    val canvas = drawContext.canvas.nativeCanvas
+    val paint = android.graphics.Paint()
+    if (Build.VERSION.SDK_INT >= 29) {
+        val triangles = ShortArray((across - 1) * (down - 1) * 6)
+        var next = 0
+        for (y in 0 until down - 1) for (x in 0 until across - 1) {
+            val at = y * across + x
+            for (corner in intArrayOf(at, at + 1, at + across, at + 1, at + across + 1, at + across)) triangles[next++] = corner.toShort()
+        }
+        canvas.drawVertices(
+            android.graphics.Canvas.VertexMode.TRIANGLES, places.size, places, 0, null, 0, mixed, 0, triangles, 0, triangles.size, paint,
+        )
+        return
+    }
+    // The graphics processor draws no vertices there: cells of one color.
+    val path = android.graphics.Path()
+    for (y in 0 until down - 1) for (x in 0 until across - 1) {
+        val at = y * across + x
+        path.rewind()
+        for ((index, corner) in intArrayOf(at, at + 1, at + across + 1, at + across).withIndex()) {
+            if (index == 0) path.moveTo(places[corner * 2], places[corner * 2 + 1]) else path.lineTo(places[corner * 2], places[corner * 2 + 1])
+        }
+        paint.color = mixed[at]
+        canvas.drawPath(path, paint)
+    }
+}
 
 /** A `CanvasPaint` of Swift. */
 private fun canvasBrush(paint: JSONObject, scale: Float, colorScheme: ColorScheme): Brush {

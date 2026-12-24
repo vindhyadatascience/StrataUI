@@ -557,6 +557,7 @@ public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case fillRadialGradient(path: [Path.Element], stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
     /// Fills the path, or with a stroke draws its outline. Made by `painting`.
     case paint(path: [Path.Element], paint: CanvasPaint, stroke: CanvasStroke?, eoFill: Bool? = nil)
+    case mesh(CanvasMesh)
 }
 
 public struct FillStyle: Equatable, Hashable, Sendable {
@@ -827,6 +828,12 @@ public struct GraphicsContext: Sendable {
         for command in CanvasDrawCommand.painting(path.elements, with: shading.paint.opacity(opacity), eoFill: style.isEOFilled) {
             _storage.draw(command, in: _state)
         }
+    }
+
+    func draw(_ mesh: CanvasMesh) {
+        var mesh = mesh
+        if opacity != 1 { for index in mesh.colors.indices { mesh.colors[index].opacity *= opacity } }
+        _storage.draw(.mesh(mesh), in: _state)
     }
 
     public func stroke(_ path: Path, with shading: Shading, lineWidth: Double = 1.0) {
