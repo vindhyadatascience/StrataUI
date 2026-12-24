@@ -34,6 +34,7 @@ public sealed partial class TepWinUIWindow : Window
     /// </summary>
     public const double TitleBarHeight = 40;
     private readonly Grid _titleBar = new() { Height = TitleBarHeight, Padding = new Thickness(16, 0, 0, 0) };
+    private readonly StackPanel _titleRow = new() { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _titleText = new() { VerticalAlignment = VerticalAlignment.Center };
 
     public TepWinUIWindow(string title, TepWinUIStore store, ITepWinUIEventSink eventSink)
@@ -43,10 +44,9 @@ public sealed partial class TepWinUIWindow : Window
         CoverUntilDrawn();
         _titleText.Text = title;
         _titleText.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        titleRow.Children.Add(TitleIcon);
-        titleRow.Children.Add(_titleText);
-        _titleBar.Children.Add(titleRow);
+        _titleRow.Children.Add(TitleIcon);
+        _titleRow.Children.Add(_titleText);
+        _titleBar.Children.Add(_titleRow);
         ShowProgramIcon();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(_titleBar);
@@ -55,6 +55,7 @@ public sealed partial class TepWinUIWindow : Window
         Renderer = new TepWinUIRenderer(store, eventSink);
         Renderer.RootElementChanged += OnRootElementChanged;
         Renderer.WindowToolbarHiddenChanged += SetTitleBarHidden;
+        Renderer.WindowTabsChanged += ShowTabs;
         Renderer.AttachThemeProbeHost(_themeProbes);
         Closed += (_, _) => Renderer.CloseNativeViews();
 
@@ -154,6 +155,7 @@ public sealed partial class TepWinUIWindow : Window
     {
         _titleBar.OpacityTransition = hidden ? null : new ScalarTransition { Duration = TimeSpan.FromMilliseconds(350) };
         _titleBar.Opacity = hidden ? 0 : 1;
+        _titleBar.IsHitTestVisible = !hidden; // no tabs to click unseen
         AppWindow.TitleBar.PreferredHeightOption = hidden
             ? Microsoft.UI.Windowing.TitleBarHeightOption.Collapsed : Microsoft.UI.Windowing.TitleBarHeightOption.Standard;
     }

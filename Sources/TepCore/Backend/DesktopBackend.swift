@@ -386,6 +386,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var ignoresTopSafeArea: Bool?
         /// `.toolbar(.hidden, for: .windowToolbar)`: the window shows no title bar while this view is in it.
         public var hidesWindowToolbar: Bool?
+        /// Tabs for the window's title bar (`.windowTabs`).
+        public var windowTabs: WindowTabsDescriptor?
         public var progressViewStyleName: String?
         public var blurRadius: Double?
         public var glassEffect: Bool?
