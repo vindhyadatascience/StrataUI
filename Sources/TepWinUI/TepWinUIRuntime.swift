@@ -96,11 +96,15 @@ public final class TepWinUISessionRegistry {
 
     init() {}
 
-    /// What an app asks of the whole system: that the screen stays on, and to quit.
+    /// What an app asks of the whole system: that the screen stays on, to quit, and to play a sound.
     func installApplicationHooks() {
         isApplication = true
         TepPlatformScreen.onKeepsOnChanged = { [weak self] in self?.keepScreenOn($0) }
         NSApplication.shared.onTerminate = { [weak self] in self?.quit() }
+        #if os(Windows)
+        TepPlatformSounds.play = { WindowsSounds.play($0) }
+        TepPlatformSounds.stop = { _ in WindowsSounds.stop() }
+        #endif
     }
 
     /// Installs `TepPlatformWindowManager`, `TepPlatformURLOpener`, and clipboard host command hooks
