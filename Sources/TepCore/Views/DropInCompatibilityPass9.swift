@@ -1186,8 +1186,19 @@ public struct ToolbarRole: Equatable, Hashable, Sendable {
     nonisolated public static let editor = ToolbarRole("editor")
 }
 
-public struct MatchedTransitionSourceConfiguration: Sendable {
+public protocol MatchedTransitionSourceConfiguration: Sendable {}
+
+public struct EmptyMatchedTransitionSourceConfiguration: MatchedTransitionSourceConfiguration {
     nonisolated public init() {}
+}
+
+/// `matchedTransitionSource` has no effect yet, and neither has what is set here.
+public extension MatchedTransitionSourceConfiguration {
+    nonisolated func shadow(
+        color: Color = Color(.sRGBLinear, white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0
+    ) -> some MatchedTransitionSourceConfiguration { self }
+    nonisolated func clipShape<S: Shape>(_ shape: S) -> some MatchedTransitionSourceConfiguration { self }
+    nonisolated func background<S: ShapeStyle>(_ style: S) -> some MatchedTransitionSourceConfiguration { self }
 }
 
 public extension View {
@@ -1267,7 +1278,7 @@ public extension View {
     nonisolated func matchedTransitionSource(
         id: some Hashable,
         in namespace: Namespace.ID,
-        configuration: (MatchedTransitionSourceConfiguration) -> MatchedTransitionSourceConfiguration
+        configuration: (EmptyMatchedTransitionSourceConfiguration) -> some MatchedTransitionSourceConfiguration
     ) -> Self {
         _ = (id, namespace, configuration)
         _hasNoEffectYet()
@@ -2009,40 +2020,32 @@ public extension View {
 
 // MARK: - Transition / SymbolEffectTransition
 
-public protocol Transition: Sendable {
-    var transitionName: String { get }
-}
-
-public extension Transition {
-    var transitionName: String { String(describing: Self.self) }
-}
-
-public struct IdentityTransition: Transition {
+public struct IdentityTransition: _NamedTransition {
     nonisolated public init() {}
-    public var transitionName: String { "identity" }
+    nonisolated public var transitionName: String { "identity" }
 }
 
-public struct OpacityTransition: Transition {
+public struct OpacityTransition: _NamedTransition {
     nonisolated public init() {}
-    public var transitionName: String { "opacity" }
+    nonisolated public var transitionName: String { "opacity" }
 }
 
-public struct SlideTransition: Transition {
+public struct SlideTransition: _NamedTransition {
     nonisolated public init() {}
-    public var transitionName: String { "slide" }
+    nonisolated public var transitionName: String { "slide" }
 }
 
-public struct MoveTransition: Transition {
+public struct MoveTransition: _NamedTransition {
     public let edge: Edge
     nonisolated public init(edge: Edge) { self.edge = edge }
-    public var transitionName: String { "move(\(edge))" }
+    nonisolated public var transitionName: String { "move(\(edge))" }
 }
 
 /// Comes in from one edge and leaves at the other, fading.
-public struct PushTransition: Transition {
+public struct PushTransition: _NamedTransition {
     public let edge: Edge
     nonisolated public init(edge: Edge) { self.edge = edge }
-    public var transitionName: String {
+    nonisolated public var transitionName: String {
         let other: Edge = switch edge {
         case .top: .bottom
         case .bottom: .top
@@ -2053,24 +2056,24 @@ public struct PushTransition: Transition {
     }
 }
 
-public struct OffsetTransition: Transition {
+public struct OffsetTransition: _NamedTransition {
     public let offset: CGSize
     nonisolated public init(_ offset: CGSize) { self.offset = offset }
-    public var transitionName: String { "offset(\(offset.width),\(offset.height))" }
+    nonisolated public var transitionName: String { "offset(\(offset.width),\(offset.height))" }
 }
 
-public struct ScaleTransition: Transition {
+public struct ScaleTransition: _NamedTransition {
     public let scale: Double
     public let anchor: UnitPoint
     nonisolated public init(_ scale: Double, anchor: UnitPoint = .center) {
         self.scale = scale
         self.anchor = anchor
     }
-    public var transitionName: String { "scale(\(scale),\(anchor.x),\(anchor.y))" }
+    nonisolated public var transitionName: String { "scale(\(scale),\(anchor.x),\(anchor.y))" }
 }
 
 /// Fades and blurs while it grows or shrinks a little.
-public struct BlurReplaceTransition: Transition {
+public struct BlurReplaceTransition: _NamedTransition {
     public struct Configuration: Equatable, Sendable {
         let name: String
         /// Leaves smaller, and comes in growing.
@@ -2081,24 +2084,40 @@ public struct BlurReplaceTransition: Transition {
 
     public let configuration: Configuration
     nonisolated public init(configuration: Configuration) { self.configuration = configuration }
-    public var transitionName: String { "blurReplace(\(configuration.name))" }
+    nonisolated public var transitionName: String { "blurReplace(\(configuration.name))" }
 }
 
 public struct AsymmetricTransition<Insertion: Transition, Removal: Transition>: Transition {
-    public let insertion: Insertion
-    public let removal: Removal
+    nonisolated(unsafe) public var insertion: Insertion
+    nonisolated(unsafe) public var removal: Removal
     nonisolated public init(insertion: Insertion, removal: Removal) {
         self.insertion = insertion
         self.removal = removal
     }
-    public var transitionName: String { "asymmetric(\(insertion.transitionName),\(removal.transitionName))" }
+    nonisolated public var _name: String? {
+        guard let insertion = insertion._name, let removal = removal._name else { return nil }
+        return "asymmetric(\(insertion),\(removal))"
+    }
+    /// Both are always there, so that the view stays the same one from coming in to leaving.
+    public func body(content: Content, phase: TransitionPhase) -> some View {
+        insertion.apply(
+            content: removal.apply(content: content, phase: phase == .didDisappear ? phase : .identity),
+            phase: phase == .willAppear ? phase : .identity)
+    }
 }
 
 /// Two transitions at once.
 public struct _CombinedTransition<First: Transition, Second: Transition>: Transition {
-    let first: First
-    let second: Second
-    public var transitionName: String { "\(first.transitionName)+\(second.transitionName)" }
+    nonisolated(unsafe) let first: First
+    nonisolated(unsafe) let second: Second
+    nonisolated init(first: First, second: Second) { (self.first, self.second) = (first, second) }
+    nonisolated public var _name: String? {
+        guard let first = first._name, let second = second._name else { return nil }
+        return "\(first)+\(second)"
+    }
+    public func body(content: Content, phase: TransitionPhase) -> some View {
+        second.apply(content: first.apply(content: content, phase: phase), phase: phase)
+    }
 }
 
 public extension Transition {
@@ -2142,10 +2161,6 @@ public extension Transition where Self == BlurReplaceTransition {
     }
 }
 
-public extension View {
-    func transition<T: Transition>(_ transition: T) -> ModifierView<Self> { self.transition(AnyTransition(transition)) }
-}
-
 public struct TransitionSymbolEffect: Equatable, Hashable, Sendable {
     public let name: String
     nonisolated public init(_ name: String) { self.name = name }
@@ -2157,9 +2172,9 @@ public struct TransitionSymbolEffect: Equatable, Hashable, Sendable {
     nonisolated public static let automatic = TransitionSymbolEffect("automatic")
 }
 
-public struct SymbolEffectTransition: Transition, Equatable, Hashable, Sendable {
+public struct SymbolEffectTransition: _NamedTransition, Equatable, Hashable, Sendable {
     public let effect: TransitionSymbolEffect
-    public var transitionName: String { "symbolEffect(\(effect.name))" }
+    nonisolated public var transitionName: String { "symbolEffect(\(effect.name))" }
 
     nonisolated public init(_ effect: TransitionSymbolEffect) {
         self.effect = effect
@@ -2177,10 +2192,6 @@ public extension Transition where Self == SymbolEffectTransition {
 }
 
 public extension AnyTransition {
-    nonisolated init<T: Transition>(_ transition: T) {
-        self.init(name: transition.transitionName)
-    }
-
     nonisolated static func push(from edge: Edge) -> AnyTransition { AnyTransition(PushTransition(edge: edge)) }
     nonisolated static var blurReplace: AnyTransition { AnyTransition(BlurReplaceTransition(configuration: .downUp)) }
 }
@@ -2594,7 +2605,7 @@ public struct KeyframeTrackContentBuilder<Value> {
     }
 }
 
-public protocol Keyframes {
+public protocol Keyframes<Value> {
     associatedtype Value
     nonisolated var _duration: Double { get }
     /// Changes `value` from what it is at the start to what it is at `time`.

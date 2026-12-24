@@ -128,6 +128,7 @@ public extension GestureState where Value: ExpressibleByNilLiteral {
 }
 
 public struct LongPressGesture: Gesture, Equatable, Hashable, Sendable {
+    public typealias Body = Never
     public typealias Value = Bool
 
     public var minimumDuration: Double
@@ -140,6 +141,7 @@ public struct LongPressGesture: Gesture, Equatable, Hashable, Sendable {
 }
 
 public struct SpatialTapGesture: Gesture, Equatable, Sendable {
+    public typealias Body = Never
     public struct Value: Equatable, Sendable {
         public var location: CGPoint
 
@@ -158,6 +160,7 @@ public struct SpatialTapGesture: Gesture, Equatable, Sendable {
 }
 
 public struct RotateGesture: Gesture, Equatable, Sendable {
+    public typealias Body = Never
     public struct Value: Equatable, Sendable {
         public var time: Date
         public var rotation: Angle
@@ -188,6 +191,7 @@ public struct RotateGesture: Gesture, Equatable, Sendable {
 }
 
 public struct GestureStateGesture<Base: Gesture, State>: Gesture {
+    public typealias Body = Never
     public typealias Value = Base.Value
     public let base: Base
     public let state: GestureState<State>
@@ -217,6 +221,7 @@ public struct GestureStateGesture<Base: Gesture, State>: Gesture {
 }
 
 public struct SimultaneousGesture<First: Gesture, Second: Gesture>: Gesture {
+    public typealias Body = Never
     public struct Value {
         public var first: First.Value?
         public var second: Second.Value?
@@ -236,6 +241,7 @@ public struct SimultaneousGesture<First: Gesture, Second: Gesture>: Gesture {
 }
 
 public struct SequenceGesture<First: Gesture, Second: Gesture>: Gesture {
+    public typealias Body = Never
     public enum Value {
         case first(First.Value)
         case second(First.Value, Second.Value?)
@@ -251,6 +257,7 @@ public struct SequenceGesture<First: Gesture, Second: Gesture>: Gesture {
 }
 
 public struct ExclusiveGesture<First: Gesture, Second: Gesture>: Gesture {
+    public typealias Body = Never
     public enum Value {
         case first(First.Value)
         case second(Second.Value)

@@ -48,6 +48,8 @@ struct Screens: View {
         case "dialogOptions": DialogOptionsScreen()
         case "barsAndTabs": BarsAndTabsScreen()
         case "ratios": RatiosScreen()
+        case "ownMotion": OwnMotionScreen()
+        case "gestures": GesturesScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -657,6 +659,93 @@ private struct StylesScreen: View {
             opened = url.absoluteString
             return .handled
         })
+    }
+}
+
+private struct GesturesScreen: View {
+    @State private var drag = "not dragged"
+    @State private var taps = "not tapped"
+    @State private var choice = "none"
+    @GestureState private var isPressing = false
+
+    var body: some View {
+        VStack {
+            Text(verbatim: drag)
+            Text(verbatim: taps)
+            Text("tap here").frame(width: 200, height: 60).background(Color.gray.opacity(0.3)).gesture(
+                TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { value in
+                    if case .first = value { taps = "tapped twice" } else { taps = "tapped once" }
+                }
+            )
+            Picker("Tree", selection: $choice) {
+                Text("None").tag("none")
+                Section("Tall") { Text("Fir").tag("fir") }
+            }
+            ScrollView {
+                VStack {
+                    Text(isPressing ? "held" : "drag here").frame(maxWidth: .infinity, minHeight: 300).background(Color.gray.opacity(0.3)).gesture(
+                        LongPressGesture().sequenced(before: DragGesture())
+                            .updating($isPressing) { value, state, _ in if case .second = value { state = true } }
+                            .onEnded { value in
+                                guard case .second(true, let drag?) = value else { return }
+                                self.drag = drag.translation.height < -50 ? "dragged up" : "dragged a little"
+                            }
+                    )
+                    ForEach(0..<30) { Text(verbatim: "below \($0)") }
+                }
+            }
+        }
+    }
+}
+
+/// Comes from the left and leaves to the right.
+private struct Passing: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View { content.offset(x: 300 * phase.value) }
+}
+
+/// Moves by a part of its own width.
+private struct Push: GeometryEffect {
+    var part: Double
+    var animatableData: Double {
+        get { part }
+        set { part = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: size.width * part, y: 0)) }
+}
+
+/// Goes halfway at once, and stays there for a time.
+private struct Halfway: CustomAnimation {
+    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
+        guard time < 10 else { return nil }
+        var half = value
+        half.scale(by: 0.5)
+        return half
+    }
+}
+
+private struct OwnMotionScreen: View {
+    @State private var shows = false
+    @State private var isPushed = false
+    private let start = Date()
+    private let red = Color(red: 1, green: 0, blue: 0)
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("own motion")
+            Button("Pass") { withAnimation(.linear(duration: 10)) { shows.toggle() } }
+            Button("Push") { withAnimation(Animation(Halfway())) { isPushed = true } }
+            Color.white.frame(width: 300, height: 30).overlay(alignment: .leading) {
+                if shows { red.frame(width: 300, height: 30).transition(Passing()) }
+            }
+            .clipped().accessibilityLabel("passing")
+            Color.white.frame(width: 300, height: 30).overlay(alignment: .leading) {
+                red.frame(width: 300, height: 30).modifier(Push(part: isPushed ? 1 : 0))
+            }
+            .clipped().accessibilityLabel("pushed")
+            TimelineView(.explicit([start, start + 1, start + 2])) { Text("entry \(Int($0.date.timeIntervalSince(start).rounded()))") }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.white)
     }
 }
 

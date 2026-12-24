@@ -298,13 +298,6 @@ public extension View {
         ValueAnimationModifierView(content: self, animation: animation, value: value)
     }
 
-    func transition(_ t: AnyTransition) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.transitionName = t.name
-            $0.transitionTiming = t.timing
-        }
-    }
-
     func accessibilityHint(_ hint: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.accessibilityHint = hint }
     }

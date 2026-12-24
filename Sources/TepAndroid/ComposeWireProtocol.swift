@@ -762,6 +762,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let x: Double?
     public let y: Double?
     public let scale: Double?
+    public let rotation: Double?
     public let button: String?
     public let pointerKind: String?
     public let deltaX: Double?
@@ -782,6 +783,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         x: Double? = nil,
         y: Double? = nil,
         scale: Double? = nil,
+        rotation: Double? = nil,
         button: String? = nil,
         pointerKind: String? = nil,
         deltaX: Double? = nil,
@@ -800,6 +802,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         self.x = x
         self.y = y
         self.scale = scale
+        self.rotation = rotation
         self.button = button
         self.pointerKind = pointerKind
         self.deltaX = deltaX
@@ -816,7 +819,7 @@ public extension ComposeBackend {
         let batch = WireMutationBatch(
             abiVersion: TepAndroidABI.version,
             mutations: drainMutationBatch().map(WireMutationOp.init),
-            animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
+            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name
         )
         return try WireJSON.encode(batch)
     }
@@ -922,7 +925,10 @@ public extension ComposeBackend {
                 event: GestureEvent(
                     kind: .magnification,
                     phase: phase,
-                    scale: event.scale ?? event.doubleValue ?? 1.0
+                    startX: event.startX ?? 0,
+                    startY: event.startY ?? 0,
+                    scale: event.scale ?? event.doubleValue ?? 1.0,
+                    rotation: event.rotation ?? 0
                 )
             )
         case .accessibilityAction:

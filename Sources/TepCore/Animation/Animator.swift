@@ -60,7 +60,7 @@ final class DataMotion<Value: VectorArithmetic> {
             speed.scale(by: 1e4)
         }
         self.target = target
-        running = animation.map { (from, $0, time, speed) }
+        running = animation.map { (from, $0.started, time, speed) }
     }
 }
 
@@ -127,7 +127,7 @@ final class Animator {
             tracks.removeAll { $0.field === field }
             var probe = new.properties.values
             if let animation, field.blend(before.values, new.properties.values, 0, &probe) {
-                var track = WidgetMotion.Track(field: field, from: before, animation: animation, start: time)
+                var track = WidgetMotion.Track(field: field, from: before, animation: animation.started, start: time)
                 if let interrupted, let read = field.read, let from = read(before.values), let to = read(new.properties.values), to != from,
                    let oldFrom = read(interrupted.from.values), let oldTo = read(old.properties.values) {
                     let speed = interrupted.animation.speed(at: time - interrupted.start, speed: interrupted.speed)

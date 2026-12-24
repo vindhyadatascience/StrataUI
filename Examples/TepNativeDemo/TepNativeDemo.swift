@@ -916,6 +916,53 @@ public func tepui_demo_create_winui_vector_session() -> UInt64 {
     } ?? 0
 }
 
+/// The mouse's other parts: a drag with the right button beside a context menu, the wheel, and
+/// scroll views that stay still.
+public struct TepPointerDemoView: View {
+    @State private var drag = "none"
+    @State private var wheel = 0.0
+    @State private var isLocked = true
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Drag: \(drag)")
+            Text("Wheel: \(Int(wheel))")
+            Text("Drag here")
+                .frame(width: 240, height: 80)
+                .background(.blue)
+                .onSecondaryDrag(
+                    minimumDistance: 10,
+                    onChanged: { _ in drag = "moving" },
+                    onEnded: { drag = "\($0.button.rawValue) \(Int($0.translation.width.rounded())),\(Int($0.translation.height.rounded()))" }
+                )
+                .contextMenu { Button("Menu item") {} }
+            Text("Turn here")
+                .frame(width: 240, height: 60)
+                .background(.green)
+                .onScrollWheel { wheel += Double($0.height) }
+            Button(isLocked ? "Unlock" : "Lock") { isLocked.toggle() }
+            ScrollView {
+                VStack {
+                    ForEach(0..<40, id: \.self) { Text("Line \($0)") }
+                }
+                .frame(width: 240)
+            }
+            .scrollDisabled(isLocked)
+            .frame(width: 240, height: 120)
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pointer_session")
+public func tepui_demo_create_winui_pointer_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepPointerDemoView() }
+    } ?? 0
+}
+
 /// A desktop sidebar: a plain list of places, and buttons kept below it.
 public struct TepSidebarFooterDemoView: View {
     @State private var selection: String? = "Inbox"
@@ -2465,6 +2512,11 @@ public struct TepStyledTextDemoView: View {
             Text("Read [the guide](https://example.com/guide) **first**.")
             Text("Opened \(opened)")
             isPlain ? Text("Same words") : Text("Same ") + Text("words").bold()
+            (Text(Image(systemName: "star.fill")).foregroundColor(.orange) + Text(" Marked, then ")
+                + Text(Image(systemName: "trash")).bold() + Text(" deleted"))
+            isPlain ? Text("No symbol") : Text(Image(systemName: "star")) + Text(" One symbol")
+            (Text(Image(systemName: "folder")) + Text(" Large")).font(.largeTitle)
+            Button { } label: { Text(Image(systemName: "plus")) + Text(" Add item") }
             Button("Switch") { isPlain.toggle() }
         }
         .padding(16)

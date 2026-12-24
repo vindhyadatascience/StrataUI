@@ -44,7 +44,8 @@ interface TepEventBridge {
         pointerKind: String,
     ) = onDrag(handle, phase, startX, startY, x, y)
     fun onScrollWheel(handle: Long, deltaX: Double, deltaY: Double, xDp: Double = 0.0, yDp: Double = 0.0) {}
-    fun onMagnification(handle: Long, phase: String, scale: Double) {}
+    /** `rotation` in degrees, clockwise; the start is where the middle of the fingers was. */
+    fun onMagnification(handle: Long, phase: String, scale: Double, rotation: Double, startX: Double, startY: Double) {}
     fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
@@ -540,13 +541,16 @@ class TepJniBridge(
         )
     }
 
-    override fun onMagnification(handle: Long, phase: String, scale: Double) {
+    override fun onMagnification(handle: Long, phase: String, scale: Double, rotation: Double, startX: Double, startY: Double) {
         sendEvent(
             JSONObject()
                 .put("type", "magnification")
                 .put("handle", handle)
                 .put("textValue", phase)
-                .put("scale", scale),
+                .put("scale", scale)
+                .put("rotation", rotation)
+                .put("startX", startX)
+                .put("startY", startY),
         )
     }
 

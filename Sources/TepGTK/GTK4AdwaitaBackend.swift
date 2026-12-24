@@ -2575,11 +2575,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if handler != nil {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
             if kind == "magnification" {
-                tepui_attach_zoom_gesture(ptr, { raw, phase, scale in
+                tepui_attach_zoom_gesture(ptr, { raw, phase, scale, rotation, startX, startY in
                     guard let raw else { return }
                     let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                     MainActor.assumeIsolated {
-                        box.backend?.handleNativeZoom(box.handle, phase: phase == 0 ? .changed : .ended, scale: scale)
+                        box.backend?.handleNativeZoom(
+                            box.handle, phase: phase == 0 ? .changed : .ended, scale: scale, rotation: rotation,
+                            start: CGPoint(x: startX, y: startY)
+                        )
                     }
                 }, rawCtx)
             } else if kind == "drag" {
@@ -2671,10 +2674,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func handleNativeZoom(
         _ handle: WidgetHandle,
         phase: GestureEvent.Phase,
-        scale: Double
+        scale: Double,
+        rotation: Double = 0,
+        start: CGPoint = .zero
     ) {
         gestureHandlers[handle]?(
-            GestureEvent(kind: .magnification, phase: phase, scale: scale)
+            GestureEvent(kind: .magnification, phase: phase, startX: start.x, startY: start.y, scale: scale, rotation: rotation)
         )
     }
 
@@ -3080,7 +3085,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
         let prev = activeBatchAnimationName
-        activeBatchAnimationName = AnimationContext.shared.takePendingBatchAnimation()?.name
+        activeBatchAnimationName = TepAnimationContext.shared.takePendingBatchAnimation()?.name
         #if os(Linux) && canImport(CGTK4Adwaita)
         let prevFlush = isInFlushBatch
         isInFlushBatch = true
@@ -3159,6 +3164,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let ptr = nativePointers[handle] {
             tepui_simulate_button_click(ptr)
         }
+    }
+
+    /// Two fingers on a live view that turn to these angles, in radians, and leave.
+    public func emitNativeRotation(for handle: WidgetHandle, _ angles: [Double]) {
+        guard let ptr = nativePointers[handle] else { return }
+        for angle in angles { tepui_simulate_rotation(ptr, angle) }
+        tepui_simulate_rotation_end(ptr)
     }
 
     /// Mutates the live toggle widget as a user interaction (emitting `"notify::active"` / `"toggled"`).

@@ -545,7 +545,7 @@ struct SwiftUIDropInPass9Tests {
         var bodyAnimation: Animation?
         var completed = false
         withAnimation(.bouncy(duration: 0.4, extraBounce: 0.1), completionCriteria: .logicallyComplete) {
-            bodyAnimation = AnimationContext.shared.currentAnimation
+            bodyAnimation = TepAnimationContext.shared.currentAnimation
         } completion: {
             completed = true
         }

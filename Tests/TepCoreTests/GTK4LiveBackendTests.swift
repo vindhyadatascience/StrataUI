@@ -6051,6 +6051,103 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    /// Comes from the left and leaves to the right.
+    private struct Passing: Transition {
+        func body(content: Content, phase: TransitionPhase) -> some View { content.offset(x: 200 * phase.value) }
+    }
+
+    /// Moves by a part of its own width.
+    private struct Push: GeometryEffect {
+        var part: Double
+        var animatableData: Double {
+            get { part }
+            set { part = newValue }
+        }
+        func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: size.width * part, y: 0)) }
+    }
+
+    private struct OwnMotion: View {
+        let presence: Presence
+        var body: some View {
+            VStack(spacing: 0) {
+                ZStack {
+                    Color(red: 0, green: 0, blue: 1)
+                    if presence.shows { Color(red: 1, green: 0, blue: 0).transition(Passing()) }
+                }
+                .frame(width: 200, height: 40).clipped().accessibilityIdentifier("passing")
+                ZStack {
+                    Color(red: 0, green: 0, blue: 1)
+                    Color(red: 1, green: 0, blue: 0).modifier(Push(part: presence.shows ? 1 : 0))
+                }
+                .frame(width: 200, height: 40).clipped().accessibilityIdentifier("pushed")
+            }
+        }
+    }
+
+    @Test("Two fingers that turn give an angle, also beyond half a turn")
+    func rotationGesture() throws {
+        final class Log: @unchecked Sendable { var values: [String] = [] }
+        let session = GTK4HarnessSession(title: "Rotation", width: 200, height: 200)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        let log = Log()
+        session.mountAndPresent(Color.red.gesture(
+            RotateGesture().onChanged { log.values.append("\(Int($0.rotation.degrees.rounded()))") }
+                .onEnded { log.values.append("end \(Int($0.rotation.degrees.rounded()))") }
+        ))
+        session.pump(ticks: 10)
+        let host = try #require(session.backend.liveWidgets.first { $0.value.properties.gestureKind == "magnification" }?.key)
+        session.backend.emitNativeRotation(for: host, [0.5 * .pi, 0.9 * .pi, -0.9 * .pi])
+        #expect(log.values == ["90", "162", "198", "end 198"])
+        log.values = []
+        session.backend.emitNativeRotation(for: host, [-0.25 * .pi])
+        #expect(log.values == ["-45", "end -45"], "from the start again")
+    }
+
+    @Test("A transition and a geometry effect of an app's own move their views")
+    func ownMotion() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        var time = 10.0
+        reconciler.animator.isAutomatic = false
+        reconciler.animator.clock = { time }
+        let presence = Presence()
+        reconciler.mount(VStack { OwnMotion(presence: presence) })
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            /// The colors of the transition, then of the effect. The clock stands still, but GTK lays out in its own time.
+            @MainActor func colors(after seconds: Double, until expected: [Int?]) async -> [Int?] {
+                time += seconds
+                var colors: [Int?] = []
+                for frame in 0..<120 where frame < 8 || colors != expected {
+                    reconciler.animator.showFrame()
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                    colors = ["passing", "pushed"].flatMap { name -> [Int?] in
+                        guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else { return [nil] }
+                        return [0.1, 0.9].map { backend.liveColor(of: handle, x: $0, y: 0.5) }
+                    }
+                }
+                return colors
+            }
+            @MainActor func expect(_ expected: [Int?], after seconds: Double, _ comment: Comment? = nil) async {
+                let colors = await colors(after: seconds, until: expected)
+                #expect(colors == expected, comment)
+            }
+            let red = 0xFF0000, blue = 0x0000FF
+            await expect([blue, blue, red, red], after: 0)
+            withAnimation(.linear(duration: 1)) { presence.shows.toggle() }
+            reconciler.flushIfNeeded()
+            await expect([red, blue, blue, red], after: 0.5)
+            await expect([red, red, blue, blue], after: 1)
+            withAnimation(.linear(duration: 1)) { presence.shows.toggle() }
+            reconciler.flushIfNeeded()
+            await expect([blue, red, blue, red], after: 0.5, "on its way out")
+            await expect([blue, blue, red, red], after: 1)
+        }
+    }
+
     @Test("Colors, shapes and gradients fill the room that stacks have for them")
     func fillingViews() async {
         func named(_ view: some View, _ name: String) -> some View { view.accessibilityIdentifier(name) }

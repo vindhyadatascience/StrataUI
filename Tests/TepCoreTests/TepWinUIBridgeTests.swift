@@ -316,6 +316,7 @@ struct TepWinUIBridgeTests {
         #expect(payload(.group) { $0.gestureKind = "tap" }.gestureKind == "tap")
         #expect(payload(.nativeHost) { $0.nativeViewType = "MapView" }.nativeViewType == "MapView")
         #expect(payload(.nativeHost) { $0.nativeViewData = ["place": "Oslo"] }.nativeViewData == ["place": "Oslo"])
+        #expect(payload(.scrollView) { $0.scrollDisabled = true }.scrollDisabled == true)
         #expect(payload(.spacer) { $0.minLength = 40 }.minLength == 40)
         #expect(payload(.spacer) { $0.minLength = .infinity }.minLength == nil)
         #expect(payload(.lazyVGrid) { $0.gridColumnSpecs = ["fixed:80.0", "adaptive:60.0:inf"] }.gridColumnSpecs == ["fixed:80.0", "adaptive:60.0:inf"])

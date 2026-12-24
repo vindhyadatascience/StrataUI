@@ -25,14 +25,14 @@ struct MotionWireTests {
     @Test("withAnimation tags the next batch once; batches outside it carry none")
     func withAnimationTagsNextBatch() throws {
         let backend = WinUI3Backend()
-        _ = AnimationContext.shared.takePendingBatchAnimation()
+        _ = TepAnimationContext.shared.takePendingBatchAnimation()
         withAnimation(.easeInOut(duration: 1)) {}
         let animated = try JSONDecoder().decode(WinUIMutationBatch.self, from: backend.drainEncodedBatchJSON())
         #expect(animated.animationName == "easeInOut(1.0)")
         let plain = try JSONDecoder().decode(WinUIMutationBatch.self, from: backend.drainEncodedBatchJSON())
         #expect(plain.animationName == nil)
         withAnimation(nil) {}
-        #expect(AnimationContext.shared.takePendingBatchAnimation() == nil)
+        #expect(TepAnimationContext.shared.takePendingBatchAnimation() == nil)
     }
 
     @Test("Drop and drag-hover events reach the .dropDestination handlers")
