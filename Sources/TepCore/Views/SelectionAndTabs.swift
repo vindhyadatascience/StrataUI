@@ -89,6 +89,23 @@ struct _SelectionEntry {
     var traits = _TabTraits()
     /// Among all tabs, also those that aren't shown.
     var position = 0
+    /// What is in a `Section`, which is one entry here: its rows, one after another.
+    var sectionEntries: (@MainActor () -> [_SelectionEntry])?
+
+    /// The entry itself, or for a `Section` those in it, as a `Picker` offers them.
+    @MainActor var options: [_SelectionEntry] {
+        guard let sectionEntries else { return [self] }
+        return sectionEntries().flatMap { $0.options }
+    }
+}
+
+@MainActor
+protocol _SectionEntryProvider {
+    func _collectSectionEntries() -> [_SelectionEntry]
+}
+
+extension Section: _SectionEntryProvider {
+    func _collectSectionEntries() -> [_SelectionEntry] { _extractEntries(from: content) }
 }
 
 @MainActor
@@ -106,15 +123,17 @@ func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
     } else {
         _ExtractedLabel(title: "", systemImage: nil)
     }
-    return [
-        _SelectionEntry(
-            title: label.title,
-            systemImage: label.systemImage,
-            tag: nil,
-            hasTabItem: false,
-            buildView: { AnyView(view) }
-        )
-    ]
+    var entry = _SelectionEntry(
+        title: label.title,
+        systemImage: label.systemImage,
+        tag: nil,
+        hasTabItem: false,
+        buildView: { AnyView(view) }
+    )
+    if let section = view as? any _SectionEntryProvider {
+        entry.sectionEntries = { section._collectSectionEntries() }
+    }
+    return [entry]
 }
 
 // MARK: - TaggedView (.tag) & TabItemView (.tabItem)
@@ -618,7 +637,7 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
         if let explicitOptions {
             resolvedOptions = explicitOptions
         } else if let content {
-            let entries = _extractEntries(from: content)
+            let entries = _extractEntries(from: content).flatMap { $0.options }
             resolvedOptions = entries.compactMap { entry in
                 if let typed = entry.tag?.base as? SelectionValue {
                     let label = entry.title.isEmpty ? String(describing: typed) : entry.title
