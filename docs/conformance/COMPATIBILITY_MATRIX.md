@@ -39,7 +39,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ShareLink` | Linux | does nothing (strata-as2) |
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
-| `Text` | Windows | .minimumScaleFactor changes nothing (strata-roi.9) |
 | `Image` | Linux | images over 256 points shrink when they don't fit |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.visualEffect / .scrollTransition` | Windows | .scrollTransition does nothing (strata-roi.17) |
