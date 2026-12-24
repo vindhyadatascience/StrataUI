@@ -196,7 +196,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                     // The scene's size is in points: scale it for the display.
                     auxWindow.ResizeClient(Math.Clamp(w, 280, 3840), Math.Clamp(h, 200, 2160));
                 }
-                auxWindow.TakeSceneSize();
+                auxWindow.TakeScenePlacement();
                 AuxiliaryWindows[cmd.Id] = auxWindow;
                 auxWindow.Closed += (_, _) => AuxiliaryWindows.Remove(cmd.Id);
                 auxWindow.Activate();

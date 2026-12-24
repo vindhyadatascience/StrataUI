@@ -2476,6 +2476,7 @@ public static class Scenarios
             await Task.Delay(700);
         }
         var scale = ctx.Root.XamlRoot.RasterizationScale;
+        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(ctx.Window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
 
         // scenes.window-limits
         var usual = TepWindows.Style(main);
@@ -2497,6 +2498,9 @@ public static class Scenarios
         // In front of the main window
         var tools = await OpenAsync("Open Tools", "Tool Window");
         ctx.Expect(TepWindows.Owner(tools) == main, "scenes.window-limits: a utility window stays in front of the main window");
+        var toolFrame = TepWindows.Bounds(tools);
+        ctx.Expect(Math.Abs(toolFrame.Left - work.X) <= 2 && Math.Abs(toolFrame.Top - work.Y) <= 2,
+            $"scenes.window-position: .topLeading should be the work area's corner, {work.X},{work.Y}, not {toolFrame.Left},{toolFrame.Top}");
         await ctx.InvokeButtonAsync("Close Tools");
         await Task.Delay(700);
         ctx.Expect(Named("Tool Window") == 0 && TepWindows.IsVisible(main), "scenes.windows: the main window stays when the tools close");
@@ -2507,7 +2511,11 @@ public static class Scenarios
         ctx.Expect((TepWindows.Style(small) & TepWindows.Frame) == 0, "scenes.window-limits: a window with the size of its content can't be resized");
         var (smallWidth, smallHeight) = TepWindows.ClientSize(small);
         ctx.Expect(smallWidth / scale is > 80 and < 250 && smallHeight / scale is > 90 and < 200, $"scenes.window-limits: it has the size of its content ({smallWidth / scale:F0} x {smallHeight / scale:F0})");
+        var smallFrame = TepWindows.Bounds(small);
+        ctx.Expect(Math.Abs(smallFrame.Right - work.X - work.Width) <= 2 && Math.Abs(smallFrame.Bottom - work.Y - work.Height) <= 2,
+            $"scenes.window-position: .bottomTrailing should be the work area's corner, {work.X + work.Width},{work.Y + work.Height}, not {smallFrame.Right},{smallFrame.Bottom}");
         await Task.Delay(1800);
+        ctx.Expect(TepWindows.Bounds(small).Right <= work.X + work.Width + 2, "scenes.on-screen: a window that grows with its content stays on the display");
         var (longWidth, longHeight) = TepWindows.ClientSize(small);
         ctx.Expect(longWidth > smallWidth + 60 * scale && longHeight == smallHeight, $"scenes.window-limits: it grows with its content ({longWidth / scale:F0} x {longHeight / scale:F0})");
         await PressCloseAsync(small);
@@ -2516,9 +2524,11 @@ public static class Scenarios
         // A size from its content and the display
         var placed = await OpenAsync("Open Placed", "Placed Window");
         var (placedWidth, placedHeight) = TepWindows.ClientSize(placed);
-        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(ctx.Window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
         ctx.Expect(placedWidth / scale is > 90 and <= 405 && Math.Abs(placedHeight / scale - 40 - work.Height / scale / 2) <= 3,
             $"scenes.windows: the scene says how large it starts ({placedWidth / scale:F0} x {placedHeight / scale:F0}, work area {work.Height / scale:F0})");
+        var placedFrame = TepWindows.Bounds(placed);
+        ctx.Expect(Math.Abs(placedFrame.Left - work.X - 100 * scale) <= 2 && Math.Abs(placedFrame.Top - work.Y - 50 * scale) <= 2,
+            $"scenes.window-position: the scene's point is 100,50 in the work area, not {(placedFrame.Left - work.X) / scale:F0},{(placedFrame.Top - work.Y) / scale:F0}");
         await PressCloseAsync(placed);
 
         // What Windows sends as a person resizes: no mouse is used.

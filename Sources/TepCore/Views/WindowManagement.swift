@@ -169,8 +169,8 @@ public struct WindowLayoutRoot {
     public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize { measure(proposal) }
 }
 
-/// The size counts wherever windows have one. No host can put a window somewhere yet: on Linux the
-/// desktop decides where it goes.
+/// The size counts wherever windows have one, and a point or `UnitPoint` on Windows: on Linux the
+/// desktop decides where a window goes. A place beside another window has no effect yet.
 public struct WindowPlacement: Equatable {
     public struct Position: Equatable {
         let name: String
@@ -184,35 +184,45 @@ public struct WindowPlacement: Equatable {
         public static func replacing(_ relativeWindow: WindowProxy) -> Position { Position(name: "replacing", window: relativeWindow.id) }
     }
 
+    enum Place: Equatable {
+        /// Of the window's top left corner on the display.
+        case point(x: CGFloat?, y: CGFloat?)
+        case unit(UnitPoint)
+        case beside(Position)
+    }
+
     public let width: CGFloat?
     public let height: CGFloat?
+    let place: Place?
+
+    init(place: Place?, width: CGFloat?, height: CGFloat?) {
+        (self.place, self.width, self.height) = (place, width, height)
+    }
 
     public init(_ position: CGPoint? = nil, size: CGSize? = nil) {
-        _ = position
-        (width, height) = (size?.width, size?.height)
+        self.init(place: position.map { .point(x: $0.x, y: $0.y) }, width: size?.width, height: size?.height)
     }
 
     public init(x: CGFloat? = nil, y: CGFloat? = nil, width: CGFloat? = nil, height: CGFloat? = nil) {
-        _ = (x, y)
-        (self.width, self.height) = (width, height)
+        self.init(place: x == nil && y == nil ? nil : .point(x: x, y: y), width: width, height: height)
     }
 
     public init(_ position: UnitPoint, size: CGSize? = nil) {
-        self.init(size: size)
+        self.init(place: .unit(position), width: size?.width, height: size?.height)
     }
 
     public init(_ position: UnitPoint, width: CGFloat? = nil, height: CGFloat? = nil) {
-        self.init(width: width, height: height)
+        self.init(place: .unit(position), width: width, height: height)
     }
 
     @_disfavoredOverload
     public init(_ position: Position?, size: CGSize? = nil) {
-        self.init(size: size)
+        self.init(place: position.map { .beside($0) }, width: size?.width, height: size?.height)
     }
 
     @_disfavoredOverload
     public init(_ position: Position?, width: CGFloat? = nil, height: CGFloat? = nil, depth: CGFloat? = nil) {
-        self.init(width: width, height: height)
+        self.init(place: position.map { .beside($0) }, width: width, height: height)
     }
 }
 
@@ -245,7 +255,13 @@ private struct _WindowOnlyStorageView: View {
 }
 
 public extension Scene {
-    /// The size of a new window, from its content and the display. On Linux and Windows.
+    /// Where a new window goes on its display: at `.topTrailing`, its top trailing corner is in the display's.
+    /// On Windows; on Linux the desktop decides.
+    func defaultPosition(_ position: UnitPoint) -> some Scene {
+        _EnvironmentScene(content: self) { $0.hostWindow?.defaultPosition = position }
+    }
+
+    /// The size and place of a new window, from its content and the display. The place counts on Windows only.
     func defaultWindowPlacement(
         _ makePlacement: @escaping (_ content: WindowLayoutRoot, _ context: WindowPlacementContext) -> WindowPlacement
     ) -> some Scene {

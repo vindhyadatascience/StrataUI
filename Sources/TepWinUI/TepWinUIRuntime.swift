@@ -283,11 +283,11 @@ public final class TepWinUISessionRegistry {
         wakeHosts()
     }
 
-    /// The size that the window's scene wants for it before it is first shown, if it says.
-    public func placedSize(
-        sessionID: UInt64, default size: CGSize, display: DisplayProxy, measure: @escaping @MainActor (ProposedViewSize) -> CGSize
-    ) -> CGSize? {
-        sessions[sessionID]?.hostWindow.placedSize(default: size, display: display, measure: measure)
+    /// The size and place that the window's scene wants for it before it is first shown, as far as it says.
+    public func placed(
+        sessionID: UInt64, default size: CGSize, frame: CGSize, display: DisplayProxy, measure: @escaping @MainActor (ProposedViewSize) -> CGSize
+    ) -> (size: CGSize?, x: CGFloat?, y: CGFloat?) {
+        sessions[sessionID]?.hostWindow.placed(default: size, frame: frame, display: display, measure: measure) ?? (nil, nil, nil)
     }
 
     /// Whether a window that the person is closing can go. If not, the app is asking about it in the
@@ -555,29 +555,31 @@ public func tepui_winui_set_resizing(_ sessionID: UInt64, _ isResizing: Int32) {
     _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.setResizing(sessionID: sessionID, isResizing != 0) }
 }
 
-/// Asks the window's scene how large the window starts. `values` has the usual width and height, the
-/// display's, and those of its work area; the answer goes into the first two. `measure` changes the
-/// width and height it is given, where a negative one means any, to those that the content takes.
-@_cdecl("tepui_winui_placed_size")
-public func tepui_winui_placed_size(
+/// Asks the window's scene how large the window starts, and where. `values` has the usual width and
+/// height, the display's, the work area's x, y, width and height, and how much wider and higher the
+/// window is than its content. The answer goes into the first four: width, height, x and y, each NaN if
+/// the scene doesn't say. `measure` changes the width and height it is given, where a negative one
+/// means any, to those that the content takes.
+@_cdecl("tepui_winui_place")
+public func tepui_winui_place(
     _ sessionID: UInt64, _ values: UnsafeMutablePointer<Double>,
     _ measure: @convention(c) (UnsafeMutablePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-) -> Int32 {
+) {
     nonisolated(unsafe) let (values, measure) = (values, measure)
-    return TepUIThread.withUIThread {
+    _ = TepUIThread.withUIThread {
         let display = DisplayProxy(
-            bounds: CGRect(x: 0, y: 0, width: values[2], height: values[3]), visibleRect: CGRect(x: 0, y: 0, width: values[4], height: values[5]))
-        let size = TepWinUISessionRegistry.shared.placedSize(
-            sessionID: sessionID, default: CGSize(width: values[0], height: values[1]), display: display
+            bounds: CGRect(x: 0, y: 0, width: values[2], height: values[3]), visibleRect: CGRect(x: values[4], y: values[5], width: values[6], height: values[7]))
+        let placed = TepWinUISessionRegistry.shared.placed(
+            sessionID: sessionID, default: CGSize(width: values[0], height: values[1]), frame: CGSize(width: values[8], height: values[9]), display: display
         ) { proposal in
             var width = proposal.width.map { Double($0) } ?? -1, height = proposal.height.map { Double($0) } ?? -1
             measure(&width, &height)
             return CGSize(width: width, height: height)
         }
-        guard let size else { return 0 }
-        (values[0], values[1]) = (Double(size.width), Double(size.height))
-        return 1
-    } ?? 0
+        for (index, value) in [placed.size?.width, placed.size?.height, placed.x, placed.y].enumerated() {
+            values[index] = value.map { Double($0) } ?? .nan
+        }
+    }
 }
 
 @_cdecl("tepui_winui_enable_multi_window")

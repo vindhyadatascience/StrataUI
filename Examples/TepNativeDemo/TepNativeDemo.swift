@@ -2615,12 +2615,13 @@ struct TepWindowsDemoApp: App {
                 .windowDismissBehavior(.disabled).windowMinimizeBehavior(.disabled).windowResizeBehavior(.disabled)
         }
         .defaultSize(width: 420, height: 300)
-        Window("Small Window", id: "small") { Small() }.windowResizability(.contentSize)
-        UtilityWindow("Tool Window", id: "tools") { Text("Tools") }
+        Window("Small Window", id: "small") { Small() }.windowResizability(.contentSize).defaultPosition(.bottomTrailing)
+        UtilityWindow("Tool Window", id: "tools") { Text("Tools") }.defaultPosition(.topLeading)
         Window("Placed Window", id: "placed") { Text("Placed").frame(maxWidth: .infinity, maxHeight: .infinity) }
             .defaultWindowPlacement { content, context in
                 let size = content.sizeThatFits(ProposedViewSize(width: 340, height: nil))
-                return WindowPlacement(width: size.width + 60, height: context.defaultDisplay.visibleRect.height / 2)
+                let area = context.defaultDisplay.visibleRect
+                return WindowPlacement(CGPoint(x: area.minX + 100, y: area.minY + 50), size: CGSize(width: size.width + 60, height: area.height / 2))
             }
     }
 }

@@ -258,6 +258,39 @@ struct WindowManagementTests {
         let display = DisplayProxy(bounds: CGRect(x: 0, y: 0, width: 1000, height: 800), visibleRect: CGRect(x: 0, y: 0, width: 1000, height: 700))
         let size = host.window.placedSize(default: CGSize(width: 10, height: 10), display: display) { _ in CGSize(width: 120, height: 30) }
         #expect(size == CGSize(width: 240, height: 350))
+        // Its top trailing corner is in that of the display without the bars, its title bar and edges included.
+        let below = DisplayProxy(bounds: CGRect(x: 0, y: 0, width: 1000, height: 800), visibleRect: CGRect(x: 60, y: 40, width: 940, height: 700))
+        let placed = host.window.placed(default: CGSize(width: 10, height: 10), frame: CGSize(width: 10, height: 50), display: below) { _ in CGSize(width: 120, height: 30) }
+        #expect(placed.x == 750 && placed.y == 40)
+    }
+
+    private struct PositionedApp: App {
+        var body: some Scene { WindowGroup { Text("placed") }.defaultPosition(.bottom) }
+    }
+
+    private struct PointApp: App {
+        var body: some Scene {
+            WindowGroup { Text("placed") }
+                .defaultPosition(.bottom)
+                .defaultWindowPlacement { _, context in WindowPlacement(x: context.defaultDisplay.visibleRect.minX + 30) }
+        }
+    }
+
+    @Test("A scene can say where its window goes, on its own or with the size")
+    func position() {
+        let display = DisplayProxy(bounds: CGRect(x: 0, y: 0, width: 1000, height: 800), visibleRect: CGRect(x: 60, y: 40, width: 940, height: 700))
+        func placed(_ window: TepHostWindow, _ width: CGFloat = 200) -> (size: CGSize?, x: CGFloat?, y: CGFloat?) {
+            window.placed(default: CGSize(width: width, height: 100), frame: CGSize(width: 0, height: 40), display: display) { _ in .zero }
+        }
+        let host = Host(PositionedApp())
+        let bottom = placed(host.window), wide = placed(host.window, 3000)
+        host.end()
+        #expect(bottom.size == nil && bottom.x == 430 && bottom.y == 600)
+        #expect(wide.x == 60) // larger than the display
+        let other = Host(PointApp())
+        let point = placed(other.window)
+        other.end()
+        #expect(point.size == CGSize(width: 200, height: 100) && point.x == 90 && point.y == nil)
     }
 
     @Test("onInteractiveResizeChange tells once when resizing starts, and once when it stops")

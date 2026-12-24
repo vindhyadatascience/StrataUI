@@ -172,7 +172,7 @@ struct WinUIWindowsTests {
             WindowGroup { Text("Main").onInteractiveResizeChange { Self.log.lines.append($0) } }
                 .defaultWindowPlacement { content, context in
                     let size = content.sizeThatFits(ProposedViewSize(width: 200, height: nil))
-                    return WindowPlacement(width: size.width + 10, height: context.defaultDisplay.visibleRect.height / 2)
+                    return WindowPlacement(.trailing, width: size.width + 10, height: context.defaultDisplay.visibleRect.height / 2)
                 }
         }
     }
@@ -186,11 +186,11 @@ struct WinUIWindowsTests {
         #expect(ResizeApp.log.lines == [true, false])
         let display = DisplayProxy(bounds: CGRect(x: 0, y: 0, width: 1280, height: 800), visibleRect: CGRect(x: 0, y: 0, width: 1280, height: 760))
         var asked: [ProposedViewSize] = []
-        let size = host.registry.placedSize(sessionID: host.main, default: CGSize(width: 640, height: 480), display: display) {
+        let placed = host.registry.placed(sessionID: host.main, default: CGSize(width: 640, height: 480), frame: .zero, display: display) {
             asked.append($0)
             return CGSize(width: 150, height: 40)
         }
-        #expect(size == CGSize(width: 160, height: 380))
+        #expect(placed.size == CGSize(width: 160, height: 380) && placed.x == 1120 && placed.y == 190)
         #expect(asked == [ProposedViewSize(width: 200, height: nil)])
     }
 }

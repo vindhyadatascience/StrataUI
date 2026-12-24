@@ -37,6 +37,10 @@ internal static class TepWindows
         return (rect.Right - rect.Left, rect.Bottom - rect.Top);
     }
 
+    /// <summary>On the screen, in pixels.</summary>
+    public static (int Left, int Top, int Right, int Bottom) Bounds(nint window) =>
+        GetWindowRect(window, out var rect) ? (rect.Left, rect.Top, rect.Right, rect.Bottom) : default;
+
     /// <summary>The messages of a move or resize that changes nothing.</summary>
     public static void Resize(nint window, bool sizing)
     {

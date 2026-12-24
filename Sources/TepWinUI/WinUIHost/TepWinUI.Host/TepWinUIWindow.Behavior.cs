@@ -139,7 +139,12 @@ public sealed partial class TepWinUIWindow
         var size = Measure(null, null);
         if (size.Width < 1 || size.Height < 1) return;
         if (Math.Abs(size.Width - RootHost.ActualWidth) >= 1 || Math.Abs(size.Height - RootHost.ActualHeight) >= 1) ResizeClient(size.Width, size.Height);
+        if (_hasFitted) return;
+        _hasFitted = true;
+        Place(takesSize: false); // its place at an edge depends on the size, which it has only now
     }
+
+    private bool _hasFitted;
 
     /// <summary>The size that the content takes of one that is offered; null means any.</summary>
     private (double Width, double Height) Measure(double? width, double? height)
@@ -151,19 +156,30 @@ public sealed partial class TepWinUIWindow
         return (Math.Ceiling(size.Width), Math.Ceiling(size.Height));
     }
 
-    /// <summary>Before the window is first shown: gives it the size that its scene asks for, if it does.</summary>
-    internal void TakeSceneSize()
+    /// <summary>
+    /// Gives the window the size and place that its scene asks for (.defaultWindowPlacement, .defaultPosition), if it
+    /// does. Call it before the window is first shown, after giving it a size. An app's other windows do so themselves.
+    /// </summary>
+    public void TakeScenePlacement() => Place(takesSize: true);
+
+    private void Place(bool takesSize)
     {
         if (_nativeBridge is null) return;
         var scale = GetDpiForWindow(Handle) / 96.0;
         if (scale <= 0) scale = 1;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
-        var size = AppWindow.ClientSize;
-        var placed = _nativeBridge.PlacedSize(
-            (size.Width / scale, size.Height / scale - TitleBarHeight),
-            (area.OuterBounds.Width / scale, area.OuterBounds.Height / scale),
-            (area.WorkArea.Width / scale, area.WorkArea.Height / scale), Measure);
-        if (placed is { Width: > 0, Height: > 0 } wanted) ResizeClient(Math.Min(wanted.Width, 10_000), Math.Min(wanted.Height, 10_000));
+        var (outer, size, display, work) = (AppWindow.Size, AppWindow.ClientSize, area.OuterBounds, area.WorkArea);
+        var placed = _nativeBridge.Place(
+            (size.Width / scale, size.Height / scale - TitleBarHeight), (display.Width / scale, display.Height / scale),
+            ((work.X - display.X) / scale, (work.Y - display.Y) / scale, work.Width / scale, work.Height / scale),
+            ((outer.Width - size.Width) / scale, (outer.Height - size.Height) / scale + TitleBarHeight), Measure);
+        if (takesSize && placed is { Width: > 0, Height: > 0 }) ResizeClient(Math.Min(placed.Width.Value, 10_000), Math.Min(placed.Height.Value, 10_000));
+        if (placed is { X: null, Y: null }) return;
+        int Pixels(double? points, int start, int now) => points is { } p ? start + (int)Math.Round(Math.Clamp(p, -100_000, 100_000) * scale) : now;
+        var (x, y, _, _) = WindowPlacement.Fit(
+            (Pixels(placed.X, display.X, AppWindow.Position.X), Pixels(placed.Y, display.Y, AppWindow.Position.Y), AppWindow.Size.Width, AppWindow.Size.Height),
+            (work.X, work.Y, work.Width, work.Height));
+        AppWindow.Move(new Windows.Graphics.PointInt32(x, y));
     }
 
     private const uint WM_SYSCOMMAND = 0x0112, WM_SIZING = 0x0214, WM_EXITSIZEMOVE = 0x0232;
