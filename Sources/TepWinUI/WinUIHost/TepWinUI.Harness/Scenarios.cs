@@ -1587,6 +1587,20 @@ public static class Scenarios
         }
         else ctx.Expect(false, "sheet.fit: the content and its button should show");
 
+        // Without a title, a toolbar item that doesn't end the sheet is its first row, clear of the edge.
+        await ctx.InvokeButtonAsync("Show Untitled");
+        await Task.Delay(500);
+        if (PopupButton("Fewer lines") is { } fewer && VisualTreeDump.Walk(ctx.OpenDialog()!).OfType<FrameworkElement>()
+                .FirstOrDefault(e => e.Name == "BackgroundElement") is { } panel)
+        {
+            var above = ctx.BoundsOf(fewer).Top - ctx.BoundsOf(panel).Top;
+            ctx.Expect(above is >= 14 and < 24, $"sheet.fit: an untitled sheet's toolbar should be 16 from its edge (it is {above:F0} below it)");
+            await ctx.CaptureAsync("sheet-untitled");
+            await ctx.InvokePopupButtonAsync("Close Options");
+            await Task.Delay(500);
+        }
+        else ctx.Expect(false, "sheet.fit: the untitled sheet's toolbar item should show");
+
         // present.popover.anchor: a flyout next to its button; light dismiss resets the binding.
         await ctx.InvokeButtonAsync("Show Popover");
         await Task.Delay(500);
@@ -2195,6 +2209,33 @@ public static class Scenarios
             ctx.Expect(Math.Abs(Reader().Width - expected) <= 1, $"resize: the reader should have its last width, {expected}, not {Reader().Width}");
             return during;
         }
+        // resize.first: each layout pass is followed by a frame, so what is visible after one is seen.
+        var layouts = new List<string>();
+        void Note(object? sender, object e)
+        {
+            bool IsSeen(TextBlock? text)
+            {
+                if (text is not { ActualWidth: > 0 }) return false;
+                for (DependencyObject? at = text; at is UIElement element; at = VisualTreeHelper.GetParent(at))
+                {
+                    if (!Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element).IsVisible) return false;
+                }
+                return true;
+            }
+            var outer = ctx.Find<TextBlock>(t => t.Text is "Wide layout" or "Narrow layout");
+            if (!IsSeen(outer)) return;
+            var inner = ctx.Find<TextBlock>(t => t.Text.StartsWith("Inner "));
+            var seen = $"{outer!.Text}, {(IsSeen(inner) ? inner!.Text : "no inner")}";
+            if (layouts.LastOrDefault() != seen) layouts.Add(seen);
+        }
+        root.LayoutUpdated += Note;
+        await ctx.InvokeButtonAsync("Open");
+        await Task.Delay(500);
+        Note(null, root);
+        root.LayoutUpdated -= Note;
+        ctx.Expect(layouts.SequenceEqual(new[] { "Narrow layout, Inner 100" }),
+            $"resize.first: a reader should first be seen in the layout for its own size and with the readers in it, not {string.Join(", then ", layouts)}");
+
         // Making the window took the app long, so the first drag waits for a rest whatever is in it.
         await DragAsync();
         var quick = await DragAsync();

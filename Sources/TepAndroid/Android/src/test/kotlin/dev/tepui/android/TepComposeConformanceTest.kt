@@ -2848,7 +2848,7 @@ class TepComposeConformanceTest {
     @Test
     fun aNativeViewGetsItsDataAndAnswers() {
         TepNativeViewRegistry.register("Place") { node, _, bridge ->
-            Text("at ${node.nativeViewData["name"]}", Modifier.clickable { bridge.onTextChanged(node.handle, "tapped") })
+            Text("at ${node.nativeViewData["name"]}", Modifier.clickable { bridge.sendToSwift(node.handle, "tapped") })
         }
         val store = TepStore()
         val bridge = RecordingBridge()

@@ -347,16 +347,13 @@ public protocol TepNativeViewRepresentable: View {
 
     /// The name that the Kotlin or C# factory of the view is registered with.
     var nativeViewTypeName: String { get }
-    /// Optional serialized props (for example JSON) forwarded to out-of-process / JNI native hosts.
-    var nativeViewProps: String? { get }
     /// What the factory gets to show. It is told again when this changes.
     var nativeViewData: [String: String] { get }
 
     func makeCoordinator() -> Coordinator
     func makeNativeView(context: TepNativeViewContext<Coordinator>) -> NativeViewHandle
     func updateNativeView(_ nativeView: NativeViewHandle, context: TepNativeViewContext<Coordinator>)
-    func handleNativeEvent(_ name: String, payload: String?, context: TepNativeViewContext<Coordinator>)
-    /// The Kotlin or C# view sent this, such as what was tapped in it.
+    /// The Kotlin or C# view sent this, such as what was tapped in it. For more than a word, send JSON.
     func nativeViewSent(_ message: String, context: TepNativeViewContext<Coordinator>)
     static func dismantleNativeView(_ nativeView: NativeViewHandle, coordinator: Coordinator)
 }
@@ -367,9 +364,7 @@ public extension TepNativeViewRepresentable where Coordinator == Void {
 
 public extension TepNativeViewRepresentable {
     var nativeViewTypeName: String { String(describing: Self.self) }
-    var nativeViewProps: String? { nil }
     var nativeViewData: [String: String] { [:] }
-    func handleNativeEvent(_ name: String, payload: String?, context: TepNativeViewContext<Coordinator>) {}
     func nativeViewSent(_ message: String, context: TepNativeViewContext<Coordinator>) {}
     static func dismantleNativeView(_ nativeView: NativeViewHandle, coordinator: Coordinator) {}
 
@@ -414,11 +409,7 @@ private struct _NativeViewHostWrapper<R: TepNativeViewRepresentable>: _BuiltinVi
             let nativeView = representable.makeNativeView(context: ctx)
             let created = NativeRepresentableStorage<R>(coordinator: coordinator, nativeView: nativeView)
             node.stateBackings[0] = created
-            node.cleanupActions.append { [weak reconciler] in
-                if let handle = node.widgetHandle {
-                    reconciler?.backend.setNativeEvent(nil, for: handle)
-                    reconciler?.backend.setNativeView(nil, for: handle)
-                }
+            node.cleanupActions.append {
                 R.dismantleNativeView(created.nativeView, coordinator: created.coordinator)
             }
             storage = created
@@ -433,7 +424,6 @@ private struct _NativeViewHostWrapper<R: TepNativeViewRepresentable>: _BuiltinVi
 
         var props = WidgetProperties()
         props.nativeViewType = representable.nativeViewTypeName
-        props.nativeViewProps = representable.nativeViewProps
         let data = representable.nativeViewData
         if !data.isEmpty { props.nativeViewData = data }
         modifiers.applying(to: &props, environment: environment)
@@ -443,16 +433,5 @@ private struct _NativeViewHostWrapper<R: TepNativeViewRepresentable>: _BuiltinVi
             textChanged: { representable.nativeViewSent($0, context: ctx) }
         )
         reconciler.backend.setNativeView(storage.nativeView, for: handle)
-        let latestRepresentable = representable
-        let latestEnvironment = environment
-        let backendName = reconciler.backend.backendName
-        reconciler.backend.setNativeEvent({ name, payload in
-            let eventCtx = TepNativeViewContext(
-                coordinator: storage.coordinator,
-                environment: latestEnvironment,
-                backendName: backendName
-            )
-            latestRepresentable.handleNativeEvent(name, payload: payload, context: eventCtx)
-        }, for: handle)
     }
 }

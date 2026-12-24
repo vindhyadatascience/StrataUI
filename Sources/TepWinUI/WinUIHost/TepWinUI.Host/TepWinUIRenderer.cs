@@ -660,8 +660,47 @@ public sealed partial class TepWinUIRenderer
             var size = new Size(isNatural ? Math.Ceiling(e.NewSize.Width + 0.5) : Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
             if (size == reported) return;
             reported = size;
+            HideUntilSized(element, handle);
             QueueSizeReport(element, handle, size);
         };
+    }
+
+    private readonly Dictionary<ulong, FrameworkElement> _unsized = new();
+    private int _sizeRounds;
+
+    /// <summary>
+    /// How often sizes may lead to further ones before the views are shown as they are: readers and
+    /// layouts inside one another each take a round, and two that never agree must not stay hidden.
+    /// </summary>
+    private const int MostSizeRounds = 6;
+
+    /// <summary>
+    /// The first content of a reader or custom layout is built for the window's size, as its own
+    /// isn't known yet, and may be a different layout altogether. It isn't drawn until the app
+    /// has had the real size.
+    /// </summary>
+    private void HideUntilSized(FrameworkElement element, ulong handle)
+    {
+        // In a drag the size can be a while coming, and a stretched view is better than none.
+        if (_sentSizes.ContainsKey(handle) || _pacer.Delay(_clock.Elapsed) > TimeSpan.Zero) return;
+        // The visual, not the element: layout, focus and assistive technology see no change.
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element).IsVisible = false;
+        _unsized[handle] = element;
+    }
+
+    private void ShowSized()
+    {
+        if (_unsized.Count == 0) return;
+        // The sizes just sent changed the content, and what is in it may report in its turn: a
+        // view shown before that would have its parts over one another.
+        foreach (var element in _unsized.Values.ToList()) element.UpdateLayout();
+        if (_pendingSizes.Count > 0 && ++_sizeRounds < MostSizeRounds) return;
+        _sizeRounds = 0;
+        foreach (var element in _unsized.Values)
+        {
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element).IsVisible = true;
+        }
+        _unsized.Clear();
     }
 
     private void QueueSizeReport(FrameworkElement element, ulong handle, Size size)
@@ -722,6 +761,7 @@ public sealed partial class TepWinUIRenderer
         }
         _pendingWindowSize = null;
         isNews |= FlushLaidOutSizes();
+        ShowSized();
         // A drag that ends where it began says nothing about how long the app takes.
         if (isNews) _pacer.Sent(_clock.Elapsed - started);
     }

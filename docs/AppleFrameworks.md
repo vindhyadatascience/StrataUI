@@ -219,6 +219,8 @@ Keep a record of purchases on your own server if people should have them on ever
 | **AVKit** `VideoPlayer` | TepUI's stand-in for simple playback from a URL |
 | **AVFoundation** | a service for recording, editing or custom playback: Media3 and CameraX on Android, `MediaPlayer` and `MediaCapture` on Windows, GStreamer on Linux |
 | **PDFKit**, `UIGraphicsPDFRenderer` | show a PDF by opening it in the system's viewer. To make one, use a service: `PdfDocument` on Android, Cairo on Linux; on Windows use a library |
+| **Metal**, **MetalKit** | [TepWebGPU](../Packages/TepWebGPU/README.md), an optional package: a renderer in Swift and WGSL for all platforms but Windows (`strata-7rca`). A view of your own can host `GtkGLArea` on Linux, a `SurfaceView` or `TextureView` on Android and a `SwapChainPanel` on Windows, with a [`TepNativeViewRepresentable`](#uikit-and-appkit). Shaders in Metal's language have to be written again |
+| **SwiftUI shaders** (`colorEffect`, `layerEffect`, `distortionEffect`) | not covered yet. `saturation`, `brightness`, `contrast`, `hueRotation`, `colorInvert`, gradients and `Canvas` need no shader |
 | **QuickLook** | open the file in the system's own app |
 | **Vision**, **CoreML**, **Speech** | a service. ML Kit and LiteRT on Android; ONNX Runtime runs on all three |
 | **RealityKit**, **ARKit**, **GroupActivities** | leave out |
@@ -264,7 +266,7 @@ gives in `nativeViewData`, and what it sends arrives in `nativeViewSent(_:contex
 
 ```kotlin
 TepNativeViewRegistry.register("PlaceMap") { node, _, bridge ->
-    MyMap(node.nativeViewData["place"], onTap = { bridge.onTextChanged(node.handle, it) })
+    MyMap(node.nativeViewData["place"], onTap = { bridge.sendToSwift(node.handle, it) })
 }
 ```
 
@@ -371,6 +373,10 @@ These products let the import stay as it is: `SwiftUI`, `Combine`, `Charts`, `Ph
 `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit` (`requestReview`
 only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipKit`, `MapKit` (maps, not search) and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
 [Getting Started](GettingStarted.md#3-choosing-your-import-strategy) shows how to add them.
+
+The `Charts` stand-in draws bars, lines, areas, points, rules, rectangles and sectors, with stacks, axis marks, scales,
+legends, annotations, overlays and `ChartProxy`. Labels and annotations show the texts in their views, but no images or
+views of your own. Selection (`chartXSelection`), scrolling charts, 3D charts and plots of functions are missing.
 
 The `CoreLocation` stand-in is for models that hold a `CLLocation` or a `CLLocationCoordinate2D`. Its `CLLocationManager`
 always says that access was denied, so the app does what it does when someone says no. To get real locations, use

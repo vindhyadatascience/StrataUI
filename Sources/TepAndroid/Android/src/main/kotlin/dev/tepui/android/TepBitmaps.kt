@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Decoded images, so that a row scrolled back into view does not decode its again. */
 private val bitmaps = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
@@ -49,7 +50,12 @@ private fun cached(key: String, decode: () -> Bitmap?): Bitmap? =
     bitmaps.get(key) ?: decode()?.also { bitmaps.put(key, it) }
 
 internal fun cachedNamedBitmap(context: Context, name: String): Bitmap? =
-    if (name.isEmpty()) null else cached("name:$name") { decodeNamed(context, name) }
+    when {
+        name.isEmpty() -> null
+        // A file can be written again.
+        name.startsWith("/") -> cached("file:$name:${File(name).lastModified()}") { BitmapFactory.decodeFile(name) }
+        else -> cached("name:$name") { decodeNamed(context, name) }
+    }
 
 /** Pluggable bitmap decoder hooks for formats outside `BitmapFactory` (e.g., SVG via Coil/AndroidSVG). */
 object TepImageDecoderRegistry {

@@ -29,6 +29,9 @@ data class TepTextRun(
     val trackingSp: Float? = null,
     val baselineOffsetSp: Float? = null,
     val link: String? = null,
+    /** What is shown in place of the text. */
+    val materialIcon: String? = null,
+    val imageName: String? = null,
 )
 
 data class TepColor(
@@ -122,7 +125,6 @@ data class TepWidgetNode(
     val tabViewStyle: String? = null,
     val gestureKind: String? = null,
     val nativeViewType: String? = null,
-    val nativeViewProps: String? = null,
     /** What a registered native view is to show: `nativeViewData` of the Swift view. */
     val nativeViewData: Map<String, String> = emptyMap(),
     val spacingDp: Float = 8f,
@@ -595,7 +597,6 @@ class TepStore {
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
             gestureKind = obj.optStringOrNull("gestureKind"),
             nativeViewType = obj.optStringOrNull("nativeViewType"),
-            nativeViewProps = obj.optStringOrNull("nativeViewProps"),
             nativeViewData = obj.optJSONObject("nativeViewData")?.let { data -> data.keys().asSequence().associateWith { data.getString(it) } }.orEmpty(),
             spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
             minLengthDp = if (obj.has("minLength")) obj.optDouble("minLength").toFloat() else null,
@@ -796,6 +797,8 @@ class TepStore {
                 trackingSp = number("tracking"),
                 baselineOffsetSp = number("baselineOffset"),
                 link = run.optStringOrNull("link"),
+                materialIcon = run.optStringOrNull("materialIcon"),
+                imageName = run.optStringOrNull("imageName"),
             )
         }
     }

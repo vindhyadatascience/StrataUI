@@ -45,3 +45,13 @@ Bundled Third-Party Assets
   Fonts in Sources/TepWinUI/WinUIHost/TepWinUI.Host/Assets/Fonts (license:
   FluentSystemIcons-LICENSE.txt there) and icon maps in Tools/symbols.
   SF Symbols are not bundled: TepUI maps SF Symbol names only.
+
+Optional Packages
+-----------------
+Packages/TepWebGPU, which TepUI itself doesn't use, links wgpu-native. Apps that
+use it contain it and must keep these notices:
+- wgpu-native (`gfx-rs/wgpu-native`, v29.0.1.1), MIT License or Apache License
+  2.0. Its setup.sh downloads it; `wgpu.h` is in Sources/CWebGPU/include.
+- webgpu-headers (`webgpu-native/webgpu-headers`), BSD 3-Clause License,
+  Copyright 2019-2023 WebGPU-Native developers. `webgpu.h` is in
+  Sources/CWebGPU/include.

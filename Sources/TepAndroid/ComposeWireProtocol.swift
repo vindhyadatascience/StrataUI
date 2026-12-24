@@ -48,6 +48,8 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let tracking: Double?
     public let baselineOffset: Double?
     public let link: String?
+    public let materialIcon: String?
+    public let imageName: String?
 
     public init(_ run: TextRun) {
         text = run.text
@@ -63,6 +65,11 @@ public struct WireTextRun: Codable, Equatable, Sendable {
         tracking = run.tracking
         baselineOffset = run.baselineOffset
         link = run.link
+        switch run.image {
+        case .systemSymbol(let name): (materialIcon, imageName) = (SemanticSymbol.lookup(name).materialIconName, nil)
+        case .named(let name), .filePath(let name): (materialIcon, imageName) = (nil, name)
+        case .url, .data, nil: (materialIcon, imageName) = (nil, nil)
+        }
     }
 }
 
@@ -139,7 +146,6 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let tabViewStyle: String?
     public let gestureKind: String?
     public let nativeViewType: String?
-    public let nativeViewProps: String?
     public let nativeViewData: [String: String]?
     public let spacing: Double?
     public let minLength: Double?
@@ -376,7 +382,6 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.tabViewStyle = p.tabViewStyleName
         self.gestureKind = p.gestureKind
         self.nativeViewType = p.nativeViewType
-        self.nativeViewProps = p.nativeViewProps
         self.nativeViewData = p.nativeViewData
         self.spacing = p.spacing
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
@@ -729,8 +734,6 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         /// The answer to the `requestFiles` whose id is in `handle`: `files`, an error in
         /// `textValue`, or neither when the person cancelled.
         case filesChosen
-        /// Custom event emitted by an embedded `TepNativeViewRepresentable` host (`textValue` = name, `payload` = optional data).
-        case nativeEvent
         /// Foldable display hinge update (`textValue` = posture, `startX` = hingeStartDp, `x` = hingeEndDp).
         case foldingFeature
     }
@@ -739,7 +742,6 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let handle: UInt64
     public let boolValue: Bool?
     public let textValue: String?
-    public let payload: String?
     public let doubleValue: Double?
     public let heightValue: Double?
     public let intValue: Int?
@@ -760,7 +762,6 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         handle: UInt64,
         boolValue: Bool? = nil,
         textValue: String? = nil,
-        payload: String? = nil,
         doubleValue: Double? = nil,
         heightValue: Double? = nil,
         intValue: Int? = nil,
@@ -779,7 +780,6 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         self.handle = handle
         self.boolValue = boolValue
         self.textValue = textValue
-        self.payload = payload
         self.doubleValue = doubleValue
         self.heightValue = heightValue
         self.intValue = intValue
@@ -919,10 +919,6 @@ public extension ComposeBackend {
         case .sizeChanged:
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))
-            }
-        case .nativeEvent:
-            if let name = event.textValue {
-                dispatchNativeEvent(handle: handle, name: name, payload: event.payload)
             }
         case .foldingFeature:
             let posture = event.textValue.flatMap(TepFoldPosture.init(rawValue:)) ?? .flat

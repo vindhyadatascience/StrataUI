@@ -494,6 +494,7 @@ public struct TepPresentationDemoView: View {
     @State private var showPopover = false
     @State private var showForm = false
     @State private var showOptions = false
+    @State private var showUntitled = false
     @State private var showRename = false
     @State private var newName = ""
     @State private var sheetDismissals = 0
@@ -546,7 +547,9 @@ public struct TepPresentationDemoView: View {
 
             // present.sheet.fit
             Button("Show Options") { showOptions = true }
-                .sheet(isPresented: $showOptions) { TepPresentationOptions() }
+                .sheet(isPresented: $showOptions) { TepPresentationOptions(title: "Fitted") }
+            Button("Show Untitled") { showUntitled = true }
+                .sheet(isPresented: $showUntitled) { TepPresentationOptions(title: "") }
 
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
@@ -599,6 +602,7 @@ private struct TepPresentationForm: View {
 }
 
 private struct TepPresentationOptions: View {
+    let title: String
     @Environment(\.dismiss) private var dismiss
     @State private var showsMore = false
 
@@ -615,8 +619,9 @@ private struct TepPresentationOptions: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
             }
-            .navigationTitle("Fitted")
+            .navigationTitle(title)
             .toolbar {
+                ToolbarItem { Button("Fewer lines") { showsMore = false } }
                 ToolbarItem(placement: .confirmationAction) { Button("Close Options") { dismiss() } }
             }
         }
@@ -2440,10 +2445,12 @@ public func tepui_demo_create_winui_styledtext_session() -> UInt64 {
     } ?? 0
 }
 
-/// Views that follow the size of their window, quickly or slowly (`resize.quick`, `resize.slow`).
+/// Views that follow the size of their window, quickly or slowly (`resize.quick`, `resize.slow`), and
+/// one with another layout at its own width than at the window's (`resize.first`).
 public struct TepResizeDemoView: View {
     @Environment(\.viewportSize) private var window
     @State private var isSlow = false
+    @State private var isOpen = false
     @State private var evaluations = Evaluations()
 
     @MainActor
@@ -2462,6 +2469,22 @@ public struct TepResizeDemoView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: "Window \(Int(window.width))")
             Button("Slow") { isSlow = true }
+            Button("Open") { isOpen = true }
+            if isOpen {
+                // The frame is the stack's: a reader with one of its own knows its size.
+                HStack {
+                    GeometryReader { geometry in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: geometry.size.width < 300 ? "Narrow layout" : "Wide layout")
+                            HStack {
+                                GeometryReader { inner in Text(verbatim: "Inner \(Int(inner.size.width))") }
+                            }
+                            .frame(width: 100, height: 20)
+                        }
+                    }
+                }
+                .frame(width: 200, height: 50)
+            }
             GeometryReader { geometry in
                 Text(verbatim: "Reader \(Int(geometry.size.width)) count \(evaluations.add(slowly: isSlow))")
             }

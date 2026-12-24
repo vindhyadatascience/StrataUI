@@ -1,0 +1,8 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+# Put here by `tepui`.
+app/src/main/jniLibs/
+app/src/main/assets/*.bundle/
+app/src/main/assets/*.resources/

@@ -241,6 +241,89 @@ static inline void tepui_label_set_letter_spacing(GtkWidget *w, double tracking_
     }
 }
 
+/// An image in a text. Pango leaves room for it, and the label's pango context draws it.
+typedef struct {
+    GtkWidget *label;
+    GdkPaintable *paintable;
+    gboolean has_color;
+    GdkRGBA color;
+} tepui_text_image;
+
+static inline gpointer tepui_text_image_copy(gconstpointer data) {
+    tepui_text_image *copy = g_new(tepui_text_image, 1);
+    *copy = *(const tepui_text_image *)data;
+    g_object_ref(copy->paintable);
+    return copy;
+}
+
+static inline void tepui_text_image_free(gpointer data) {
+    g_object_unref(((tepui_text_image *)data)->paintable);
+    g_free(data);
+}
+
+static inline void tepui_text_image_draw(cairo_t *cr, PangoAttrShape *shape, gboolean do_path, gpointer unused) {
+    (void)unused;
+    tepui_text_image *image = shape->data;
+    if (do_path || !image) return;
+    double width = shape->ink_rect.width / (double)PANGO_SCALE, height = shape->ink_rect.height / (double)PANGO_SCALE;
+    GtkSnapshot *snapshot = gtk_snapshot_new();
+    if (GTK_IS_SYMBOLIC_PAINTABLE(image->paintable)) {
+        GdkRGBA color = image->color;
+        if (!image->has_color) gtk_widget_get_color(image->label, &color);
+        gtk_symbolic_paintable_snapshot_symbolic(GTK_SYMBOLIC_PAINTABLE(image->paintable), snapshot, width, height, &color, 1);
+    } else {
+        gdk_paintable_snapshot(image->paintable, snapshot, width, height);
+    }
+    GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
+    if (!node) return;
+    cairo_save(cr);
+    double x, y;
+    cairo_get_current_point(cr, &x, &y);
+    cairo_translate(cr, x + shape->ink_rect.x / (double)PANGO_SCALE, y + shape->ink_rect.y / (double)PANGO_SCALE);
+    gsk_render_node_draw(node, cr);
+    cairo_restore(cr);
+    gsk_render_node_unref(node);
+}
+
+/// Shows an icon, or the image in `file`, in place of the bytes from `start` to `end` of the label's
+/// text. An icon is `size` points large, or as large as the text around it if that is 0. `rgba` has
+/// four numbers, or is NULL for the color of the label. Comes after the label's other attributes.
+static inline gboolean tepui_label_add_image(GtkWidget *w, int start, int end, const char *icon, const char *file, double size, const double *rgba) {
+    if (!w || !GTK_IS_LABEL(w)) return FALSE;
+    PangoContext *context = gtk_widget_get_pango_context(w);
+    if (size <= 0) {
+        const PangoFontDescription *font = pango_context_get_font_description(context);
+        size = pango_font_description_get_size(font) / (double)PANGO_SCALE;
+        if (!pango_font_description_get_size_is_absolute(font)) size *= pango_cairo_context_get_resolution(context) > 0 ? pango_cairo_context_get_resolution(context) / 72 : 96.0 / 72;
+    }
+    tepui_text_image image = { .label = w, .has_color = rgba != NULL };
+    double width = size * 1.15, height = width, below = size * 0.2;
+    if (rgba) image.color = (GdkRGBA){ (float)rgba[0], (float)rgba[1], (float)rgba[2], (float)rgba[3] };
+    if (file) {
+        GdkTexture *texture = gdk_texture_new_from_filename(file, NULL);
+        if (!texture) return FALSE;
+        image.paintable = GDK_PAINTABLE(texture);
+        width = gdk_texture_get_width(texture);
+        height = gdk_texture_get_height(texture);
+        below = 0;
+    } else {
+        GtkIconTheme *theme = gtk_icon_theme_get_for_display(gtk_widget_get_display(w));
+        image.paintable = GDK_PAINTABLE(gtk_icon_theme_lookup_icon(theme, icon, NULL, (int)(width + 0.5), gtk_widget_get_scale_factor(w), gtk_widget_get_direction(w), GTK_ICON_LOOKUP_FORCE_SYMBOLIC));
+    }
+    PangoRectangle box = { 0, (int)((below - height) * PANGO_SCALE), (int)(width * PANGO_SCALE), (int)(height * PANGO_SCALE) };
+    PangoAttribute *attr = pango_attr_shape_new_with_data(&box, &box, tepui_text_image_copy(&image), tepui_text_image_copy, tepui_text_image_free);
+    g_object_unref(image.paintable);
+    attr->start_index = start;
+    attr->end_index = end;
+    PangoAttrList *attrs = gtk_label_get_attributes(GTK_LABEL(w));
+    attrs = attrs ? pango_attr_list_copy(attrs) : pango_attr_list_new();
+    pango_attr_list_insert(attrs, attr);
+    pango_cairo_context_set_shape_renderer(context, tepui_text_image_draw, NULL, NULL);
+    gtk_label_set_attributes(GTK_LABEL(w), attrs);
+    pango_attr_list_unref(attrs);
+    return TRUE;
+}
+
 static inline const char *tepui_label_get_text(GtkWidget *w) {
     const char *txt = gtk_label_get_text(GTK_LABEL(w));
     return txt ? txt : "";
@@ -5055,66 +5138,30 @@ static inline cairo_surface_t *tepui_cairo_surface_from_pixbuf(GdkPixbuf *pixbuf
     return surface;
 }
 
-static inline void tepui_cairo_draw_image_file_scaled(
-    cairo_t *cr,
-    const char *path,
-    double x,
-    double y,
-    double width,
-    double height
+/// Fills `width` x `height`, or has the image's own size when they are 0. The anchor is the part of
+/// the image, from 0 to 1, that is at the point.
+static inline void tepui_cairo_draw_image_file(
+    cairo_t *cr, const char *path, double x, double y, double width, double height, double anchor_x, double anchor_y
 ) {
     if (!cr || !path || path[0] == '\0') return;
-    int req_w = (width > 0.5) ? (int)(width + 0.5) : -1;
-    int req_h = (height > 0.5) ? (int)(height + 0.5) : -1;
     int scale = tepui_display_scale();
     if (scale < 1) scale = 1;
-    int pix_w = (req_w > 0) ? req_w * scale : -1;
-    int pix_h = (req_h > 0) ? req_h * scale : -1;
-
-    GError *err = NULL;
-    GdkPixbuf *pixbuf = (pix_w > 0 || pix_h > 0)
-        ? gdk_pixbuf_new_from_file_at_scale(path, pix_w, pix_h, TRUE, &err)
-        : gdk_pixbuf_new_from_file(path, &err);
-    if (err) {
-        g_error_free(err);
-        err = NULL;
-    }
-    if (!pixbuf) {
-        cairo_surface_t *img = cairo_image_surface_create_from_png(path);
-        if (cairo_surface_status(img) == CAIRO_STATUS_SUCCESS) {
-            cairo_save(cr);
-            cairo_set_source_surface(cr, img, x, y);
-            cairo_paint(cr);
-            cairo_restore(cr);
-        }
-        cairo_surface_destroy(img);
-        return;
-    }
+    GdkPixbuf *pixbuf = (width >= 0.5 && height >= 0.5)
+        ? gdk_pixbuf_new_from_file_at_scale(path, (int)(width * scale + 0.5), (int)(height * scale + 0.5), FALSE, NULL)
+        : gdk_pixbuf_new_from_file(path, NULL);
+    if (!pixbuf) return;
     cairo_surface_t *surface = tepui_cairo_surface_from_pixbuf(pixbuf);
     g_object_unref(pixbuf);
     if (!surface) return;
-
-    int sw = cairo_image_surface_get_width(surface);
-    int sh = cairo_image_surface_get_height(surface);
-    double target_w = (width > 0.5) ? width : ((double)sw / (double)scale);
-    double target_h = (height > 0.5) ? height : ((double)sh / (double)scale);
-    double sx = (sw > 0) ? (target_w / (double)sw) : 1.0;
-    double sy = (sh > 0) ? (target_h / (double)sh) : 1.0;
-    double s = (sx < sy) ? sx : sy;
-    double draw_x = x + (target_w - (double)sw * s) * 0.5;
-    double draw_y = y + (target_h - (double)sh * s) * 0.5;
-
+    double pixels_x = cairo_image_surface_get_width(surface), pixels_y = cairo_image_surface_get_height(surface);
+    if (width < 0.5 || height < 0.5) { width = pixels_x; height = pixels_y; }
     cairo_save(cr);
-    cairo_translate(cr, draw_x, draw_y);
-    cairo_scale(cr, s, s);
+    cairo_translate(cr, x - anchor_x * width, y - anchor_y * height);
+    cairo_scale(cr, width / pixels_x, height / pixels_y);
     cairo_set_source_surface(cr, surface, 0.0, 0.0);
     cairo_paint(cr);
     cairo_restore(cr);
     cairo_surface_destroy(surface);
-}
-
-static inline void tepui_cairo_draw_png_file(cairo_t *cr, const char *path, double x, double y) {
-    tepui_cairo_draw_image_file_scaled(cr, path, x, y, 0.0, 0.0);
 }
 
 /// The center of `w` in `ancestor`, and the widget there that a click would go to. For tests.

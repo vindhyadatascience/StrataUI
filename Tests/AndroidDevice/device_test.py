@@ -210,6 +210,7 @@ def run():
     copies = int(shell("getprop ro.build.version.sdk")) >= 31
     if copies:
         shell("input keycombination CTRL_LEFT A")
+        time.sleep(1)  # A busy emulator gets both at once, and nothing is selected yet when it copies.
         shell("input keycombination CTRL_LEFT C")
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
@@ -707,6 +708,11 @@ def screens():
     picture.shows("an angular gradient goes around", "angular", (0.95, 0.56, "red"), (0.95, 0.44, "blue"))
     picture.shows("a mesh gradient has its corners' colors", "mesh", (0.03, 0.5, "red"), (0.97, 0.5, "blue"))
     picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
+    picture.shows("a canvas stretches an image, and a copy of its context moves alone", "stretched", (0.05, 0.1, "red"), (0.45, 0.9, "red"), (0.55, 0.1, "blue"), (0.95, 0.9, "blue"))
+    picture.shows("an image in a canvas has its own size around its point", "centered", (0.4, 0.5, "red"), (0.6, 0.5, "blue"), (0.25, 0.5, "white"), (0.5, 0.15, "white"))
+    at = lambda points: 0.5 + points / 60  # from the middle of its 60 points, and the image has 20 pixels as 20 points
+    picture.shows("a text has images", "inText", (at(-15), 0.5, "red"), (at(-5), 0.5, "blue"), (at(5), 0.5, "red"), (at(15), 0.5, "blue"))
+    picture.shows("a symbol in a text has its color", "symbolText", (0.5, 0.5, "blue"), (0.35, 0.5, "blue"), (0.65, 0.5, "blue"))
     picture.shows("clipShape cuts to a circle", "clip", (0.5, 0.5, "red"), (0.1, 0.5, "white"), (0.2, 0.05, "white"))
     picture.shows("clipShape cuts to an app's own shape", "cut", (0.5, 0.6, "red"), (0.1, 0.2, "white"), (0.9, 0.2, "white"))
     picture.shows("a mask cuts a view", "mask", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
@@ -733,6 +739,15 @@ def screens():
     time.sleep(1.5)
     latest.clear()
     check("a timeline goes on", find("tenths .*").get("text") != first)
+
+    show("charts", "picked nothing")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("a chart stacks the bars of one place", "stacked", (0.27, 0.75, "red"), (0.27, 0.25, "blue"), (0.73, 0.25, "red"), (0.5, 0.5, "white"))
+    picture.shows("bars with a category on y lie", "lying", (0.85, 0.28, "red"), (0.3, 0.75, "blue"), (0.85, 0.75, "white"))
+    left, top, right, bottom = picture.places["fruits"]
+    adb("shell", "input", "tap", str(int(left + (right - left) * 0.65)), str((top + bottom) // 2))
+    check("a tap on a chart's overlay finds the value there", find("picked Pear", seconds=5) is not None, seen_on_screen("picked"))
 
     show("motion", "motion waiting")
     places = Picture().places

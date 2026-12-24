@@ -37,6 +37,7 @@ struct Screens: View {
         case "effects": EffectsScreen()
         case "styles": StylesScreen()
         case "drawing": DrawingScreen()
+        case "charts": ChartsScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
         case "locked": LockedScreen()
@@ -752,6 +753,11 @@ private struct ScrollingScreen: View {
 }
 
 private struct DrawingScreen: View {
+    private let halves: String = {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("halves.png")
+        try? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAHUlEQVR42mP4z8CAB+GV/M8wqnlU86jmUc0DqxkAoz+OgGX8fzkAAAAASUVORK5CYII=")?.write(to: file)
+        return file.path
+    }()
     private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
 
     var body: some View {
@@ -777,6 +783,20 @@ private struct DrawingScreen: View {
                 red.clipShape(Circle()).swatch("clip")
                 Color.white.border(blue, width: 6).swatch("border")
                 Color.white.overlay(alignment: .trailing) { blue.frame(width: 20) }.swatch("overlay")
+            }
+            HStack {
+                // 20 x 20, the left half red and the right half blue: over all of it, and in its own size in the middle.
+                Canvas { context, size in
+                    var copy = context
+                    copy.translateBy(x: 0, y: 500)
+                    copy.fill(Path(CGRect(origin: .zero, size: size)), with: .color(red))
+                    context.draw(Image(filePath: halves), in: CGRect(origin: .zero, size: size))
+                }
+                .swatch("stretched")
+                Text("\(Image(filePath: halves))\(Image(filePath: halves))").swatch("inText")
+                Text(Image(systemName: "circle.fill")).font(.system(size: 30)).foregroundColor(blue).swatch("symbolText")
+                Canvas { context, size in context.draw(Image(filePath: halves), at: CGPoint(x: size.width / 2, y: size.height / 2)) }
+                    .swatch("centered")
             }
             HStack(spacing: 30) {
                 Color.white.shadow(color: .black, radius: 4, y: 4).swatch("shadow")

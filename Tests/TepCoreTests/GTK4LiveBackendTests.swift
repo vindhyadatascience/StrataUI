@@ -4576,6 +4576,80 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A text has images and symbols between its words, in their colors")
+    func imagesInText() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ppm")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "P3 40 20 255 \(String(repeating: "255 0 0 ", count: 800))".write(to: file, atomically: true, encoding: .utf8)
+        let image = TepCore.Image(filePath: file.path), symbol = TepCore.Image(systemName: "stop.fill")
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            Text("\(image)\(image)").accessibilityIdentifier("images")
+            Text(symbol).font(.system(size: 40)).foregroundColor(Color(red: 0, green: 0, blue: 1)).accessibilityIdentifier("symbol")
+            Text("\(image) word").accessibilityIdentifier("both")
+            Text(verbatim: " word").accessibilityIdentifier("word")
+        })
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            @MainActor func handle(_ name: String) -> WidgetHandle? {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }?.key
+            }
+            guard let images = handle("images"), let symbol = handle("symbol"), let both = handle("both"), let word = handle("word") else {
+                Issue.record("a text is missing")
+                return
+            }
+            #expect(backend.liveSize(of: images).width == 80)
+            #expect(backend.liveColor(of: images, x: 0.1, y: 0.5) == 0xFF0000 && backend.liveColor(of: images, x: 0.9, y: 0.5) == 0xFF0000)
+            #expect(backend.liveColor(of: symbol, x: 0.5, y: 0.6) == 0x0000FF)
+            #expect(backend.liveSize(of: both).width - backend.liveSize(of: word).width == 40)
+        }
+    }
+
+    @Test("A canvas stretches images into a rectangle, centers them at a point, and keeps the moves of a copy apart")
+    func canvasImages() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let halves = folder.appendingPathComponent("halves.ppm"), square = folder.appendingPathComponent("square.ppm")
+        let red = "255 0 0 ", blue = "0 0 255 "
+        try "P3 40 10 255 \(String(repeating: String(repeating: red, count: 20) + String(repeating: blue, count: 20), count: 10))".write(to: halves, atomically: true, encoding: .utf8)
+        try "P3 40 40 255 \(String(repeating: red, count: 1600))".write(to: square, atomically: true, encoding: .utf8)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            Canvas { context, _ in
+                context.draw(TepCore.Image(filePath: halves.path), in: CGRect(x: 0, y: 0, width: 100, height: 60))
+            }.frame(width: 100, height: 60).accessibilityIdentifier("stretched")
+            Canvas { context, _ in
+                var copy = context
+                copy.translateBy(x: 1000, y: 0)
+                copy.draw(TepCore.Image(filePath: square.path), at: .zero)
+                context.draw(TepCore.Image(filePath: square.path), at: CGPoint(x: 50, y: 30))
+            }.frame(width: 100, height: 60).accessibilityIdentifier("centered")
+        })
+        await backend.withLiveTestWindow(width: 200, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            @MainActor func color(_ name: String, _ x: Double, _ y: Double) -> Int? {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.flatMap { backend.liveColor(of: $0.key, x: x, y: y) }
+            }
+            #expect([0.1, 0.9].map { color("stretched", 0.2, $0) } == [0xFF0000, 0xFF0000])
+            #expect([0.1, 0.9].map { color("stretched", 0.8, $0) } == [0x0000FF, 0x0000FF])
+            #expect(color("centered", 0.35, 0.25) == 0xFF0000 && color("centered", 0.65, 0.75) == 0xFF0000)
+            #expect(color("centered", 0.25, 0.5) != 0xFF0000 && color("centered", 0.75, 0.5) != 0xFF0000)
+        }
+    }
+
     @Test("Views overlap in a stack with negative spacing, the later ones in front")
     func negativeSpacing() async throws {
         let backend = GTK4AdwaitaBackend()

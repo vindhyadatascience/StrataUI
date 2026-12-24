@@ -11,4 +11,4 @@ target_include_directories(tepui_jni PRIVATE
 target_link_options(tepui_jni PRIVATE "-Wl,-z,max-page-size=16384")
 
 find_library(log-lib log)
-target_link_libraries(tepui_jni ${log-lib} dl)
+target_link_libraries(tepui_jni ${log-lib} android dl)

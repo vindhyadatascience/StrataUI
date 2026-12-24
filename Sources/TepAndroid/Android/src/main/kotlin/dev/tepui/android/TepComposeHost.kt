@@ -1,5 +1,8 @@
 package dev.tepui.android
 
+import androidx.compose.runtime.key
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
@@ -193,6 +196,10 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
@@ -722,6 +729,7 @@ internal fun TepRenderNode(
             val textBody: @Composable (Modifier) -> Unit = { mod ->
                 val label: @Composable () -> Unit = { Text(
                     text = shownText,
+                    inlineContent = tepTextImages(node, baseSize, typography),
                     modifier = mod,
                     color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
                     fontSize = resolvedFontSize.scaledBy(textScale),
@@ -2190,6 +2198,8 @@ internal fun TepRenderNode(
             val registeredFactory = node.nativeViewType?.let { TepNativeViewRegistry.resolve(it) }
             if (registeredFactory != null) {
                 registeredFactory(node, store, bridge)
+            } else if (node.nativeViewType == "TepSurface") {
+                TepSurface(node.nativeViewData["content"]?.toLongOrNull() ?: 0)
             } else if (node.children.isNotEmpty()) {
                 node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             } else {
@@ -5255,15 +5265,16 @@ private fun TepCanvasNode(
                 if (name.isNotEmpty() && at != null) {
                     val bmp = cachedNamedBitmap(context, name)
                     if (bmp != null) {
-                        val x = (at.optDouble("x").toFloat() * scale).toInt()
-                        val y = (at.optDouble("y").toFloat() * scale).toInt()
-                        val sizeObj = drawImageObj.optJSONObject("size")
-                        val dstW = sizeObj?.optDouble("width", 0.0)?.toFloat()?.let { if (it > 0f) (it * scale).toInt() else bmp.width } ?: bmp.width
-                        val dstH = sizeObj?.optDouble("height", 0.0)?.toFloat()?.let { if (it > 0f) (it * scale).toInt() else bmp.height } ?: bmp.height
+                        val size = drawImageObj.optJSONObject("size")
+                        val anchor = drawImageObj.optJSONObject("anchor")
+                        val width = (size?.optDouble("width")?.toFloat() ?: bmp.width.toFloat()) * scale
+                        val height = (size?.optDouble("height")?.toFloat() ?: bmp.height.toFloat()) * scale
+                        val x = at.optDouble("x").toFloat() * scale - (anchor?.optDouble("x")?.toFloat() ?: 0f) * width
+                        val y = at.optDouble("y").toFloat() * scale - (anchor?.optDouble("y")?.toFloat() ?: 0f) * height
                         drawImage(
                             image = bmp.asImageBitmap(),
-                            dstOffset = IntOffset(x, y),
-                            dstSize = IntSize(dstW.coerceAtLeast(1), dstH.coerceAtLeast(1)),
+                            dstOffset = IntOffset(x.roundToInt(), y.roundToInt()),
+                            dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)),
                         )
                     }
                 }
@@ -6087,10 +6098,35 @@ internal fun resolveTepShape(
     }
 }
 
+/** A window of its own for a renderer in Swift, such as TepWebGPU's `GPUView`. */
+@Composable
+private fun TepSurface(content: Long) = key(content) {
+    AndroidView(factory = { context ->
+        SurfaceView(context).apply {
+            holder.addCallback(object : SurfaceHolder.Callback {
+                private var surface = 0L
+
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    surface = TepJniBridge.startSurface(content, holder.surface)
+                }
+
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                    TepJniBridge.resizeSurface(surface)
+                }
+
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    TepJniBridge.stopSurface(surface)
+                    surface = 0
+                }
+            })
+        }
+    })
+}
+
 /**
  * Extensible Android factory registry for SwiftUI `TepNativeViewRepresentable` (`nativeHost`) widgets.
  * A factory reads what to show from `node.nativeViewData`, and sends messages to `nativeViewSent` of
- * the Swift view with `bridge.onTextChanged(node.handle, message)`.
+ * the Swift view with `bridge.sendToSwift(node.handle, message)`.
  * Apps register custom `@Composable` / `AndroidView` factories keyed by `nativeViewTypeName` so
  * platform-specific views embed seamlessly inside any TepUI SwiftUI hierarchy.
  */
@@ -6387,7 +6423,11 @@ private fun tepAnnotatedText(
 ): AnnotatedString {
     if (node.textRuns.isEmpty()) return AnnotatedString(node.text.orEmpty())
     return buildAnnotatedString {
-        for (run in node.textRuns) {
+        node.textRuns.forEachIndexed { index, run ->
+            if (run.materialIcon != null || run.imageName != null) {
+                appendInlineContent("image$index", "\uFFFD")
+                return@forEachIndexed
+            }
             val textStyle = run.fontTextStyle?.let { resolveMaterialTypography(it, typography) }
             val sizeSp = textStyle?.fontSize?.takeIf { it.isSp }?.value ?: run.fontSizeSp
             val lines = listOfNotNull(
@@ -6413,6 +6453,38 @@ private fun tepAnnotatedText(
             }
         }
     }
+}
+
+/** The images in a text, by the names that tepAnnotatedText gives them. */
+@Composable
+private fun tepTextImages(node: TepWidgetNode, baseSizeSp: Float, typography: Typography): Map<String, InlineTextContent> {
+    if (node.textRuns.none { it.materialIcon != null || it.imageName != null }) return emptyMap()
+    val context = LocalContext.current
+    val images = HashMap<String, InlineTextContent>()
+    node.textRuns.forEachIndexed { index, run ->
+        val sizeSp = run.fontTextStyle?.let { resolveMaterialTypography(it, typography)?.fontSize }?.takeIf { it.isSp }?.value
+            ?: run.fontSizeSp ?: baseSizeSp
+        val size = (sizeSp / baseSizeSp * 1.2f).em
+        if (run.materialIcon != null) {
+            images["image$index"] = InlineTextContent(Placeholder(size, size, PlaceholderVerticalAlign.TextCenter)) {
+                Icon(
+                    resolveMaterialIcon(run.materialIcon),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    tint = run.foreground?.resolve(MaterialTheme.colorScheme) ?: node.foregroundColor?.resolve(MaterialTheme.colorScheme) ?: LocalContentColor.current,
+                )
+            }
+        } else if (run.imageName != null) {
+            val bitmap = remember(run.imageName) { cachedNamedBitmap(context, run.imageName) } ?: return@forEachIndexed
+            // In its own size, as SwiftUI has it.
+            val width = (bitmap.width / baseSizeSp).em
+            val height = (bitmap.height / baseSizeSp).em
+            images["image$index"] = InlineTextContent(Placeholder(width, height, PlaceholderVerticalAlign.AboveBaseline)) {
+                Image(bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+    return images
 }
 
 private fun tepTextScale(result: TextLayoutResult, current: Float, minimum: Float, measurer: TextMeasurer): Float {
