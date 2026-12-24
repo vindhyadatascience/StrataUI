@@ -84,7 +84,13 @@ public sealed partial class TepWinUIRenderer
     private void OnNodeDestroyed(ulong handle)
     {
         _dividers.Remove(handle);
-        if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView tabs) _adaptiveTabViews.Remove(tabs);
+        if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView nav)
+        {
+            _adaptiveTabViews.Remove(nav);
+            _splitSidebars.Remove(nav);
+            _nativeSidebars.Remove(nav);
+            _foldedPanes.Remove(nav);
+        }
         _elements.Remove(handle);
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);

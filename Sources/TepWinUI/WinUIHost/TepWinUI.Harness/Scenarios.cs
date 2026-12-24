@@ -239,21 +239,67 @@ public static class Scenarios
         ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive", $"split.sidebar-native: the rows should be navigation items, got '{Names(nav.MenuItems)}'");
         ctx.Expect((nav.SelectedItem as NavigationViewItem)?.Content as string == "Inbox", "split.sidebar-native: Inbox should be selected");
 
+        var inbox = nav.MenuItems.OfType<NavigationViewItem>().First();
+        ctx.Expect(inbox.InfoBadge?.Value == 12, "split.sidebar-native: the number at the row's end should be its badge");
+        ctx.Expect(Equals(ToolTipService.GetToolTip(inbox), "Go to Inbox") && Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(inbox) == "place.Inbox",
+            "split.sidebar-native: a row should keep its help and identifier");
+
         // split.sidebar-footer: buttons inset below the list are the pane's footer items.
-        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync", $"split.sidebar-footer: the buttons should be footer items, got '{Names(nav.FooterMenuItems)}'");
+        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync,Options", $"split.sidebar-footer: the buttons should be footer items, got '{Names(nav.FooterMenuItems)}'");
         var footer = nav.FooterMenuItems.OfType<NavigationViewItem>().ToList();
-        if (footer.Count != 2) return;
+        if (footer.Count != 3) return;
         ctx.Expect(footer[0].Icon is not null, "split.sidebar-footer: Settings should keep its symbol");
         ctx.Expect(footer[0].IsEnabled && !footer[1].IsEnabled, "split.sidebar-footer: only Sync should be disabled");
         var last = ctx.BoundsOf((NavigationViewItem)nav.MenuItems[^1]);
         ctx.Expect(IsShown(footer[0]) && ctx.BoundsOf(footer[0]).Top > last.Bottom, "split.sidebar-footer: Settings should sit below the rows");
-        ctx.Expect(ctx.BoundsOf(footer[1]).Bottom > nav.ActualHeight - 60, "split.sidebar-footer: the footer should be at the bottom of the pane");
+        ctx.Expect(ctx.BoundsOf(footer[2]).Bottom > nav.ActualHeight - 60, "split.sidebar-footer: the footer should be at the bottom of the pane");
 
         await ctx.SelectNavigationItemAsync("Settings");
         ctx.ExpectText("Settings opened: 1");
         ctx.Expect((nav.SelectedItem as NavigationViewItem)?.Content as string == "Inbox", "split.sidebar-footer: a button should not take the selection");
         await ctx.SelectNavigationItemAsync("Archive");
         ctx.ExpectText("Place: Archive");
+
+        // split.sidebar-footer: a menu of the sidebar's toolbar opens from its item.
+        await ctx.SelectNavigationItemAsync("Options");
+        await Task.Delay(400);
+        var mute = VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<ToggleMenuFlyoutItem>().FirstOrDefault();
+        ctx.Expect(mute?.Text == "Mute", "split.sidebar-footer: Options should open its menu");
+        if (mute is not null)
+        {
+            ((IToggleProvider)new ToggleMenuFlyoutItemAutomationPeer(mute)).Toggle();
+            await Task.Delay(300);
+            ctx.ExpectText("Muted");
+        }
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot)) popup.IsOpen = false;
+
+        // split.sidebar-rail: folding leaves the rows' symbols, and the pane stays folded or open
+        // as the person left it while the window changes size.
+        nav.Width = 1200;
+        await Task.Delay(400);
+        ctx.Expect(nav.IsPaneToggleButtonVisible && nav.IsPaneOpen && nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left, "split.sidebar-rail: a wide window should show the whole pane");
+        nav.IsPaneOpen = false; // what the pane's own button does
+        await Task.Delay(400);
+        ctx.Expect(IsShown(inbox) && inbox.ActualWidth is > 0 and < 60, $"split.sidebar-rail: a folded pane should show the symbols, got {inbox.ActualWidth:F0} wide");
+        nav.Width = 1150;
+        await Task.Delay(400);
+        ctx.Expect(!nav.IsPaneOpen, "split.sidebar-rail: a folded pane should stay folded at another width");
+        nav.Width = 800;
+        await Task.Delay(400);
+        ctx.Expect(nav.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact, "split.sidebar-rail: a narrow window should fold the pane");
+        nav.Width = 1200;
+        await Task.Delay(400);
+        ctx.Expect(!nav.IsPaneOpen, "split.sidebar-rail: it should still be folded when the window is wide again");
+        nav.IsPaneOpen = true;
+        await Task.Delay(400);
+
+        // split.sidebar-rail: an app with a button of its own takes the platform's away.
+        await ctx.InvokeButtonAsync("Own toggle");
+        ctx.Expect(!nav.IsPaneToggleButtonVisible && nav.IsPaneOpen, "split.sidebar-rail: .toolbar(removing: .sidebarToggle) should remove the button");
+        await ctx.InvokeButtonAsync("Own toggle");
+        ctx.Expect(nav.IsPaneToggleButtonVisible, "split.sidebar-rail: the button should come back");
+        nav.Width = double.NaN;
+        await Task.Delay(400);
 
         // A row with more than a label shows the list itself, with its buttons, and back again.
         await ctx.InvokeButtonAsync("Toggle previews");
@@ -262,7 +308,7 @@ public static class Scenarios
         ctx.Expect(ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Settings") is { } hosted && IsShown(hosted),
             "split.sidebar-footer: the hosted list should keep its Settings button");
         await ctx.InvokeButtonAsync("Toggle previews");
-        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync" && nav.PaneCustomContent is null, "split.sidebar-footer: label rows should bring the items back");
+        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync,Options" && nav.PaneCustomContent is null, "split.sidebar-footer: label rows should bring the items back");
     }
 
     /// <summary>TepIntegrationDemoView (Examples/TepNativeDemo).</summary>

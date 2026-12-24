@@ -918,6 +918,8 @@ public struct TepSidebarFooterDemoView: View {
     @State private var selection: String? = "Inbox"
     @State private var settingsOpened = 0
     @State private var showsPreview = false
+    @State private var isMuted = false
+    @State private var ownToggle = false
 
     public init() {}
 
@@ -927,11 +929,25 @@ public struct TepSidebarFooterDemoView: View {
                 ForEach(["Inbox", "Archive"], id: \.self) { place in
                     HStack {
                         Label(place, systemImage: place == "Inbox" ? "tray" : "archivebox")
+                        if place == "Inbox" {
+                            Spacer()
+                            Text("12")
+                        }
                         if showsPreview { Button("Preview") {} }
                     }
+                    .help("Go to " + place)
+                    .accessibilityIdentifier("place." + place)
                     .tag(place)
                 }
             }
+            .toolbar {
+                Menu {
+                    Toggle("Mute", isOn: $isMuted)
+                } label: {
+                    Label("Options", systemImage: "ellipsis.circle")
+                }
+            }
+            .toolbar(removing: ownToggle ? .sidebarToggle : nil)
             .safeAreaInset(edge: .bottom) {
                 VStack {
                     Button { settingsOpened += 1 } label: { Label("Settings", systemImage: "gearshape") }
@@ -942,7 +958,9 @@ public struct TepSidebarFooterDemoView: View {
             VStack {
                 Text("Place: \(selection ?? "none")")
                 Text("Settings opened: \(settingsOpened)")
+                Text(isMuted ? "Muted" : "Not muted")
                 Button("Toggle previews") { showsPreview.toggle() }
+                Button("Own toggle") { ownToggle.toggle() }
             }
         }
     }

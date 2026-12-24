@@ -162,6 +162,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let blurRadius: Double?
     public let glassEffect: Bool?
     public let columnVisibility: String?
+    public let removesSidebarToggle: Bool?
     public let sidebarWidth: Double?
     public let listRowInsets: WinUIInsetsPayload?
     public let splitColumns: String?
@@ -459,6 +460,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect
         self.columnVisibility = p.columnVisibility
+        self.removesSidebarToggle = p.removesSidebarToggle
         self.sidebarWidth = p.sidebarWidth
         self.listRowInsets = p.listRowInsets.map(WinUIInsetsPayload.init)
         self.splitColumns = p.splitColumns

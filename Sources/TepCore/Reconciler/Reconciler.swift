@@ -1125,6 +1125,7 @@ public struct ModifierContext {
         public var ignoresSafeArea: Bool?
         public var ignoresTopSafeArea: Bool?
         public var hidesWindowToolbar: Bool?
+        public var removesSidebarToggle: Bool?
         public var progressViewStyleName: String?
         public var blurRadius: Double?
         public var glassEffect: Bool?
@@ -1264,6 +1265,7 @@ public struct ModifierContext {
             if let ignoresSafeArea { properties.ignoresSafeArea = ignoresSafeArea }
             if let ignoresTopSafeArea { properties.ignoresTopSafeArea = ignoresTopSafeArea }
             if let hidesWindowToolbar { properties.hidesWindowToolbar = hidesWindowToolbar }
+            if let removesSidebarToggle { properties.removesSidebarToggle = removesSidebarToggle }
             if let progressViewStyleName { properties.progressViewStyleName = progressViewStyleName }
             if let blurRadius { properties.blurRadius = blurRadius }
             if let colorEffects { properties.colorEffects = colorEffects }
