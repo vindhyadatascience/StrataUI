@@ -1329,6 +1329,9 @@ public struct AppSceneView<A: App>: _BuiltinView {
         }
 
         windowState.menus = menus
+        if !menus.isEmpty {
+            FocusedValuesStore.shared.addReader(node)
+        }
         windowState.size = (collected.primaryWidth, collected.primaryHeight)
         let basePrimary = collected.primaryView ?? AnyView(EmptyView())
         let primaryHost: AnyView = menus.isEmpty

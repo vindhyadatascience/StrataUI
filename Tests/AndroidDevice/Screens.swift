@@ -47,6 +47,7 @@ struct Screens: View {
         case "smallControls": SmallControlsScreen()
         case "dialogOptions": DialogOptionsScreen()
         case "barsAndTabs": BarsAndTabsScreen()
+        case "ratios": RatiosScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -992,6 +993,39 @@ private struct LockedScreen: View {
             .scrollDisabled(isLocked)
         }
         .alert(item: $problem) { Alert(title: Text("Broken " + $0.id)) }
+    }
+}
+
+/// Views of a fixed ratio in what a stack, a frame and a scroll view offer, as in docs/conformance/layout.md.
+private struct RatiosScreen: View {
+    private var canvas: some View {
+        Canvas { context, size in context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.red)) }
+    }
+
+    private func named(_ name: String, _ view: some View) -> some View {
+        view.accessibilityElement().accessibilityLabel(name)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("ratios")
+            HStack(spacing: 8) {
+                VStack(spacing: 0) { named("square", canvas).aspectRatio(1, contentMode: .fit); Spacer() }.frame(width: 120, height: 180)
+                VStack(spacing: 0) {
+                    named("reader", GeometryReader { _ in Color.blue }).aspectRatio(1, contentMode: .fit)
+                    Spacer()
+                }.frame(width: 120, height: 180)
+            }
+            HStack(spacing: 0) { named("inRow", canvas).aspectRatio(1, contentMode: .fit); Spacer() }.frame(width: 200, height: 100)
+            HStack(spacing: 8) {
+                VStack(spacing: 0) {
+                    named("share", Color.green).aspectRatio(1, contentMode: .fit)
+                    named("rest", Color.orange)
+                }.frame(width: 120, height: 160)
+                named("framed", Color.red).aspectRatio(1, contentMode: .fit).frame(width: 120, height: 60)
+            }
+            ScrollView { named("scrolled", canvas).aspectRatio(2, contentMode: .fit) }.frame(width: 200, height: 150)
+        }
     }
 }
 
