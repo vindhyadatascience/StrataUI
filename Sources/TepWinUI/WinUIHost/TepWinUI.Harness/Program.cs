@@ -637,6 +637,20 @@ public sealed class HarnessMouse : IDisposable
         return SendAsync(down ? 0x0002u : 0x0004u, 0);
     }
 
+    /// <summary>Two quick clicks, whatever the app does meanwhile: this doesn't wait for its thread.</summary>
+    public Task DoubleClickAsync()
+    {
+        if (!IsOverOwnWindow()) return Task.CompletedTask;
+        return Task.Run(() =>
+        {
+            foreach (var flag in new uint[] { 0x0002, 0x0004, 0x0002, 0x0004 })
+            {
+                NativeInput.SendInput(1, [NativeInput.Mouse(flag, 0, 0, 0)], System.Runtime.InteropServices.Marshal.SizeOf<NativeInput.INPUT>());
+                Thread.Sleep(50);
+            }
+        });
+    }
+
     /// <param name="notches">Positive turns the wheel away from the user, which scrolls up.</param>
     public Task WheelAsync(int notches) => IsOverOwnWindow() ? SendAsync(0x0800, notches * 120) : Task.CompletedTask;
 

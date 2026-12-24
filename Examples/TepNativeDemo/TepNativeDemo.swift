@@ -3463,13 +3463,19 @@ public struct TepMovingRowsDemoView: View {
             }
             .frame(height: 90)
             List(selection: $many) {
-                ForEach([1, 2], id: \.self) { number in
-                    HStack { Text("Number \(number)"); Spacer(); Button("Info \(number)") { chosen = "info \(number)" } }
-                        .onTapGesture(count: 2) { opened += 1 }
-                        .contextMenu { Button("Copy") {} }
+                ForEach([7], id: \.self) { _ in
+                    Section {
+                        ForEach([1, 2], id: \.self) { number in
+                            HStack { Text("Number \(number)"); Spacer(); Button("Info \(number)") { chosen = "info \(number)" } }
+                                .onTapGesture(count: 2) { opened += 1 }
+                                .contextMenu { Button("Copy") {} }
+                        }
+                    }
                 }
             }
             .frame(height: 100)
+            // An app that takes longer over a click than two clicks take.
+            .onChange(of: many) { Thread.sleep(forTimeInterval: 0.6) }
             HStack {
                 Text("Spot").onHover { isOver = $0 }
                     .onTapGesture { point in spot = "tapped \(Int(point.x.rounded()))" }

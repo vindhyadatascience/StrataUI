@@ -1323,14 +1323,14 @@ public sealed partial class TepWinUIRenderer
                     {
                         if (!_isApplyingProperties) _events.SendClick(handle);
                     });
-                    bool Click(object source, Windows.Foundation.Point at)
+                    bool Click(object source, Windows.Foundation.Point at, bool isDoubleTap)
                     {
-                        if (source is ButtonBase || !tapHost.Completes()) return false; // nested buttons handle their own taps
+                        if (source is ButtonBase || !tapHost.Completes(isDoubleTap)) return false; // nested buttons handle their own taps
                         if (!_isApplyingProperties) _events.SendTap(handle, at.X, at.Y);
                         return tapHost.Count > 1; // then it is no click for a view around this one
                     }
-                    tapHost.Tapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost));
-                    tapHost.DoubleTapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost));
+                    tapHost.Tapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost), isDoubleTap: false);
+                    tapHost.DoubleTapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost), isDoubleTap: true);
                     return tapHost;
                 }
                 if (node.GestureKind == "hover")

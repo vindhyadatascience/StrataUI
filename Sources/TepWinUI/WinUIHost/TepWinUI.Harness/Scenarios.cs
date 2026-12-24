@@ -1596,12 +1596,12 @@ public static class Scenarios
         await ctx.ExpectSoonAsync("Many 2", "lists.selection: a row with a menu and a button in it should be chosen by a click beside them");
         await Click(At("Number 1"));
         await ctx.ExpectSoonAsync("Many 1", "lists.selection: a click should select that row only, also where several can be selected");
-        await Task.Delay(600); // or it is a double click
-        await Click(At("Number 1"));
-        await Click(At("Number 1"));
-        await ctx.ExpectSoonAsync("Opened 1", "gestures.tap: a double click should open a row");
-        ctx.ExpectText("Many 1");
-        Item("Number 2")?.AddToSelection();
+        ctx.Expect(Item("Number 1, Number 2") is null, "lists.selection: a section should be no row, only the rows in it");
+        await mouse.MoveAsync(At("Number 2"));
+        await mouse.DoubleClickAsync();
+        await ctx.ExpectSoonAsync("Opened 1", "gestures.tap: a double click should open a row, also when the app takes long over the first click");
+        ctx.ExpectText("Many 2");
+        Item("Number 1")?.AddToSelection();
         await ctx.ExpectSoonAsync("Many 1 2", "lists.selection: a row can be added to those selected");
         Item("Number 1")?.RemoveFromSelection();
         await ctx.ExpectSoonAsync("Many 2", "lists.selection: and one taken out");
