@@ -98,6 +98,7 @@ public sealed partial class TepWinUIRenderer
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
         _ratioBoxes.Remove(handle);
+        _listRows.Remove(handle);
         _tables.Remove(handle);
         CloseNativeView(handle);
     }
@@ -119,7 +120,7 @@ public sealed partial class TepWinUIRenderer
         {
             if (_elements.TryGetValue(childId, out var childEl))
             {
-                childElements.Add(childEl);
+                childElements.Add(AsListRow(childId, childEl));
             }
         }
 
@@ -1586,7 +1587,7 @@ public sealed partial class TepWinUIRenderer
                 if (!string.IsNullOrEmpty(node.AccessibilityValue)) AutomationProperties.SetItemStatus(fe, node.AccessibilityValue);
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
                 ApplyTint(fe, node.TintHex);
-                SyncDragAndDrop(node, fe);
+                if (node.ListRowIndex is null) SyncDragAndDrop(node, fe); // else the whole row, in StyleListRows
                 SyncClip(node.IsClipped, fe);
                 SetOptional(fe, AutomationProperties.HeadingLevelProperty, !node.IsHeading ? null
                     : node.HeadingLevel is >= 1 and <= 6 ? (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)node.HeadingLevel.Value

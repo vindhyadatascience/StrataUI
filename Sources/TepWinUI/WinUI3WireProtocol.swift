@@ -140,6 +140,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let acceptsDrop: Bool?
     /// One of the items that are dragged onto each other to change their order.
     public let isMovable: Bool?
+    /// A row of a `List(selection:)`: which one, for the list's selectionChanged, and whether it is selected.
+    public let listRowIndex: Int?
+    public let listRowIsSelected: Bool?
     /// .toggleStyle / .pickerStyle / .textFieldStyle / .listStyle names (automatic, switch, checkbox,
     /// button, menu, segmented, inline, plain, roundedBorder, inset, insetGrouped, grouped, sidebar).
     public let toggleStyle: String?
@@ -352,6 +355,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.dragPayload = p.dragPayload
         self.acceptsDrop = p.acceptsDrop
         self.isMovable = p.movableRow == nil ? nil : true
+        self.listRowIndex = p.listRowIndex
+        self.listRowIsSelected = p.listRowIsSelected
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }

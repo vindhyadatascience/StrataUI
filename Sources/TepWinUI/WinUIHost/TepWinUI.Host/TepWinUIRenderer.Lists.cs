@@ -15,24 +15,58 @@ public sealed partial class TepWinUIRenderer
     {
         if (_rowChromes.TryGetValue(button, out var chrome)) return chrome;
         chrome = new Grid();
-        chrome.Children.Add(new Border
-        {
-            Width = 3,
-            Height = 16,
-            CornerRadius = new CornerRadius(1.5),
-            Background = ThemeBrush("AccentFillColorDefaultBrush"),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(-9, 0, 0, 0), // in the row's leading padding
-            Visibility = Visibility.Collapsed,
-            IsHitTestVisible = false,
-        });
+        chrome.Children.Add(SelectionIndicator());
         var content = button.Content;
         button.Content = chrome;
         _rowChromes.Add(button, chrome);
         if (content is UIElement view) SetRowChromeContent(chrome, view);
         else if (content is string title) SetButtonTitle(button, title);
         return chrome;
+    }
+
+    internal static Border SelectionIndicator() => new()
+    {
+        Width = 3,
+        Height = 16,
+        CornerRadius = new CornerRadius(1.5),
+        Background = ThemeBrush("AccentFillColorDefaultBrush"),
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Center,
+        Margin = new Thickness(-9, 0, 0, 0), // in the row's leading padding
+        Visibility = Visibility.Collapsed,
+        IsHitTestVisible = false,
+    };
+
+    // The rows of selectable lists that are not buttons: what the list has as its child for them.
+    private readonly Dictionary<ulong, TepListRow> _listRows = new();
+
+    /// <summary>A button or link in a selectable list does by itself what a click on it does.</summary>
+    private bool WantsListRow(TepWinUIWidgetNode node)
+    {
+        if (node.ListRowIndex is null) return false;
+        var view = node;
+        while ((ListRowWrapperKinds.Contains(view.Kind) || IsPresentationKind(view.Kind)) && view.SafeChildren.Count > 0 &&
+            _store.Nodes.TryGetValue(view.SafeChildren[0], out var inner)) view = inner;
+        return view.Kind is not ("button" or "navigationLink");
+    }
+
+    private UIElement AsListRow(ulong handle, UIElement element)
+    {
+        var wants = _store.Nodes.TryGetValue(handle, out var node) && WantsListRow(node);
+        if (!_listRows.TryGetValue(handle, out var row))
+        {
+            if (!wants) return element;
+            _listRows[handle] = row = new TepListRow();
+        }
+        if (!wants)
+        {
+            row.View = null;
+            _listRows.Remove(handle);
+            return element;
+        }
+        if (!ReferenceEquals(row.View, element)) DetachFromParent(element);
+        row.View = element;
+        return row;
     }
 
     /// <summary>A button's plain title; in a row's button it goes beside the selection indicator.</summary>
@@ -188,7 +222,7 @@ public sealed partial class TepWinUIRenderer
                 ApplyListStyle(node, ListRowsOf(scroller));
                 HoldScroll(scroller, null, node.ScrollAnchorY);
             }
-            StyleListRows(node, depth: 0);
+            StyleListRows(node, node.Handle, depth: 0);
         }
     }
 
@@ -217,9 +251,15 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
-    private void StyleListRows(TepWinUIWidgetNode container, int depth)
+    private void StyleListRows(TepWinUIWidgetNode container, ulong list, int depth)
     {
         if (depth > 8) return;
+        // What a row is made of, or whether it can be selected, may be known only after it came.
+        if (container.SafeChildren.Any(h => _store.Nodes.TryGetValue(h, out var n) && WantsListRow(n) != _listRows.ContainsKey(h)))
+        {
+            OnChildrenChanged(container.Handle, []);
+            OnChildrenChanged(container.Handle, container.SafeChildren);
+        }
         // A sheet or alert attached to a row wraps it: the row is its first child, the rest is what it presents.
         IEnumerable<ulong> rows = IsPresentationKind(container.Kind) ? container.SafeChildren.Take(1) : container.SafeChildren;
         if (container is { Kind: "section", SectionHasHeaderView: true }) rows = rows.Skip(1); // its header row insets it
@@ -227,9 +267,27 @@ public sealed partial class TepWinUIRenderer
         {
             if (!_store.Nodes.TryGetValue(childHandle, out var child) ||
                 !_elements.TryGetValue(childHandle, out var element)) continue;
+            var isSelectable = _listRows.TryGetValue(childHandle, out var selectable);
+            if (child.ListRowIndex is not null && element is FrameworkElement dragged) SyncDragAndDrop(child, selectable ?? dragged);
+            if (isSelectable)
+            {
+                selectable!.Chosen = () =>
+                {
+                    if (_store.Nodes.TryGetValue(childHandle, out var now) && now.ListRowIndex is { } index) _events.SendSelectionChanged(list, index);
+                };
+                selectable.Show(child.ListRowIsSelected, !child.IsDisabled);
+                var insets = child.ListRowInsets ?? DefaultRowInsets;
+                var margin = selectable.Margin;
+                selectable.Padding = new Thickness(Math.Max(0, insets.Left - margin.Left), Math.Max(0, insets.Top - margin.Top),
+                    Math.Max(0, insets.Right - margin.Right), Math.Max(0, insets.Bottom - margin.Bottom));
+                if (element is FrameworkElement view) view.HorizontalAlignment = HorizontalAlignment.Stretch;
+                if (ContentElementOf(childHandle, element) is FrameworkElement content && !ReferenceEquals(content, element) && !child.FillMaxWidth)
+                    content.HorizontalAlignment = HorizontalAlignment.Left;
+                continue;
+            }
             if (ListRowWrapperKinds.Contains(child.Kind) || IsPresentationKind(child.Kind))
             {
-                StyleListRows(child, depth + 1);
+                StyleListRows(child, list, depth + 1);
                 continue;
             }
             if (element is not FrameworkElement row) continue;

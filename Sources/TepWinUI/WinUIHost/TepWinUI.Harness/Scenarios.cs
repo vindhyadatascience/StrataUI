@@ -1584,10 +1584,33 @@ public static class Scenarios
             await Task.Delay(500);
         }
 
-        await mouse.MoveAsync(At("Two"));
-        await mouse.LeftAsync(down: true);
-        await mouse.LeftAsync(down: false);
-        await ctx.ExpectSoonAsync("Chosen Two", "lists.move: a click should still choose a row that can be moved");
+        async Task Click(Windows.Foundation.Point at)
+        {
+            await mouse.MoveAsync(at);
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+        }
+        await Click(At("Two"));
+        await ctx.ExpectSoonAsync("Chosen Two", "lists.selection: a click should choose a row that can be moved");
+        await ctx.CaptureAsync("chosen");
+        await Click(At("Number 2", atEnd: false));
+        await ctx.ExpectSoonAsync("Many 2", "lists.selection: a row with a menu and a button in it should be chosen by a click beside them");
+        await Click(At("Info 1"));
+        await ctx.ExpectSoonAsync("Chosen info 1", "lists.selection: a button in a row should be pressed");
+        ctx.ExpectText("Many 2");
+        await Click(At("Two", atEnd: true));
+        await ctx.ExpectSoonAsync("Chosen Two", "lists.selection: a row should be chosen by a click at its empty end too");
+
+        // What a screen reader has: list items with a name that tell whether they are selected, and can be.
+        Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider? Item(string name) => ctx.TepElements().OfType<Grid>()
+            .Select(g => Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(g))
+            .Where(p => p?.GetName() == name).Select(p => p.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.SelectionItem))
+            .OfType<Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider>().FirstOrDefault();
+        ctx.Expect(Item("Two") is { IsSelected: true } && Item("Four") is { IsSelected: false }, "lists.selection: only the chosen row should say that it is selected");
+        Item("Four")?.Select();
+        await ctx.ExpectSoonAsync("Chosen Four", "lists.selection: a screen reader should be able to choose a row");
+        Item("Two")?.Select();
+        await ctx.ExpectSoonAsync("Chosen Two", "lists.selection: and another one after it");
         await Drag(At("One"), At("Three"));
         await ctx.ExpectSoonAsync("Tasks Two Three One Four", "lists.move: a row dropped on one further down should take its place");
         await Drag(At("Four", atEnd: true), At("Two", atEnd: true));
@@ -1597,6 +1620,9 @@ public static class Scenarios
         await Drag(At("Green", atEnd: true), At("Blue", atEnd: true));
         await ctx.ExpectSoonAsync("Notes Green Blue Red", "lists.move: a plain row should be dragged by its empty end too");
         ctx.ExpectText("Chosen Two");
+        await Drag(At("Right"), At("Left"));
+        await ctx.ExpectSoonAsync("Buttons Right Left", "lists.move: rows that are buttons should move too");
+        ctx.ExpectText("Chosen Two"); // a drag is no press
     }
 
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>
