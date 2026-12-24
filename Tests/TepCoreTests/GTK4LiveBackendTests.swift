@@ -5569,6 +5569,44 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Control-C copies, Return searches, and held keys are told")
+    func focusAndCommands() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let system = _Clipboard.system
+        _Clipboard.system = InMemoryClipboard()
+        defer { _Clipboard.system = system; _HeldModifierKeys.shared.keys = [] }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        var searches = 0
+        reconciler.mount(VStack {
+            Text(verbatim: "card").modifierKeyAlternate(.option) { Text(verbatim: "other") }.copyable(["copied"])
+            Text(verbatim: "content").searchable(text: .constant("")).onSubmit(of: .search) { searches += 1 }
+        })
+        await backend.withLiveTestWindow(width: 400, height: 400) {
+            @MainActor func settle() async {
+                for _ in 0..<8 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await settle()
+            let group = backend.liveWidgets.first { $0.value.properties.gestureKind == "keyPress" }?.key
+            let bar = backend.liveWidgets.first { $0.value.kind == .searchBar }?.key
+            guard let group, let bar else { Issue.record("no views"); return }
+            #expect(!backend.emitNativeKeyPress(for: group, keyval: 0x63))
+            #expect(backend.emitNativeKeyPress(for: group, keyval: 0x63, state: 4))
+            await _Clipboard.finishCopying()
+            #expect(_Clipboard.system.getString() == "copied")
+            backend.emitSearchSubmit(for: bar)
+            #expect(searches == 1)
+            backend.emitHeldModifiers(state: 8, around: group)
+            await settle()
+            #expect(backend.liveWidgets.values.contains { $0.properties.text == "other" })
+        }
+    }
+
     // Measured in SwiftUI on macOS 27.3.
     @Test("A view that fills leaves a Spacer only its least length")
     func spacerYields() async throws {

@@ -10,6 +10,8 @@ struct _InheritedStyles {
     var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
     var controlSize: ControlSize?
     var submitLabel: SubmitLabel?
+    var hidesFocusEffect: Bool?
+    var submitActions: [_SubmitAction]?
     var isTextSelectable: Bool?
     var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
     var scrollDisabled: Bool?

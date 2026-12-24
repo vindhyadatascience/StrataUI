@@ -520,6 +520,7 @@ public final class GTK4AppHost {
                     auxReconciler?.setDynamicTypeSize(dtSize)
                 }
                 let auxZoomBox = Unmanaged.passRetained(GTKWindowZoomBox(auxBackend))
+                GTK4AdwaitaBackend.watchModifierKeys(in: auxWin)
                 tepui_attach_capture_key_controller(auxWin, { raw, keyval, state in
                     guard let raw else { return 0 }
                     let box = Unmanaged<GTKWindowZoomBox>.fromOpaque(raw).takeUnretainedValue()
@@ -603,6 +604,7 @@ public final class GTK4AppHost {
             }
             let zoomBox = Unmanaged.passRetained(GTKWindowZoomBox(backend))
             if let window {
+                GTK4AdwaitaBackend.watchModifierKeys(in: window)
                 tepui_attach_capture_key_controller(window, { raw, keyval, state in
                     guard let raw else { return 0 }
                     let box = Unmanaged<GTKWindowZoomBox>.fromOpaque(raw).takeUnretainedValue()

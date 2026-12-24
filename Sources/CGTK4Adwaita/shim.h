@@ -4817,6 +4817,50 @@ static inline gboolean tepui_on_key_pressed(
     return FALSE;
 }
 
+/// For tests: presses Return in an entry.
+static inline void tepui_entry_emit_activate(GtkWidget *entry) {
+    if (entry) g_signal_emit_by_name(G_OBJECT(entry), "activate");
+}
+
+/// For tests: the window of a widget.
+static inline GtkWidget *tepui_widget_root(GtkWidget *w) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    return root ? GTK_WIDGET(root) : NULL;
+}
+
+/// For tests: holds these modifier keys in a window.
+static inline void tepui_window_emit_modifiers(GtkWidget *w, guint state) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    GObject *ctrl = root ? (GObject *)g_object_get_data(G_OBJECT(root), "tepui-modifiers") : NULL;
+    gboolean handled = FALSE;
+    if (ctrl) g_signal_emit_by_name(ctrl, "modifiers", (GdkModifierType)state, &handled);
+}
+
+typedef void (*tepui_modifiers_fn)(guint state);
+
+static inline gboolean tepui_on_modifiers(GtkEventControllerKey *ctrl, GdkModifierType state, gpointer user_data) {
+    (void)ctrl;
+    ((tepui_modifiers_fn)user_data)((guint)state);
+    return FALSE;
+}
+
+static inline void tepui_on_window_active(GObject *window, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    // Keys that are let go while another window has the keyboard aren't told.
+    if (!gtk_window_is_active(GTK_WINDOW(window))) ((tepui_modifiers_fn)user_data)(0);
+}
+
+/// Tells which modifier keys are held in a window, whenever that changes.
+static inline void tepui_window_watch_modifiers(GtkWidget *window, tepui_modifiers_fn fn) {
+    if (!window || g_object_get_data(G_OBJECT(window), "tepui-modifiers")) return;
+    GtkEventController *ctrl = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(ctrl, GTK_PHASE_CAPTURE);
+    g_signal_connect(ctrl, "modifiers", G_CALLBACK(tepui_on_modifiers), (gpointer)fn);
+    g_signal_connect(window, "notify::is-active", G_CALLBACK(tepui_on_window_active), (gpointer)fn);
+    gtk_widget_add_controller(window, ctrl);
+    g_object_set_data(G_OBJECT(window), "tepui-modifiers", ctrl);
+}
+
 static inline void tepui_detach_key_controller(GtkWidget *w) {
     if (!w) return;
     GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-key-ctrl");

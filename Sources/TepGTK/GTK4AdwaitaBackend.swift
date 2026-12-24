@@ -3801,6 +3801,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let ptr = nativePointers[handle] else { return false }
         return tepui_simulate_key_press(ptr, keyval, state) != 0
     }
+
+    /// Presses Return in a search field.
+    func emitSearchSubmit(for handle: WidgetHandle) { tepui_entry_emit_activate(searchBarEntries[handle]) }
+
+    /// Holds these modifier keys in the window of a widget.
+    func emitHeldModifiers(state: UInt32, around handle: WidgetHandle) {
+        guard let ptr = nativePointers[handle] else { return }
+        if let root = tepui_widget_root(ptr) { Self.watchModifierKeys(in: root) }
+        tepui_window_emit_modifiers(ptr, state)
+    }
     #endif
 
     // MARK: - Signal Handlers
@@ -4005,6 +4015,22 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return dropHandlers[handle]?([payload]) ?? false
     }
 
+    static func modifiers(ofState state: UInt32) -> EventModifiers {
+        var mods: EventModifiers = []
+        if (state & 1) != 0 { mods.insert(.shift) }
+        if (state & 4) != 0 { mods.insert(.control); mods.insert(.command) }
+        if (state & 8) != 0 { mods.insert(.option) }
+        return mods
+    }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    static func watchModifierKeys(in window: UnsafeMutablePointer<GtkWidget>) {
+        tepui_window_watch_modifiers(window) { state in
+            MainActor.assumeIsolated { _HeldModifierKeys.shared.keys = GTK4AdwaitaBackend.modifiers(ofState: state) }
+        }
+    }
+    #endif
+
     private func handleNativeKeyPress(_ handle: WidgetHandle, keyval: UInt32, state: UInt32) -> Bool {
         guard !isApplyingProperties else { return false }
         if liveWidgets[handle]?.kind == .table {
@@ -4034,11 +4060,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return false
             }
         }
-        var mods: EventModifiers = []
-        if (state & 1) != 0 { mods.insert(.shift) }
-        if (state & 4) != 0 { mods.insert(.control); mods.insert(.command) }
-        if (state & 8) != 0 { mods.insert(.option) }
-        let event = KeyPressEvent(key: key, characters: chars, modifiers: mods)
+        let event = KeyPressEvent(key: key, characters: chars, modifiers: Self.modifiers(ofState: state))
         return handler(event) == .handled
     }
 
@@ -5083,6 +5105,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         searchBarEntries[handle] = entry
         searchBarContentBoxes[handle] = contentBox
+        if let ctx = callbackContexts[handle] {
+            _ = tepui_connect_entry_activate(entry, { raw in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { box.backend?.handleNativeClick(box.handle) }
+            }, Unmanaged.passUnretained(ctx).toOpaque())
+        }
     }
 
     private func ensureToolbarStructure(for handle: WidgetHandle, toolbarView: UnsafeMutablePointer<GtkWidget>) {

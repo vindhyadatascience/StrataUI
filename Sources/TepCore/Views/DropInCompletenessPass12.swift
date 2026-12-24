@@ -659,6 +659,8 @@ public final class NSItemProvider: @unchecked Sendable {
         self.init(item: object, data: Data(object.utf8), types: [UTType.utf8PlainText.identifier, UTType.plainText.identifier])
     }
 
+    nonisolated public convenience init(object: NSString) { self.init(object: String(describing: object)) }
+
     nonisolated public convenience init?(contentsOf fileURL: URL?) {
         guard let fileURL else { return nil }
         self.init(item: fileURL, data: try? Data(contentsOf: fileURL), types: [UTType.fileURL.identifier, UTType.url.identifier])

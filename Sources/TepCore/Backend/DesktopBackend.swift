@@ -97,6 +97,7 @@ public struct EventModifiers: OptionSet, Equatable, Hashable, Sendable {
     public static let control = EventModifiers(rawValue: 1 << 1)
     public static let option = EventModifiers(rawValue: 1 << 2)
     public static let command = EventModifiers(rawValue: 1 << 3)
+    public static let all: EventModifiers = [.shift, .control, .option, .command]
 }
 
 /// Equatable snapshot of a widget's visual and semantic properties.

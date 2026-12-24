@@ -1034,7 +1034,6 @@ public struct ModifierContext {
         public var isDisabled: Bool?
         public var isFocused: Bool?
         public var focusChanged: (@MainActor (Bool) -> Void)?
-        public var onSubmit: (@MainActor () -> Void)?
         public var isBold: Bool?
         public var isItalic: Bool?
         public var isMonospacedDigit: Bool?

@@ -645,7 +645,7 @@ public struct TextField<Label: View>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .textField, properties: props),
-            action: modifiers.onSubmit,
+            action: environment.submitAction(for: .text),
             textChanged: { newValue in
                 binding.wrappedValue = newValue
             },

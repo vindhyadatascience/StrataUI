@@ -42,6 +42,7 @@ struct Screens: View {
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
         case "spacers": SpacersScreen()
+        case "commands": CommandsScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -973,6 +974,43 @@ private struct LockedScreen: View {
             .scrollDisabled(isLocked)
         }
         .alert(item: $problem) { Alert(title: Text("Broken " + $0.id)) }
+    }
+}
+
+/// Focus that a view prefers, copy and paste with a keyboard, and what is submitted.
+private struct CommandsScreen: View {
+    @Namespace private var scope
+    @Environment(\.resetFocus) private var resetFocus
+    @FocusState private var isCardFocused: Bool
+    @FocusState private var isSearching: Bool
+    @State private var first = ""
+    @State private var second = ""
+    @State private var query = ""
+    @State private var pasted = "nothing"
+    @State private var submitted = 0
+    @State private var searches = 0
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("pasted \(pasted), submitted \(submitted), searched \(searches)")
+            Text("search \(isSearching ? "on" : "off")")
+            TextField("first", text: $first)
+            TextField("second", text: $second).prefersDefaultFocus(in: scope)
+            HStack {
+                Button("Reset") { resetFocus(in: scope) }
+                Button("Card") { isCardFocused = true }
+                Button("Find") { isSearching = true }
+            }
+            Text("a card")
+                .padding(12)
+                .focused($isCardFocused)
+                .copyable(["from the card"])
+                .pasteDestination(for: String.self) { pasted = $0.joined() }
+            Text("found").searchable(text: $query)
+        }
+        .searchFocused($isSearching)
+        .onSubmit { submitted += 1 }
+        .onSubmit(of: .search) { searches += 1 }
     }
 }
 

@@ -275,6 +275,8 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
 
     let content: Content
     let action: @MainActor (KeyPressEvent) -> KeyPressResult
+    /// Copy, cut and paste: a text field inside gets the keys first.
+    var isEditCommand = false
 
     func _reconcile(
         into node: ViewNode,
@@ -284,6 +286,7 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.gestureKind = "keyPress"
+        if isEditCommand { props.subtitle = "editCommand" }
         modifiers.applying(to: &props, environment: environment)
 
         let keyAction = action

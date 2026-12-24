@@ -158,6 +158,8 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -4022,9 +4024,9 @@ private fun TepGroupNode(
                 onClick = {},
                 onLongClick = { bridge.onLongPress(handle) },
             )
-            node.gestureKind == "keyPress" -> modifier
-                .then(if (node.tracksFocus) Modifier else Modifier.focusable())
-                .onPreviewKeyEvent { keyEvent ->
+            node.gestureKind == "keyPress" -> {
+                val onKey = { keyEvent: KeyEvent ->
+                    var handled = false
                     if (keyEvent.type == KeyEventType.KeyDown) {
                         val wireKey = mapComposeKeyToWireName(keyEvent.key)
                         if (wireKey != null) {
@@ -4035,11 +4037,16 @@ private fun TepGroupNode(
                             if (keyEvent.isMetaPressed) mods = mods or (1 shl 3)
                             store.keyWasHandled = false
                             bridge.onKeyPress(handle, wireKey, mods)
-                            return@onPreviewKeyEvent store.keyWasHandled
+                            handled = store.keyWasHandled
                         }
                     }
-                    false
+                    handled
                 }
+                modifier
+                    .then(if (node.tracksFocus) Modifier else Modifier.focusable())
+                    // A text field inside copies and pastes its own text first.
+                    .then(if (node.subtitle == "editCommand") Modifier.onKeyEvent(onKey) else Modifier.onPreviewKeyEvent(onKey))
+            }
             else -> modifier
         }
         // A double tap inside waits for the second tap, and hands a single one to the tap around it.
