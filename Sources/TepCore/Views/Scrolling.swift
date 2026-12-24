@@ -209,7 +209,7 @@ struct _ScrollPositionView<Content: View, Position: Equatable>: _BuiltinView {
         if case .point(let point) = target {
             scroll(to: point, targets, reconciler, node)
         } else {
-            reconciler.scroll(to: target, anchor: anchor, in: node)
+            reconciler.scroll(to: target, anchor: reconciler.transaction.scrollTargetAnchor ?? anchor, in: node)
         }
     }
 

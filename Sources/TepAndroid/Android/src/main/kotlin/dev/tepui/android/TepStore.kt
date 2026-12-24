@@ -120,6 +120,7 @@ data class TepWidgetNode(
     val isTextSelectable: Boolean = false,
     val interactiveDismissDisabled: Boolean = false,
     val scrollDismissesKeyboard: String? = null,
+    val scrollAnchors: TepScrollAnchors = TepScrollAnchors(),
     val scrollDisabled: Boolean = false,
     val textContentType: String? = null,
     val listRowBackground: TepColor? = null,
@@ -174,8 +175,6 @@ data class TepWidgetNode(
     val textAlignment: String? = null,
     val scrollAxes: String? = null,
     /** Where the scroll view starts and stays, 0 to 1, until someone scrolls away. */
-    val scrollAnchorX: Double? = null,
-    val scrollAnchorY: Double? = null,
     val fontSizeSp: Float? = null,
     val fontTextStyle: String? = null,
     val fontWeightName: String? = null,
@@ -610,6 +609,7 @@ class TepStore {
             isTextSelectable = obj.optBoolean("isTextSelectable", false),
             interactiveDismissDisabled = obj.optBoolean("interactiveDismissDisabled", false),
             scrollDismissesKeyboard = obj.optStringOrNull("scrollDismissesKeyboard"),
+            scrollAnchors = TepScrollAnchors(obj),
             scrollDisabled = obj.optBoolean("scrollDisabled", false),
             textContentType = obj.optStringOrNull("textContentType"),
             listRowInsets = obj.optJSONObject("listRowInsets")?.let {
@@ -670,8 +670,6 @@ class TepStore {
             alignment = obj.optStringOrNull("alignment"),
             textAlignment = obj.optStringOrNull("textAlignment"),
             scrollAxes = obj.optStringOrNull("scrollAxes"),
-            scrollAnchorX = if (obj.has("scrollAnchorX")) obj.getDouble("scrollAnchorX") else null,
-            scrollAnchorY = if (obj.has("scrollAnchorY")) obj.getDouble("scrollAnchorY") else null,
             fontSizeSp = if (obj.has("fontSize")) obj.optDouble("fontSize").toFloat() else null,
             fontTextStyle = obj.optStringOrNull("fontTextStyle"),
             fontWeightName = obj.optStringOrNull("fontWeight"),
@@ -905,3 +903,19 @@ class TepStore {
 
 internal fun JSONObject.optStringOrNull(key: String): String? =
     if (has(key) && !isNull(key)) optString(key) else null
+
+/** Where a scroll view starts, where it stays as sizes change, and where content is that is smaller; from 0 to 1. */
+data class TepScrollAnchors(
+    val startX: Double? = null, val startY: Double? = null,
+    val heldX: Double? = null, val heldY: Double? = null,
+    val alignX: Double? = null, val alignY: Double? = null,
+) {
+    constructor(obj: JSONObject) : this(
+        obj.place("scrollAnchorX"), obj.place("scrollAnchorY"), obj.place("scrollSizeAnchorX"), obj.place("scrollSizeAnchorY"),
+        obj.place("scrollAlignmentX"), obj.place("scrollAlignmentY"),
+    )
+
+    private companion object {
+        fun JSONObject.place(name: String): Double? = if (has(name)) getDouble(name) else null
+    }
+}

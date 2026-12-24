@@ -179,6 +179,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let scrollAxes: String?
     public let scrollAnchorX: Double?
     public let scrollAnchorY: Double?
+    public let scrollSizeAnchorX: Double?
+    public let scrollSizeAnchorY: Double?
+    public let scrollAlignmentX: Double?
+    public let scrollAlignmentY: Double?
     public let fontSize: Double?
     public let fontTextStyle: String?
     public let fontWeight: String?
@@ -437,6 +441,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.textAlignment = p.textAlignment?.rawValue
         self.scrollAnchorX = p.scrollAnchor.map { Double($0.x) }
         self.scrollAnchorY = p.scrollAnchor.map { Double($0.y) }
+        self.scrollSizeAnchorX = p.scrollSizeAnchor.map { Double($0.x) }
+        self.scrollSizeAnchorY = p.scrollSizeAnchor.map { Double($0.y) }
+        self.scrollAlignmentX = p.scrollAlignment.map { Double($0.x) }
+        self.scrollAlignmentY = p.scrollAlignment.map { Double($0.y) }
         if let axes = p.scrollAxes {
             if axes.contains(.horizontal) && axes.contains(.vertical) {
                 self.scrollAxes = "both"

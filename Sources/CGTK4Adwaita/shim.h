@@ -486,6 +486,7 @@ static inline void tepui_scrolled_window_hide_bars(GtkWidget *w, gboolean hidden
 
 typedef struct {
     double at;       // 0 to 1; negative: none
+    double start;    // negative: it has started
     gboolean is_there;
 } tepui_scroll_hold;
 
@@ -496,24 +497,35 @@ static inline double tepui_scroll_hold_value(GtkAdjustment *adj, tepui_scroll_ho
 
 static inline void tepui_on_scroll_range_changed(GtkAdjustment *adj, gpointer data) {
     tepui_scroll_hold *hold = (tepui_scroll_hold *)data;
+    double range = gtk_adjustment_get_upper(adj) - gtk_adjustment_get_page_size(adj) - gtk_adjustment_get_lower(adj);
+    if (hold->start >= 0) {
+        if (gtk_adjustment_get_page_size(adj) <= 1) return; // not laid out yet
+        double place = gtk_adjustment_get_lower(adj) + MAX(range, 0) * hold->start;
+        hold->start = -1;
+        hold->is_there = ABS(place - tepui_scroll_hold_value(adj, hold)) < 2;
+        gtk_adjustment_set_value(adj, place);
+        return;
+    }
     if (hold->at >= 0 && hold->is_there) gtk_adjustment_set_value(adj, tepui_scroll_hold_value(adj, hold));
 }
 
 static inline void tepui_on_scroll_value_changed(GtkAdjustment *adj, gpointer data) {
     tepui_scroll_hold *hold = (tepui_scroll_hold *)data;
+    if (hold->start >= 0) return;
     double distance = gtk_adjustment_get_value(adj) - tepui_scroll_hold_value(adj, hold);
     hold->is_there = distance < 2 && distance > -2;
 }
 
-/// Where the scrolling starts, and stays as the content or the view changes size, until someone
-/// scrolls away from there. A negative `at` turns it off.
-static inline void tepui_adjustment_hold(GtkAdjustment *adj, double at) {
+/// Where the scrolling stays as the content or the view changes size, until someone scrolls away from
+/// there. A negative `at` turns it off. It starts there too, unless `start` is another place.
+static inline void tepui_adjustment_hold(GtkAdjustment *adj, double at, double start) {
     if (!adj) return;
     tepui_scroll_hold *hold = (tepui_scroll_hold *)g_object_get_data(G_OBJECT(adj), "tepui-scroll-hold");
     if (!hold) {
         if (at < 0) return;
         hold = g_new0(tepui_scroll_hold, 1);
         hold->is_there = TRUE;
+        hold->start = start == at ? -1 : start;
         g_object_set_data_full(G_OBJECT(adj), "tepui-scroll-hold", hold, g_free);
         g_signal_connect(adj, "changed", G_CALLBACK(tepui_on_scroll_range_changed), hold);
         g_signal_connect(adj, "value-changed", G_CALLBACK(tepui_on_scroll_value_changed), hold);
@@ -523,10 +535,10 @@ static inline void tepui_adjustment_hold(GtkAdjustment *adj, double at) {
     tepui_on_scroll_range_changed(adj, hold);
 }
 
-static inline void tepui_scrolled_window_hold(GtkWidget *w, double x, double y) {
+static inline void tepui_scrolled_window_hold(GtkWidget *w, double x, double y, double start_x, double start_y) {
     if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return;
-    tepui_adjustment_hold(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(w)), x);
-    tepui_adjustment_hold(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)), y);
+    tepui_adjustment_hold(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(w)), x, start_x);
+    tepui_adjustment_hold(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)), y, start_y);
 }
 
 typedef struct {

@@ -337,6 +337,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// `.defaultScrollAnchor(_:)`: where a scroll view starts, and stays as its content or its own
         /// size changes, until someone scrolls away from there.
         public var scrollAnchor: UnitPoint?
+        /// Where it stays instead once it has started, if that is another place.
+        public var scrollSizeAnchor: UnitPoint?
+        /// Where content is that is smaller than its scroll view, along the axes that scroll.
+        public var scrollAlignment: UnitPoint?
         /// Where a scroll view stops: "paging", or "aligned" to the views in a stack with `isScrollTargetLayout`.
         public var scrollSnap: String?
         public var isScrollTargetLayout: Bool?

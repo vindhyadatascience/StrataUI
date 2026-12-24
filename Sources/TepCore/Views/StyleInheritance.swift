@@ -15,7 +15,7 @@ struct _InheritedStyles {
     var isTextSelectable: Bool?
     var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
     var scrollDisabled: Bool?
-    var scrollAnchor: UnitPoint?
+    var scrollAnchors = _ScrollAnchors()
     var scrollSnap: String?
     var textContentType: String?
     var toggleStyleName: String?
@@ -125,7 +125,7 @@ extension EnvironmentValues {
         if let value = own.isTextSelectable { inheritedStyles.isTextSelectable = value }
         if let value = own.scrollDismissesKeyboard { inheritedStyles.scrollDismissesKeyboard = value }
         if let value = own.scrollDisabled { inheritedStyles.scrollDisabled = value }
-        if let value = own.scrollAnchor { inheritedStyles.scrollAnchor = value }
+        if own.scrollAnchor != nil || own.scrollAnchorRoles != nil { inheritedStyles.scrollAnchors.apply(own) }
         if let value = own.scrollSnap { inheritedStyles.scrollSnap = value }
         if let value = own.textContentType { inheritedStyles.textContentType = value }
         if let value = own.controlSize { inheritedStyles.controlSize = value }

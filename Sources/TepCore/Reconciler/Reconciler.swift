@@ -1161,6 +1161,7 @@ public struct ModifierContext {
         public var scrollIndicatorsHidden: Bool?
         public var scrollDisabled: Bool?
         var scrollAnchor: UnitPoint??
+        var scrollAnchorRoles: [ScrollAnchorRole: UnitPoint?]?
         var scrollSnap: String??
         var blendMode: String?
         var isScrollTargetLayout: Bool?

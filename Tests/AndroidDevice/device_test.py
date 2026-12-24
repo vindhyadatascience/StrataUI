@@ -433,6 +433,18 @@ def screens():
     tap("Say more")
     expect("a list stays at its anchor", "message 100")
 
+    show("anchors", "line 0")
+    check("content smaller than its scroll view is where it is aligned", bounds(find("line 1"))[1] > bounds(find("Add lines"))[3] + 600)
+    tap("Add lines")
+    time.sleep(1)
+    check("a scroll view follows its end from there", find("line 61") is not None and find("line 0", seconds=1) is None)
+    tap("Another")
+    time.sleep(1)
+    check("a scroll view starts at the top without an anchor for that", find("other 0") is not None and find("other 61", seconds=1) is None)
+    tap("Add lines")
+    time.sleep(1)
+    check("and stays there as it grows", find("other 0") is not None and find("other 121", seconds=1) is None)
+
     show("columns", "Plants")
     check("a split view starts with the sidebar on a phone", find("this is .*", seconds=1) is None)
     tap("Fern")

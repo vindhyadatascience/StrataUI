@@ -2027,6 +2027,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if allowV && childDesc.properties.frame?.maxHeight != .infinity && !expandsVertically(childHandle) {
                     tepui_widget_set_align(childPtr, -1, 1)
                 }
+                if let alignment = descriptor.properties.scrollAlignment {
+                    func code(_ place: CGFloat) -> Int32 { place < 0.25 ? 1 : place > 0.75 ? 3 : 2 }
+                    tepui_widget_set_align(childPtr, allowH ? code(alignment.x) : -1, allowV && !expandsVertically(childHandle) ? code(alignment.y) : -1)
+                }
                 if allowH {
                     refreshHorizontalScrollLabelsRecursively(under: childHandle)
                 }
@@ -4485,6 +4489,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case "last": return Array(children.suffix(1))
         default: return children
         }
+    }
+
+    private func holdScroll(of ptr: UnsafeMutablePointer<GtkWidget>, _ properties: WidgetProperties) {
+        let start = properties.scrollAnchor, held = properties.scrollSizeAnchor ?? start
+        guard let held else { return tepui_scrolled_window_hold(ptr, -1, -1, -1, -1) }
+        tepui_scrolled_window_hold(ptr, Double(held.x), Double(held.y), Double(start?.x ?? 0), Double(start?.y ?? 0))
     }
 
     /// Whether this is the group around a view that takes a fixed ratio of what it is offered.
@@ -7141,7 +7151,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             tepui_scrolled_window_hide_bars(ptr, props.scrollIndicatorsHidden == true ? 1 : 0)
             tepui_scrolled_window_snap(ptr, props.scrollSnap == "paging" ? 1 : props.scrollSnap == "aligned" ? 2 : 0)
-            tepui_scrolled_window_hold(ptr, props.scrollAnchor.map { Double($0.x) } ?? -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
+            holdScroll(of: ptr, props)
         case .menu:
             let hasCustomLabel = (props.title ?? "").isEmpty && (childMap[handle]?.count ?? 0) >= 2
             if !hasCustomLabel {
@@ -7162,7 +7172,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         case .list:
             tepui_scrolled_window_hide_bars(ptr, props.scrollIndicatorsHidden == true ? 1 : 0)
-            tepui_scrolled_window_hold(ptr, -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
+            holdScroll(of: ptr, props)
             let listPtr = tepui_list_box_unwrap(ptr) ?? ptr
             setCSSClass("tepui-alternating", props.alternatesRows == true, on: ptr)
             let styleName = props.listStyleName

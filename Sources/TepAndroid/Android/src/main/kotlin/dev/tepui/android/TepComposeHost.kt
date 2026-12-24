@@ -116,6 +116,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
@@ -479,15 +480,25 @@ internal class TepScrollHold {
     var max = -1
 }
 
-/** Keeps a scroll view at [anchor] as its content or its own size changes, until someone scrolls away. */
+/**
+ * Starts a scroll view at [start], and keeps it at [held], or else where it started, as its content or its own size
+ * changes, until someone scrolls away.
+ */
 @Composable
-private fun TepHoldScroll(state: ScrollState, anchor: Double?, hold: TepScrollHold) {
-    if (anchor == null) return
+private fun TepHoldScroll(state: ScrollState, start: Double?, held: Double?, hold: TepScrollHold) {
+    val anchor = held ?: start ?: return
     LaunchedEffect(state, anchor) {
         snapshotFlow { state.value to state.maxValue }.collect { (value, max) ->
             if (max == Int.MAX_VALUE) return@collect // not laid out yet
             val target = kotlin.math.round(max * anchor).toInt()
             if (max != hold.max) {
+                if (hold.max == -1 && held != null) {
+                    val first = kotlin.math.round(max * (start ?: 0.0)).toInt()
+                    hold.max = max
+                    hold.isAtAnchor = kotlin.math.abs(first - target) <= 2
+                    state.scrollTo(first)
+                    return@collect
+                }
                 hold.max = max
                 if (hold.isAtAnchor) state.scrollTo(target)
             } else {
@@ -504,10 +515,27 @@ internal class TepListHold {
     var size: Pair<Int, Int>? = null
 }
 
+/** [size] is how many rows the list has, and its height. */
+private suspend fun tepScrollToAnchor(state: LazyListState, anchor: Double, size: Pair<Int, Int>) {
+    val row = kotlin.math.round((size.first - 1) * anchor).toInt()
+    try {
+        state.scrollToItem(row)
+        val shown = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row }
+        if (anchor >= 1) {
+            state.scrollBy(shown?.size?.toFloat() ?: 0f)
+        } else if (anchor > 0 && shown != null) {
+            state.scrollBy(shown.offset - ((size.second - shown.size) * anchor).toFloat())
+        }
+    } catch (_: CancellationException) {
+        // Someone's finger is on it.
+        currentCoroutineContext().ensureActive()
+    }
+}
+
 /** As [TepHoldScroll], for a list. */
 @Composable
-private fun TepHoldList(state: LazyListState, anchor: Double?, hold: TepListHold) {
-    if (anchor == null) return
+private fun TepHoldList(state: LazyListState, start: Double?, held: Double?, hold: TepListHold) {
+    val anchor = held ?: start ?: return
     LaunchedEffect(state, anchor) {
         snapshotFlow {
             val info = state.layoutInfo
@@ -515,25 +543,20 @@ private fun TepHoldList(state: LazyListState, anchor: Double?, hold: TepListHold
             Triple(place, info.totalItemsCount to info.viewportSize.height, state.canScrollForward to state.canScrollBackward)
         }.collect { (place, size, more) ->
             if (size.first == 0 || size.second == 0) return@collect
+            if (hold.size == null && held != null) {
+                if (start != null && start > 0) tepScrollToAnchor(state, start, size)
+                hold.size = size
+                hold.place = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+                hold.isAtAnchor = if (anchor >= 1) !state.canScrollForward else if (anchor <= 0) !state.canScrollBackward else false
+                return@collect
+            }
             val isUnmoved = place == hold.place
             val isThere = if (anchor >= 1) !more.first else if (anchor <= 0) !more.second else isUnmoved
             val isResized = size != hold.size
             hold.size = size
             // A row that grows moves the end away without moving the list.
             if (hold.isAtAnchor && !isThere && (isResized || isUnmoved)) {
-                val row = kotlin.math.round((size.first - 1) * anchor).toInt()
-                try {
-                    state.scrollToItem(row)
-                    val shown = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row }
-                    if (anchor >= 1) {
-                        state.scrollBy(shown?.size?.toFloat() ?: 0f)
-                    } else if (anchor > 0 && shown != null) {
-                        state.scrollBy(shown.offset - ((size.second - shown.size) * anchor).toFloat())
-                    }
-                } catch (_: CancellationException) {
-                    // Someone's finger is on it.
-                    currentCoroutineContext().ensureActive()
-                }
+                tepScrollToAnchor(state, anchor, size)
                 hold.place = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
             } else if (!isResized || isThere) {
                 hold.isAtAnchor = isThere
@@ -2265,12 +2288,14 @@ internal fun TepRenderNode(
                     bridge.onSizeChanged(handle, (viewport.value.width / density).toDouble(), (viewport.value.height / density).toDouble())
                 }
             }
+            // Else it is only as high as what is in it, where nothing asks for more.
+            val scrollModifier = if ((node.scrollAnchors.alignY ?: 0.0) > 0) baseModifier.fillMaxHeight() else baseModifier
             val snapTargets = remember { TepSnapTargets() }
             CompositionLocalProvider(LocalTepScrollViewport provides viewport, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }) {
             when (node.scrollAxes) {
             "horizontal" -> {
                 val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
-                TepHoldScroll(hScroll, node.scrollAnchorX, store.kept(handle, "horizontalAnchor") { TepScrollHold() })
+                TepHoldScroll(hScroll, node.scrollAnchors.startX, node.scrollAnchors.heldX, store.kept(handle, "horizontalAnchor") { TepScrollHold() })
                 val scrollBoxMod = if (node.widthDp == null && !node.fixedSizeHorizontal) {
                     baseModifier.fillMaxWidth()
                 } else {
@@ -2279,6 +2304,7 @@ internal fun TepRenderNode(
                 Box(modifier = scrollBoxMod) {
                     Row(
                         modifier = Modifier
+                            .align(BiasAlignment((node.scrollAnchors.alignX ?: 0.0).toFloat() * 2 - 1, -1f))
                             .unboundedWidthToContent()
                             .horizontalScroll(hScroll, enabled = !node.scrollDisabled, flingBehavior = tepSnapFling(node, hScroll, false, snapTargets, store))
                             .onPlaced { snapTargets.content = it }
@@ -2296,12 +2322,13 @@ internal fun TepRenderNode(
             }
             "both" -> {
                 val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
-                TepHoldScroll(vScroll, node.scrollAnchorY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
+                TepHoldScroll(vScroll, node.scrollAnchors.startY, node.scrollAnchors.heldY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
                 val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
-                TepHoldScroll(hScroll, node.scrollAnchorX, store.kept(handle, "horizontalAnchor") { TepScrollHold() })
-                Box(modifier = baseModifier) {
+                TepHoldScroll(hScroll, node.scrollAnchors.startX, node.scrollAnchors.heldX, store.kept(handle, "horizontalAnchor") { TepScrollHold() })
+                Box(modifier = scrollModifier) {
                     Box(
                         modifier = Modifier
+                            .align(BiasAlignment((node.scrollAnchors.alignX ?: 0.0).toFloat() * 2 - 1, (node.scrollAnchors.alignY ?: 0.0).toFloat() * 2 - 1))
                             .unboundedHeightToContent().verticalScroll(vScroll, enabled = !node.scrollDisabled)
                             .unboundedWidthToContent().horizontalScroll(hScroll, enabled = !node.scrollDisabled)
                             .onPlaced { snapTargets.content = it }
@@ -2329,11 +2356,12 @@ internal fun TepRenderNode(
             }
             else -> {
                 val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
-                TepHoldScroll(vScroll, node.scrollAnchorY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
-                Box(modifier = baseModifier) {
+                TepHoldScroll(vScroll, node.scrollAnchors.startY, node.scrollAnchors.heldY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
+                Box(modifier = scrollModifier) {
                     CompositionLocalProvider(LocalTepInVerticalScroll provides true, LocalTepPins provides remember(vScroll) { TepPins(vScroll, true, snapTargets) }) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().unboundedHeightToContent()
+                            modifier = Modifier.align(BiasAlignment(-1f, (node.scrollAnchors.alignY ?: 0.0).toFloat() * 2 - 1))
+                                .fillMaxWidth().unboundedHeightToContent()
                                 .verticalScroll(vScroll, enabled = !node.scrollDisabled, flingBehavior = tepSnapFling(node, vScroll, true, snapTargets, store))
                                 .onPlaced { snapTargets.content = it },
                         ) {
@@ -2355,7 +2383,7 @@ internal fun TepRenderNode(
             val listState = store.kept(handle, "list") { LazyListState() }
             val viewport = remember { mutableStateOf(IntSize.Zero) }
             TepRevealRow(listState, node, store)
-            TepHoldList(listState, node.scrollAnchorY, store.kept(handle, "listAnchor") { TepListHold() })
+            TepHoldList(listState, node.scrollAnchors.startY, node.scrollAnchors.heldY, store.kept(handle, "listAnchor") { TepListHold() })
             val hasSections = node.children.any { store.nodes[it]?.kind == "section" }
             val listColor = if (node.hidesScrollBackground) Color.Transparent else colorScheme.surfaceContainerLow
             val listContent: @Composable (Modifier) -> Unit = { listMod ->

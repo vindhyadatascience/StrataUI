@@ -3001,6 +3001,52 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a scroll view can start at one place, follow its end, and align what is small")
+    func scrollAnchorRoles() async throws {
+        struct Chat: View {
+            @State private var count = 2
+            var body: some View {
+                VStack(spacing: 0) {
+                    Button("Add") { count += 30 }
+                    ScrollView { VStack(spacing: 0) { ForEach(0..<count, id: \.self) { Text("Message \($0)").frame(height: 20) } }.background(Color(red: 1, green: 0, blue: 0)) }
+                        .defaultScrollAnchor(.bottom, for: .sizeChanges).defaultScrollAnchor(.bottom, for: .alignment)
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        for isLong in [false, true] {
+            let reconciler = Reconciler(backend: backend)
+            defer { reconciler.unmount() }
+            reconciler.mount(Chat())
+            let root = try #require(backend.currentRoot)
+            let add = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .button })
+            if isLong {
+                backend.emitNativeClick(for: add)
+                reconciler.flushIfNeeded()
+            }
+            let scroll = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .scrollView })
+            func settle() async {
+                for _ in 0..<15 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
+            }
+            await backend.withLiveTestWindow(width: 320, height: 300) {
+                await settle()
+                #expect(backend.liveScrollOffset(for: scroll) == 0, "starts at the top")
+                // The scroll view is about 260 high, and two messages 40.
+                @MainActor func isRed(_ y: Double) -> Bool { (0..<20).contains { backend.liveColor(of: scroll, x: 0.4 + Double($0) / 100, y: y) == 0xFF0000 } }
+                #expect(isRed(0.98) && isRed(0.1) == isLong, "what is small is at the bottom")
+                backend.emitNativeClick(for: add)
+                reconciler.flushIfNeeded()
+                await settle()
+                let end = backend.liveScrollOffset(for: scroll)
+                #expect(isLong ? end == 0 : end > 200, "follows only from the end, \(end)")
+            }
+        }
+    }
+
     @Test("GTK4: a text field keeps the focus and its cursor when views around it come and go", arguments: 0..<10)
     func focusSurvivesSiblings(container: Int) async throws {
         final class Model: ObservableObject { @Published var step = 0; @Published var text = "abcdef" }

@@ -199,3 +199,26 @@ struct LayoutCasesScreen: View {
         .background(Color.white)
     }
 }
+
+struct AnchorsScreen: View {
+    @State private var count = 2
+    @State private var isLong = false
+
+    var body: some View {
+        VStack {
+            HStack {
+                Button("Add lines") { count += 60 }
+                Button("Another") { isLong = true }
+            }
+            Group {
+                if isLong {
+                    ScrollView { VStack { ForEach(0..<count, id: \.self) { Text(verbatim: "other \($0)") } } }
+                } else {
+                    ScrollView { VStack { ForEach(0..<count, id: \.self) { Text(verbatim: "line \($0)") } } }
+                        .defaultScrollAnchor(.bottom, for: .alignment)
+                }
+            }
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        }
+    }
+}
