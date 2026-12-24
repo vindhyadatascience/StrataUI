@@ -2948,6 +2948,10 @@ public static class Scenarios
         ctx.Expect(text.Width <= 81 && text.Height > 25, $"layout.overlay.text: it should wrap at the view's width ({text.Width:F0}x{text.Height:F0})");
         var before = ctx.BoundsOfText("Behind this") ?? default;
         At("text", "what is behind the text", Box("behind"), before.Left, before.Top, before.Width, before.Height);
+        // The card's background has the padding in it.
+        FrameworkElement? card = ctx.TextBlockWith("Behind this");
+        while (card is not null && card is not Border { Background: SolidColorBrush }) card = VisualTreeHelper.GetParent(card) as FrameworkElement;
+        At("text", "the card around both", card is null ? default : ctx.BoundsOf(card), before.Left - 10, before.Top - 10, before.Width + 20, before.Height + 20);
         var greedy = Box("greedy");
         ctx.Expect(greedy.Width > 150, $"layout.overlay.greedy: the view should fill its row ({greedy.Width:F0})");
         At("greedy", "what is over a view that fills", Box("over greedy"), greedy.Left, greedy.Top, greedy.Width, 30);

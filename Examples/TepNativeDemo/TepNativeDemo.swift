@@ -3085,6 +3085,7 @@ public struct TepOverlaySizesDemoView: View {
                 // layout.overlay.text: text over a view wraps at the view's width; behind a text it is as large as that.
                 Color.red.frame(width: 80, height: 60).overlay { Text("Several words here") }
                 Text("Behind this").background { Color.yellow.accessibilityIdentifier("behind") }
+                    .padding(10).background(Color.gray).accessibilityIdentifier("card")
                 Color.red.frame(maxWidth: .infinity).frame(height: 30).accessibilityIdentifier("greedy")
                     .overlay(alignment: .trailing) { GeometryReader { _ in Color.green }.accessibilityIdentifier("over greedy") }
             }
