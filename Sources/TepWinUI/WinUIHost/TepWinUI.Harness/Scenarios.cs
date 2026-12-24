@@ -2557,7 +2557,7 @@ public static class Scenarios
 
         async Task ToggleTabsAsync()
         {
-            await ctx.InvokeAsync(ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Tabs")!, "Tabs");
+            await ctx.InvokeAsync(VisualTreeDump.Walk(top).OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Tabs"), "Tabs");
             await Task.Delay(300);
         }
         await ToggleTabsAsync();
