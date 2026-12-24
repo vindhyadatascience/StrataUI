@@ -951,7 +951,7 @@ public struct TepSidebarFooterDemoView: View {
                 } label: {
                     Label("Options", systemImage: "ellipsis.circle")
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem {
                     Button { settingsOpened += 1 } label: { Image(systemName: "plus") }
                         .accessibilityLabel("Add")
                 }
