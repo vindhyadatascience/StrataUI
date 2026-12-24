@@ -3020,12 +3020,19 @@ public struct TepAspectRatioDemoView: View {
 
 /// layout.overlay.*: a view alone decides the size, and what is over or behind it gets that size.
 public struct TepOverlaySizesDemoView: View {
+    @State private var isNarrow = false
     public init() {}
 
     private func meter() -> some View {
         VStack(spacing: 2) {
             Text("M")
-            GeometryReader { _ in Color.blue }.accessibilityIdentifier("meter").frame(width: 20)
+            GeometryReader { geometry in
+                VStack(spacing: 0) {
+                    Rectangle().fill(.gray).frame(height: geometry.size.height * 0.25)
+                    Rectangle().fill(.blue).frame(height: geometry.size.height * 0.75).accessibilityIdentifier("level")
+                }
+            }
+            .accessibilityIdentifier("meter").frame(width: 20)
         }
     }
 
@@ -3034,15 +3041,24 @@ public struct TepOverlaySizesDemoView: View {
             HStack(alignment: .top, spacing: 16) {
                 // layout.overlay.fits: a meter hangs off a square that the width limits.
                 VStack(spacing: 0) {
-                    Text("Top")
-                    GeometryReader { _ in Color.red }
+                    Button("Top") { isNarrow.toggle() }.buttonStyle(.plain)
+                    GeometryReader { geometry in
+                        ZStack {
+                            Canvas { context, size in
+                                context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: size.height)), with: .color(.red))
+                                context.fill(Path(CGRect(x: 0, y: 0, width: size.width / 4, height: size.height / 4)), with: .color(.green))
+                            }
+                            .accessibilityIdentifier("drawing")
+                            Color.clear.frame(width: geometry.size.width, height: geometry.size.height).accessibilityIdentifier("inside")
+                        }
+                    }
                         .aspectRatio(1, contentMode: .fit)
                         .accessibilityIdentifier("square")
                         .overlay { Color.clear }
                         .overlay(alignment: .leading) { meter().fixedSize(horizontal: true, vertical: false).offset(x: -30) }
                     Text("Bottom")
                 }
-                .frame(width: 120, height: 240)
+                .frame(width: isNarrow ? 60 : 120, height: 240)
                 .padding(.leading, 30)
                 // The same with a height that limits it.
                 HStack(spacing: 0) {
