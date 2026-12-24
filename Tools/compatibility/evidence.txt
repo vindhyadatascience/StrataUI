@@ -45,16 +45,16 @@ shared shown OutlineGroup, MultiDatePicker, RenameButton, DocumentGroup
 shared works CommandGroup placements go to their standard menus
 gtk works commands.invoke
 winui works commands: commands.invoke: Tools
-android works device: a CommandMenu's button acts
+android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [CommandMenu]
 shared works Menus merge by title
 gtk works commands.menubar
 winui works commands: commands.invoke: Tools
-android works device: a CommandMenu's button acts
+android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [CommandGroup]
 shared works CommandGroup placements go to their standard menus
 winui works commands: commands.invoke: File
-android works device: a CommandGroup's button acts
+android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [ScenePhase]
 shared works The phase reaches views
 gtk shown test: The scene phase is that of all windows together
