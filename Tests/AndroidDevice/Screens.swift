@@ -43,6 +43,7 @@ struct Screens: View {
         case "layout": LayoutScreen()
         case "spacers": SpacersScreen()
         case "commands": CommandsScreen()
+        case "textDetails": TextDetailsScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -974,6 +975,31 @@ private struct LockedScreen: View {
             .scrollDisabled(isLocked)
         }
         .alert(item: $problem) { Alert(title: Text("Broken " + $0.id)) }
+    }
+}
+
+/// What is selected in a field, and suggestions for one.
+private struct TextDetailsScreen: View {
+    @State private var text = "first word"
+    @State private var selection: TextSelection?
+    @State private var fruit = ""
+
+    private var selected: String {
+        guard let selection, case .selection(let range) = selection.indices, range.upperBound <= text.endIndex else { return "nothing" }
+        return selection.isInsertion ? "at \(text.distance(from: text.startIndex, to: range.lowerBound))" : String(text[range])
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("selected \(selected)")
+            Button("Select word") { selection = text.range(of: "word").map(TextSelection.init(range:)) }
+            TextField("text", text: $text, selection: $selection)
+            TextField("fruit", text: $fruit)
+                .textInputSuggestions(["apple", "apricot", "banana"].filter { fruit.isEmpty || $0.hasPrefix(fruit) }, id: \.self) {
+                    Text("try \($0)").textInputCompletion($0)
+                }
+            Text("fruit \(fruit)")
+        }
     }
 }
 

@@ -899,11 +899,11 @@ internal fun TepRenderNode(
             val maxLines = if (node.isMultiline) (node.lineLimit ?: Int.MAX_VALUE) else 1
             val tabMod = Modifier.tepMultilineTabTraversal(enabled = node.isMultiline)
             val externalText = node.text.orEmpty()
-            var tfv by rememberSyncedTextFieldValue(handle, externalText)
+            var tfv by rememberSyncedTextFieldValue(handle, externalText, node.textSelection)
             val onTfvChange: (TextFieldValue) -> Unit = { next ->
-                val textChanged = next.text != tfv.text
+                val last = tfv
                 tfv = next
-                if (textChanged) bridge.onTextChanged(handle, next.text)
+                bridge.tellTextChanges(handle, node, last, next)
             }
             if (node.textFieldStyle == "plain") {
                 BasicTextField(
@@ -1171,13 +1171,13 @@ internal fun TepRenderNode(
         "textEditor" -> {
             val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
             val tabMod = Modifier.tepMultilineTabTraversal(enabled = true)
-            var tfv by rememberSyncedTextFieldValue(handle, node.text.orEmpty())
+            var tfv by rememberSyncedTextFieldValue(handle, node.text.orEmpty(), node.textSelection)
             OutlinedTextField(
                 value = tfv,
                 onValueChange = { next ->
-                    val textChanged = next.text != tfv.text
+                    val last = tfv
                     tfv = next
-                    if (textChanged) bridge.onTextChanged(handle, next.text)
+                    bridge.tellTextChanges(handle, node, last, next)
                 },
                 enabled = !node.isDisabled,
                 minLines = 3,
@@ -4123,6 +4123,7 @@ private fun Modifier.tepTextInputFocus(
 private fun rememberSyncedTextFieldValue(
     handle: Long,
     externalText: String,
+    selection: List<Int>?,
 ): MutableState<TextFieldValue> {
     val state = rememberSaveable(handle, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(text = externalText, selection = TextRange(externalText.length)))
@@ -4132,7 +4133,25 @@ private fun rememberSyncedTextFieldValue(
         val selEnd = state.value.selection.end.coerceIn(0, externalText.length)
         state.value = state.value.copy(text = externalText, selection = TextRange(selStart, selEnd))
     }
+    // Only a selection that the app changed: what the person selects is here before the app knows it.
+    val applied = remember(handle) { mutableStateOf<List<Int>?>(null) }
+    if (selection != applied.value) {
+        applied.value = selection
+        if (selection?.size == 2) {
+            val range = TextRange(selection[0].coerceIn(0, externalText.length), selection[1].coerceIn(0, externalText.length))
+            val now = state.value.selection
+            if (range.min != now.min || range.max != now.max) state.value = state.value.copy(selection = range)
+        }
+    }
     return state
+}
+
+private fun TepEventBridge.tellTextChanges(handle: Long, node: TepWidgetNode, last: TextFieldValue, next: TextFieldValue) {
+    val textChanged = next.text != last.text
+    if (textChanged) onTextChanged(handle, next.text)
+    if (node.textSelection != null && (textChanged || next.selection != last.selection)) {
+        onTextSelectionChanged(handle, next.selection.min, next.selection.max)
+    }
 }
 
 @Composable

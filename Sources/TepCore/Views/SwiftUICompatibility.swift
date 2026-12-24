@@ -307,11 +307,6 @@ public struct ContentShapeKinds: OptionSet, Equatable, Hashable, Sendable {
     public static let accessibility = ContentShapeKinds(rawValue: 1 << 5)
 }
 
-public enum TextSelection: Equatable, Hashable, Sendable {
-    case enabled
-    case disabled
-}
-
 // MARK: - Custom Layout Protocol & LayoutSubviews
 
 public struct ViewSpacing: Equatable, Hashable, Sendable {
@@ -1170,10 +1165,6 @@ public extension View {
             $0.offsetX = Double(offset.width)
             $0.offsetY = Double(offset.height)
         }
-    }
-
-    func textSelection(_ selection: TextSelection) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isTextSelectable = selection == .enabled }
     }
 
     /// Hosts announce headers, buttons, images and what is selected; other traits have no

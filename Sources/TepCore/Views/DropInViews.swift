@@ -63,9 +63,15 @@ public struct TextEditor: _BuiltinView {
     public var body: Never { fatalError() }
 
     private let text: Binding<String>
+    private var selection: Binding<TextSelection?>?
 
     nonisolated public init(text: Binding<String>) {
         self.text = text
+    }
+
+    nonisolated public init(text: Binding<String>, selection: Binding<TextSelection?>) {
+        self.text = text
+        self.selection = selection
     }
 
     func _reconcile(
@@ -76,6 +82,7 @@ public struct TextEditor: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.text = text.wrappedValue
+        props.textSelection = _selectionLink(selection, text: text)
         modifiers.applying(to: &props, environment: environment)
         let binding = text
         _ = reconciler.upsertWidget(

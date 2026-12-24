@@ -5593,6 +5593,41 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("The selection of a field and of an editor is told and set", arguments: [false, true])
+    func textSelectionBothWays(inEditor: Bool) async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        let text = "a🙂 word"
+        var selection: TextSelection?
+        let binding = Binding<TextSelection?>(get: { selection }, set: { selection = $0 })
+        @MainActor @ViewBuilder func root() -> some View {
+            if inEditor { TextEditor(text: .constant(text), selection: binding) } else { TextField("f", text: .constant(text), selection: binding) }
+        }
+        reconciler.mount(root())
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            @MainActor func settle() async {
+                for _ in 0..<8 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await settle()
+            guard let field = backend.liveWidgets.first(where: { $0.value.kind == (inEditor ? .textEditor : .textField) })?.key else { Issue.record("no field"); return }
+            backend.selectLiveText(of: field, 1..<2)
+            await settle()
+            #expect(selection == TextSelection(range: text.range(of: "🙂")!))
+            selection = TextSelection(range: text.range(of: "word")!)
+            reconciler.mount(root())
+            await settle()
+            let now = backend.liveWidgets.first { $0.value.kind == (inEditor ? .textEditor : .textField) }!.key
+            #expect(backend.liveTextSelection(of: now) == 3..<7)
+            #expect(selection == TextSelection(range: text.range(of: "word")!))
+        }
+    }
+
     @Test("Control-C copies, Return searches, and held keys are told")
     func focusAndCommands() async throws {
         let backend = GTK4AdwaitaBackend()

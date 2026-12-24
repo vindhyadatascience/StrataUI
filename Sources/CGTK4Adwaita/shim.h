@@ -3798,6 +3798,72 @@ static inline char *tepui_text_view_dup_text(GtkWidget *tv) {
     return gtk_text_buffer_get_text(buf, &start, &end, FALSE);
 }
 
+static inline const char *tepui_editable_get_text(GtkWidget *w) {
+    return w && GTK_IS_EDITABLE(w) ? gtk_editable_get_text(GTK_EDITABLE(w)) : "";
+}
+
+typedef void (*tepui_ctx_fn)(void *ctx);
+typedef struct { tepui_ctx_fn fn; void *ctx; } tepui_ctx_closure;
+
+static inline void tepui_on_selection_notify(GObject *object, GParamSpec *pspec, gpointer user_data) {
+    (void)object; (void)pspec;
+    tepui_ctx_closure *c = (tepui_ctx_closure *)user_data;
+    c->fn(c->ctx);
+}
+
+static inline void tepui_on_mark_set(GtkTextBuffer *buf, GtkTextIter *at, GtkTextMark *mark, gpointer user_data) {
+    (void)at;
+    if (mark != gtk_text_buffer_get_insert(buf) && mark != gtk_text_buffer_get_selection_bound(buf)) return;
+    tepui_ctx_closure *c = (tepui_ctx_closure *)user_data;
+    c->fn(c->ctx);
+}
+
+/// Calls back when the cursor or the selection of an entry or a text view moves. Once for a widget.
+static inline void tepui_watch_text_selection(GtkWidget *w, tepui_ctx_fn fn, void *ctx) {
+    if (!w) return;
+    gboolean isView = GTK_IS_TEXT_VIEW(w);
+    if (!isView && !GTK_IS_EDITABLE(w)) return;
+    if (g_object_get_data(G_OBJECT(w), "tepui-selection")) return;
+    tepui_ctx_closure *c = (tepui_ctx_closure *)malloc(sizeof(tepui_ctx_closure));
+    if (!c) return;
+    c->fn = fn; c->ctx = ctx;
+    g_object_set_data_full(G_OBJECT(w), "tepui-selection", c, free);
+    if (isView) {
+        GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(w));
+        g_signal_connect(buf, "notify::cursor-position", G_CALLBACK(tepui_on_selection_notify), c);
+        g_signal_connect(buf, "mark-set", G_CALLBACK(tepui_on_mark_set), c);
+    } else {
+        g_signal_connect(w, "notify::cursor-position", G_CALLBACK(tepui_on_selection_notify), c);
+        g_signal_connect(w, "notify::selection-bound", G_CALLBACK(tepui_on_selection_notify), c);
+    }
+}
+
+/// Start and end of what is selected, in characters, as `start << 32 | end`.
+static inline guint64 tepui_get_text_selection(GtkWidget *w) {
+    int start = 0, end = 0;
+    if (w && GTK_IS_TEXT_VIEW(w)) {
+        GtkTextIter a, b;
+        gtk_text_buffer_get_selection_bounds(gtk_text_view_get_buffer(GTK_TEXT_VIEW(w)), &a, &b);
+        start = gtk_text_iter_get_offset(&a); end = gtk_text_iter_get_offset(&b);
+    } else if (w && GTK_IS_EDITABLE(w)) {
+        if (!gtk_editable_get_selection_bounds(GTK_EDITABLE(w), &start, &end)) start = end = gtk_editable_get_position(GTK_EDITABLE(w));
+    }
+    return ((guint64)(guint32)start << 32) | (guint32)end;
+}
+
+static inline void tepui_set_text_selection(GtkWidget *w, int start, int end) {
+    if (w && GTK_IS_TEXT_VIEW(w)) {
+        GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(w));
+        GtkTextIter a, b;
+        gtk_text_buffer_get_iter_at_offset(buf, &a, start);
+        gtk_text_buffer_get_iter_at_offset(buf, &b, end);
+        gtk_text_buffer_select_range(buf, &b, &a);
+        gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(w), gtk_text_buffer_get_insert(buf));
+    } else if (w && GTK_IS_EDITABLE(w)) {
+        gtk_editable_select_region(GTK_EDITABLE(w), start, end);
+    }
+}
+
 static inline void tepui_on_text_buffer_changed(GtkTextBuffer *buf, gpointer user_data) {
     tepui_text_closure *c = (tepui_text_closure *)user_data;
     if (c && c->fn && buf) {

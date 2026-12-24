@@ -253,6 +253,8 @@ data class TepWidgetNode(
     val layoutDirection: String? = null,
     val accessibilityChildren: String? = null,
     val accessibilityActions: List<String> = emptyList(),
+    /** Start and end; empty if Swift only wants to know what is selected, null if it doesn't. */
+    val textSelection: List<Int>? = null,
     val allowsHitTesting: Boolean = true,
     val isClipped: Boolean = false,
     val clipPathJson: String? = null,
@@ -726,6 +728,7 @@ class TepStore {
             layoutDirection = obj.optStringOrNull("layoutDirection"),
             accessibilityTraits = obj.optJSONArray("accessibilityTraits")
                 ?.let { a -> (0 until a.length()).map(a::getString).toSet() } ?: emptySet(),
+            textSelection = obj.optJSONArray("textSelection")?.let { range -> List(range.length()) { range.getInt(it) } },
             accessibilityActions = obj.optJSONArray("accessibilityActions")
                 ?.let { names -> List(names.length()) { names.getString(it) } } ?: emptyList(),
             accessibilityChildren = obj.optStringOrNull("accessibilityChildren"),
