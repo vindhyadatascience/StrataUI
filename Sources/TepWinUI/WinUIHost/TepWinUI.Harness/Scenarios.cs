@@ -1588,8 +1588,11 @@ public static class Scenarios
         else ctx.Expect(false, "sheet.fit: the content and its button should show");
 
         // Without a title, a toolbar item that doesn't end the sheet is its first row, clear of the edge.
+        double ShowerWidth() => ctx.All().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Show Untitled").ActualWidth;
+        var shower = ShowerWidth();
         await ctx.InvokeButtonAsync("Show Untitled");
         await Task.Delay(500);
+        ctx.Expect(Math.Abs(ShowerWidth() - shower) < 1, $"sheet.fit: the button that shows a sheet should keep its width under it ({shower:F0}, then {ShowerWidth():F0})");
         if (PopupButton("Fewer lines") is { } fewer && VisualTreeDump.Walk(ctx.OpenDialog()!).OfType<FrameworkElement>()
                 .FirstOrDefault(e => e.Name == "BackgroundElement") is { } panel)
         {

@@ -439,8 +439,11 @@ public sealed partial class TepWinUIRenderer
         // A button or menu is as flexible as its label, as in SwiftUI (a full-width label makes a
         // full-width button).
         if (LabelOf(node) is ulong label) return IsGreedy(label, horizontal, depth + 1);
+        // What a view presents, or its menu, is not part of its size: only the view itself counts.
+        var sizes = IsPresentationKind(node.Kind) || node.Kind is "contextMenu" or "swipeActions"
+            ? node.SafeChildren.Take(1) : node.SafeChildren;
         return TransparentContainerKinds.Contains(node.Kind) &&
-               node.SafeChildren.Any(c => ChildMakesContainerGreedy(node, c, horizontal, depth));
+               sizes.Any(c => ChildMakesContainerGreedy(node, c, horizontal, depth));
     }
 
     /// <summary>The label view of a button, link or custom-label menu (a menu's is its last child).</summary>
