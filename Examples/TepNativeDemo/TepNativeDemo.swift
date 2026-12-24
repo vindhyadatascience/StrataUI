@@ -2515,6 +2515,9 @@ public struct TepStyledTextDemoView: View {
             (Text(Image(systemName: "star.fill")).foregroundColor(.orange) + Text(" Marked, then ")
                 + Text(Image(systemName: "trash")).bold() + Text(" deleted"))
             isPlain ? Text("No symbol") : Text(Image(systemName: "star")) + Text(" One symbol")
+            Text("11:11").monospacedDigit()
+            Text("88:88").monospacedDigit()
+            Text("11:11 ")
             (Text(Image(systemName: "folder")) + Text(" Large")).font(.largeTitle)
             Button { } label: { Text(Image(systemName: "plus")) + Text(" Add item") }
             Button("Switch") { isPlain.toggle() }
