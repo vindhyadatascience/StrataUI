@@ -1754,11 +1754,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
             case .bottom, .lastTextBaseline: 3
             }
             let hasSpacer = children.contains { liveWidgets[$0]?.kind == .spacer }
+            // A spacer gets only its least length beside what fills the row.
+            let filling = Set(children.filter { child in
+                guard let view = liveWidgets[child], view.properties.frame?.width == nil else { return false }
+                return (fillsItsRoom(view.kind) || Self.takesRowWidth.contains(view.kind)) && expandsHorizontally(child)
+            })
             for childHandle in children {
                 guard let childPtr = nativePointers[childHandle],
                       let childDesc = liveWidgets[childHandle] else { continue }
                 if childDesc.kind == .spacer {
-                    tepui_widget_set_expand(childPtr, 1, 0)
+                    tepui_widget_set_expand(childPtr, filling.isEmpty ? 1 : 0, 0)
                     if let minLen = childDesc.properties.minLength, minLen > 0 {
                         tepui_widget_set_size_request(childPtr, Int32(minLen.rounded()), -1)
                     }
@@ -1773,7 +1778,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     } else if childDesc.properties.frame == nil || childDesc.properties.frame?.height != nil {
                         tepui_widget_set_align(childPtr, -1, crossAlign)
                     }
-                    if (!hasSpacer || fillsItsRoom(childDesc.kind)) && childDesc.properties.frame?.width == nil && expandsHorizontally(childHandle) {
+                    if (!hasSpacer || filling.contains(childHandle)) && childDesc.properties.frame?.width == nil && expandsHorizontally(childHandle) {
                         gtk_widget_set_hexpand(childPtr, 1)
                     }
                 }
@@ -4165,6 +4170,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
               let parentDesc = liveWidgets[parentHandle] else { return false }
         return parentDesc.kind == .zStack && parentDesc.properties.gestureKind == "geometry"
     }
+
+    /// Controls that are as wide as they can be in a row.
+    private static let takesRowWidth: Set<WidgetKind> = [.textField, .secureField, .searchBar, .textEditor, .slider]
 
     /// Whether a view of this kind takes all the room that it is offered.
     private func fillsItsRoom(_ kind: WidgetKind?) -> Bool {
