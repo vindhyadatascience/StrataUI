@@ -1283,7 +1283,7 @@ public sealed partial class TepWinUIRenderer
 
             case "zStack":
                 // Grid children share one cell, so they overlay back-to-front like a ZStack.
-                var zStack = new Grid();
+                var zStack = node.StackSizedBy is { } sizedBy ? new TepModifiedViewPanel { IsViewLast = sizedBy == "last" } : new Grid();
                 if (node.GestureKind == "geometry") ReportLaidOutSize(zStack, handle); // a measured custom Layout
                 return zStack;
 

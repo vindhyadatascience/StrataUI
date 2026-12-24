@@ -3018,6 +3018,66 @@ public struct TepAspectRatioDemoView: View {
     }
 }
 
+/// layout.overlay.*: a view alone decides the size, and what is over or behind it gets that size.
+public struct TepOverlaySizesDemoView: View {
+    public init() {}
+
+    private func meter() -> some View {
+        VStack(spacing: 2) {
+            Text("M")
+            GeometryReader { _ in Color.blue }.accessibilityIdentifier("meter").frame(width: 20)
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 16) {
+                // layout.overlay.fits: a meter hangs off a square that the width limits.
+                VStack(spacing: 0) {
+                    Text("Top")
+                    GeometryReader { _ in Color.red }
+                        .aspectRatio(1, contentMode: .fit)
+                        .accessibilityIdentifier("square")
+                        .overlay { Color.clear }
+                        .overlay(alignment: .leading) { meter().fixedSize(horizontal: true, vertical: false).offset(x: -30) }
+                    Text("Bottom")
+                }
+                .padding(.leading, 30)
+                .frame(width: 150, height: 240)
+                // The same with a height that limits it.
+                HStack(spacing: 0) {
+                    Color.red
+                        .aspectRatio(1, contentMode: .fit)
+                        .accessibilityIdentifier("low square")
+                        .background { GeometryReader { _ in Color.blue }.accessibilityIdentifier("back").padding(-5) }
+                    Text("After")
+                }
+                .frame(width: 240, height: 80)
+            }
+            HStack(alignment: .top, spacing: 40) {
+                // layout.overlay.larger: it reaches past the view and moves nothing.
+                Color.red.frame(width: 40, height: 20).accessibilityIdentifier("small")
+                    .overlay { Color.green.frame(width: 60, height: 60).accessibilityIdentifier("large") }
+                Color.red.frame(width: 40, height: 20).accessibilityIdentifier("cornered")
+                    .overlay(alignment: .topTrailing) { Color.green.frame(width: 60, height: 60).accessibilityIdentifier("large corner") }
+                Color.red.frame(width: 40, height: 40)
+                    .overlay(alignment: .bottomTrailing) { HStack(spacing: 0) { Color.green.frame(width: 35, height: 10); Color.blue.frame(width: 35, height: 10) }.accessibilityIdentifier("wide row") }
+                Text("Row").accessibilityIdentifier("row end")
+            }
+            .padding(30)
+            HStack(alignment: .top, spacing: 16) {
+                // layout.overlay.text: text over a view wraps at the view's width; behind a text it is as large as that.
+                Color.red.frame(width: 80, height: 60).overlay { Text("Several words here") }
+                Text("Behind this").background { Color.yellow.accessibilityIdentifier("behind") }
+                Color.red.frame(maxWidth: .infinity).frame(height: 30).accessibilityIdentifier("greedy")
+                    .overlay(alignment: .trailing) { GeometryReader { _ in Color.green }.accessibilityIdentifier("over greedy") }
+            }
+            .frame(width: 400, height: 80, alignment: .top)
+        }
+        .padding()
+    }
+}
+
 /// drawing.canvas-paint: gradients on outlines, around a point and in an ellipse, and holes.
 public struct TepPaintDemoView: View {
     public init() {}
@@ -3102,6 +3162,13 @@ public func tepui_demo_create_winui_windowtabs_session() -> UInt64 {
         TepWinUISessionRegistry.shared.createSession {
             TepWindowTabsDemoView()
         }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_overlaysizes_session")
+public func tepui_demo_create_winui_overlaysizes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepOverlaySizesDemoView() }
     } ?? 0
 }
 

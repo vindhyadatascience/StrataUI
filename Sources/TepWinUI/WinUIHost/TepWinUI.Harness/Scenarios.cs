@@ -122,6 +122,9 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_overlaysizes_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_paint_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -177,6 +180,7 @@ public static class Scenarios
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
+        ["overlaysizes"] = new Scenario("overlaysizes", tepui_demo_create_winui_overlaysizes_session, CheckOverlaySizesAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
         ["moved"] = new Scenario("moved", tepui_demo_create_winui_moved_session, CheckMovedAsync),
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
@@ -2902,6 +2906,63 @@ public static class Scenarios
         Sized("scroll", "unlimited height", 120, 60);
         Sized("scroll", "unlimited width", 80, 40);
         return Task.CompletedTask;
+    }
+
+    /// <summary>TepOverlaySizesDemoView: layout.overlay.*.</summary>
+    private static async Task CheckOverlaySizesAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("overlays");
+        Windows.Foundation.Rect Box(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+        void At(string rule, string what, Windows.Foundation.Rect box, double left, double top, double width, double height) =>
+            ctx.Expect(Math.Abs(box.Left - left) <= 1.5 && Math.Abs(box.Top - top) <= 1.5 && Math.Abs(box.Width - width) <= 1.5 && Math.Abs(box.Height - height) <= 1.5,
+                $"layout.overlay.{rule}: {what} should be {width:F0}x{height:F0} at {left:F0},{top:F0}, not {box.Width:F0}x{box.Height:F0} at {box.Left:F0},{box.Top:F0}");
+
+        var square = Box("square");
+        var (above, below, label) = (ctx.BoundsOfText("Top") ?? default, ctx.BoundsOfText("Bottom") ?? default, ctx.BoundsOfText("M") ?? default);
+        At("fits", "the square", square, square.Left, above.Bottom, 120, 120);
+        ctx.Expect(Math.Abs(below.Top - square.Bottom) <= 1.5, $"layout.overlay.fits: the text should follow the square directly ({below.Top:F0} after {square.Bottom:F0})");
+        ctx.Expect(Math.Abs(label.Top - square.Top) <= 1.5, $"layout.overlay.fits: the meter's label should be at the square's top ({label.Top:F0}, not {square.Top:F0})");
+        At("fits", "the meter", Box("meter"), square.Left - 30, label.Bottom + 2, 20, square.Bottom - label.Bottom - 2);
+        var low = Box("low square");
+        At("fits", "the low square", low, low.Left, low.Top, 80, 80);
+        At("fits", "its background", Box("back"), low.Left - 5, low.Top - 5, 90, 90);
+
+        var small = Box("small");
+        At("larger", "the small view", small, small.Left, small.Top, 40, 20);
+        At("larger", "the large overlay", Box("large"), small.Left - 10, small.Top - 20, 60, 60);
+        var corner = Box("cornered");
+        At("larger", "the second small view", corner, small.Left + 80, small.Top, 40, 20);
+        At("larger", "the overlay from its corner", Box("large corner"), corner.Right - 60, corner.Top, 60, 60);
+        ctx.Expect(Math.Abs(Box("row end").Left - small.Left - 240) <= 1.5, $"layout.overlay.larger: overlays should not move the row ({Box("row end").Left - small.Left:F0})");
+        At("larger", "the wide row", Box("wide row"), small.Left + 160 + 40 - 70, small.Top + 30, 70, 10);
+
+        var text = ctx.BoundsOfText("Several words here") ?? default;
+        ctx.Expect(text.Width <= 81 && text.Height > 25, $"layout.overlay.text: it should wrap at the view's width ({text.Width:F0}x{text.Height:F0})");
+        var before = ctx.BoundsOfText("Behind this") ?? default;
+        At("text", "what is behind the text", Box("behind"), before.Left, before.Top, before.Width, before.Height);
+        var greedy = Box("greedy");
+        ctx.Expect(greedy.Width > 150, $"layout.overlay.greedy: the view should fill its row ({greedy.Width:F0})");
+        At("greedy", "what is over a view that fills", Box("over greedy"), greedy.Left, greedy.Top, greedy.Width, 30);
+
+        // Nothing is cut off: the corners of what reaches past its view are drawn.
+        ctx.Expect(ctx.Root.XamlRoot is not null, "layout.overlay: no root");
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(ctx.Root);
+        var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+        var scale = bitmap.PixelWidth / ctx.Root.ActualWidth;
+        bool IsColored(double x, double y)
+        {
+            var i = ((int)(y * scale) * bitmap.PixelWidth + (int)(x * scale)) * 4;
+            return i >= 0 && i + 3 < pixels.Length && pixels[i + 3] > 128 && pixels[i + 1] > pixels[i + 2] + 60; // green, not red
+        }
+        foreach (var id in new[] { "large", "large corner" })
+        {
+            var box = Box(id);
+            ctx.Expect(IsColored(box.Left + 3, box.Top + 3) && IsColored(box.Right - 3, box.Bottom - 3) && IsColored(box.Left + 3, box.Bottom - 3),
+                $"layout.overlay.larger: '{id}' should be drawn whole");
+        }
+        ctx.Expect(IsColored(Box("wide row").Left + 3, Box("wide row").Top + 5), "layout.overlay.larger: the wide row should be drawn whole");
     }
 
     /// <summary>TepMovedDemoView: styles.background.moves.</summary>
