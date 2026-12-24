@@ -35,6 +35,23 @@ public sealed partial class TepWinUIRenderer
         WindowToolbarHiddenChanged?.Invoke(hidden);
     }
 
+    /// <summary>
+    /// Raised when the tabs of <c>.windowTabs</c> change, with null when they are gone. The actions
+    /// send what a person wants to do with them.
+    /// </summary>
+    public event Action<TepWinUIWindowTabs?, Action<string>, Action>? WindowTabsChanged;
+
+    private TepWinUIWindowTabs? _windowTabs;
+
+    private void SyncWindowTabs()
+    {
+        var node = _store.Nodes.Values.FirstOrDefault(n => n.WindowTabs is not null);
+        if (ReferenceEquals(node?.WindowTabs, _windowTabs)) return;
+        _windowTabs = node?.WindowTabs;
+        var handle = node?.Handle ?? 0;
+        WindowTabsChanged?.Invoke(_windowTabs, wish => _events.SendTextChanged(handle, wish), () => _events.SendClick(handle));
+    }
+
     /// <summary>The outermost views at the window's top edge that ignore the safe area there.</summary>
     private void CollectTopEdgeViews(ulong handle, Dictionary<ulong, FrameworkElement> into)
     {
