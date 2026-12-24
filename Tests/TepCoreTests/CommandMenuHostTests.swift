@@ -49,6 +49,33 @@ struct CommandMenuHostTests {
         #expect(backend.widgets.values.contains { $0.descriptor.properties.hostsCommandMenus == true })
         #expect(Set(menus.compactMap(\.descriptor.properties.title)) == ["File", "Tools"])
     }
+
+    @Test("A Commands type of the app opens a window through its @Environment")
+    func commandsEnvironment() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(GuideApp()))
+        func isOpen() -> Bool { backend.widgets.values.contains { $0.descriptor.properties.text == "The guide" } }
+        #expect(!isOpen())
+        let item = try #require(backend.widgets.values.first { $0.descriptor.properties.title == "Show Guide" })
+        backend.tap(item.handle)
+        reconciler.flushIfNeeded()
+        #expect(isOpen())
+    }
+}
+
+private struct GuideCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+    var body: some Commands {
+        CommandGroup(replacing: .help) { Button("Show Guide") { openWindow(id: "guide") } }
+    }
+}
+
+private struct GuideApp: App {
+    var body: some Scene {
+        WindowGroup { Text("Plain") }.commands { GuideCommands() }
+        Window("Guide", id: "guide") { Text("The guide") }
+    }
 }
 
 private struct PlainApp: App {
