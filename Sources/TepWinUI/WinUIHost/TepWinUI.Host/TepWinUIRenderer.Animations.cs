@@ -220,6 +220,7 @@ public sealed partial class TepWinUIRenderer
         element.CanDrag = node.DragPayload is not null;
         if (node.DragPayload is not null && _dragSources.Add(element))
         {
+            DragByButtons(element);
             element.DragStarting += (_, args) =>
             {
                 if (_store.Nodes.TryGetValue(handle, out var n) && n.DragPayload is { } payload)
@@ -278,6 +279,41 @@ public sealed partial class TepWinUIRenderer
                 deferral.Complete();
             }
         };
+    }
+
+    /// <summary>
+    /// A button takes the mouse when it is pressed, and WinUI then starts no drag. It starts here once
+    /// the mouse has moved far enough, and the button is not clicked.
+    /// </summary>
+    private static void DragByButtons(FrameworkElement element)
+    {
+        Windows.Foundation.Point? pressed = null;
+        element.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
+        {
+            pressed = null;
+            var point = e.GetCurrentPoint(element);
+            if (!element.CanDrag || e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch || !point.Properties.IsLeftButtonPressed) return;
+            for (var at = e.OriginalSource as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+            {
+                if (at is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase) pressed = point.Position;
+                if (ReferenceEquals(at, element)) break;
+            }
+        }), handledEventsToo: true);
+        element.AddHandler(UIElement.PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
+        {
+            if (pressed is not { } from) return;
+            var point = e.GetCurrentPoint(element);
+            if (!point.Properties.IsLeftButtonPressed) { pressed = null; return; }
+            if (Math.Abs(point.Position.X - from.X) < 4 && Math.Abs(point.Position.Y - from.Y) < 4) return;
+            pressed = null;
+            for (var at = e.OriginalSource as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+            {
+                (at as UIElement)?.ReleasePointerCaptures();
+                if (ReferenceEquals(at, element)) break;
+            }
+            _ = element.StartDragAsync(point);
+        }), handledEventsToo: true);
+        element.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => pressed = null), handledEventsToo: true);
     }
 
     /// <summary>Shows where a dragged row would go, over the view, so that nothing changes its place.</summary>
