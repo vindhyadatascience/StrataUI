@@ -3241,7 +3241,9 @@ public struct TepScenePhaseDemoView: View {
         }
         .padding(16)
         .onChange(of: phase) { _, new in phases.append(new.rawValue) }
+        #if !os(macOS)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in activations += 1 }
+        #endif
     }
 }
 
@@ -3351,6 +3353,7 @@ public struct TepWindowTabsDemoView: View {
     }
 }
 
+#if !os(macOS)
 /// Keeps the screen on while a switch is on, and asks before the app quits.
 public struct TepAppServicesDemoView: View {
     private final class Delegate: NSObject, NSApplicationDelegate {
@@ -3381,12 +3384,17 @@ public struct TepAppServicesDemoView: View {
         .onDisappear { NSApplication.shared.delegate = nil }
     }
 }
+#endif
 
 @_cdecl("tepui_demo_create_winui_appservices_session")
 public func tepui_demo_create_winui_appservices_session() -> UInt64 {
+    #if os(macOS)
+    0
+    #else
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepAppServicesDemoView() }
     } ?? 0
+    #endif
 }
 
 @_cdecl("tepui_demo_create_winui_windowtabs_session")

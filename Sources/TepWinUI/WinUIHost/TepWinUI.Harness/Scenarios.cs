@@ -2643,7 +2643,8 @@ public static class Scenarios
             return block.DesiredSize.Width;
         }
         ctx.Expect(Math.Abs(WidthOf("11:11") - WidthOf("88:88")) < 0.5, $"text.digits: 11:11 and 88:88 should be equally wide, not {WidthOf("11:11"):F1} and {WidthOf("88:88"):F1}");
-        ctx.Expect(WidthOf("11:11 ") < WidthOf("11:11") - 1, "text.digits: only where the text asks for it");
+        // By the property: in some fonts, such as the one of Windows Server, all digits are of equal width.
+        ctx.Expect(Typography.GetNumeralAlignment(ctx.TextBlockWith("11:11 ")!) == FontNumeralAlignment.Normal, "text.digits: only where the text asks for it");
 
         // text.link: the press goes to the view's openURL, not straight to the browser.
         var linked = Block("Read ");

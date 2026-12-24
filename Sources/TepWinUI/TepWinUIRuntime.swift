@@ -100,7 +100,9 @@ public final class TepWinUISessionRegistry {
     func installApplicationHooks() {
         isApplication = true
         TepPlatformScreen.onKeepsOnChanged = { [weak self] in self?.keepScreenOn($0) }
+        #if !os(macOS) // there it is Apple's own
         NSApplication.shared.onTerminate = { [weak self] in self?.quit() }
+        #endif
         #if os(Windows)
         TepPlatformSounds.play = { WindowsSounds.play($0) }
         TepPlatformSounds.stop = { _ in WindowsSounds.stop() }
