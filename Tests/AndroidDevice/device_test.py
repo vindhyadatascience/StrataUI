@@ -178,7 +178,10 @@ class Picture:
 
 def keeps_on():
     """Whether the app's window keeps the screen on."""
-    return any("mHoldScreenWindow=" in line and f"{PACKAGE}/" in line for line in shell("dumpsys window").splitlines())
+    if int(shell("getprop ro.build.version.sdk")) >= 30:
+        return any("mHoldScreenWindow=" in line and f"{PACKAGE}/" in line for line in shell("dumpsys window").splitlines())
+    # Android 9 names no window, but has the lock that the window manager takes for it.
+    return any("SCREEN_BRIGHT_WAKE_LOCK" in line and "'WindowManager" in line for line in shell("dumpsys power").splitlines())
 
 
 def back():
