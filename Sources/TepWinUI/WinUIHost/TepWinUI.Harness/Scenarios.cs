@@ -249,14 +249,14 @@ public static class Scenarios
             "split.sidebar-native: a row should keep its help and identifier");
 
         // split.sidebar-footer: buttons inset below the list are the pane's footer items.
-        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync,Options", $"split.sidebar-footer: the buttons should be footer items, got '{Names(nav.FooterMenuItems)}'");
+        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync,Options,Add", $"split.sidebar-footer: the buttons should be footer items, got '{Names(nav.FooterMenuItems)}'");
         var footer = nav.FooterMenuItems.OfType<NavigationViewItem>().ToList();
-        if (footer.Count != 3) return;
+        if (footer.Count != 4) return;
         ctx.Expect(footer[0].Icon is not null, "split.sidebar-footer: Settings should keep its symbol");
         ctx.Expect(footer[0].IsEnabled && !footer[1].IsEnabled, "split.sidebar-footer: only Sync should be disabled");
         var last = ctx.BoundsOf((NavigationViewItem)nav.MenuItems[^1]);
         ctx.Expect(IsShown(footer[0]) && ctx.BoundsOf(footer[0]).Top > last.Bottom, "split.sidebar-footer: Settings should sit below the rows");
-        ctx.Expect(ctx.BoundsOf(footer[2]).Bottom > nav.ActualHeight - 60, "split.sidebar-footer: the footer should be at the bottom of the pane");
+        ctx.Expect(ctx.BoundsOf(footer[3]).Bottom > nav.ActualHeight - 60, "split.sidebar-footer: the footer should be at the bottom of the pane");
 
         await ctx.SelectNavigationItemAsync("Settings");
         ctx.ExpectText("Settings opened: 1");
@@ -294,6 +294,17 @@ public static class Scenarios
         nav.Width = 1200;
         await Task.Delay(400);
         ctx.Expect(!nav.IsPaneOpen, "split.sidebar-rail: it should still be folded when the window is wide again");
+
+        // ... and when the app updates or hides its columns.
+        await ctx.SelectNavigationItemAsync("Archive");
+        ctx.ExpectText("Place: Archive");
+        ctx.Expect(!nav.IsPaneOpen, "split.sidebar-rail: a change of the detail should leave the pane folded");
+        await ctx.SelectNavigationItemAsync("Inbox");
+        await ctx.InvokeButtonAsync("Detail only");
+        ctx.Expect(nav.MenuItems.Count == 0 && !nav.IsPaneOpen && !nav.IsPaneToggleButtonVisible, "split.sidebar-rail: .detailOnly should hide the sidebar and its button");
+        await ctx.InvokeButtonAsync("Detail only");
+        await Task.Delay(400);
+        ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive" && nav.IsPaneToggleButtonVisible && !nav.IsPaneOpen, "split.sidebar-rail: the sidebar should come back folded");
         nav.IsPaneOpen = true;
         await Task.Delay(400);
 
@@ -305,6 +316,12 @@ public static class Scenarios
         nav.Width = double.NaN;
         await Task.Delay(400);
 
+        // Only a count is a badge: InfoBadge takes no number below zero.
+        await ctx.InvokeButtonAsync("Below zero");
+        ctx.Expect(nav.MenuItems.Count == 0 && nav.PaneCustomContent is not null, "split.sidebar-native: a row that ends in -5 should show the list itself");
+        await ctx.InvokeButtonAsync("Below zero");
+        ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive", "split.sidebar-native: a count should bring the items back");
+
         // A row with more than a label shows the list itself, with its buttons, and back again.
         await ctx.InvokeButtonAsync("Toggle previews");
         ctx.Expect(nav.MenuItems.Count == 0 && nav.FooterMenuItems.Count == 0 && nav.PaneCustomContent is not null,
@@ -312,7 +329,7 @@ public static class Scenarios
         ctx.Expect(ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Settings") is { } hosted && IsShown(hosted),
             "split.sidebar-footer: the hosted list should keep its Settings button");
         await ctx.InvokeButtonAsync("Toggle previews");
-        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync,Options" && nav.PaneCustomContent is null, "split.sidebar-footer: label rows should bring the items back");
+        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync,Options,Add" && nav.PaneCustomContent is null, "split.sidebar-footer: label rows should bring the items back");
     }
 
     /// <summary>TepIntegrationDemoView (Examples/TepNativeDemo).</summary>
@@ -2532,10 +2549,11 @@ public static class Scenarios
         // stacks.divider: upright in a row, however its siblings share the width, and flat below one.
         Windows.Foundation.Rect Box(FrameworkElement e) =>
             e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        bool IsLine(double length) => length is > 0.5 and < 2; // rounded to whole pixels of a scaled display
         var one = Box(ctx.Find<TextBlock>(t => t.Text == "One")!);
         var two = Box(ctx.Find<TextBlock>(t => t.Text == "Two")!);
-        var lines = ctx.TepElements().OfType<Border>().Where(b => b.ActualWidth == 1 || b.ActualHeight == 1).Select(Box).ToList();
-        ctx.Expect(lines.Count == 3 && lines[0] is { Width: 1, Height: 20 } && lines[1] is { Width: 1, Height: 40 } && lines[2] is { Width: > 100, Height: 1 },
+        var lines = ctx.TepElements().OfType<Border>().Select(Box).Where(b => IsLine(b.Width) || IsLine(b.Height)).ToList();
+        ctx.Expect(lines.Count == 3 && IsLine(lines[0].Width) && Math.Abs(lines[0].Height - 20) < 1 && IsLine(lines[1].Width) && Math.Abs(lines[1].Height - 40) < 1 && lines[2].Width > 100,
             $"stacks.divider: expected 1x20, 1x40 and a flat one, got {string.Join("; ", lines.Select(l => $"{l.Width:F0}x{l.Height:F0}"))}");
         ctx.Expect(Math.Abs(two.Left - one.Right - 17) <= 1, $"stacks.divider: 17 between the texts, not {two.Left - one.Right:F0}");
     }

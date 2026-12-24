@@ -923,18 +923,20 @@ public struct TepSidebarFooterDemoView: View {
     @State private var showsPreview = false
     @State private var isMuted = false
     @State private var ownToggle = false
+    @State private var visibility = NavigationSplitViewVisibility.automatic
+    @State private var count = 12
 
     public init() {}
 
     public var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $visibility) {
             List(selection: $selection) {
                 ForEach(["Inbox", "Archive"], id: \.self) { place in
                     HStack {
                         Label(place, systemImage: place == "Inbox" ? "tray" : "archivebox")
                         if place == "Inbox" {
                             Spacer()
-                            Text("12")
+                            Text("\(count)")
                         }
                         if showsPreview { Button("Preview") {} }
                     }
@@ -949,6 +951,8 @@ public struct TepSidebarFooterDemoView: View {
                 } label: {
                     Label("Options", systemImage: "ellipsis.circle")
                 }
+                Button { settingsOpened += 1 } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add")
             }
             .toolbar(removing: ownToggle ? .sidebarToggle : nil)
             .safeAreaInset(edge: .bottom) {
@@ -964,6 +968,8 @@ public struct TepSidebarFooterDemoView: View {
                 Text(isMuted ? "Muted" : "Not muted")
                 Button("Toggle previews") { showsPreview.toggle() }
                 Button("Own toggle") { ownToggle.toggle() }
+                Button("Detail only") { visibility = visibility == .detailOnly ? .automatic : .detailOnly }
+                Button("Below zero") { count = count == 12 ? -5 : 12 }
             }
         }
     }

@@ -62,7 +62,7 @@ public sealed partial class TepWinUIRenderer
         return list.SafeChildren.All(Walk) && entries.OfType<SidebarRow>().Any() ? entries : null;
     }
 
-    /// <summary>A row, button or menu with one line of text and at most one symbol; null for anything richer.</summary>
+    /// <summary>A row, button or menu with one line of text (or a named symbol) and at most one symbol; null for anything richer.</summary>
     private SidebarRow? ReadSidebarRow(TepWinUIWidgetNode node)
     {
         var texts = new List<string>();
@@ -75,7 +75,7 @@ public sealed partial class TepWinUIRenderer
             switch (part.Kind)
             {
                 case "text" when atEnd && !string.IsNullOrEmpty(part.Text):
-                    if (badge is not null || !int.TryParse(part.Text, System.Globalization.NumberStyles.Integer | System.Globalization.NumberStyles.AllowThousands,
+                    if (badge is not null || !int.TryParse(part.Text, System.Globalization.NumberStyles.AllowThousands,
                             System.Globalization.CultureInfo.CurrentCulture, out var count)) return false;
                     badge = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     return true;
@@ -99,6 +99,8 @@ public sealed partial class TepWinUIRenderer
         var label = node.Kind != "menu" ? node.SafeChildren : MenuParts(node).Label is ulong custom ? new[] { custom } : Array.Empty<ulong>();
         if (!label.All(child => _store.Nodes.TryGetValue(child, out var c) && ReadLabel(c))) return null;
         if (texts.Count == 0 && !string.IsNullOrEmpty(node.Title)) texts.Add(node.Title);
+        // A symbol alone still has the name that assistive technologies read.
+        if (texts.Count == 0 && symbol is not null && (NonEmpty(node.AutomationName) ?? NonEmpty(node.TooltipText)) is { } name) texts.Add(name);
         return texts.Count == 1
             ? new SidebarRow(node.Handle, texts[0], symbol, node.IsSelected, badge, node.IsDisabled)
             : null;
@@ -142,7 +144,11 @@ public sealed partial class TepWinUIRenderer
             }
         }
 
-        return node.SafeChildren.Skip(1).All(Walk) && footer.Count > 0 ? (node.SafeChildren[0], footer) : null;
+        if (!node.SafeChildren.Skip(1).All(Walk) || footer.Count == 0) return null;
+        // The list may have a toolbar of its own inside the inset; those buttons come last.
+        if (SplitSidebarFooter(node.SafeChildren[0]) is not { } list) return null;
+        footer.AddRange(list.Footer);
+        return (list.List, footer);
     }
 
     private readonly HashSet<ulong> _sidebarFooterClicks = new();
@@ -159,16 +165,25 @@ public sealed partial class TepWinUIRenderer
         });
     }
 
+    /// <summary>What a modifier set on the row, or on the one view that the row wraps.</summary>
+    private string? OfRow(ulong handle, Func<TepWinUIWidgetNode, string?> value)
+    {
+        while (_store.Nodes.TryGetValue(handle, out var node))
+        {
+            if (NonEmpty(value(node)) is { } found) return found;
+            if (node.SafeChildren.Count != 1) return null;
+            handle = node.SafeChildren[0];
+        }
+        return null;
+    }
+
     private void ApplySidebarRow(NavigationViewItem item, SidebarRow row)
     {
         if (!Equals(item.Content, row.Title)) item.Content = row.Title;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, row.Title);
-        if (_store.Nodes.TryGetValue(row.Handle, out var node))
-        {
-            SetOptional(item, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText));
-            SetOptional(item, Microsoft.UI.Xaml.Automation.AutomationProperties.HelpTextProperty, NonEmpty(node.AccessibilityHint));
-            SetOptional(item, Microsoft.UI.Xaml.Automation.AutomationProperties.AutomationIdProperty, NonEmpty(node.AccessibilityIdentifier));
-        }
+        SetOptional(item, ToolTipService.ToolTipProperty, OfRow(row.Handle, n => n.TooltipText));
+        SetOptional(item, Microsoft.UI.Xaml.Automation.AutomationProperties.HelpTextProperty, OfRow(row.Handle, n => n.AccessibilityHint));
+        SetOptional(item, Microsoft.UI.Xaml.Automation.AutomationProperties.AutomationIdProperty, OfRow(row.Handle, n => n.AccessibilityIdentifier));
         if (row.Symbol is { } symbol)
         {
             if (item.Icon is FontIcon icon) SetSymbol(icon, symbol.FluentIcon, symbol.FluentGlyph);
@@ -283,16 +298,14 @@ public sealed partial class TepWinUIRenderer
                 ? NavigationViewPaneDisplayMode.LeftCompact
                 : NavigationViewPaneDisplayMode.Left;
         var toggles = native && !detailOnly && !RemovesSidebarToggle(nav);
-        if (nav.PaneDisplayMode != mode)
-        {
-            // A pane that the person folded stays folded when the window is wide again.
-            if (nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left) _foldedPanes[nav] = !nav.IsPaneOpen;
-            nav.PaneDisplayMode = mode;
-            if (mode == NavigationViewPaneDisplayMode.Left) nav.IsPaneOpen = !_foldedPanes.GetValueOrDefault(nav);
-        }
+        // A pane that the person folded is folded again when the window is wide or the sidebar is back.
+        var couldFold = nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left && nav.IsPaneToggleButtonVisible;
+        if (couldFold) _foldedPanes[nav] = !nav.IsPaneOpen;
+        if (nav.PaneDisplayMode != mode) nav.PaneDisplayMode = mode;
         nav.IsPaneToggleButtonVisible = toggles;
-        if (mode == NavigationViewPaneDisplayMode.Left && !toggles) nav.IsPaneOpen = true;
-        else if (mode == NavigationViewPaneDisplayMode.LeftMinimal) nav.IsPaneOpen = false;
+        if (mode == NavigationViewPaneDisplayMode.LeftMinimal) nav.IsPaneOpen = false;
+        else if (mode == NavigationViewPaneDisplayMode.Left && !toggles) nav.IsPaneOpen = true;
+        else if (mode == NavigationViewPaneDisplayMode.Left && !couldFold) nav.IsPaneOpen = !_foldedPanes.GetValueOrDefault(nav);
     }
 
     private readonly Dictionary<NavigationView, bool> _foldedPanes = new();
