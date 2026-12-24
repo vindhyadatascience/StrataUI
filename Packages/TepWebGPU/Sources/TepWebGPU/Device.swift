@@ -84,9 +84,35 @@ public final class GPUDevice: @unchecked Sendable {
     public convenience init() throws { try self.init(instance: Self.makeInstance()) }
 
     static func makeInstance() throws -> WGPUInstance {
-        guard let instance = wgpuCreateInstance(nil) else { throw GPUError("WebGPU doesn't start") }
+        #if os(Android)
+        // With both, wgpu opens a window for Vulkan and for OpenGL ES. Android's Vulkan then keeps it
+        // to itself, also on a device where Vulkan has nothing to draw with, and OpenGL ES fails.
+        if let vulkan = instance(for: WGPUInstanceBackend_Vulkan) {
+            if wgpuInstanceEnumerateAdapters(vulkan, nil, nil) > 0 { return vulkan }
+            wgpuInstanceRelease(vulkan)
+        }
+        let instance = instance(for: WGPUInstanceBackend_GL)
+        #else
+        let instance = wgpuCreateInstance(nil)
+        #endif
+        guard let instance else { throw GPUError("WebGPU doesn't start") }
         return instance
     }
+
+    #if os(Android)
+    private static func instance(for backend: WGPUInstanceBackend) -> WGPUInstance? {
+        var extras = WGPUInstanceExtras()
+        extras.chain.sType = WGPUSType(rawValue: WGPUSType_InstanceExtras.rawValue)
+        extras.backends = backend
+        return withUnsafeMutablePointer(to: &extras) { pointer in
+            pointer.withMemoryRebound(to: WGPUChainedStruct.self, capacity: 1) { chain in
+                var descriptor = WGPUInstanceDescriptor()
+                descriptor.nextInChain = chain
+                return wgpuCreateInstance(&descriptor)
+            }
+        }
+    }
+    #endif
 
     /// For shaders in WGSL. Release it with `wgpuShaderModuleRelease`.
     public func makeShader(_ code: String) throws -> WGPUShaderModule {
