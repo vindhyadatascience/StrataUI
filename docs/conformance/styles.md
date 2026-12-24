@@ -6,6 +6,7 @@ harness generates that image: 160×80, red left half, blue right half.
 
 | Case | SwiftUI source | Expectation | WinUI 3 | GTK4 (Linux) | Android |
 | --- | --- | --- | --- | --- | --- |
+| `styles.background.moves` | `Text(…).background(…)` with `.offset`, `.scaleEffect`, `.opacity`, or placed by a custom `Layout` | The background moves, grows and fades with its text. | harness `moved` | not checked | not checked |
 | `styles.picker-segmented` | `Picker(…).pickerStyle(.segmented)` | One row of mutually exclusive segments; choosing one updates the binding. | harness `styles` (`SelectorBar`) | harness `styles` (`GtkBox.linked` `GtkToggleButton`s) | verified on device (`FilterChip` row) |
 | `styles.picker-segmented-overflow` | the segmented picker in a space narrower than its options | Options that do not fit move to a More menu; the selected one is always shown, and all return when there is room. | harness `styles` (`SelectorBar` and `DropDownButton`) | not implemented | not implemented |
 | `styles.picker-segmented-edge` | the segmented picker | Its first label, not the room before it, lines up with the views above and below. | harness `styles` | not applicable (segments have a border) | not applicable (segments have a border) |
