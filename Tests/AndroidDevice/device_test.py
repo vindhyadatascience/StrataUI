@@ -890,6 +890,18 @@ def screens():
     expect("an alert's field is typed into", "renamed new")
     expect("a box in an alert can be ticked", "never again")
 
+    show("barsAndTabs", "in everything")
+    playing, other = bounds(find("now playing")), bounds(find("Other"))
+    check("an accessory is between the page and the tab bar", bounds(find("in everything"))[3] <= playing[1] and playing[3] <= other[1], (playing, other))
+    check("scopes wait until the search is used", find("Favorites", seconds=1) is None)
+    touch(control("EditText"))
+    expect("scopes are under the search field", "Favorites")
+    tap("Favorites")
+    expect("a scope can be chosen", "in favorites")
+    tap("Other")
+    expect("another tab shows", "other page")
+    check("with the same accessory", find("now playing") is not None)
+
     show("textDetails", "selected nothing")
     tap("Select word")
     tap("first word")

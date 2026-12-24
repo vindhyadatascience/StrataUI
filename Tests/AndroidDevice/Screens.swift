@@ -46,6 +46,7 @@ struct Screens: View {
         case "textDetails": TextDetailsScreen()
         case "smallControls": SmallControlsScreen()
         case "dialogOptions": DialogOptionsScreen()
+        case "barsAndTabs": BarsAndTabsScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -991,6 +992,28 @@ private struct LockedScreen: View {
             .scrollDisabled(isLocked)
         }
         .alert(item: $problem) { Alert(title: Text("Broken " + $0.id)) }
+    }
+}
+
+/// A tab view with something under its pages, and a search with scopes.
+private struct BarsAndTabsScreen: View {
+    @State private var text = ""
+    @State private var scope = "everything"
+    @State private var tab = 1
+
+    var body: some View {
+        TabView(selection: $tab) {
+            Tab("Find", systemImage: "magnifyingglass", value: 1) {
+                Text("in \(scope)").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .searchable(text: $text, prompt: "Look for")
+                    .searchScopes($scope) {
+                        Text("Everything").tag("everything")
+                        Text("Favorites").tag("favorites")
+                    }
+            }
+            Tab("Other", systemImage: "star", value: 2) { Text("other page") }
+        }
+        .tabViewBottomAccessory { Text("now playing") }
     }
 }
 

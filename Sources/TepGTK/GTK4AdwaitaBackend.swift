@@ -1896,7 +1896,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let base = childPtrs.count > 0 ? childPtrs[0] : nil
             let panel = childPtrs.count > 1 ? childPtrs[1] : nil
             let showSidebar = descriptor.properties.isPresented == true && panel != nil
-            tepui_inspector_configure(parentPtr, base, panel, showSidebar ? 1 : 0)
+            tepui_inspector_configure(parentPtr, base, panel, showSidebar ? 1 : 0, inspectorWidth(in: parent))
         case .toolbar:
             ensureToolbarStructure(for: parent, toolbarView: parentPtr)
             var leading: [UnsafeMutablePointer<GtkWidget>?] = []
@@ -4412,6 +4412,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return nil
     }
 
+    /// What `.inspectorColumnWidth` in an inspector asks for, or 0.
+    private func inspectorWidth(in handle: WidgetHandle) -> Double {
+        (childMap[handle] ?? []).dropFirst().first.flatMap { liveWidgets[$0]?.properties.sidebarWidth } ?? 0
+    }
+
     /// What `.presentationSizing` in a sheet's content asks for, as high as the largest `.height` detent.
     /// 0 is the size of the content.
     private func sheetSize(for content: WidgetHandle) -> (width: Int32, height: Int32) {
@@ -6678,7 +6683,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let showSidebar = props.isPresented == true && (childMap[handle]?.count ?? 0) >= 2
             let base = (childMap[handle]?.count ?? 0) > 0 ? nativePointers[childMap[handle]![0]] : nil
             let panel = (childMap[handle]?.count ?? 0) > 1 ? nativePointers[childMap[handle]![1]] : nil
-            tepui_inspector_configure(ptr, base, panel, showSidebar ? 1 : 0)
+            tepui_inspector_configure(ptr, base, panel, showSidebar ? 1 : 0, inspectorWidth(in: handle))
         case .progress:
             if let value = props.doubleValue {
                 let total = props.rangeUpper ?? 1.0

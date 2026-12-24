@@ -2125,7 +2125,7 @@ internal fun TepRenderNode(
                         VerticalDivider()
                         Surface(
                             color = colorScheme.surfaceContainerLow,
-                            modifier = Modifier.width(280.dp).fillMaxHeight(),
+                            modifier = Modifier.width(store.nodes[panel]?.sidebarWidthDp?.takeIf { it > 0f }?.dp ?: 280.dp).fillMaxHeight(),
                         ) {
                             Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
                                 TepRenderNode(panel, store, bridge)

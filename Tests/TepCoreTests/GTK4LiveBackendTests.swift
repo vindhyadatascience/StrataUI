@@ -5594,6 +5594,34 @@ struct GTK4LiveBackendTests {
     }
 
     #if os(Linux) && canImport(CGTK4Adwaita)
+    @Test("An inspector has its width, scopes are under the search field, and an accessory is under the page")
+    func barsAndTabs() throws {
+        let session = GTK4HarnessSession(title: "BarsProbe", width: 900, height: 500)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(TabView(selection: .constant(1)) {
+            Tab("One", systemImage: "star", value: 1) {
+                Text(verbatim: "page").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .searchable(text: .constant("query"))
+                    .searchScopes(.constant(0)) { Text("All").tag(0); Text("Mine").tag(1) }
+                    .inspector(isPresented: .constant(true)) {
+                        Text(verbatim: "panel").frame(maxWidth: .infinity).inspectorColumnWidth(410)
+                    }
+            }
+        }.tabViewBottomAccessory { Text(verbatim: "playing") })
+        session.pump(ticks: 40)
+        func box(_ matches: (WidgetDescriptor) -> Bool) throws -> LayoutRect {
+            let handle = try #require(session.backend.liveWidgets.first { matches($0.value) }?.key)
+            return try #require(session.bounds(of: handle))
+        }
+        let panel = try box { $0.properties.text == "panel" }, page = try box { $0.properties.text == "page" }
+        #expect(abs(panel.size.width - 410) < 12, "\(panel)")
+        let search = try box { $0.kind == .searchBar }, scopes = try box { $0.kind == .picker }
+        #expect(scopes.origin.y > search.origin.y && scopes.origin.y + scopes.size.height <= page.origin.y + 1, "\(search) \(scopes) \(page)")
+        let playing = try box { $0.properties.text == "playing" }
+        #expect(playing.origin.y >= page.origin.y + page.size.height)
+    }
+
     @Test("The fields of an alert are in it, and its button waits for them")
     func alertFields() throws {
         let session = GTK4HarnessSession(title: "AlertProbe", width: 500, height: 400)

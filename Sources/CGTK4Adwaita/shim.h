@@ -6426,9 +6426,14 @@ static inline void tepui_inspector_configure(
     GtkWidget *sv,
     GtkWidget *content,
     GtkWidget *sidebar,
-    gboolean show_sidebar
+    gboolean show_sidebar,
+    double width
 ) {
     if (!sv || !ADW_IS_OVERLAY_SPLIT_VIEW(sv)) return;
+    // The larger one last: the least width can't be over the most.
+    adw_overlay_split_view_set_min_sidebar_width(ADW_OVERLAY_SPLIT_VIEW(sv), 0);
+    adw_overlay_split_view_set_max_sidebar_width(ADW_OVERLAY_SPLIT_VIEW(sv), width > 0 ? width : 320);
+    adw_overlay_split_view_set_min_sidebar_width(ADW_OVERLAY_SPLIT_VIEW(sv), width > 0 ? width : 240);
     if (content) {
         g_object_ref(content);
         if (adw_overlay_split_view_get_content(ADW_OVERLAY_SPLIT_VIEW(sv)) != content) {
