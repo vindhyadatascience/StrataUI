@@ -2466,10 +2466,11 @@ public static class Scenarios
         // stacks.divider: upright in a row, however its siblings share the width, and flat below one.
         Windows.Foundation.Rect Box(FrameworkElement e) =>
             e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        bool IsLine(double length) => length is > 0.5 and < 2; // rounded to whole pixels of a scaled display
         var one = Box(ctx.Find<TextBlock>(t => t.Text == "One")!);
         var two = Box(ctx.Find<TextBlock>(t => t.Text == "Two")!);
-        var lines = ctx.TepElements().OfType<Border>().Where(b => b.ActualWidth == 1 || b.ActualHeight == 1).Select(Box).ToList();
-        ctx.Expect(lines.Count == 3 && lines[0] is { Width: 1, Height: 20 } && lines[1] is { Width: 1, Height: 40 } && lines[2] is { Width: > 100, Height: 1 },
+        var lines = ctx.TepElements().OfType<Border>().Select(Box).Where(b => IsLine(b.Width) || IsLine(b.Height)).ToList();
+        ctx.Expect(lines.Count == 3 && IsLine(lines[0].Width) && Math.Abs(lines[0].Height - 20) < 1 && IsLine(lines[1].Width) && Math.Abs(lines[1].Height - 40) < 1 && lines[2].Width > 100,
             $"stacks.divider: expected 1x20, 1x40 and a flat one, got {string.Join("; ", lines.Select(l => $"{l.Width:F0}x{l.Height:F0}"))}");
         ctx.Expect(Math.Abs(two.Left - one.Right - 17) <= 1, $"stacks.divider: 17 between the texts, not {two.Left - one.Right:F0}");
     }
