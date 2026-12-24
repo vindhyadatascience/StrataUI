@@ -368,10 +368,23 @@ public struct Button<LabelView: View>: _BuiltinView {
             props.systemImage = nil
             props.buttonStyleName = "plain"
         }
+        var clicked = combinedAction
+        if environment.buttonRepeatBehavior == .enabled {
+            let repeating = node.stateBackings[108] as? _ButtonRepeating ?? _ButtonRepeating()
+            node.stateBackings[108] = repeating
+            repeating.action = combinedAction
+            if combinedAction != nil { clicked = { repeating.click() } }
+            props.tracksPresses = true
+            let own = pressChanged
+            pressChanged = { isPressed in
+                own?(isPressed)
+                repeating.pressChanged(isPressed)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
-            action: combinedAction,
+            action: clicked,
             boolChanged: pressChanged
         )
         if let styled {
@@ -750,6 +763,7 @@ private struct LabelLayout<Title: View, Icon: View>: View {
     @Environment(\.inheritedStyles.labelStyle) private var style
     @Environment(\.labelIconToTitleSpacing) private var spacing
     @Environment(\.labelReservedIconWidth) private var iconWidth
+    @Environment(\.listItemTint) private var tint
 
     init(name: String, title: Title, icon: Icon) {
         self.name = name
@@ -776,7 +790,13 @@ private struct LabelLayout<Title: View, Icon: View>: View {
             }
         } else {
             HStack(spacing: spacing.map { Double($0) } ?? 6) {
-                if let iconWidth { icon.frame(minWidth: iconWidth) } else { icon }
+                if let tint {
+                    icon.foregroundStyle(tint.color).frame(minWidth: iconWidth)
+                } else if let iconWidth {
+                    icon.frame(minWidth: iconWidth)
+                } else {
+                    icon
+                }
                 title
             }
         }

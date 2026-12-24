@@ -95,6 +95,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let rangeLower: Double?
     public let rangeUpper: Double?
     public let stepValue: Double?
+    public let sliderDetails: SliderDetails?
     public let urlString: String?
     public let isExpanded: Bool?
     public let menuIndicatorHidden: Bool?
@@ -305,6 +306,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.rangeLower = p.rangeLower
         self.rangeUpper = p.rangeUpper
         self.stepValue = p.stepValue
+        self.sliderDetails = p.sliderDetails
         self.urlString = p.urlString
         self.isExpanded = p.isExpanded
         self.menuIndicatorHidden = p.menuIndicatorHidden

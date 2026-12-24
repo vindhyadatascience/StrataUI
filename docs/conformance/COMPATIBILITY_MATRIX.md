@@ -15,9 +15,9 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 120 | 5 | 40 |
-| Linux | 97 | 43 | 25 |
+| Linux | 99 | 41 | 25 |
 | Windows | 93 | 32 | 40 |
-| Android | 144 | 13 | 8 |
+| Android | 145 | 12 | 8 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -248,7 +248,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Picker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DatePicker` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ColorPicker` | ✅ works | ✅ works | untested | ✅ works |
-| `Slider` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `Slider` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `Stepper` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ProgressView` | untested | ✅ works | ✅ works | 🟡 shown |
 | `Gauge` | ✅ works | ✅ works | untested | 🟡 shown |
@@ -313,7 +313,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.onHover` | ✅ works | ✅ works | untested | ✅ works |
 | `.onKeyPress / KeyPress` | ✅ works | ✅ works | untested | ✅ works |
 | `.keyboardShortcut` | untested | ✅ works | ✅ works | ✅ works |
-| `.draggable / .dropDestination` | ✅ works | 🟡 shown | ✅ works | 🟡 shown |
+| `.draggable / .dropDestination` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.help (Tooltip)` | untested | 🟡 shown | untested | ✅ works |
 | `.disabled` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.onSubmit` | ✅ works | untested | untested | ✅ works |

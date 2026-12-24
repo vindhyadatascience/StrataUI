@@ -57,7 +57,10 @@ public extension View {
     }
 
     func moveDisabled(_ isDisabled: Bool) -> some View {
-        RowEditingView(content: self, part: \.isMoveDisabled, isDisabled: isDisabled)
+        RowEditingView(
+            content: ModifierView(content: self) { if isDisabled, $0.movableRow != nil { $0.dragPayload = nil } },
+            part: \.isMoveDisabled, isDisabled: isDisabled
+        )
     }
 
     /// The row can't be selected.

@@ -670,56 +670,8 @@ internal fun TepRenderNode(
             baseModifier = baseModifier.pointerHoverIcon(hoverCursor, overrideDescendants = node.pointerStyle != null)
         }
     }
-    node.dragPayload?.takeIf { it.isNotEmpty() }?.let { payload ->
-        baseModifier = baseModifier.tepDraggableSource(payload)
-    }
-    if (node.acceptsDrop) {
-        val dropOrigin = remember(handle) { mutableStateOf(Offset.Zero) }
-        val dropDensity = LocalDensity.current.density
-        baseModifier = baseModifier.onGloballyPositioned { dropOrigin.value = it.positionInRoot() }
-        val dropTarget = remember(handle, context) {
-            object : DragAndDropTarget {
-                override fun onEntered(event: DragAndDropEvent) {
-                    bridge.onHoverChanged(handle, true)
-                }
-
-                override fun onExited(event: DragAndDropEvent) {
-                    bridge.onHoverChanged(handle, false)
-                }
-
-                override fun onEnded(event: DragAndDropEvent) {
-                    bridge.onHoverChanged(handle, false)
-                }
-
-                override fun onDrop(event: DragAndDropEvent): Boolean {
-                    val items = extractDroppedItems(context, event)
-                    bridge.onHoverChanged(handle, false)
-                    if (items.isEmpty()) return false
-                    val drop = event.toAndroidDragEvent()
-                    val origin = dropOrigin.value
-                    bridge.onDropAt(
-                        handle, items,
-                        ((drop.x - origin.x) / dropDensity).toDouble(), ((drop.y - origin.y) / dropDensity).toDouble(),
-                    )
-                    return true
-                }
-            }
-        }
-        baseModifier = baseModifier.dragAndDropTarget(
-            shouldStartDragAndDrop = { event ->
-                val types = event.mimeTypes()
-                types.isEmpty() || types.any {
-                    it.startsWith("text/") ||
-                        it.startsWith("image/") ||
-                        it.startsWith("application/") ||
-                        it == ClipDescription.MIMETYPE_TEXT_PLAIN ||
-                        it == ClipDescription.MIMETYPE_TEXT_URILIST ||
-                        it == "*/*"
-                }
-            },
-            target = dropTarget,
-        )
-    }
+    // A row that can be moved is dragged as a whole.
+    if (!node.isMovable || LocalTepMovingRow.current != handle) baseModifier = baseModifier.then(tepDragAndDrop(node, handle, bridge))
 
     val renderNodeContent: @Composable () -> Unit = {
     when (node.kind) {
@@ -1243,14 +1195,13 @@ internal fun TepRenderNode(
                 rangeUpper = node.rangeUpper,
                 stepValue = if (node.hasStepValue) node.stepValue else null,
             )
-            Slider(
-                value = node.doubleValue.toFloat(),
-                onValueChange = { bridge.onDoubleChanged(handle, it.toDouble()) },
-                valueRange = node.rangeLower.toFloat()..node.rangeUpper.toFloat(),
+            TepSlider(
+                node = node,
                 steps = sliderSteps,
-                enabled = !node.isDisabled,
                 colors = sliderColors,
                 modifier = baseModifier.fillMaxWidth(),
+                onHeld = { bridge.onBoolChanged(handle, it) },
+                onChange = { bridge.onDoubleChanged(handle, it) },
             )
         }
 
@@ -3327,6 +3278,16 @@ private fun TepButtonOrNavLinkNode(
     colorScheme: ColorScheme,
     modifier: Modifier,
 ) {
+    TepButtonContent(
+        handle, node, store, bridge, colorScheme,
+        if (node.tracksPresses && node.buttonStyle != "plain" && !node.isDisabled) modifier.tepTracksPresses(handle, bridge) else modifier,
+    )
+}
+
+@Composable
+private fun TepButtonContent(
+    handle: Long, node: TepWidgetNode, store: TepStore, bridge: TepEventBridge, colorScheme: ColorScheme, modifier: Modifier,
+) {
     val isDestructive = node.buttonRole == "destructive"
     val inToolbar = LocalTepInToolbar.current
     val inList = LocalTepInList.current
@@ -4965,6 +4926,7 @@ private fun Modifier.tepMatchedGeometry(id: String, handle: Long, animation: Str
 }
 
 private fun tepPointerIcon(style: String?): PointerIcon? = when (style) {
+    "none" -> android.view.PointerIcon.TYPE_NULL
     "default" -> android.view.PointerIcon.TYPE_ARROW
     "link" -> android.view.PointerIcon.TYPE_HAND
     "horizontalText" -> android.view.PointerIcon.TYPE_TEXT
@@ -7138,10 +7100,89 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
     }
 }
 
+/** The row of a list that takes care of dragging what is in it. */
+private val LocalTepMovingRow = compositionLocalOf<Long?> { null }
+
+/** Lets a view be dragged, and others be dropped on it. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun tepDragAndDrop(node: TepWidgetNode, handle: Long, bridge: TepEventBridge): Modifier {
+    if (node.dragPayload.isNullOrEmpty() && !node.acceptsDrop) return Modifier
+    val context = LocalContext.current
+    var baseModifier: Modifier = Modifier
+    node.dragPayload?.takeIf { it.isNotEmpty() }?.let { payload ->
+        baseModifier = baseModifier.tepDraggableSource(payload)
+    }
+    if (node.acceptsDrop) {
+        val dropOrigin = remember(handle) { mutableStateOf(Offset.Zero) }
+        val dropDensity = LocalDensity.current.density
+        val isTarget = remember(handle) { mutableStateOf(false) }
+        if (node.isMovable && isTarget.value) baseModifier = baseModifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+        baseModifier = baseModifier.onGloballyPositioned { dropOrigin.value = it.positionInRoot() }
+        val dropTarget = remember(handle, context) {
+            object : DragAndDropTarget {
+                override fun onEntered(event: DragAndDropEvent) {
+                    isTarget.value = true
+                    bridge.onHoverChanged(handle, true)
+                }
+
+                override fun onExited(event: DragAndDropEvent) {
+                    isTarget.value = false
+                    bridge.onHoverChanged(handle, false)
+                }
+
+                override fun onEnded(event: DragAndDropEvent) {
+                    isTarget.value = false
+                    bridge.onHoverChanged(handle, false)
+                }
+
+                override fun onDrop(event: DragAndDropEvent): Boolean {
+                    val items = extractDroppedItems(context, event)
+                    bridge.onHoverChanged(handle, false)
+                    if (items.isEmpty()) return false
+                    val drop = event.toAndroidDragEvent()
+                    val origin = dropOrigin.value
+                    bridge.onDropAt(
+                        handle, items,
+                        ((drop.x - origin.x) / dropDensity).toDouble(), ((drop.y - origin.y) / dropDensity).toDouble(),
+                    )
+                    return true
+                }
+            }
+        }
+        baseModifier = baseModifier.dragAndDropTarget(
+            shouldStartDragAndDrop = { event ->
+                val types = event.mimeTypes()
+                types.isEmpty() || types.any {
+                    it.startsWith("text/") ||
+                        it.startsWith("image/") ||
+                        it.startsWith("application/") ||
+                        it == ClipDescription.MIMETYPE_TEXT_PLAIN ||
+                        it == ClipDescription.MIMETYPE_TEXT_URILIST ||
+                        it == "*/*"
+                }
+            },
+            target = dropTarget,
+        )
+    }
+    return baseModifier
+}
+
 /** `child` is what the row `handle` shows: itself, or what is in it if it has a menu. */
 @Composable
 private fun TepListRowContent(
     child: Long, handle: Long, next: Long?, place: Int, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge,
+) {
+    val movable = store.nodes[handle]?.takeIf { it.isMovable }
+    val moves = if (movable != null) tepDragAndDrop(movable, handle, bridge) else Modifier
+    CompositionLocalProvider(LocalTepMovingRow provides if (movable != null) handle else LocalTepMovingRow.current) {
+        TepListRowBody(child, handle, next, place, isInsetCard, moves, store, bridge)
+    }
+}
+
+@Composable
+private fun TepListRowBody(
+    child: Long, handle: Long, next: Long?, place: Int, isInsetCard: Boolean, moves: Modifier, store: TepStore, bridge: TepEventBridge,
 ) {
     val childNode = store.nodes[child]
     val rowNode = store.nodes[handle]
@@ -7181,7 +7222,7 @@ private fun TepListRowContent(
         }
         CompositionLocalProvider(LocalContentColor provides rowContentColor) {
             Row(
-                modifier = Modifier
+                modifier = moves
                     .fillMaxWidth()
                     .heightIn(min = minHeight)
                     .padding(horizontal = 8.dp)
@@ -7208,14 +7249,14 @@ private fun TepListRowContent(
         }
     } else if (childNode?.kind == "text" && childNode.backgroundColor == null && insets == null && ownMinHeight == null) {
         ListItem(
-            modifier = selects,
+            modifier = moves.then(selects),
             headlineContent = { TepRenderNode(child, store, bridge) },
             trailingContent = badge?.let { b -> { TepRowBadge(b, rowNode?.badgeProminence) } },
             colors = ListItemDefaults.colors(containerColor = rowColor),
         )
     } else if (badge != null || isInsetCard) {
         Row(
-            modifier = Modifier
+            modifier = moves
                 .fillMaxWidth()
                 .background(rowColor)
                 .then(selects)
@@ -7233,7 +7274,7 @@ private fun TepListRowContent(
         }
     } else {
         Box(
-            modifier = Modifier
+            modifier = moves
                 .fillMaxWidth()
                 .background(rowColor)
                 .then(selects)

@@ -331,3 +331,23 @@ internal fun Modifier.tepPointerTracking(handle: Long, bridge: TepEventBridge): 
             }
         }
     }
+
+/** Tells when a button is pressed and let go. The button still takes its clicks. */
+internal fun Modifier.tepTracksPresses(handle: Long, bridge: TepEventBridge): Modifier = pointerInput(handle) {
+    awaitEachGesture {
+        // Seen on the way in, as the button takes it.
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        bridge.onBoolChanged(handle, true)
+        try {
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: break
+                val isOutside = change.position.x < 0 || change.position.y < 0 ||
+                    change.position.x > size.width || change.position.y > size.height
+                // Something around it scrolls.
+                if (!change.pressed || isOutside || change.positionChangeIgnoreConsumed() != Offset.Zero && change.isConsumed) break
+            }
+        } finally {
+            bridge.onBoolChanged(handle, false)
+        }
+    }
+}

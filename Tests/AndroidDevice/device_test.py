@@ -895,6 +895,40 @@ def screens():
     shell(f"input tap {left + width // 2} {y}")
     expect("a tap takes the range back", "range nothing")
 
+    show("sliders", "level 8")
+    time.sleep(1)
+    picture = Picture()
+    filled = [picture.at("neutral", part, 0.5) == "red" for part in (0.2, 0.6, 0.75, 0.95)]
+    check("a slider is filled from its neutral value", filled == [False, True, True, False], filled)
+    for label in ("lo", "hi", "Five"):
+        check(f"a slider shows its label {label}", find(label) is not None, seen_on_screen(label))
+    left, top, right, bottom = bounds(find("steps"))
+    y, width = (top + bottom) // 2, right - left
+    shell(f"input swipe {left + width // 5} {y} {left + width * 7 // 10} {y} 600")
+    expect("a slider stops at its steps and tells when it is held", "steps 0.75 begin end ")
+    left, top, right, bottom = picture.places["neutral"]
+    y, width = (top + bottom) // 2, right - left
+    shell(f"input swipe {left + width * 8 // 10} {y} {left + width // 8} {y} 600")
+    expect("a slider stays in what can be chosen", "level 2")
+    tap("More")
+    expect("a button that repeats answers a tap once", "count 1")
+    left, top, right, bottom = bounds(find("More"))
+    x, y = (left + right) // 2, (top + bottom) // 2
+    shell(f"input swipe {x} {y} {x} {y} 1500")
+    expect("a held button repeats", r"count ([5-9]|1\d)")
+
+    show("reorder", "rows Ape Bee Cat")
+    def carry(item, target, x=None):
+        (left, top, right, bottom), (x1, y1, x2, y2) = bounds(find(item)), bounds(find(target))
+        if x: left = right = x1 = x2 = x
+        shell(f"input draganddrop {(left + right) // 2} {(top + bottom) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2} 1500")
+    carry("One", "Four")
+    expect("an item of a grid is dragged to another place", "cells Two Three Four One")
+    carry("Ape", "Cat", x=600)  # beside the words
+    expect("a row with onMove is dragged to another place", "rows Bee Cat Ape")
+    tap("Bee")
+    expect("a tap still selects a row that can be dragged", "chosen Bee")
+
     show("motion", "motion waiting")
     places = Picture().places
     left, top, right, bottom = bounds(find("Go"))

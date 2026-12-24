@@ -119,3 +119,57 @@ struct ChartTouchScreen: View {
         Chart(0..<11, id: \.self) { LineMark(x: .value("x", $0), y: .value("y", $0)) }.chartXAxis(.hidden).chartYAxis(.hidden)
     }
 }
+
+struct SlidersScreen: View {
+    @State private var stepped = 0.0
+    @State private var level = 8.0
+    @State private var count = 0
+    @State private var events = ""
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(verbatim: "steps \(stepped) \(events)")
+            Slider(value: $stepped, in: 0...1, step: 0.25) { events += $0 ? "begin " : "end " }.accessibilityLabel("steps")
+            Slider(value: $level, in: 0...10, neutralValue: 5, enabledBounds: 2...9) { Text("Level") }
+                minimumValueLabel: { Text("lo") } maximumValueLabel: { Text("hi") } ticks: { SliderTick("Five", 5) }
+            Slider(value: $level, in: 0...10, neutralValue: 5, enabledBounds: 2...9) { Text("Bare") }
+                .sliderThumbVisibility(.hidden).tint(Color(red: 1, green: 0, blue: 0)).background(Color.white).named("neutral")
+            Text(verbatim: "level \(Int(level.rounded()))")
+            Button("More") { count += 1 }.buttonStyle(.bordered).buttonRepeatBehavior(.enabled)
+            Text(verbatim: "count \(count)")
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.white)
+    }
+}
+
+struct ReorderScreen: View {
+    private struct Letter: Identifiable { var id: String }
+    @State private var rows = ["Ape", "Bee", "Cat"].map(Letter.init(id:))
+    @State private var cells = ["One", "Two", "Three", "Four"].map(Letter.init(id:))
+    @State private var selection: String?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(verbatim: "rows \(rows.map(\.id).joined(separator: " "))")
+            Text(verbatim: "cells \(cells.map(\.id).joined(separator: " "))")
+            Text(verbatim: "chosen \(selection ?? "none")")
+            List(selection: $selection) {
+                ForEach(rows) { Text($0.id) }.onMove { rows.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .frame(height: 260)
+            LazyVGrid(columns: [GridItem(), GridItem()]) {
+                ForEach(cells) { Text($0.id).frame(maxWidth: .infinity, minHeight: 70) }.reorderable()
+            }
+            .reorderContainer(for: Letter.self) { difference in
+                let moving = cells.filter { difference.sources.contains($0.id) }
+                cells.removeAll { difference.sources.contains($0.id) }
+                var place = cells.endIndex
+                if case .before(let id) = difference.destination.position { place = cells.firstIndex { $0.id == id } ?? place }
+                cells.insert(contentsOf: moving, at: place)
+            }
+        }
+        .padding()
+    }
+}

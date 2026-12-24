@@ -2131,6 +2131,8 @@ public extension AnyTransition {
 
 // MARK: - ToolbarSpacer, toolbarVisibility, PickerStyle structs & LocalizedStringResource Label/Picker/Button
 
+public typealias SpacerSizing = ToolbarSpacerSizing
+
 public enum ToolbarSpacerSizing: Equatable, Hashable, Sendable {
     case fixed
     case flexible

@@ -772,6 +772,7 @@ public final class Reconciler {
         if descriptor.kind == .list || descriptor.kind == .section, let spacing = node.environment.listRowSpacing {
             descriptor.properties.listRowSpacing = Double(max(0, spacing))
         }
+        if descriptor.kind == .menu, node.environment.menuIndicatorVisibility == .hidden { descriptor.properties.menuIndicatorHidden = true }
         if descriptor.kind == .list { descriptor.properties.minListRowHeight = node.environment.minListRowHeight }
         if descriptor.kind == .list || descriptor.kind == .table {
             let style = node.environment.rowStyle
@@ -859,6 +860,19 @@ public final class Reconciler {
         backend.setHoverChanged(batching(hoverChanged), for: handle)
         backend.setLongPress(batching(longPress), for: handle)
         backend.setKeyPress(batching(keyPress), for: handle)
+        var dropReceived = dropReceived, geometryChanged = geometryChanged
+        if let row = descriptor.properties.movableRow {
+            let own = dropReceived, ownGeometry = geometryChanged
+            dropReceived = { [weak self] items in
+                row.receive(items, at: self?.backend.eventLocation ?? .zero) || own?(items) ?? false
+            }
+            if node.environment.reorderContainer != nil {
+                geometryChanged = {
+                    row.size = $0
+                    ownGeometry?($0)
+                }
+            }
+        }
         backend.setDropReceived(batching(dropReceived), for: handle)
         backend.setGestureEvent(batching(gestureEvent), for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
@@ -1144,7 +1158,6 @@ public struct ModifierContext {
         var customButtonStyle: _CustomButtonStyle?
         var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
         var customToggleStyle: _CustomToggleStyle?
-        public var menuIndicatorHidden: Bool?
         public var scrollIndicatorsHidden: Bool?
         public var scrollDisabled: Bool?
         var scrollAnchor: UnitPoint??
@@ -1172,6 +1185,7 @@ public struct ModifierContext {
         public var helpText: String?
         var pointerStyle: String?
         public var dragPayload: String?
+        var movableRow: _MovableRow?
         public var keyboardType: String?
         public var autocapitalization: String?
         public var rotationDegrees: Double?
@@ -1299,7 +1313,6 @@ public struct ModifierContext {
             if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
             if let controlSize { properties.controlSize = controlSize }
             if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
-            if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
             if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
             if let scrollDisabled { properties.scrollDisabled = scrollDisabled }
             if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
@@ -1327,6 +1340,10 @@ public struct ModifierContext {
             if let helpText { properties.helpText = helpText }
             if let pointerStyle { properties.pointerStyle = pointerStyle }
             if let dragPayload { properties.dragPayload = dragPayload }
+            if let movableRow {
+                properties.movableRow = movableRow
+                properties.acceptsDrop = true
+            }
             if let keyboardType { properties.keyboardType = keyboardType }
             if let autocapitalization { properties.autocapitalization = autocapitalization }
             if let rotationDegrees { properties.rotationDegrees = rotationDegrees }

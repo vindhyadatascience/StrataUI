@@ -287,6 +287,7 @@ extension ModifierContext {
         move(\.helpText)
         move(\.pointerStyle)
         move(\.dragPayload)
+        move(\.movableRow)
         box.animationName = self.animationName
         return (box, rest)
     }

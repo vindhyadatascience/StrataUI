@@ -352,6 +352,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         let onDelete = environment.listOnDelete
         let onMove = environment.listOnMove
         let hasEditActions = onDelete != nil || onMove != nil
+        let movable = movableRows(on: node, environment: environment)
         let isEditing: Bool
         if hasEditActions {
             let nodeID = node.nodeID
@@ -377,6 +378,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         var childEnv = environment
         childEnv.listOnDelete = nil
         childEnv.listOnMove = nil
+        childEnv.reorderCollection = nil // for the items of this one
 
         let total = data.count
         let built = _LazyRows.builtRows(of: total, in: node, reconciler: reconciler)
@@ -414,6 +416,10 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             if let targets = environment.scrollTargets.forRows {
                 modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(id))]
                 childEnv.scrollTargets.forRows = nil
+            }
+            if let row = movable?.row(for: AnyHashable(id)) {
+                modifiers.movableRow = row
+                modifiers.dragPayload = row.payload
             }
             let visibility = environment.scrollTargets.visibilityForRows
             if !visibility.isEmpty { childEnv.scrollTargets.visibilityForRows = [] }
@@ -472,6 +478,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             ids: { Set(data.map { AnyHashableSendable(idProvider($0)) }) },
             reconciler: reconciler
         )
+        movable?.keep(Set(rows.map { AnyHashable($0.1) }))
         newChildren = _LazyRows.addingPlaceholders(to: newChildren, built: built, total: total, in: node, reconciler: reconciler)
         reconciler.replaceChildren(of: node, with: newChildren)
     }

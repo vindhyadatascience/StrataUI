@@ -432,10 +432,21 @@ public protocol Layout {
     typealias Subviews = LayoutSubviews
     associatedtype Cache = Void
 
+    static var layoutProperties: LayoutProperties { get }
     func makeCache(subviews: Self.Subviews) -> Self.Cache
     func updateCache(_ cache: inout Self.Cache, subviews: Self.Subviews)
     func sizeThatFits(proposal: ProposedViewSize, subviews: Self.Subviews, cache: inout Self.Cache) -> CGSize
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Self.Subviews, cache: inout Self.Cache)
+}
+
+public struct LayoutProperties: Sendable {
+    /// The way in which a stack puts its views, if the layout is one.
+    public var stackOrientation: Axis?
+    public init() {}
+}
+
+public extension Layout {
+    static var layoutProperties: LayoutProperties { LayoutProperties() }
 }
 
 public extension Layout where Cache == Void {
@@ -2672,9 +2683,7 @@ public extension View {
         ModifierView(content: self) { $0.textContentType = textContentType?.name }
     }
 
-    func menuIndicator(_ visibility: Visibility) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.menuIndicatorHidden = visibility == .hidden ? true : nil }
-    }
+    func menuIndicator(_ visibility: Visibility) -> some View { environment(\.menuIndicatorVisibility, visibility) }
 
     /// The heights a sheet with this content can have. Android sheets with several start half
     /// open and can be dragged up to the largest. Dialogs in large windows only follow `.height`.

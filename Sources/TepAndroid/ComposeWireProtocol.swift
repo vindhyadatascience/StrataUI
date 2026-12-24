@@ -115,6 +115,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let rangeLower: Double?
     public let rangeUpper: Double?
     public let stepValue: Double?
+    public let sliderDetails: SliderDetails?
     public let urlString: String?
     public let isExpanded: Bool?
     public let buttonRole: String?
@@ -262,6 +263,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let transitionName: String?
     public let dragPayload: String?
     public let acceptsDrop: Bool?
+    public let isMovable: Bool?
     public let commandMenuRole: String?
     public let windowTabs: WindowTabsDescriptor?
     public let acceleratorKey: String?
@@ -372,6 +374,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.rangeLower = p.rangeLower
         self.rangeUpper = p.rangeUpper
         self.stepValue = p.stepValue
+        self.sliderDetails = p.sliderDetails
         self.urlString = p.urlString
         self.isExpanded = p.isExpanded
         self.buttonRole = p.buttonRole
@@ -535,6 +538,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload
         self.acceptsDrop = p.acceptsDrop
+        self.isMovable = p.movableRow == nil ? nil : true
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.windowTabs = p.windowTabs
         self.acceleratorKey = p.keyboardShortcut?.key
