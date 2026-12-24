@@ -62,7 +62,7 @@ public sealed partial class TepWinUIRenderer
         return list.SafeChildren.All(Walk) && entries.OfType<SidebarRow>().Any() ? entries : null;
     }
 
-    /// <summary>A row, button or menu with one line of text and at most one symbol; null for anything richer.</summary>
+    /// <summary>A row, button or menu with one line of text (or a named symbol) and at most one symbol; null for anything richer.</summary>
     private SidebarRow? ReadSidebarRow(TepWinUIWidgetNode node)
     {
         var texts = new List<string>();
@@ -75,7 +75,7 @@ public sealed partial class TepWinUIRenderer
             switch (part.Kind)
             {
                 case "text" when atEnd && !string.IsNullOrEmpty(part.Text):
-                    if (badge is not null || !int.TryParse(part.Text, System.Globalization.NumberStyles.Integer | System.Globalization.NumberStyles.AllowThousands,
+                    if (badge is not null || !int.TryParse(part.Text, System.Globalization.NumberStyles.AllowThousands,
                             System.Globalization.CultureInfo.CurrentCulture, out var count)) return false;
                     badge = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     return true;
@@ -99,6 +99,8 @@ public sealed partial class TepWinUIRenderer
         var label = node.Kind != "menu" ? node.SafeChildren : MenuParts(node).Label is ulong custom ? new[] { custom } : Array.Empty<ulong>();
         if (!label.All(child => _store.Nodes.TryGetValue(child, out var c) && ReadLabel(c))) return null;
         if (texts.Count == 0 && !string.IsNullOrEmpty(node.Title)) texts.Add(node.Title);
+        // A symbol alone still has the name that assistive technologies read.
+        if (texts.Count == 0 && symbol is not null && (NonEmpty(node.AutomationName) ?? NonEmpty(node.TooltipText)) is { } name) texts.Add(name);
         return texts.Count == 1
             ? new SidebarRow(node.Handle, texts[0], symbol, node.IsSelected, badge, node.IsDisabled)
             : null;
