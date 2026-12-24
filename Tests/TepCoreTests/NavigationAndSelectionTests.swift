@@ -279,6 +279,32 @@ struct NavigationAndSelectionTests {
         }
     }
 
+    private struct SectionedPickerHost: View {
+        @State private var choice = "b"
+
+        var body: some View {
+            Picker("Choice", selection: $choice) {
+                Text("All").tag("all")
+                Section("Letters") {
+                    ForEach(["a", "b"], id: \.self) { Text("Letter \($0)").tag($0) }
+                }
+                ForEach([1, 2], id: \.self) { group in
+                    Section("Group \(group)") { Text("Number \(group)").tag("\(group)") }
+                }
+            }
+        }
+    }
+
+    @Test("A Picker offers the options in its sections, in order")
+    func pickerOffersOptionsInSections() throws {
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(SectionedPickerHost())
+        let picker = try #require(backend.findWidgets(where: { $0.descriptor.kind == .picker }).first)
+        #expect(picker.descriptor.properties.options == ["All", "Letter a", "Letter b", "Number 1", "Number 2"])
+        #expect(picker.descriptor.properties.selectedIndex == 2)
+    }
+
     @Test("@ViewBuilder Picker extracts ForEach implicit tags and explicit .tag values with two-way updates")
     func viewBuilderPickerExtractionAndSelection() {
         let backend = MockBackend()
