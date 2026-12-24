@@ -663,12 +663,15 @@ public sealed partial class TepWinUIRenderer
         if (parent.Kind == "scrollView")
         {
             // Content shorter than the viewport starts at the top (leading edge when scrolling
-            // horizontally), as in SwiftUI; WinUI would center one with a fixed height.
+            // horizontally), as in SwiftUI, unless the app gives it another place (.defaultScrollAnchor);
+            // WinUI would center one with a fixed height.
             foreach (var childHandle in childHandles)
             {
                 if (!_elements.TryGetValue(childHandle, out var scrolled) || scrolled is not FrameworkElement content) continue;
-                if (parent.ScrollAxes is "horizontal" or "both") content.HorizontalAlignment = HorizontalAlignment.Left;
-                if (parent.ScrollAxes is not "horizontal") content.VerticalAlignment = VerticalAlignment.Top;
+                if (parent.ScrollAxes is "horizontal" or "both")
+                    content.HorizontalAlignment = parent.ScrollAlignmentX switch { > 0.75 => HorizontalAlignment.Right, > 0.25 => HorizontalAlignment.Center, _ => HorizontalAlignment.Left };
+                if (parent.ScrollAxes is not "horizontal")
+                    content.VerticalAlignment = parent.ScrollAlignmentY switch { > 0.75 => VerticalAlignment.Bottom, > 0.25 => VerticalAlignment.Center, _ => VerticalAlignment.Top };
             }
         }
         if (!alignX && !alignY) return;
@@ -1047,7 +1050,10 @@ public sealed partial class TepWinUIRenderer
 
             case "link":
                 // Its text, not the edge of its hover area, lines up with the views around it.
-                return new HyperlinkButton { Padding = new Thickness(0, 5, 0, 6), BorderThickness = new Thickness(0) };
+                var hyperlink = new HyperlinkButton { Padding = new Thickness(0, 5, 0, 6), BorderThickness = new Thickness(0) };
+                // The view decides what a press does (openURL), so there is no NavigateUri.
+                hyperlink.Click += (_, _) => { if (!_isApplyingProperties) _events.SendClick(handle); };
+                return hyperlink;
 
             case "image":
                 // A point size without data: a raster still being encoded, whose data comes in an update.
@@ -1087,6 +1093,14 @@ public sealed partial class TepWinUIRenderer
                 search.TextChanged += (_, e) =>
                 {
                     if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ReportText(handle, search, search.Text);
+                };
+                // Return, or a press of the magnifying glass: .onSubmit(of: .search).
+                search.QuerySubmitted += (_, _) =>
+                {
+                    if (_isApplyingProperties) return;
+                    // The box's own Text, and TextChanged, come a moment after the typing.
+                    ReportText(handle, search, FieldIn(search)?.Text ?? search.Text);
+                    _events.SendClick(handle);
                 };
                 var host = new Grid { RowSpacing = 8 };
                 host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1678,11 +1692,7 @@ public sealed partial class TepWinUIRenderer
 
                 case DropDownButton menuBtn:
                     SetMenuIndicatorHidden(menuBtn, node.MenuIndicatorHidden);
-                    if (node.FluentButtonStyle == PlainButtonStyleKey)
-                    {
-                        SetOptional(menuBtn, Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-                        SetOptional(menuBtn, Control.BorderBrushProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-                    }
+                    ApplyMenuButtonStyle(menuBtn, node);
                     if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
                     {
                         menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view
@@ -1805,7 +1815,6 @@ public sealed partial class TepWinUIRenderer
                 case HyperlinkButton link:
                     // A label built from views is its content already (SetChildren).
                     if (node.SafeChildren.Count == 0) link.Content = node.Title ?? node.UrlString ?? string.Empty;
-                    link.NavigateUri = Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri) ? uri : null;
                     break;
 
                 case FontIcon icon:
@@ -1868,7 +1877,7 @@ public sealed partial class TepWinUIRenderer
                             scroller.VerticalScrollMode = ScrollMode.Auto;
                             break;
                     }
-                    HoldScroll(scroller, node.ScrollAnchorX, node.ScrollAnchorY);
+                    HoldScroll(scroller, node.ScrollAnchorX, node.ScrollAnchorY, node.ScrollSizeAnchorX, node.ScrollSizeAnchorY);
                     if (node.ScrollIndicatorsHidden)
                     {
                         // Still scrolls (wheel, touch, keyboard); only the bars are hidden.
