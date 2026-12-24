@@ -260,6 +260,9 @@ def run():
     shell(f"rm -f {SAVED}")
     tap("Export")
     tap("(?i)save")
+    # A slow dialog shows the button before it listens to it.
+    if find("file saved", seconds=8) is None and find("(?i)save", seconds=1) is not None:
+        tap("(?i)save")
     expect("fileExporter saves through the system's dialog", "file saved")
     if (content := shell(f"cat {SAVED}", check=False)) != "from the app":
         print(f"FAIL  the saved file has {content!r}", flush=True)

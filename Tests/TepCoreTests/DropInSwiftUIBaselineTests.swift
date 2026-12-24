@@ -112,7 +112,7 @@ struct DropInSwiftUIBaselineTests {
                     .task(id: taskKey) {
                         tracker.startedIDs.append(taskKey)
                         do {
-                            try await Task.sleep(nanoseconds: 5_000_000_000)
+                            try await Task.sleep(nanoseconds: 60_000_000_000)
                         } catch {
                             tracker.cancelledCount += 1
                         }
@@ -123,22 +123,24 @@ struct DropInSwiftUIBaselineTests {
         let backend = MockBackend()
         let reconciler = Reconciler(backend: backend)
 
+        // A busy computer takes its time.
+        func wait(_ isDone: () -> Bool) async {
+            for _ in 0..<500 where !isDone() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        }
+
         reconciler.mount(TaskView(taskKey: 1, tracker: tracker))
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 10_000_000)
+        await wait { tracker.startedIDs == [1] }
         #expect(tracker.startedIDs == [1])
 
         // Changing id cancels task 1 and starts task 2
         reconciler.update(TaskView(taskKey: 2, tracker: tracker))
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 10_000_000)
+        await wait { tracker.startedIDs == [1, 2] && tracker.cancelledCount >= 1 }
         #expect(tracker.startedIDs == [1, 2])
         #expect(tracker.cancelledCount >= 1)
 
         // Unmounting cancels task 2
         reconciler.unmount()
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 10_000_000)
+        await wait { tracker.cancelledCount >= 2 }
         #expect(tracker.cancelledCount >= 2)
     }
 
