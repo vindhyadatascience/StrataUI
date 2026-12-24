@@ -554,13 +554,17 @@ private struct ColumnsScreen: View {
 /// The scenes of an app besides its main window, and the commands of its menus.
 private struct GardenApp: App {
     var body: some Scene {
+        AlertScene("Frost", isPresented: Bindable(Garden.shared).isFreezing) { Button("Cover") { Garden.shared.log += " covered" } }
         WindowGroup { GardenView() }
             .commands {
                 SidebarCommands()
-                CommandMenu("Garden") { Button("Water") { Garden.shared.log += " watered" } }
+                CommandMenu("Garden") { Button("Water") { Garden.shared.log += " watered" }.keyboardShortcut("w") }
                 CommandGroup(after: .newItem) { Button("Plant") { Garden.shared.log += " planted" } }
             }
         Window("Almanac", id: "almanac") { Text("moon phases") }
+        WindowGroup("Bed", for: Int.self) { number in
+            Button("bed \(number.wrappedValue ?? 0)") { number.wrappedValue = (number.wrappedValue ?? 0) + 1 }
+        }
         Settings { Text("watering times") }
     }
 }
@@ -568,6 +572,7 @@ private struct GardenApp: App {
 @Observable private final class Garden {
     @MainActor static let shared = Garden()
     var log = ""
+    var isFreezing = false
 }
 
 private struct GardenView: View {
@@ -580,6 +585,9 @@ private struct GardenView: View {
                 Text(verbatim: "garden\(Garden.shared.log)")
                 Button("Open almanac") { openWindow(id: "almanac") }
                 Button("Open settings") { openSettings() }
+                SettingsLink { Text("Preferences") }
+                Button("Open bed") { openWindow(value: 4) }
+                Button("Freeze") { Garden.shared.isFreezing = true }
                 NavigationLink("Beds", destination: Text("four beds"))
             }
             Text("the second column")

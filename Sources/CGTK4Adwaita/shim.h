@@ -1559,6 +1559,21 @@ static inline gboolean tepui_widget_contains_toolbar_view(GtkWidget *w, int dept
     return FALSE;
 }
 
+/// Whether people can't use one of the window's own actions. The buttons of a header bar that is made
+/// later don't see that by themselves.
+static inline void tepui_on_header_bar_map(GtkWidget *bar, gpointer data) {
+    (void)data;
+    GtkRoot *root = gtk_widget_get_root(bar);
+    if (root && g_object_get_data(G_OBJECT(root), "tepui-no-minimizing"))
+        gtk_widget_action_set_enabled(GTK_WIDGET(root), "window.minimize", FALSE);
+}
+
+static inline GtkWidget *tepui_header_bar_new(void) {
+    GtkWidget *bar = adw_header_bar_new();
+    g_signal_connect(bar, "map", G_CALLBACK(tepui_on_header_bar_map), NULL);
+    return bar;
+}
+
 static inline GtkWidget *tepui_split_view_wrap_pane(
     GtkWidget *paneWidget,
     gboolean showStartButtons,
@@ -1573,7 +1588,7 @@ static inline GtkWidget *tepui_split_view_wrap_pane(
     }
     GtkWidget *tv = adw_toolbar_view_new();
     adw_toolbar_view_set_top_bar_style(ADW_TOOLBAR_VIEW(tv), ADW_TOOLBAR_FLAT);
-    GtkWidget *hb = adw_header_bar_new();
+    GtkWidget *hb = tepui_header_bar_new();
     adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), showStartButtons);
     adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), showEndButtons);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
@@ -2385,7 +2400,7 @@ static inline void tepui_adw_window_set_managed_content(
     }
     GtkWidget *tv = adw_toolbar_view_new();
     adw_toolbar_view_set_top_bar_style(ADW_TOOLBAR_VIEW(tv), ADW_TOOLBAR_FLAT);
-    GtkWidget *hb = adw_header_bar_new();
+    GtkWidget *hb = tepui_header_bar_new();
     GtkWidget *wt = adw_window_title_new(title ? title : "TepUI", "");
     adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), wt);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
@@ -2408,7 +2423,9 @@ typedef int (*tepui_window_close_fn)(void *ctx);
 typedef struct {
     void *ctx;
     tepui_window_close_fn on_close;
+    /// With whether a person resized it: not for its first size, nor when it fills the screen or stops to.
     tepui_window_size_fn on_resize;
+    gboolean by_app, was_large;
     tepui_void_fn on_phase;
     tepui_void_fn release;
     int width;
@@ -2428,6 +2445,10 @@ static inline void tepui_window_events_free(gpointer data) {
 static inline gboolean tepui_on_window_close_request(GtkWindow *win, gpointer data) {
     (void)win;
     tepui_window_events *e = (tepui_window_events *)data;
+    gboolean by_app = g_object_get_data(G_OBJECT(win), "tepui-closed-by-app") != NULL;
+    g_object_set_data(G_OBJECT(win), "tepui-closed-by-app", NULL);
+    // The desktop may ask for one that people can't close.
+    if (!by_app && !gtk_window_get_deletable(win)) return TRUE;
     // GTK destroys the window if this is FALSE.
     return e->on_close && !e->on_close(e->ctx) ? TRUE : FALSE;
 }
@@ -2440,6 +2461,10 @@ static inline gboolean tepui_on_window_resize_idle(gpointer data) {
     // Without the shadow, which the surface's size includes.
     int width = gtk_widget_get_width(win), height = gtk_widget_get_height(win);
     if (width > 0 && height > 0 && (width != e->width || height != e->height)) {
+        gboolean large = gtk_window_is_maximized(GTK_WINDOW(win)) || gtk_window_is_fullscreen(GTK_WINDOW(win));
+        e->by_app = e->width == 0 || large || e->was_large || g_object_get_data(G_OBJECT(win), "tepui-sized-by-app") != NULL;
+        g_object_set_data(G_OBJECT(win), "tepui-sized-by-app", NULL);
+        e->was_large = large;
         e->width = width;
         e->height = height;
         if (e->on_resize) e->on_resize(e->ctx, width, height);
@@ -2521,10 +2546,117 @@ static inline void tepui_window_set_title(GtkWidget *win, const char *title) {
     }
 }
 
+/// For the app. People close windows by their buttons.
 static inline void tepui_window_close(GtkWidget *win) {
     if (win) {
+        g_object_ref(win);
+        g_object_set_data(G_OBJECT(win), "tepui-closed-by-app", win);
         gtk_window_close(GTK_WINDOW(win));
+        g_object_set_data(G_OBJECT(win), "tepui-closed-by-app", NULL);
+        g_object_unref(win);
     }
+}
+
+/// Whether the size that is being told came from a person.
+static inline int tepui_window_is_resized_by_person(GtkWidget *win) {
+    tepui_window_events *e = win ? (tepui_window_events *)g_object_get_data(G_OBJECT(win), "tepui-window-events") : NULL;
+    return e && !e->by_app ? 1 : 0;
+}
+
+/// What people can do with the window: there is no close button, or one to minimize it that does nothing.
+static inline void tepui_window_set_allows(GtkWidget *win, gboolean closing, gboolean minimizing) {
+    if (!GTK_IS_WINDOW(win)) return;
+    gtk_window_set_deletable(GTK_WINDOW(win), closing);
+    gtk_widget_action_set_enabled(win, "window.minimize", minimizing);
+    g_object_set_data(G_OBJECT(win), "tepui-no-minimizing", minimizing ? NULL : win);
+}
+
+static inline GtkWidget *tepui_find_window_controls(GtkWidget *w) {
+    if (GTK_IS_WINDOW_CONTROLS(w) && gtk_widget_get_first_child(w)) return w;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) {
+        GtkWidget *found = tepui_find_window_controls(c);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+/// Whether the button for one of the window's own actions can be used, such as "window.minimize", or -1 without one.
+static inline int tepui_window_allows_action(GtkWidget *win, const char *name) {
+    GtkWidget *header = win ? tepui_find_window_controls(win) : NULL;
+    for (GtkWidget *c = header ? gtk_widget_get_first_child(header) : NULL; c; c = gtk_widget_get_next_sibling(c)) {
+        if (GTK_IS_ACTIONABLE(c) && g_strcmp0(gtk_actionable_get_action_name(GTK_ACTIONABLE(c)), name) == 0)
+            return gtk_widget_get_sensitive(c);
+    }
+    return -1;
+}
+
+static inline void tepui_window_press_close(GtkWidget *win) {
+    if (GTK_IS_WINDOW(win)) gtk_window_close(GTK_WINDOW(win));
+}
+
+static inline int tepui_window_is_resizable(GtkWidget *win) {
+    return GTK_IS_WINDOW(win) && gtk_window_get_resizable(GTK_WINDOW(win)) ? 1 : 0;
+}
+
+static inline void tepui_window_set_above(GtkWidget *win, GtkWidget *other) {
+    if (GTK_IS_WINDOW(win) && win != other) gtk_window_set_transient_for(GTK_WINDOW(win), other ? GTK_WINDOW(other) : NULL);
+}
+
+static inline int tepui_window_is_above(GtkWidget *win, GtkWidget *other) {
+    return GTK_IS_WINDOW(win) && other && gtk_window_get_transient_for(GTK_WINDOW(win)) == GTK_WINDOW(other) ? 1 : 0;
+}
+
+static inline void tepui_on_background_drag(GtkGestureDrag *drag, double dx, double dy, gpointer data) {
+    GtkWidget *win = GTK_WIDGET(data);
+    double x = 0, y = 0;
+    if (!gtk_drag_check_threshold(win, 0, 0, (int)dx, (int)dy) || !gtk_gesture_drag_get_start_point(drag, &x, &y)) return;
+    GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(win));
+    GdkDevice *device = gtk_gesture_get_device(GTK_GESTURE(drag));
+    if (!GDK_IS_TOPLEVEL(surface) || !device) return;
+    double sx = 0, sy = 0;
+    gtk_native_get_surface_transform(GTK_NATIVE(win), &sx, &sy);
+    gtk_gesture_set_state(GTK_GESTURE(drag), GTK_EVENT_SEQUENCE_CLAIMED);
+    gdk_toplevel_begin_move(GDK_TOPLEVEL(surface), device, GDK_BUTTON_PRIMARY, x + sx, y + sy,
+                            gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(drag)));
+    gtk_event_controller_reset(GTK_EVENT_CONTROLLER(drag));
+}
+
+/// Lets people move the window by what is behind its controls, which take their own drags first.
+static inline void tepui_window_set_moves_by_background(GtkWidget *win, gboolean moves) {
+    if (!win) return;
+    GtkEventController *drag = (GtkEventController *)g_object_get_data(G_OBJECT(win), "tepui-background-drag");
+    if (moves && !drag) {
+        drag = GTK_EVENT_CONTROLLER(gtk_gesture_drag_new());
+        g_signal_connect(drag, "drag-update", G_CALLBACK(tepui_on_background_drag), win);
+        gtk_widget_add_controller(win, drag);
+        g_object_set_data(G_OBJECT(win), "tepui-background-drag", drag);
+    } else if (!moves && drag) {
+        g_object_set_data(G_OBJECT(win), "tepui-background-drag", NULL);
+        gtk_widget_remove_controller(win, drag);
+    }
+}
+
+/// The size of the first display, which may be the only one.
+static inline void tepui_display_size(int *width, int *height) {
+    GdkDisplay *display = gdk_display_get_default();
+    GdkMonitor *monitor = display ? (GdkMonitor *)g_list_model_get_item(gdk_display_get_monitors(display), 0) : NULL;
+    if (!monitor) return;
+    GdkRectangle bounds;
+    gdk_monitor_get_geometry(monitor, &bounds);
+    *width = bounds.width;
+    *height = bounds.height;
+    g_object_unref(monitor);
+}
+
+/// The size that a window would have for its content. A width or height below 0 isn't given.
+static inline void tepui_window_measure(GtkWidget *win, int *width, int *height) {
+    GtkWidget *content = ADW_IS_APPLICATION_WINDOW(win) ? adw_application_window_get_content(ADW_APPLICATION_WINDOW(win)) : NULL;
+    if (!content) return;
+    int least = 0, natural = 0;
+    gtk_widget_measure(content, GTK_ORIENTATION_HORIZONTAL, -1, &least, &natural, NULL, NULL);
+    *width = MAX(least, *width >= 0 ? MIN(natural, *width) : natural);
+    gtk_widget_measure(content, GTK_ORIENTATION_VERTICAL, *width, &least, &natural, NULL, NULL);
+    *height = MAX(least, *height >= 0 ? MIN(natural, *height) : natural);
 }
 
 static inline void tepui_window_set_resizable(GtkWidget *win, gboolean is_resizable) {
@@ -2533,8 +2665,13 @@ static inline void tepui_window_set_resizable(GtkWidget *win, gboolean is_resiza
 
 static inline void tepui_window_set_default_size(GtkWidget *win, int width, int height) {
     if (win) {
+        g_object_set_data(G_OBJECT(win), "tepui-sized-by-app", win);
         gtk_window_set_default_size(GTK_WINDOW(win), width, height);
     }
+}
+
+static inline int tepui_window_is_full_screen(GtkWidget *win) {
+    return win && gtk_window_is_fullscreen(GTK_WINDOW(win)) ? 1 : 0;
 }
 
 static inline void tepui_window_toggle_fullscreen(GtkWidget *win) {
@@ -2810,7 +2947,7 @@ static inline const char *tepui_window_title_get_title(GtkWidget *wt) {
 }
 
 static inline GtkWidget *tepui_inline_header_bar_new(void) {
-    GtkWidget *hb = adw_header_bar_new();
+    GtkWidget *hb = tepui_header_bar_new();
     adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), FALSE);
     adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), FALSE);
     return hb;
@@ -2999,7 +3136,7 @@ static inline void tepui_adw_dialog_set_chrome_child(
     }
     GtkWidget *tv = adw_toolbar_view_new();
     adw_toolbar_view_set_top_bar_style(ADW_TOOLBAR_VIEW(tv), ADW_TOOLBAR_FLAT);
-    GtkWidget *hb = adw_header_bar_new();
+    GtkWidget *hb = tepui_header_bar_new();
     if (title && title[0] != '\0') {
         adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), adw_window_title_new(title, ""));
     }

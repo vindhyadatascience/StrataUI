@@ -3,6 +3,7 @@ package dev.tepui.android
 import androidx.compose.runtime.key
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
@@ -350,6 +351,48 @@ fun TepComposeHost(
         store.onHostCommand = { if (it is TepHostCommand.RequestFiles) showFiles(it.request) else it.run(hostContext) }
         onDispose { store.onHostCommand = null }
     }
+    val onKey: (KeyEvent) -> Boolean = key@{ keyEvent ->
+        if (keyEvent.type != KeyEventType.KeyDown) return@key false
+        val wireKey = normalizeComposeKeyToWire(keyEvent.key)
+        if (wireKey != null) {
+            val matched = matchShortcutNode(
+                store = store,
+                keyName = wireKey,
+                ctrlOrMeta = keyEvent.isCtrlPressed || keyEvent.isMetaPressed,
+                shift = keyEvent.isShiftPressed,
+                alt = keyEvent.isAltPressed,
+                isTextInputFocused = textInputFocused.value,
+            )
+            if (matched != null) {
+                val targetNode = store.nodes[matched]
+                if (targetNode?.kind == "toggle") {
+                    bridge.onBoolChanged(matched, !targetNode.isOn)
+                } else {
+                    bridge.onClick(matched)
+                }
+                return@key true
+            }
+        }
+        if (keyEvent.key == Key.Escape) {
+            val modal = findDismissableModalHandle(store)
+            if (modal != null) {
+                bridge.onClick(modal)
+                return@key true
+            }
+            val nav = findPoppableNavigationStackHandle(store)
+            if (nav != null) {
+                bridge.onClick(nav)
+                return@key true
+            }
+        }
+        false
+    }
+    // While nothing in here has the focus, Compose gets no keys: these are the ones nobody took.
+    DisposableEffect(hostView, store, bridge) {
+        val listener = View.OnUnhandledKeyEventListener { _, event -> onKey(KeyEvent(event)) }
+        hostView.addOnUnhandledKeyEventListener(listener)
+        onDispose { hostView.removeOnUnhandledKeyEventListener(listener) }
+    }
     val root = store.rootHandle
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val (horizontalRegular, verticalRegular) = resolveWindowSizeClasses(maxWidth.value, maxHeight.value)
@@ -376,42 +419,7 @@ fun TepComposeHost(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding()
-                    .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        val wireKey = normalizeComposeKeyToWire(keyEvent.key)
-                        if (wireKey != null) {
-                            val matched = matchShortcutNode(
-                                store = store,
-                                keyName = wireKey,
-                                ctrlOrMeta = keyEvent.isCtrlPressed || keyEvent.isMetaPressed,
-                                shift = keyEvent.isShiftPressed,
-                                alt = keyEvent.isAltPressed,
-                                isTextInputFocused = textInputFocused.value,
-                            )
-                            if (matched != null) {
-                                val targetNode = store.nodes[matched]
-                                if (targetNode?.kind == "toggle") {
-                                    bridge.onBoolChanged(matched, !targetNode.isOn)
-                                } else {
-                                    bridge.onClick(matched)
-                                }
-                                return@onPreviewKeyEvent true
-                            }
-                        }
-                        if (keyEvent.key == Key.Escape) {
-                            val modal = findDismissableModalHandle(store)
-                            if (modal != null) {
-                                bridge.onClick(modal)
-                                return@onPreviewKeyEvent true
-                            }
-                            val nav = findPoppableNavigationStackHandle(store)
-                            if (nav != null) {
-                                bridge.onClick(nav)
-                                return@onPreviewKeyEvent true
-                            }
-                        }
-                        false
-                    },
+                    .onPreviewKeyEvent(onKey),
             ) {
                 if (root != null) {
                     // The surface clips, so what ignores the safe area has to be able to leave it in there.
