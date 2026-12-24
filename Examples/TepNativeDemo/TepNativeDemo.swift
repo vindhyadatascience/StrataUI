@@ -2933,6 +2933,8 @@ public struct TepPositionsDemoView: View {
 
     public init() {}
 
+    private var colon: HorizontalAlignment { HorizontalAlignment(TepColonGuide.self) }
+
     private func row(_ label: String, _ value: String) -> some View {
         HStack(spacing: 4) {
             Text(label)
@@ -2960,6 +2962,22 @@ public struct TepPositionsDemoView: View {
                 row("Name", "first value")
                 row("A longer name", "second value")
             }
+            VStackLayout(alignment: colon, spacing: 4) {
+                row("Key", "third value")
+                row("Another long key", "fourth value")
+            }
+            row("Base", "marked")
+                .overlay(alignment: Alignment(horizontal: colon, vertical: .bottom)) { Color.red.frame(width: 30, height: 2).accessibilityIdentifier("mark") }
+                .background(alignment: Alignment(horizontal: colon, vertical: .top)) {
+                    Color.green.frame(width: 10, height: 6).alignmentGuide(colon) { $0.width }.accessibilityIdentifier("behind")
+                }
+            Text("plain")
+                .background(alignment: Alignment(horizontal: colon, vertical: .top)) {
+                    Color.green.frame(width: 10, height: 6).alignmentGuide(colon) { $0.width }.accessibilityIdentifier("before")
+                }
+            Text("framed").alignmentGuide(colon) { _ in -30 }
+                .frame(width: 200, height: 40, alignment: Alignment(horizontal: colon, vertical: .bottom))
+                .background(Color.gray.opacity(0.3).accessibilityIdentifier("frame"))
             ScrollView {
                 VStack(spacing: 0) {
                     Color.green.frame(width: 60, height: 40)

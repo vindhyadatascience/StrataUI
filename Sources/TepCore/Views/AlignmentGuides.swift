@@ -33,10 +33,10 @@ private struct AlignmentGuideView<Content: View>: View {
     @State private var size: CGSize?
 
     var body: some View {
-        if let horizontal, let target = targets.horizontal[horizontal.guide] {
-            _AlignmentReporter(content: content, target: target, isHorizontal: true, value: horizontal.value)
-        } else if let vertical, let target = targets.vertical[vertical.guide] {
-            _AlignmentReporter(content: content, target: target, isHorizontal: false, value: vertical.value)
+        if let horizontal, let targets = targets.horizontal[horizontal.guide] {
+            _AlignmentReporter(content: content, targets: targets, isHorizontal: true, value: horizontal.value)
+        } else if let vertical, let targets = targets.vertical[vertical.guide] {
+            _AlignmentReporter(content: content, targets: targets, isHorizontal: false, value: vertical.value)
         } else {
             moved
         }

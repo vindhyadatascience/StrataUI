@@ -267,9 +267,13 @@ public struct OverlayModifierView<Content: View, OverlayContent: View>: View {
     let overlayContent: OverlayContent
 
     public var body: some View {
-        ZStack(alignment: alignment, sizedBy: "first") {
-            content
-            overlayContent
+        if alignment.isCustom {
+            _GuidedLayer(base: content, layer: overlayContent, alignment: alignment, isBehind: false)
+        } else {
+            ZStack(alignment: alignment, sizedBy: "first") {
+                content
+                overlayContent
+            }
         }
     }
 }

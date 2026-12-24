@@ -804,9 +804,13 @@ public struct BackgroundModifierView<Content: View, BackgroundContent: View>: Vi
     let backgroundContent: BackgroundContent
 
     public var body: some View {
-        ZStack(alignment: alignment, sizedBy: "last") {
-            backgroundContent
-            content
+        if alignment.isCustom {
+            _GuidedLayer(base: content, layer: backgroundContent, alignment: alignment, isBehind: true)
+        } else {
+            ZStack(alignment: alignment, sizedBy: "last") {
+                backgroundContent
+                content
+            }
         }
     }
 }
