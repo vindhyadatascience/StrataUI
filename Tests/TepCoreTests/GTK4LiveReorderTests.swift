@@ -62,6 +62,11 @@ extension GTK4LiveBackendTests {
             }
         }
         @MainActor func drag(_ x1: Int, _ y1: Int, _ x2: Int, _ y2: Int) async {
+            let before = (letters.cells + letters.rows).map(\.id)
+            // On a busy computer the button can be up again before GTK has begun the drag, and nothing comes of it.
+            for _ in 0..<4 where (letters.cells + letters.rows).map(\.id) == before { await dragOnce(x1, y1, x2, y2) }
+        }
+        @MainActor func dragOnce(_ x1: Int, _ y1: Int, _ x2: Int, _ y2: Int) async {
             await run("""
                 mousemove \(x1) \(y1) mousedown 1 sleep 0.05 mousemove \((x1 * 2 + x2) / 3) \((y1 * 2 + y2) / 3) sleep 0.1 \
                 mousemove \((x1 + x2 * 2) / 3) \((y1 + y2 * 2) / 3) sleep 0.1 mousemove \(x2) \(y2) sleep 0.1 \
