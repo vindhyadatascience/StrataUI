@@ -78,7 +78,7 @@ jobs:
       - name: Install GTK4, libadwaita headers, and Xvfb
         run: |
           apt-get update
-          apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev xvfb python3 curl unzip mesa-vulkan-drivers
+          apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev xvfb xdotool python3 curl unzip mesa-vulkan-drivers
       - name: Show Swift version
         run: swift --version
       - name: Build (with live CGTK4Adwaita C interop)

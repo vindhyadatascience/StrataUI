@@ -4294,12 +4294,13 @@ private fun TepGroupNode(
             node.isDisabled -> modifier
             // Without a gesture, touches go to what is behind.
             !node.allowsHitTesting && node.gestureKind != "keyPress" -> modifier
-            node.gestureKind == "tap" -> modifier.tepTap(handle, tapCount, bridge)
+            node.gestureKind == "tap" -> modifier.tepTap(handle, tapCount, bridge, node.gestureGoesFirst)
             node.gestureKind == "hover" && node.doubleValue == 1.0 -> modifier.tepPointerTracking(handle, bridge)
-            node.gestureKind == "drag" -> modifier.tepDrag(handle, node.doubleValue.toFloat(), bridge)
+            node.gestureKind == "drag" -> modifier.tepDrag(handle, node.doubleValue.toFloat(), bridge, node.gestureGoesFirst)
             node.gestureKind == "secondaryDrag" -> modifier.tepSecondaryDrag(handle, node.doubleValue.toFloat(), bridge)
             node.gestureKind == "scrollWheel" -> modifier.tepScrollWheel(handle, bridge)
-            node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge)
+            node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge, node.gestureGoesFirst)
+            node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepFirstLongPress(handle, bridge)
             node.gestureKind == "longPress" -> modifier.combinedClickable(
                 onClick = {},
                 onLongClick = { bridge.onLongPress(handle) },

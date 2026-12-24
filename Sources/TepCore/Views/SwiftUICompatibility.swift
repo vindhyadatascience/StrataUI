@@ -1521,30 +1521,27 @@ public extension View {
     }
 
     func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask)
     }
 
     func gesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews)
     }
 
     func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask)
     }
 
     func simultaneousGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews)
     }
 
     func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask, goesFirst: true)
     }
 
     func highPriorityGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews, goesFirst: true)
     }
 
     func onGeometryChange<T: Equatable>(

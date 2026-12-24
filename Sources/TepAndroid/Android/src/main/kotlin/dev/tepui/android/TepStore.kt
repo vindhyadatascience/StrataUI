@@ -141,6 +141,8 @@ data class TepWidgetNode(
     /// "never", "always" or "background", for pages.
     val pageDots: String? = null,
     val gestureKind: String? = null,
+    /// Before the gestures of the views inside.
+    val gestureGoesFirst: Boolean = false,
     val nativeViewType: String? = null,
     /** What a registered native view is to show: `nativeViewData` of the Swift view. */
     val nativeViewData: Map<String, String> = emptyMap(),
@@ -632,6 +634,7 @@ class TepStore {
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
             pageDots = obj.optStringOrNull("pageDots"),
             gestureKind = obj.optStringOrNull("gestureKind"),
+            gestureGoesFirst = obj.optBoolean("gestureGoesFirst", false),
             nativeViewType = obj.optStringOrNull("nativeViewType"),
             nativeViewData = obj.optJSONObject("nativeViewData")?.let { data -> data.keys().asSequence().associateWith { data.getString(it) } }.orEmpty(),
             spacingDp = obj.optDouble("spacing", 8.0).toFloat(),

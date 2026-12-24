@@ -2269,6 +2269,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         } else if kind == .group || kind == .tableRow || kind == .contextMenu {
             tepui_disconnect_tap_gesture(ptr)
         }
+        syncGestureOrder(of: handle, ptr)
         // Re-sync keyboard shortcut controller if one is attached to this widget.
         if let shortcut = liveWidgets[handle]?.properties.keyboardShortcut {
             syncKeyboardShortcut(for: handle, ptr: ptr, shortcut: shortcut)
@@ -2582,6 +2583,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
 
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    private func syncGestureOrder(of handle: WidgetHandle, _ ptr: UnsafeMutablePointer<GtkWidget>) {
+        guard let descriptor = liveWidgets[handle], descriptor.kind == .group else { return }
+        tepui_widget_set_gestures_go_first(ptr, descriptor.properties.gestureGoesFirst == true ? 1 : 0)
+    }
+    #endif
+
     public func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
         longPressHandlers[handle] = action
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -2600,6 +2608,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         } else {
             tepui_detach_long_press(ptr)
         }
+        syncGestureOrder(of: handle, ptr)
         #endif
     }
 
@@ -2714,6 +2723,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_detach_scroll_wheel_controller(ptr)
             tepui_detach_zoom_gesture(ptr)
         }
+        syncGestureOrder(of: handle, ptr)
         #endif
     }
 

@@ -781,6 +781,10 @@ private struct GesturesScreen: View {
                     if case .first = value { taps = "tapped twice" } else { taps = "tapped once" }
                 }
             )
+            HStack {
+                Button("First") { taps = "button" }.highPriorityGesture(TapGesture().onEnded { taps = "gesture first" })
+                Button("Masked") { taps = "button" }.highPriorityGesture(TapGesture().onEnded { taps = "gesture" }, including: .subviews)
+            }
             Picker("Tree", selection: $choice) {
                 Text("None").tag("none")
                 Section("Tall") { Text("Fir").tag("fir") }

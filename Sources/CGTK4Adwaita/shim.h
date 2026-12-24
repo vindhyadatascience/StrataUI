@@ -2135,6 +2135,24 @@ static inline gboolean tepui_widget_get_event_point(GtkWidget *w, double *x, dou
     return TRUE;
 }
 
+/// `.highPriorityGesture`: the widget's gestures get touches before the widgets in it. For the
+/// gestures that it has now.
+static inline void tepui_widget_set_gestures_go_first(GtkWidget *w, gboolean first) {
+    if (!w) return;
+    const char *keys[] = { "tepui-tap-gesture", "tepui-longpress-ctrl", "tepui-drag-ctrl" };
+    for (int i = 0; i < 3; i++) {
+        GtkEventController *controller = (GtkEventController *)g_object_get_data(G_OBJECT(w), keys[i]);
+        if (controller) gtk_event_controller_set_propagation_phase(controller, first ? GTK_PHASE_CAPTURE : GTK_PHASE_BUBBLE);
+    }
+}
+
+/// Takes the touch away from the widgets inside, if the gesture goes before theirs.
+static inline void tepui_first_gesture_recognized(GtkGesture *gesture) {
+    if (gtk_event_controller_get_propagation_phase(GTK_EVENT_CONTROLLER(gesture)) == GTK_PHASE_CAPTURE) {
+        gtk_gesture_set_state(gesture, GTK_EVENT_SEQUENCE_CLAIMED);
+    }
+}
+
 static inline void tepui_widget_set_tap_count(GtkWidget *w, int count) {
     if (w) g_object_set_data(G_OBJECT(w), "tepui-tap-count", GINT_TO_POINTER(count));
 }
@@ -2154,6 +2172,7 @@ static inline void tepui_on_gesture_released(
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture));
     if (!w || n_press % tepui_widget_tap_count(w) != 0) return;
     tepui_widget_set_event_point(w, x, y);
+    tepui_first_gesture_recognized(GTK_GESTURE(gesture));
     tepui_void_closure *c = (tepui_void_closure *)user_data;
     if (c && c->fn) {
         g_object_ref(gesture);
@@ -4948,6 +4967,7 @@ static inline void tepui_attach_focus_controller(GtkWidget *w, tepui_bool_fn fn,
 static inline void tepui_on_long_press_pressed(GtkGestureLongPress *g, double x, double y, gpointer user_data) {
     (void)x; (void)y;
     tepui_void_closure *c = (tepui_void_closure *)user_data;
+    tepui_first_gesture_recognized(GTK_GESTURE(g));
     if (c && c->fn) {
         g_object_ref(g);
         c->fn(c->ctx);
@@ -5045,6 +5065,9 @@ static inline void tepui_on_drag_update(GtkGestureDrag *g, double offset_x, doub
     if (c && c->fn) {
         g_object_ref(g);
         tepui_drag_offset(g, c, &offset_x, &offset_y);
+        // The secondary button's drag is never in the way of the widgets inside.
+        if (gtk_gesture_single_get_button(GTK_GESTURE_SINGLE(g)) != GDK_BUTTON_SECONDARY
+            && (offset_x * offset_x + offset_y * offset_y >= 64)) tepui_first_gesture_recognized(GTK_GESTURE(g));
         c->fn(c->ctx, 0, c->startX, c->startY, offset_x, offset_y);
         g_object_unref(g);
     }

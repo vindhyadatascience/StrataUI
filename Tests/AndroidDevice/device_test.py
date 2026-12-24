@@ -967,6 +967,10 @@ def screens():
         if find("tapped twice", seconds=1) is not None:
             break
     expect("two taps are two", "tapped twice")
+    tap("First")
+    expect("a gesture of high priority goes before a button", "gesture first")
+    tap("Masked")
+    expect("a mask leaves the tap to the button", "button")
     tap("None")
     tap("Fir")
     expect("a picker offers what is in its sections", "Fir")

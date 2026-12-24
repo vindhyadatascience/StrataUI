@@ -133,6 +133,7 @@ class TepComposeConformanceTest {
         }
 
         val positions = mutableMapOf<Long, Pair<Double, Double>>()
+        val longPresses = mutableListOf<Long>()
         val clickPlaces = mutableListOf<Triple<Long, Double, Double>>()
         val drags = mutableListOf<Pair<String, List<Double>>>()
         val accessibilityActions = mutableListOf<Pair<Int, Boolean>>()
@@ -147,6 +148,7 @@ class TepComposeConformanceTest {
             hoverPlaces += xDp to yDp
         }
 
+        override fun onLongPress(handle: Long) { longPresses += handle }
         override fun onClickAt(handle: Long, xDp: Double, yDp: Double) {
             clickPlaces += Triple(handle, xDp, yDp)
             onClick(handle)
@@ -2425,6 +2427,46 @@ class TepComposeConformanceTest {
             }
             composeRule.onNodeWithContentDescription("Page 2").assertExists()
         }
+    }
+
+    /// A button in a wrapper with a gesture that goes first.
+    private fun buttonIn(gesture: String): RecordingBridge = show(
+        """{ "op": "create", "handle": 1, "widget": { "kind": "button", "title": "Inside" } }""",
+        """{ "op": "create", "handle": 2, "widget": { "kind": "group", $gesture, "gestureGoesFirst": true } }""",
+        """{ "op": "setChildren", "handle": 2, "children": [1] }""",
+        """{ "op": "setRoot", "handle": 2 }""",
+    ).second
+
+    @Test
+    fun aTapOfHighPriorityTakesTheButtonsClick() {
+        val bridge = buttonIn(""""gestureKind": "tap", "doubleValue": 1""")
+        composeRule.onNodeWithText("Inside").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.clickPlaces.count { it.first == 2L })
+        assertEquals(0, bridge.clicks.count { it == 1L })
+    }
+
+    @Test
+    fun aDragOfHighPriorityLeavesTheClickToTheButton() {
+        val bridge = buttonIn(""""gestureKind": "drag", "doubleValue": 10""")
+        composeRule.onNodeWithText("Inside").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.clicks.count { it == 1L })
+        composeRule.onNodeWithText("Inside").performTouchInput { down(center); moveBy(Offset(40f, 0f)); moveBy(Offset(-40f, 0f)); up() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.clicks.count { it == 1L })
+    }
+
+    @Test
+    fun aLongPressOfHighPriorityTakesTheTouchOnlyOnceItIsLong() {
+        val bridge = buttonIn(""""gestureKind": "longPress"""")
+        composeRule.onNodeWithText("Inside").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.clicks.count { it == 1L })
+        composeRule.onNodeWithText("Inside").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.clicks.count { it == 1L })
+        assertEquals(listOf(2L), bridge.longPresses)
     }
 
     @Test

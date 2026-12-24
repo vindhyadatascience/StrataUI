@@ -1503,6 +1503,58 @@ struct GTK4LiveBackendTests {
         reconciler.unmount()
     }
 
+    @Test("Live GTK4 gestures of high priority take clicks from the views inside, and masks leave them out")
+    func liveGesturePriorityAndMasks() async throws {
+        // Real clicks: a gesture's own signals would pass by what this is about.
+        let clicker = "/usr/bin/xdotool"
+        try #require(FileManager.default.isExecutableFile(atPath: clicker), "install xdotool")
+        @MainActor final class Log { var entries: [String] = [] }
+        struct Screen: View {
+            let log: Log
+            func button(_ name: String) -> some View {
+                Button(name) { log.entries.append("button") }.frame(width: 200, height: 60)
+            }
+            var tap: some Gesture<Void> { TapGesture().onEnded { log.entries.append("tap") } }
+            var body: some View {
+                VStack(spacing: 0) {
+                    button("plain").highPriorityGesture(tap)
+                    button("only").gesture(tap, including: .gesture)
+                    button("inside").highPriorityGesture(tap, including: .subviews)
+                    button("none").highPriorityGesture(tap, including: .none)
+                    button("drag").highPriorityGesture(DragGesture().onEnded { _ in log.entries.append("drag") })
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let log = Log(), reconciler = Reconciler(backend: backend)
+        reconciler.mount(Screen(log: log))
+        @MainActor func run(_ arguments: String) async -> [String] {
+            log.entries = []
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: clicker)
+            process.arguments = arguments.split(separator: " ").map(String.init)
+            try? process.run()
+            var rounds = 12
+            while rounds > 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+                if !process.isRunning { rounds -= 1 }
+            }
+            return log.entries
+        }
+        await backend.withLiveTestWindow(width: 200, height: 300) {
+            _ = await run("mousemove 5 5")
+            #expect(await run("mousemove 100 30 click 1") == ["tap"])
+            #expect(await run("mousemove 100 90 click 1") == ["tap"])
+            #expect(await run("mousemove 100 150 click 1") == ["button"])
+            #expect(await run("mousemove 100 210 click 1") == [])
+            #expect(await run("mousemove 100 270 click 1") == ["button"])
+            #expect(await run("mousemove 60 270 mousedown 1 mousemove 80 270 sleep 0.05 mousemove 120 270 sleep 0.05 mouseup 1") == ["drag"])
+        }
+        reconciler.unmount()
+    }
+
     @Test("Live GTK4 controls: segmented/inline Picker, GtkPicture Image, TextEditor, Stepper, DisclosureGroup, SplitView, and List selection")
     func liveGTK4ControlsPickerStylesPictureTextEditorStepperDisclosureSplitAndList() {
         let png1x1 = Data([
