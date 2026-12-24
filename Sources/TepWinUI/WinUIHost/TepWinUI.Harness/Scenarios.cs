@@ -122,6 +122,9 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
 
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_positions_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", tepui_demo_create_winui_session, CheckDemoAsync),
@@ -163,6 +166,7 @@ public static class Scenarios
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
+        ["positions"] = new Scenario("positions", tepui_demo_create_winui_positions_session, CheckPositionsAsync),
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
         ["files"] = new Scenario("files", tepui_demo_create_winui_files_session, CheckFilesAsync),
@@ -2610,6 +2614,36 @@ public static class Scenarios
         Sized("scroll", "unlimited height", 120, 60);
         Sized("scroll", "unlimited width", 80, 40);
         return Task.CompletedTask;
+    }
+
+    /// <summary>TepPositionsDemoView: geometry.position.*.</summary>
+    private static async Task CheckPositionsAsync(HarnessContext ctx)
+    {
+        void ReaderIsRight(string when)
+        {
+            var text = ctx.Find<TextBlock>(t => t.Text.StartsWith("card "));
+            var place = text?.TransformToVisual(null).TransformPoint(default) ?? default;
+            var expected = $"card 15,25 window {Math.Round(place.X)},{Math.Round(place.Y)}";
+            ctx.Expect(text?.Text == expected, $"geometry.position.reader: {when}, the reader should say '{expected}', not '{text?.Text}'");
+        }
+
+        await Task.Delay(500);
+        ReaderIsRight("at first");
+
+        var first = ctx.BoundsOfText("first value") ?? default;
+        var second = ctx.BoundsOfText("second value") ?? default;
+        ctx.Expect(first.Width > 0 && Math.Abs(first.Left - second.Left) <= 1, $"geometry.position.guide: a guide inside a row should line the rows up ({first.Left:F1} and {second.Left:F1})");
+        ctx.Expect((ctx.BoundsOfText("Name") ?? default).Left > (ctx.BoundsOfText("A longer name") ?? default).Left + 10, "geometry.position.guide: the shorter row should be the one that moved");
+
+        ctx.Expect(ctx.TextBlockWith("Scrolled 0") is not null, "geometry.position.scroll: nothing is scrolled at first");
+        ctx.Find<ScrollViewer>(v => v.ScrollableHeight > 100)?.ChangeView(null, 120, null, true);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Scrolled 120") is not null, $"geometry.position.scroll: the view should follow the scrolling ({ctx.Find<TextBlock>(t => t.Text.StartsWith("Scrolled"))?.Text})");
+        await ctx.CaptureAsync("positions");
+
+        await ctx.InvokeButtonAsync("Lower");
+        await Task.Delay(500);
+        ReaderIsRight("once it moved without a new size");
     }
 
     /// <summary>TepSpacerPriorityDemoView: layout.spacer.priority, sizes as measured on macOS.</summary>

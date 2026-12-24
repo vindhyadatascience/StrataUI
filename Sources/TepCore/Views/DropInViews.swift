@@ -1423,12 +1423,9 @@ public struct GeometryProxy: Equatable, Sendable {
     }
 
     /// Where the view is in `coordinateSpace`. Hosts report positions after layout, so the first
-    /// value is at zero and the real one follows. On Windows every frame is at zero so far.
+    /// value is at zero and the real one follows.
     public func frame(in coordinateSpace: CoordinateSpace) -> CGRect {
         guard coordinateSpace != .local else { return CGRect(origin: .zero, size: size) }
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         return CGRect(origin: source?.origin(in: coordinateSpace) ?? .zero, size: size)
     }
 }
