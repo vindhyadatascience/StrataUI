@@ -110,6 +110,42 @@ struct PlatformServicesTests {
         func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply { asked += 1; return answer }
     }
 
+    @Test("A sound is a file of the app, one of the system's, or nothing")
+    func sounds() throws {
+        let play = TepPlatformSounds.play, stop = TepPlatformSounds.stop
+        defer { (TepPlatformSounds.play, TepPlatformSounds.stop) = (play, stop) }
+        final class Log { var played: [TepSound] = [], stopped: [TepSound] = [] }
+        let log = Log()
+        TepPlatformSounds.play = nil
+        #expect(try !#require(NSSound(named: "Tink")).play(), "there is no host to play it")
+        TepPlatformSounds.play = { log.played.append($0); return true }
+        TepPlatformSounds.stop = { log.stopped.append($0) }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("Bell.wav")
+        #expect(NSSound(contentsOf: file, byReference: true) == nil, "the file isn't there yet")
+        try Data([0]).write(to: file)
+        let own = try #require(NSSound(contentsOf: file, byReference: true)), tink = try #require(NSSound(named: "Tink"))
+        #expect(own.play() && tink.play() && tink.stop())
+        #expect(log.played == [.file(file), .system("Tink")] && log.stopped == [.system("Tink")])
+        #expect(NSSound(named: "No such sound") == nil)
+    }
+
+    #if os(Windows)
+    @Test("Windows has a sound of its own for each of the Mac's")
+    func soundsOfWindows() throws {
+        #expect(Set(WindowsSounds.files.keys) == NSSound.systemNames)
+        #expect(Set(WindowsSounds.files.values).count == NSSound.systemNames.count, "they can be told apart")
+        for name in NSSound.systemNames {
+            let path = try #require(WindowsSounds.path(for: .system(name)))
+            #expect(FileManager.default.fileExists(atPath: path), "\(name): \(path)")
+        }
+        #expect(WindowsSounds.path(for: .file(URL(fileURLWithPath: "C:/a.mp3"))) == nil)
+    }
+    #endif
+
     @Test("On Windows the app's delegate is asked about the last window, and about quitting")
     func quittingOnWindows() throws {
         let registry = TepWinUISessionRegistry()
