@@ -62,6 +62,14 @@ public sealed partial class TepWinUIWindow
         foreach (var accelerator in TabAccelerators) RootHost.KeyboardAccelerators.Add(accelerator);
     }
 
+    /// <summary>The app may close the window as its answer to a wish, and nothing may touch the strip after that.</summary>
+    private void CloseTabs()
+    {
+        Renderer.WindowTabsChanged -= ShowTabs;
+        _wishTimer?.Stop();
+        _tabs = null;
+    }
+
     private void RemoveTabs()
     {
         if (_tabs is not { } tabs) return;
