@@ -116,6 +116,66 @@ struct DialogOptionsTests {
         #expect(registry.canClose(sessionID: id)) // one that is gone doesn't hold its window
     }
 
+    private final class Quitting: NSObject, NSApplicationDelegate {
+        var answer = NSApplication.TerminateReply.terminateCancel
+        var asked = 0, quits = 0
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply { asked += 1; return answer }
+        func applicationWillTerminate(_ notification: Notification) { quits += 1 }
+    }
+
+    @Test("On Windows the app's delegate is asked about the last window, and about quitting")
+    func quittingOnWindows() throws {
+        let registry = TepWinUISessionRegistry.shared
+        registry.installMultiWindowHooks()
+        let delegate = Quitting(), previous = NSApplication.shared.delegate
+        NSApplication.shared.delegate = delegate
+        defer { NSApplication.shared.delegate = previous }
+        func closing() -> [UInt64] {
+            var found: [UInt64] = []
+            while let command = registry.popWindowCommandJSON() {
+                let fields = try? JSONSerialization.jsonObject(with: Data(command.utf8)) as? [String: Any]
+                if fields?["action"] as? String == "close", let id = fields?["sessionID"] as? UInt64 { found.append(id) }
+            }
+            return found
+        }
+        let first = registry.createSession { Text("x") }, second = registry.createSession { Text("y") }
+        _ = closing()
+        #expect(registry.canClose(sessionID: second) && delegate.asked == 0) // another window is left
+        NSApplication.shared.terminate(nil)
+        #expect(delegate.asked == 1 && closing().isEmpty)
+        delegate.answer = .terminateNow
+        NSApplication.shared.terminate(nil)
+        #expect(closing() == [second, first])
+
+        registry.destroySession(id: second)
+        #expect(delegate.quits == 0)
+        delegate.answer = .terminateCancel
+        #expect(!registry.canClose(sessionID: first) && closing().isEmpty)
+        delegate.answer = .terminateLater
+        #expect(!registry.canClose(sessionID: first))
+        NSApplication.shared.reply(toApplicationShouldTerminate: false)
+        #expect(closing().isEmpty)
+        #expect(!registry.canClose(sessionID: first))
+        NSApplication.shared.reply(toApplicationShouldTerminate: true)
+        #expect(closing() == [first])
+        registry.destroySession(id: first)
+        #expect(delegate.asked == 5 && delegate.quits == 1)
+    }
+
+    @Test("On Windows the screen stays on for as long as the app asks")
+    func screenOnWindows() {
+        let registry = TepWinUISessionRegistry.shared
+        let original = registry.keepScreenOn
+        defer { registry.keepScreenOn = original }
+        var told: [Bool] = []
+        registry.keepScreenOn = { told.append($0) }
+        registry.installMultiWindowHooks()
+        UIApplication.shared.isIdleTimerDisabled = true
+        UIApplication.shared.isIdleTimerDisabled = true
+        UIApplication.shared.isIdleTimerDisabled = false
+        #expect(told == [true, false])
+    }
+
     private final class Folders: FileDialogHandler {
         var folder: URL?
         var asked: FileDialogRequest?

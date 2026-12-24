@@ -494,7 +494,7 @@ open class UIHostingController<Content: View>: UIViewController {
 
 /// Whether the app quits with its last window is up to the platform, so
 /// `applicationShouldTerminateAfterLastWindowClosed` isn't asked. `applicationShouldTerminate` is on Linux, when the
-/// main window closes, and on Android only for `NSApplication.terminate(_:)`: Android ends apps without asking.
+/// main window closes, on Windows, when the last window closes, and on Android only for `NSApplication.terminate(_:)`: Android ends apps without asking.
 /// Links go to `.onOpenURL`.
 @MainActor
 public protocol NSApplicationDelegate: AnyObject {

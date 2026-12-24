@@ -84,6 +84,11 @@ public final class TepWinUISessionRegistry {
         InMemoryClipboard.shared.getString()
         #endif
     }
+    var keepScreenOn: @MainActor (Bool) -> Void = { keepsOn in
+        #if os(Windows)
+        WindowsScreen.keepOn(keepsOn)
+        #endif
+    }
     private var auxiliarySessionByWindowID: [String: UInt64] = [:]
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
     private var hostCommandsEnabled: Bool = false
@@ -103,6 +108,8 @@ public final class TepWinUISessionRegistry {
             if let text { self?.enqueueClipboardCopy(text) }
         }
         UIPasteboard.general.onReadString = { [weak self] in self?.clipboardText }
+        TepPlatformScreen.onKeepsOnChanged = { [weak self] in self?.keepScreenOn($0) }
+        NSApplication.shared.onTerminate = { [weak self] in self?.quit() }
         TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
             guard let self else { return false }
             if let existingSessionID = self.auxiliarySessionByWindowID[request.id],
@@ -224,9 +231,27 @@ public final class TepWinUISessionRegistry {
     public func canClose(sessionID: UInt64) -> Bool {
         guard let session = sessions[sessionID] else { return true }
         TepUIThread.drainMainQueue()
-        let canClose = session.hostWindow.canClose { [weak self] in self?.enqueueWindowCommand("close", sessionID: sessionID) }
+        let close: @MainActor () -> Void = { [weak self] in self?.enqueueWindowCommand("close", sessionID: sessionID) }
+        // The app quits with its last window, so then its delegate is asked too.
+        let canGo: @MainActor () -> Bool = { [weak self] in
+            (self?.sessions.count ?? 0) > 1 || TepAppTermination.canQuit(orLater: close)
+        }
+        let canClose = session.hostWindow.canClose { if canGo() { close() } } && canGo()
         if !canClose { wakeHosts() } // to show the question
         return canClose
+    }
+
+    /// `NSApplication.terminate(_:)`: asks the delegate, then each window, and closes those that can go.
+    private func quit() {
+        let closeAll: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            for (id, session) in self.sessions.sorted(by: { $0.key > $1.key }) {
+                let close: @MainActor () -> Void = { [weak self] in self?.enqueueWindowCommand("close", sessionID: id) }
+                if session.hostWindow.canClose(orLater: close) { close() }
+            }
+            self.wakeHosts()
+        }
+        if TepAppTermination.canQuit(orLater: closeAll) { closeAll() }
     }
 
     /// Creates and mounts a reactive SwiftUI `App` into a new WinUI 3 session.
@@ -319,6 +344,7 @@ public final class TepWinUISessionRegistry {
     }
 
     public func destroySession(id: UInt64) {
+        if hostCommandsEnabled, sessions.count == 1, sessions[id] != nil { TepAppLifecycle.shared.willTerminate() }
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
             session.hostWindow.didClose()

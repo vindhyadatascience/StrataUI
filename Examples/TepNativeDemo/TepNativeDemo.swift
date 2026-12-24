@@ -3096,6 +3096,44 @@ public struct TepWindowTabsDemoView: View {
     }
 }
 
+/// Keeps the screen on while a switch is on, and asks before the app quits.
+public struct TepAppServicesDemoView: View {
+    private final class Delegate: NSObject, NSApplicationDelegate {
+        var asks: () -> Void = {}
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+            asks()
+            return .terminateCancel
+        }
+    }
+
+    @State private var keepsOn = false
+    @State private var asked = 0
+    @State private var delegate = Delegate()
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Screen \(keepsOn ? "stays on" : "may turn off")")
+            Button(keepsOn ? "Release" : "Keep On") { keepsOn.toggle() }
+            Text("Asked to quit \(asked) times")
+        }
+        .padding()
+        .onChange(of: keepsOn) { UIApplication.shared.isIdleTimerDisabled = keepsOn }
+        .onAppear {
+            delegate.asks = { asked += 1 }
+            NSApplication.shared.delegate = delegate
+        }
+        .onDisappear { NSApplication.shared.delegate = nil }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_appservices_session")
+public func tepui_demo_create_winui_appservices_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepAppServicesDemoView() }
+    } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_windowtabs_session")
 public func tepui_demo_create_winui_windowtabs_session() -> UInt64 {
     TepUIThread.withUIThread {

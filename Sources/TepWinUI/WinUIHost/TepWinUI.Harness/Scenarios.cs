@@ -96,6 +96,12 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_appservices_session();
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint state);
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_resize_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -168,6 +174,7 @@ public static class Scenarios
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
+        ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
@@ -2449,6 +2456,33 @@ public static class Scenarios
         ctx.Expect(isClosed, "closing: the window goes when it is let go");
         foreach (var failure in failures) ctx.Expect(false, "closing: " + failure);
         if (!isClosed) other.Close();
+    }
+
+    /// <summary>TepAppServicesDemoView: the screen stays on while the app asks for it, and its last window stays when its delegate says so.</summary>
+    private static async Task CheckAppServicesAsync(HarnessContext ctx)
+    {
+        // What this thread has asked Windows for: the call answers with the state before it, which is put back.
+        static bool KeepsScreenOn()
+        {
+            const uint Continuous = 0x80000000, DisplayRequired = 2;
+            var state = SetThreadExecutionState(Continuous);
+            if (state != 0) SetThreadExecutionState(state | Continuous);
+            return (state & DisplayRequired) != 0;
+        }
+        ctx.Expect(!KeepsScreenOn(), "screen: nothing should keep it on at first");
+        await ctx.InvokeButtonAsync("Keep On");
+        await Task.Delay(300);
+        ctx.Expect(KeepsScreenOn(), "screen: it should stay on while the app asks for it");
+        await ctx.InvokeButtonAsync("Release");
+        await Task.Delay(300);
+        ctx.Expect(!KeepsScreenOn(), "screen: it may turn off again");
+
+        const uint WM_SYSCOMMAND = 0x0112;
+        const nint SC_CLOSE = 0xF060;
+        PostMessageW(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window), WM_SYSCOMMAND, SC_CLOSE, 0);
+        await Task.Delay(800);
+        ctx.ExpectText("Asked to quit 1 times");
+        await ctx.CaptureAsync("asked");
     }
 
     /// <summary>TepStyledTextDemoView: the parts of a text have their own styles, and a link is the view's to open.</summary>

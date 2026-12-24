@@ -251,8 +251,8 @@ if the class is based on `NSObject` or `UIResponder`. TepUI creates it once and 
 | --- | --- |
 | `willFinishLaunching`, `didFinishLaunching` (without options), `configurationForConnecting` and the scene delegate's `willConnectTo` | everywhere |
 | becoming active, resigning, entering the background and foreground, for the app and its scene | Linux and Android |
-| `applicationWillTerminate` | Linux |
-| `applicationShouldTerminate`, with `reply(toApplicationShouldTerminate:)` for later | Linux, when the main window closes; Android, for `NSApplication.shared.terminate(_:)` only |
+| `applicationWillTerminate` | Linux, and Windows, as the last window goes |
+| `applicationShouldTerminate`, with `reply(toApplicationShouldTerminate:)` for later | Linux, when the main window closes; Windows, when the last window closes; both, and Android, for `NSApplication.shared.terminate(_:)` |
 
 On Android and Windows, start from the `App` for this, as `tepui init` does: `createAppSession(MyApp())` rather than
 `createSession { ContentView() }`, which shows only that view.
@@ -261,7 +261,8 @@ On Android and Windows, start from the `App` for this, as `tepui init` does: `cr
 and background fetches aren't called. Changing the app's icon throws an error.
 
 **The screen and vibration.** `UIApplication.shared.isIdleTimerDisabled = true` keeps the screen on while the app shows, as
-does the Mac's `ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason:)`, on Linux and Android.
+does the Mac's `ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason:)`, on Linux, Android and
+Windows.
 `UIImpactFeedbackGenerator` and the like, `NSHapticFeedbackManager` and `.sensoryFeedback` vibrate on Android, if the phone
 has such effects and the person hasn't turned touch feedback off.
 
