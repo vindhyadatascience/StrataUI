@@ -246,10 +246,13 @@ public sealed partial class TepWinUIRenderer
         if (location is null || string.Equals(img.Tag as string, location, StringComparison.Ordinal)) return;
         if (Uri.TryCreate(location, UriKind.Absolute, out var uri))
         {
-            img.Source = location.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? SvgSource(uri) : new BitmapImage(uri);
+            img.Source = ImageSourceFor(uri);
             img.Tag = location;
         }
     }
+
+    private static ImageSource ImageSourceFor(Uri uri) =>
+        uri.AbsoluteUri.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? SvgSource(uri) : new BitmapImage(uri);
 
     /// <summary>An SVG file, its style sheet written onto its shapes (see <see cref="SvgStyles"/>).</summary>
     private static SvgImageSource SvgSource(Uri uri)
@@ -278,12 +281,17 @@ public sealed partial class TepWinUIRenderer
             var path = Path.IsPathRooted(url) ? url : Path.Combine(AppContext.BaseDirectory, url);
             return new Uri(path).AbsoluteUri;
         }
-        if (string.IsNullOrEmpty(node.ImageName)) return null;
+        return string.IsNullOrEmpty(node.ImageName) ? null : ImageLocation(node.ImageName);
+    }
+
+    /// <summary>The file of an image name: a path, or a name in the app's Assets folder.</summary>
+    private static string? ImageLocation(string name)
+    {
         foreach (var folder in new[] { Path.Combine(AppContext.BaseDirectory, "Assets"), AppContext.BaseDirectory })
         {
             foreach (var ext in ImageExtensions)
             {
-                var candidate = Path.Combine(folder, node.ImageName + ext);
+                var candidate = Path.Combine(folder, name + ext);
                 if (File.Exists(candidate)) return new Uri(candidate).AbsoluteUri;
             }
         }

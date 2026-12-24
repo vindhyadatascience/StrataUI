@@ -187,6 +187,7 @@ android works test: layoutConformancePhone360dp
 [Divider]
 gtk shown theme.separator
 winui works theme: theme.switch: Divider should change
+winui works canvas: stacks.divider: 17 between the texts
 android works device: a divider lies between
 [Grid]
 gtk works grid.columns-align
@@ -613,6 +614,7 @@ android works device: a mesh gradient has its corners' colors
 shared works Canvas + GraphicsContext + Path emit
 gtk shown drawing.canvas-bounds
 winui works drawing: peak.Figures[0].IsClosed
+winui works canvas: drawing.canvas-layers
 android works device: a canvas draws
 android works device: a pie slice is the right one
 [TimelineView]

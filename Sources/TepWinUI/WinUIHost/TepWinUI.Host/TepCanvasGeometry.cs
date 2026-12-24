@@ -129,15 +129,15 @@ internal static class TepCanvasGeometry
             SweepDirection = clockwise ? SweepDirection.Clockwise : SweepDirection.Counterclockwise,
         });
 
-    private static Point PointIn(JsonElement element, string name)
+    public static Point PointIn(JsonElement element, string name)
     {
         var point = element.GetProperty(name);
         return new Point(point.GetProperty("x").GetDouble(), point.GetProperty("y").GetDouble());
     }
 
-    private static Rect RectIn(JsonElement element)
+    public static Rect RectIn(JsonElement element, string name = "_0")
     {
-        var rect = element.GetProperty("_0");
+        var rect = element.GetProperty(name);
         var origin = rect.GetProperty("origin");
         var size = rect.GetProperty("size");
         return new Rect(origin.GetProperty("x").GetDouble(), origin.GetProperty("y").GetDouble(),

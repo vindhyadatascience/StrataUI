@@ -2777,6 +2777,57 @@ public func tepui_demo_create_winui_longtitle_session() -> UInt64 {
     } ?? 0
 }
 
+/// What a Canvas can draw besides shapes, and dividers in a row.
+public struct TepCanvasDemoView: View {
+    public init() {}
+
+    public var body: some View {
+        VStack {
+            Canvas { context, _ in
+                context.draw(context.resolve(Image("tepui-styled")), in: CGRect(x: 0, y: 0, width: 20, height: 20))
+                var clipped = context
+                clipped.clip(to: Path(CGRect(x: 30, y: 0, width: 10, height: 20)))
+                clipped.fill(Path(CGRect(x: 30, y: 0, width: 20, height: 20)), with: .color(Color(red: 1, green: 0, blue: 0)))
+                var moved = context
+                moved.translateBy(x: 60, y: 0)
+                moved.scaleBy(x: 2, y: 2)
+                moved.fill(Path(CGRect(x: 0, y: 0, width: 10, height: 10)), with: .color(Color(red: 1, green: 0, blue: 0)))
+                context.fill(Path(CGRect(x: 0, y: 30, width: 40, height: 20)), with: .linearGradient(
+                    Gradient(colors: [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)]),
+                    startPoint: CGPoint(x: 0, y: 30), endPoint: CGPoint(x: 40, y: 30)))
+                context.draw(Text("Corner").bold().foregroundColor(Color(red: 1, green: 0, blue: 0)), at: CGPoint(x: 120, y: 70), anchor: .bottomTrailing)
+                context.draw(Text("Theme"), at: CGPoint(x: 60, y: 60), anchor: .topLeading)
+                for (row, dash) in [[5.0], [6, 2, 1]].enumerated() {
+                    var line = Path()
+                    line.move(to: CGPoint(x: 90, y: 5 + 10 * Double(row)))
+                    line.addLine(to: CGPoint(x: 120, y: 5 + 10 * Double(row)))
+                    context.stroke(line, with: .color(Color(red: 1, green: 0, blue: 0)), style: StrokeStyle(lineWidth: 2, dash: dash.map { CGFloat($0) }))
+                }
+            }
+            .frame(width: 120, height: 80)
+            HStack(spacing: 4) {
+                Text("One")
+                Divider().frame(height: 20).padding(.horizontal, 4)
+                Text("Two")
+                Divider()
+                ScrollView(.horizontal) { Text("Three") }
+            }
+            .frame(height: 40)
+            Divider()
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_canvas_session")
+public func tepui_demo_create_winui_canvas_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepCanvasDemoView()
+        }
+    } ?? 0
+}
+
 /// Copies to and pastes from the system's clipboard.
 public struct TepClipboardDemoView: View {
     @Environment(\.clipboard) private var clipboard

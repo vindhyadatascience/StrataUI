@@ -110,6 +110,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_files_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_clipboard_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_canvas_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -149,6 +151,7 @@ public static class Scenarios
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
+        ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
         ["files"] = new Scenario("files", tepui_demo_create_winui_files_session, CheckFilesAsync),
     };
@@ -2339,6 +2342,73 @@ public static class Scenarios
             await ctx.InvokeButtonAsync("First");
             await Task.Delay(300);
         }
+    }
+
+    private static async Task CheckCanvasAsync(HarnessContext ctx)
+    {
+        var canvas = ctx.TepElements().OfType<Canvas>().FirstOrDefault(c => c.ActualWidth == 120 && c.ActualHeight == 80);
+        if (canvas is null) { ctx.Expect(false, "drawing.canvas-pictures: no canvas"); return; }
+        var colors = new Dictionary<string, string>();
+        for (var attempt = 0; attempt < 20; attempt++) // the picture is decoded in the background
+        {
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(canvas);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            string At(int x, int y)
+            {
+                var i = (y * bitmap.PixelHeight / 80 * bitmap.PixelWidth + x * bitmap.PixelWidth / 120) * 4;
+                return i + 3 >= pixels.Length || pixels[i + 3] < 128 ? "none"
+                    : pixels[i + 1] > 150 ? "green" : pixels[i + 2] > 170 ? "red" : pixels[i] > 170 ? "blue" : "mixed";
+            }
+            colors = new()
+            {
+                ["picture"] = At(10, 10), ["inside clip"] = At(35, 10), ["outside clip"] = At(45, 10), ["moved"] = At(75, 15),
+                ["after move"] = At(100, 10), ["gradient start"] = At(3, 40), ["gradient middle"] = At(20, 40), ["gradient end"] = At(37, 40),
+            };
+            if (colors["picture"] == "green") break;
+            await Task.Delay(100);
+        }
+        void Drawn(string rule, string part, string color) =>
+            ctx.Expect(colors[part] == color, $"{rule}: {part} should be {color}, not {colors[part]}");
+        Drawn("drawing.canvas-pictures", "picture", "green");
+        Drawn("drawing.canvas-layers", "inside clip", "red");
+        Drawn("drawing.canvas-layers", "outside clip", "none");
+        Drawn("drawing.canvas-layers", "moved", "red");
+        Drawn("drawing.canvas-layers", "after move", "none");
+        Drawn("drawing.canvas-gradient", "gradient start", "red");
+        Drawn("drawing.canvas-gradient", "gradient middle", "mixed");
+        Drawn("drawing.canvas-gradient", "gradient end", "blue");
+
+        var text = ctx.Find<TextBlock>(t => t.Text == "Corner");
+        var corner = text?.TransformToVisual(canvas).TransformPoint(new Windows.Foundation.Point(text.ActualWidth, text.ActualHeight));
+        ctx.Expect(corner is { } c && Math.Abs(c.X - 120) <= 1 && Math.Abs(c.Y - 70) <= 1, $"drawing.canvas-text: its corner should be at 120,70, not {corner}");
+        ctx.Expect(text is { FontWeight.Weight: >= 600, Foreground: SolidColorBrush { Color: { R: 255, G: 0, B: 0 } } }, "drawing.canvas-text: it should be bold and red");
+
+        // drawing.canvas-dash: an odd list of lengths repeats, so the dashes become gaps.
+        var dashes = ctx.TepElements().OfType<Microsoft.UI.Xaml.Shapes.Path>().Where(p => p.StrokeDashArray?.Count > 0)
+            .Select(p => string.Join(" ", p.StrokeDashArray.Select(d => d * p.StrokeThickness))).ToList();
+        ctx.Expect(dashes.SequenceEqual(new[] { "5 5", "6 2 1 6 2 1" }), $"drawing.canvas-dash: got {string.Join(", ", dashes)}");
+
+        // drawing.canvas-theme: what follows the theme is drawn again in its new colors.
+        bool IsLight() => ctx.Find<TextBlock>(t => t.Text == "Theme")?.Foreground is SolidColorBrush { Color.R: > 128 };
+        var root = (FrameworkElement)VisualTreeHelper.GetParent(ctx.Root);
+        var dark = ctx.Root.ActualTheme == ElementTheme.Dark;
+        ctx.Expect(IsLight() == dark, "drawing.canvas-theme: the text should contrast with the window");
+        root.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
+        await Task.Delay(500);
+        ctx.Expect(IsLight() != dark, "drawing.canvas-theme: the text should follow the new theme");
+        root.ClearValue(FrameworkElement.RequestedThemeProperty);
+        await Task.Delay(300);
+
+        // stacks.divider: upright in a row, however its siblings share the width, and flat below one.
+        Windows.Foundation.Rect Box(FrameworkElement e) =>
+            e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        var one = Box(ctx.Find<TextBlock>(t => t.Text == "One")!);
+        var two = Box(ctx.Find<TextBlock>(t => t.Text == "Two")!);
+        var lines = ctx.TepElements().OfType<Border>().Where(b => b.ActualWidth == 1 || b.ActualHeight == 1).Select(Box).ToList();
+        ctx.Expect(lines.Count == 3 && lines[0] is { Width: 1, Height: 20 } && lines[1] is { Width: 1, Height: 40 } && lines[2] is { Width: > 100, Height: 1 },
+            $"stacks.divider: expected 1x20, 1x40 and a flat one, got {string.Join("; ", lines.Select(l => $"{l.Width:F0}x{l.Height:F0}"))}");
+        ctx.Expect(Math.Abs(two.Left - one.Right - 17) <= 1, $"stacks.divider: 17 between the texts, not {two.Left - one.Right:F0}");
     }
 
     private static async Task CheckClipboardAsync(HarnessContext ctx)
