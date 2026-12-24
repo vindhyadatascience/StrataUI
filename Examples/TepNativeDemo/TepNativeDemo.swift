@@ -2472,6 +2472,52 @@ public func tepui_demo_create_winui_styledtext_session() -> UInt64 {
     } ?? 0
 }
 
+/// An alert with a field, a warning sign and a box to tick (`present.alert.options`), and a window
+/// that asks before it closes (`present.close-question`).
+public struct TepDialogOptionsDemoView: View {
+    @State private var isRenaming = false
+    @State private var isPlain = false
+    @State private var name = "Old"
+    @State private var isSuppressed = false
+    @State private var asks = true
+    @State private var answer = "none"
+
+    public init() {}
+
+    public var body: some View {
+        VStack(spacing: 12) {
+            Text("Name \(name), suppressed \(isSuppressed ? "yes" : "no"), answer \(answer)")
+            Button("Rename") { isRenaming = true }
+            Button("Plain Alert") { isPlain = true }
+            Toggle("Ask first", isOn: $asks)
+        }
+        .padding(16)
+        .alert("Rename the item?", isPresented: $isRenaming) {
+            TextField("Name", text: $name)
+            Button("Rename It") { answer = "renamed" }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Others see the new name.")
+        }
+        .dialogSeverity(.critical)
+        .dialogSuppressionToggle("Never ask again", isSuppressed: $isSuppressed)
+        .background {
+            Text("").alert("No symbol", isPresented: $isPlain) { Button("Fine") {} }
+        }
+        .dismissalConfirmationDialog("Close without saving?", shouldPresent: asks) {
+            Button("Close Anyway", role: .destructive) {}
+            Button("Stay", role: .cancel) { answer = "stayed" }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_dialogs_session")
+public func tepui_demo_create_winui_dialogs_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepDialogOptionsDemoView() }
+    } ?? 0
+}
+
 /// Views that follow the size of their window, quickly or slowly (`resize.quick`, `resize.slow`), and
 /// one with another layout at its own width than at the window's (`resize.first`).
 public struct TepResizeDemoView: View {

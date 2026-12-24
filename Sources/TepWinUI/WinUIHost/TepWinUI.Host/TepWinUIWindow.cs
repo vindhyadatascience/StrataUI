@@ -137,6 +137,12 @@ public sealed partial class TepWinUIWindow : Window
         };
     }
 
+    internal void ShowTitle(string title)
+    {
+        Title = title;
+        _titleText.Text = title;
+    }
+
     private const int FramesBeforeShown = 3;
 
     private void SetCloaked(bool cloaked)
