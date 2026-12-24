@@ -130,6 +130,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_stackframes_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_paddedframes_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -192,6 +195,7 @@ public static class Scenarios
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
         ["overlaysizes"] = new Scenario("overlaysizes", tepui_demo_create_winui_overlaysizes_session, CheckOverlaySizesAsync),
         ["paddedframes"] = new Scenario("paddedframes", tepui_demo_create_winui_paddedframes_session, CheckPaddedFramesAsync),
+        ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
         ["moved"] = new Scenario("moved", tepui_demo_create_winui_moved_session, CheckMovedAsync),
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
@@ -3054,6 +3058,36 @@ public static class Scenarios
             var box = ctx.BoundsOf(button);
             ctx.Expect(Math.Abs(box.Left + box.Width / 2 - origin.Left - 350) <= 1.5 && box.Width <= 100, $"layout.frame.padding: the button should be in the middle of its frame ({box.Width:F0} wide around {box.Left + box.Width / 2 - origin.Left:F0})");
         }
+    }
+
+    /// <summary>TepStackFramesDemoView: layout.frame.stack.</summary>
+    private static async Task CheckStackFramesAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("stackframes");
+        Windows.Foundation.Rect Box(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+        var origin = Box("start");
+        void At(string id, double left, double top, double width, double height)
+        {
+            var box = Box(id);
+            ctx.Expect(Math.Abs(box.Left - origin.Left - left) <= 1.5 && Math.Abs(box.Top - origin.Top - top) <= 1.5 && Math.Abs(box.Width - width) <= 1.5 && Math.Abs(box.Height - height) <= 1.5,
+                $"layout.frame.stack: '{id}' should be {width}x{height} at {left},{top}, not {box.Width:F0}x{box.Height:F0} at {box.Left - origin.Left:F0},{box.Top - origin.Top:F0}");
+        }
+        // The frames start at 20, 230 and 440.
+        At("centered short", 80, 0, 40, 20);
+        At("centered long", 80, 20, 80, 20);
+        At("trailing short", 350, 0, 40, 20);
+        At("trailing long", 350, 20, 80, 20);
+        At("corner short", 440, 0, 40, 20);
+        At("corner long", 440, 20, 80, 20);
+        // The first row is 60 high, so the second starts at 70.
+        At("row short", 0, 100, 20, 20);
+        At("row long", 20, 100, 20, 40);
+        At("filled short", 50, 70, 40, 20);
+        At("filled long", 50, 90, 200, 20);
+        // 390 is left of the 650 for the last one.
+        At("widest short", 415, 70, 40, 20);
+        At("widest long", 415, 90, 80, 20);
     }
 
     /// <summary>TepMovedDemoView: styles.background.moves.</summary>

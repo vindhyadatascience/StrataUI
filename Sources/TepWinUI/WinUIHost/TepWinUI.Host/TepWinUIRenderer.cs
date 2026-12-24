@@ -2016,6 +2016,9 @@ public sealed partial class TepWinUIRenderer
                             : vertical ? Fraction(ToVertical(node.FrameVerticalAlignment)) : Fraction(ToHorizontal(node.FrameHorizontalAlignment));
                         stackLayout.CrossPosition = vertical
                             ? Fraction(ToHorizontal(node.HorizontalAlignment)) : Fraction(ToVertical(node.VerticalAlignment));
+                        // Across the axis, a frame places the children as one block.
+                        stackLayout.CrossFramePosition = !(vertical ? FramesWidth(node) : FramesHeight(node)) ? null
+                            : vertical ? Fraction(ToHorizontal(node.FrameHorizontalAlignment)) : Fraction(ToVertical(node.FrameVerticalAlignment));
                     }
                     break;
 
