@@ -1003,6 +1003,8 @@ public final class Reconciler {
     func unmountNode(_ node: ViewNode) {
         node.activeTask?.cancel()
         node.activeTask = nil
+        node.clockTask?.cancel()
+        node.clockTask = nil
         node.lastTaskID = nil
         for child in node.children + node.leaving.map(\.node) {
             unmountNode(child)

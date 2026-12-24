@@ -72,11 +72,26 @@ struct TextStyle: Hashable, Sendable {
 struct TextPiece: Hashable, Sendable {
     var text: String
     var style = TextStyle()
+    /// Where the text comes from, if from the time.
+    var clock: ClockText?
+
+    func filled(from outer: TextStyle) -> TextPiece {
+        var piece = self
+        piece.style = style.filled(from: outer)
+        return piece
+    }
+
+    func at(_ now: Date, _ locale: Locale?) -> TextPiece {
+        guard let clock else { return self }
+        var piece = self
+        piece.text = clock.string(now, locale ?? Localization.locale)
+        return piece
+    }
 
     static func merged(_ pieces: [TextPiece]) -> [TextPiece] {
         pieces.reduce(into: []) { result, piece in
-            if piece.text.isEmpty { return }
-            if let last = result.last, last.style == piece.style, piece.style.image == nil {
+            if piece.text.isEmpty, piece.clock == nil { return }
+            if let last = result.last, last.style == piece.style, piece.style.image == nil, last.clock == nil, piece.clock == nil {
                 result[result.count - 1].text += piece.text
             } else {
                 result.append(piece)
@@ -161,7 +176,7 @@ extension LocalizedText {
                 guard let insertion = inserted[scalar] else { plain.append(scalar); continue }
                 pieces.append(TextPiece(text: String(plain), style: style))
                 plain = .init()
-                pieces += insertion.map { TextPiece(text: $0.text, style: $0.style.filled(from: style)) }
+                pieces += insertion.map { $0.filled(from: style) }
             }
             return pieces + [TextPiece(text: String(plain), style: style)]
         })

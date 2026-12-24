@@ -31,6 +31,7 @@ struct Screens: View {
         case "map": MapScreen()
         case "chat": ChatScreen()
         case "control-styles": ControlStylesScreen()
+        case "clocks": ClocksScreen()
         case "columns": ColumnsScreen()
         case "menus": AppSceneView(GardenApp())
         case "paths": PathsScreen()
@@ -895,6 +896,22 @@ private struct EffectsScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { Color.white.ignoresSafeArea().accessibilityElement().accessibilityLabel("everywhere") }
+    }
+}
+
+private struct ClocksScreen: View {
+    private let start = Date()
+    var body: some View {
+        VStack {
+            Text("clocks")
+            Text("Left \(timerInterval: start...start.addingTimeInterval(4000))")
+            Text(.currentDate, format: .stopwatch(startingAt: start.addingTimeInterval(-3600), maxPrecision: .seconds(1)))
+            Text(start.addingTimeInterval(-90_061), style: .relative)
+            Text(.currentDate, format: .offset(to: start.addingTimeInterval(-40_000_000)))
+            Text(.currentDate, format: .reference(to: start.addingTimeInterval(-7300)))
+            ProgressView(timerInterval: start...start.addingTimeInterval(60)).frame(width: 200)
+        }
+        .environment(\.locale, Locale(identifier: "en_US"))
     }
 }
 

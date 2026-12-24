@@ -593,6 +593,18 @@ def screens():
     shell(f"input swipe 900 {y} 150 {y} 200")
     expect("pages of a TabView can be swiped", "page 1")
 
+    show("clocks", "clocks")
+    first = find(r"Left 1:0\d:\d\d").get("text")
+    latest.clear()
+    time.sleep(1.2)
+    second = find(r"Left 1:0\d:\d\d").get("text")
+    check("a text counts down by itself", second < first, f"{first}, {second}")
+    expect("a stopwatch shows hours", r"01:00:\d\d")
+    expect("a date's style says how far it is", "1 day, 1 hr")
+    expect("an offset has years and months", "1 year, 3 months")
+    expect("a reference is relative", "2 hours ago|yesterday")
+    expect("a progress view shows the time left", r"0:\d\d")
+
     show("control-styles", "did nothing")
     tap("Edit")
     tap("Copy")
