@@ -5569,6 +5569,32 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Rows of a list and of a section keep the row spacing, and lines have the color asked for")
+    func rowSpacingAndTint() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        let blue = Color(red: 0, green: 0, blue: 1)
+        reconciler.mount(List {
+            ForEach(0..<2, id: \.self) { _ in Color(red: 1, green: 0, blue: 0).frame(height: 30).listRowInsets(EdgeInsets()).listRowSeparatorTint(blue) }
+        }
+        .listStyle(.insetGrouped).listRowSpacing(20))
+        await backend.withLiveTestWindow(width: 200, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let list = backend.liveWidgets.first { $0.value.kind == .list }!.key
+            let colors = (0..<100).map { backend.liveColor(of: list, x: 0.5, y: (Double($0) + 0.5) / Double(backend.liveSize(of: list).height)) }
+            let red = colors.indices.filter { colors[$0] == 0xFF0000 }
+            #expect(colors.contains(0x0000FF), "\(colors.map { String($0 ?? 0, radix: 16) })")
+            let second = zip(red, red.dropFirst()).first { $1 - $0 > 5 }
+            #expect(second.map { (20...22).contains($1 - $0 - 1) } == true, "\(red)")
+        }
+    }
+
     @Test("A scroll target behavior of the app's own, visible targets, and hidden scroll bars")
     func ownScrollBehavior() async throws {
         struct Every70: ScrollTargetBehavior {

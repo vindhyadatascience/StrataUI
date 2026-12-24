@@ -17,6 +17,7 @@ struct Screens: View {
         case "rowMenus": RowMenusScreen()
         case "lists": ListsScreen()
         case "picks": PicksScreen()
+        case "listDetails": ListDetailsScreen()
         case "places": PlacesScreen()
         case "layers": LayersScreen()
         case "form": FormScreen()
@@ -443,6 +444,29 @@ private struct ListsScreen: View {
             .toolbar { EditButton() }
             .navigationTitle("Names")
             .navigationBarTitleDisplayMode(.large)
+        }
+    }
+}
+
+private struct ListDetailsScreen: View {
+    private struct Item: Identifiable { let id: Int; var name: String }
+    @State private var items = ["Oak", "Elm", "Ash"].enumerated().map { Item(id: $0.offset, name: $0.element) }
+    @State private var added = 0
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "trees \(items.map(\.name).joined(separator: ","))")
+            EditButton()
+            List($items, editActions: .all) { $item in Text(verbatim: "tree \(item.name)") }.frame(height: 260)
+            List {
+                Section("Spaced") {
+                    Color(red: 1, green: 0, blue: 0).frame(height: 40).listRowInsets(EdgeInsets()).accessibilityLabel("upper")
+                    Color(red: 1, green: 0, blue: 0).frame(height: 40).listRowInsets(EdgeInsets()).accessibilityLabel("lower")
+                }
+                .sectionActions { Button("Add \(added)") { added += 1 } }
+            }
+            .listStyle(.insetGrouped)
+            .listRowSpacing(30)
         }
     }
 }

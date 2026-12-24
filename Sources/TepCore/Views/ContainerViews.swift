@@ -639,6 +639,21 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.isExpandedBinding = nil
     }
 
+    /// The same section with other rows.
+    nonisolated func replacingContent<Rows: View>(_ makeRows: (Content) -> Rows) -> Section<Parent, Rows, Footer> {
+        Section<Parent, Rows, Footer>(
+            title: header, content: makeRows(content), headerView: headerView, footerView: footerView, isExpanded: isExpandedBinding
+        )
+    }
+
+    nonisolated private init(title: String?, content: Content, headerView: Parent?, footerView: Footer?, isExpanded: Binding<Bool>?) {
+        self.header = title
+        self.content = content
+        self.headerView = headerView
+        self.footerView = footerView
+        self.isExpandedBinding = isExpanded
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,

@@ -376,6 +376,21 @@ def screens():
     touch(find("Press long"), hold=900)
     expect("a long press is recognized", "action pressed")
 
+    show("listDetails", "trees Oak,Elm,Ash")
+    gap = bounds(find("lower"))[1] - bounds(find("upper"))[3]
+    height = bounds(find("upper"))[3] - bounds(find("upper"))[1]
+    check("rows of a section are as far apart as asked", gap > height * 0.6, (gap, height))
+    left, _, right, _ = bounds(find("upper"))
+    check("a color fills its row", right - left > height * 6, (left, right))
+    tap("Add 0")
+    expect("a section's actions are its last row", "Add 1")
+    tap("Edit")
+    tap("Delete")
+    expect("a list over a binding deletes from it", "trees Elm,Ash")
+    tap("↓")
+    expect("and moves in it", "trees Ash,Elm")
+    tap("Done")
+
     show("picks", "One")
     tap("Two")
     tap("Three")

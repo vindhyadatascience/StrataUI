@@ -2314,6 +2314,7 @@ internal fun TepRenderNode(
                 CompositionLocalProvider(
                     LocalTepScrollViewport provides viewport,
                     LocalTepInList provides true,
+                    LocalTepInHorizontalRow provides false,
                     LocalTepList provides handle,
                     LocalTepInInsetList provides isInsetCard,
                     LocalTepListColor provides listColor,
@@ -2328,7 +2329,8 @@ internal fun TepRenderNode(
                         userScrollEnabled = !node.scrollDisabled,
                         modifier = Modifier.fillMaxWidth().unboundedHeightToWindow().onSizeChanged { viewport.value = it },
                         verticalArrangement = Arrangement.spacedBy(
-                            node.listSectionSpacing?.dp?.takeIf { hasSections } ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp,
+                            node.listSectionSpacing?.dp?.takeIf { hasSections } ?: node.listRowSpacing?.dp?.takeIf { !hasSections }
+                                ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp,
                         ),
                     ) {
                         itemsIndexed(node.children, key = { _, id -> id }) { rowIdx, child ->
@@ -2401,7 +2403,7 @@ internal fun TepRenderNode(
                         contentColor = LocalContentColor.current,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(node.listRowSpacing?.dp ?: 0.dp)) {
                             rows.forEachIndexedKeyed { index, child ->
                                 TepListRow(child, rows.getOrNull(index + 1), index, isInsetCard, store, bridge)
                             }
@@ -3197,7 +3199,7 @@ private fun TepButtonOrNavLinkNode(
     val tint = node.tintColor?.resolve(colorScheme)
 
     // Selectable List/NavigationLink row (inside a List, including inside Section/DisclosureGroup)
-    if (node.kind == "navigationLink" || (inList && node.buttonStyle == null && node.buttonRole == null)) {
+    if (node.kind == "navigationLink" || (inList && !LocalTepInHorizontalRow.current && node.buttonStyle == null && node.buttonRole == null)) {
         val rowBg = if (node.isSelected) {
             colorScheme.secondaryContainer
         } else {
@@ -6649,7 +6651,7 @@ private fun TepListRowContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(modifier = Modifier.weight(1f)) {
+            Box(modifier = Modifier.weight(1f), propagateMinConstraints = tepFills(child, store, horizontal = true)) {
                 TepRenderNode(child, store, bridge)
             }
             if (badge != null) {
@@ -6666,14 +6668,20 @@ private fun TepListRowContent(
                 .padding(insets ?: PaddingValues(horizontal = 16.dp, vertical = 6.dp)),
             contentAlignment = Alignment.CenterStart,
         ) {
-            TepRenderNode(child, store, bridge)
+            if (tepFills(child, store, horizontal = true)) {
+                Box(modifier = Modifier.fillMaxWidth(), propagateMinConstraints = true) { TepRenderNode(child, store, bridge) }
+            } else {
+                TepRenderNode(child, store, bridge)
+            }
         }
     }
-    val hidesSeparator = rowNode?.hidesSeparatorBelow == true || next?.let { store.nodes[it] }?.hidesSeparatorAbove == true
+    val nextNode = next?.let { store.nodes[it] }
+    val hidesSeparator = rowNode?.hidesSeparatorBelow == true || nextNode?.hidesSeparatorAbove == true
+    val separatorTint = (rowNode?.separatorTintBelow ?: nextNode?.separatorTintAbove)?.resolve(MaterialTheme.colorScheme)
     if (isInsetCard && next != null && !hidesSeparator) {
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.outlineVariant,
+            color = separatorTint ?: MaterialTheme.colorScheme.outlineVariant,
         )
     }
 }

@@ -281,6 +281,12 @@ public enum GTK4StyleRenderer {
         if let color = properties.listRowBackground {
             blocks.append("row.tepui-list-row.\(cls)-row { background-color: \(cssColor(color, role: .background)); }")
         }
+        if let color = properties.separatorTintBelow {
+            blocks.append("list > row.tepui-list-row.\(cls)-row { border-bottom-color: \(cssColor(color, role: .background)); }")
+        }
+        if let color = properties.separatorTintAbove {
+            blocks.append("list > row.tepui-list-row.\(cls)-next { border-bottom-color: \(cssColor(color, role: .background)); }")
+        }
         if let insets = properties.listRowInsets {
             let sides = [insets.top, insets.trailing, insets.bottom, insets.leading].map { "\(Int(max(0, $0).rounded()))px" }
             blocks.append("list.tepui-list > row.tepui-list-row.\(cls)-row { padding: \(sides.joined(separator: " ")); }")
@@ -1860,6 +1866,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
                 if !rows.isEmpty { shown.replaceSubrange(rows, with: [rowBox]) }
                 colorRows(children)
+                spaceRows(of: parent)
             }
             shown.withUnsafeBufferPointer { buf in
                 tepui_preferences_group_set_children(parentPtr, buf.baseAddress, Int32(buf.count))
@@ -1952,6 +1959,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             syncRowSeparators(in: parent)
             colorRows(children)
+            spaceRows(of: parent)
             spaceSections(of: parent)
             for child in children where liveWidgets[child]?.kind == .section { tepui_list_row_ignore(nativePointers[child]) }
             showListSelection(of: parent)
@@ -4315,11 +4323,29 @@ public final class GTK4AdwaitaBackend: TepBackend {
         )
     }
 
-    /// `.listRowBackground` and `.listRowInsets`: they are in the view's CSS, for the row's class.
+    /// What a row's view says of the row is in the view's CSS, for the row's class. The line above
+    /// is the lower border of the row before.
     private func colorRows(_ rows: [WidgetHandle]) {
-        for row in rows where liveWidgets[row]?.properties.listRowBackground != nil || liveWidgets[row]?.properties.listRowInsets != nil {
-            tepui_row_add_css_class(nativePointers[row], GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber) + "-row")
+        for (index, row) in rows.enumerated() {
+            guard let look = liveWidgets[row]?.properties else { continue }
+            let name = GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber)
+            if look.listRowBackground != nil || look.listRowInsets != nil || look.separatorTintBelow != nil {
+                tepui_row_add_css_class(nativePointers[row], name + "-row")
+            }
+            guard look.separatorTintAbove != nil else { continue }
+            let siblings = parentMap[row].flatMap { childMap[$0] } ?? rows
+            let place = rows.count == siblings.count ? index : siblings.firstIndex(of: row) ?? 0
+            if place > 0, liveWidgets[siblings[place - 1]]?.properties.separatorTintBelow == nil {
+                tepui_row_add_css_class(nativePointers[siblings[place - 1]], name + "-next")
+            }
         }
+    }
+
+    /// `.listRowSpacing`, between the rows of a list or of a section in one.
+    private func spaceRows(of parent: WidgetHandle) {
+        let spacing = Int32(liveWidgets[parent]?.properties.listRowSpacing ?? 0)
+        let rows = (childMap[parent] ?? []).filter { liveWidgets[$0]?.kind != .section }
+        for row in rows { tepui_row_set_spacing(nativePointers[row], row == rows.last ? 0 : spacing) }
     }
 
     /// Gives a bar or a sheet, which belongs to `owner`, the class that `view`'s CSS colors.
@@ -6504,6 +6530,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         case .section:
             tepui_preferences_group_configure(ptr, props.title ?? "", props.subtitle ?? "")
+            spaceRows(of: handle)
         case .inspector:
             let showSidebar = props.isPresented == true && (childMap[handle]?.count ?? 0) >= 2
             let base = (childMap[handle]?.count ?? 0) > 0 ? nativePointers[childMap[handle]![0]] : nil
@@ -6711,6 +6738,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             tepui_list_box_set_selection_mode(ptr, listSelectionMode(handle))
+            spaceRows(of: handle)
             spaceSections(of: handle)
         case .form:
             if let box = tepui_form_get_box(ptr) { tepui_box_set_spacing(box, Int32(props.listSectionSpacing ?? 18)) }

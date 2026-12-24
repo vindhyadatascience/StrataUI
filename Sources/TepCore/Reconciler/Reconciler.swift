@@ -728,6 +728,9 @@ public final class Reconciler {
         if descriptor.kind == .list || descriptor.kind == .form, let spacing = node.environment.listSectionSpacing {
             descriptor.properties.listSectionSpacing = spacing
         }
+        if descriptor.kind == .list || descriptor.kind == .section, let spacing = node.environment.listRowSpacing {
+            descriptor.properties.listRowSpacing = Double(max(0, spacing))
+        }
         if descriptor.kind == .list { descriptor.properties.minListRowHeight = node.environment.minListRowHeight }
         if descriptor.kind == .list || descriptor.kind == .table {
             let style = node.environment.rowStyle
@@ -1132,6 +1135,8 @@ public struct ModifierContext {
         public var listRowInsets: EdgeInsets?
         public var hidesSeparatorAbove: Bool?
         public var hidesSeparatorBelow: Bool?
+        var separatorTintAbove: ColorValue?
+        var separatorTintBelow: ColorValue?
         public var accessibilityTraits: AccessibilityTraits?
         var removedAccessibilityTraits: AccessibilityTraits = []
         var headingLevel: Int?
@@ -1276,6 +1281,8 @@ public struct ModifierContext {
             if let listRowInsets { properties.listRowInsets = listRowInsets }
             if let hidesSeparatorAbove { properties.hidesSeparatorAbove = hidesSeparatorAbove }
             if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
+            if let separatorTintAbove { properties.separatorTintAbove = separatorTintAbove }
+            if let separatorTintBelow { properties.separatorTintBelow = separatorTintBelow }
             if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
             if let headingLevel { properties.headingLevel = headingLevel }
             if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }

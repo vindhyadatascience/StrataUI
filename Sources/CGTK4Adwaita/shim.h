@@ -2588,6 +2588,13 @@ static inline void tepui_row_add_css_class(GtkWidget *child, const char *name) {
     }
 }
 
+/// The space below the list row that `child` is in.
+static inline void tepui_row_set_spacing(GtkWidget *child, int spacing) {
+    for (int i = 0; child && i < 4 && !GTK_IS_LIST_BOX(child); i++, child = gtk_widget_get_parent(child)) {
+        if (GTK_IS_LIST_BOX_ROW(child)) { gtk_widget_set_margin_bottom(child, spacing); return; }
+    }
+}
+
 static inline const char *tepui_window_title_get_title(GtkWidget *wt) {
     if (!wt || !ADW_IS_WINDOW_TITLE(wt)) return "";
     const char *t = adw_window_title_get_title(ADW_WINDOW_TITLE(wt));
