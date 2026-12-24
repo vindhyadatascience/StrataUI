@@ -115,7 +115,8 @@ public sealed partial class TepWinUIRenderer
             var signature = MenuSignature(node.SafeChildren);
             if (_commandMenuSignatures.TryGetValue(menu, out var last) && last == signature) continue;
             _commandMenuSignatures[menu] = signature;
-            menu.Items.Clear();
+            // Not Clear(): MenuBarItem tells the menu that it opens only of single items, which would keep the old ones.
+            while (menu.Items.Count > 0) menu.Items.RemoveAt(menu.Items.Count - 1);
             AddMenuItems(menu.Items, node.SafeChildren, depth: 0);
         }
     }
