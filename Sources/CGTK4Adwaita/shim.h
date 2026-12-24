@@ -5767,9 +5767,11 @@ static inline gboolean tepui_simulate_key_press(GtkWidget *w, guint keyval, guin
 }
 
 static inline GdkContentProvider *tepui_on_drag_prepare(GtkDragSource *src, double x, double y, gpointer user_data) {
-    (void)src; (void)x; (void)y;
     const char *payload = (const char *)user_data;
     if (!payload) return NULL;
+    GdkPaintable *picture = gtk_widget_paintable_new(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(src)));
+    gtk_drag_source_set_icon(src, picture, (int)x, (int)y);
+    g_object_unref(picture);
     return gdk_content_provider_new_typed(G_TYPE_STRING, payload);
 }
 
@@ -5790,6 +5792,8 @@ static inline void tepui_detach_drag_source(GtkWidget *w) {
 
 static inline void tepui_attach_drag_source(GtkWidget *w, const char *payload) {
     if (!w) return;
+    const char *old = (const char *)g_object_get_data(G_OBJECT(w), "tepui-drag-payload");
+    if (old && payload && strcmp(old, payload) == 0) return;
     tepui_detach_drag_source(w);
     if (!payload || payload[0] == '\0') return;
     GtkDragSource *src = gtk_drag_source_new();
@@ -5882,6 +5886,55 @@ static inline void tepui_attach_drop_target(GtkWidget *w, tepui_drop_fn drop_fn,
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(target));
     g_object_set_data(G_OBJECT(w), "tepui-drop-target", target);
     g_object_set_data_full(G_OBJECT(w), "tepui-drop-closure", c, free);
+}
+
+static inline GtkWidget *tepui_movable_content(gpointer controller) {
+    GtkWidget *row = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(controller));
+    return row ? gtk_list_box_row_get_child(GTK_LIST_BOX_ROW(row)) : NULL;
+}
+
+static inline GdkContentProvider *tepui_on_row_drag_prepare(GtkDragSource *src, double x, double y, gpointer user_data) {
+    GtkWidget *content = tepui_movable_content(src);
+    return content ? tepui_on_drag_prepare(src, x, y, g_object_get_data(G_OBJECT(content), "tepui-drag-payload")) : NULL;
+}
+
+static inline gboolean tepui_on_row_drop(GtkDropTarget *t, const GValue *value, double x, double y, gpointer user_data) {
+    GtkWidget *content = tepui_movable_content(t);
+    tepui_drop_closure *c = content ? (tepui_drop_closure *)g_object_get_data(G_OBJECT(content), "tepui-drop-closure") : NULL;
+    if (!c || !c->drop_fn || !G_VALUE_HOLDS_STRING(value)) return FALSE;
+    graphene_point_t inside, point = GRAPHENE_POINT_INIT((float)x, (float)y);
+    if (gtk_widget_compute_point(gtk_widget_get_parent(content), content, &point, &inside)) {
+        tepui_widget_set_event_point(content, inside.x, inside.y);
+    }
+    const char *text = g_value_get_string(value);
+    return c->drop_fn(c->ctx, text ? text : "");
+}
+
+/// All of a list's row takes part in moving, and not only what is in it.
+static inline void tepui_row_sync_movable(GtkWidget *content, gboolean is_movable) {
+    GtkWidget *row = content ? gtk_widget_get_parent(content) : NULL;
+    if (!row || !GTK_IS_LIST_BOX_ROW(row)) return;
+    GtkEventController *source = (GtkEventController *)g_object_get_data(G_OBJECT(row), "tepui-row-source");
+    GtkEventController *target = (GtkEventController *)g_object_get_data(G_OBJECT(row), "tepui-row-target");
+    if (is_movable && !source) {
+        source = GTK_EVENT_CONTROLLER(gtk_drag_source_new());
+        g_signal_connect(source, "prepare", G_CALLBACK(tepui_on_row_drag_prepare), NULL);
+        target = GTK_EVENT_CONTROLLER(gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY));
+        g_signal_connect(target, "drop", G_CALLBACK(tepui_on_row_drop), NULL);
+        gtk_widget_add_controller(row, source);
+        gtk_widget_add_controller(row, target);
+    } else if (!is_movable && source) {
+        gtk_widget_remove_controller(row, source);
+        gtk_widget_remove_controller(row, target);
+        source = target = NULL;
+    }
+    g_object_set_data(G_OBJECT(row), "tepui-row-source", source);
+    g_object_set_data(G_OBJECT(row), "tepui-row-target", target);
+    const char *names[] = { "tepui-drag-source", "tepui-drop-target" };
+    for (int i = 0; i < 2; i++) {
+        GtkEventController *own = (GtkEventController *)g_object_get_data(G_OBJECT(content), names[i]);
+        if (own) gtk_event_controller_set_propagation_phase(own, is_movable ? GTK_PHASE_NONE : GTK_PHASE_BUBBLE);
+    }
 }
 
 static inline gboolean tepui_has_drop_target(GtkWidget *w) {
@@ -8975,11 +9028,32 @@ static inline int tepui_test_focused_position(GtkWidget *w) {
 }
 
 /// For tests: a plain window around `content`.
+/// Drags only find windows with the mark of a window manager, and the X server of the tests has none.
+static inline void tepui_test_mark_managed(GtkWidget *win) {
+    GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(win));
+    if (!surface || strcmp(G_OBJECT_TYPE_NAME(gdk_surface_get_display(surface)), "GdkX11Display") != 0) return;
+    void *all = dlopen(NULL, RTLD_LAZY);
+    if (!all) return;
+    unsigned long (*xid)(GdkSurface *) = (unsigned long (*)(GdkSurface *))dlsym(all, "gdk_x11_surface_get_xid");
+    void *(*display)(GdkDisplay *) = (void *(*)(GdkDisplay *))dlsym(all, "gdk_x11_display_get_xdisplay");
+    unsigned long (*atom)(void *, const char *, int) = (unsigned long (*)(void *, const char *, int))dlsym(all, "XInternAtom");
+    int (*change)(void *, unsigned long, unsigned long, unsigned long, int, int, const unsigned char *, int) =
+        (int (*)(void *, unsigned long, unsigned long, unsigned long, int, int, const unsigned char *, int))dlsym(all, "XChangeProperty");
+    if (xid && display && atom && change) {
+        void *x = display(gdk_surface_get_display(surface));
+        unsigned long state = atom(x, "WM_STATE", 0);
+        long normal[2] = { 1, 0 };
+        change(x, xid(surface), state, state, 32, 0, (const unsigned char *)normal, 2);
+    }
+    dlclose(all);
+}
+
 static inline GtkWidget *tepui_test_window_present(GtkWidget *content, int width, int height) {
     GtkWidget *win = gtk_window_new();
     gtk_window_set_default_size(GTK_WINDOW(win), width, height);
     gtk_window_set_child(GTK_WINDOW(win), content);
     gtk_window_present(GTK_WINDOW(win));
+    tepui_test_mark_managed(win);
     return win;
 }
 

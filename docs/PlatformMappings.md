@@ -56,6 +56,7 @@ This page says which native control each view maps to. [docs/conformance/COMPATI
 | `.alert` / `.confirmationDialog` | M3 `AlertDialog` / action sheet `ModalBottomSheet` | `ContentDialog` | `AdwAlertDialog` |
 | `.popover` / `.contextMenu` | `DropdownMenu` anchored to trigger (long-press / right-click) | `Flyout` / `UIElement.ContextFlyout` | `GtkPopover` / right-click `GtkGestureClick` popover |
 | `.inspector` | Side tonal sheet (`>= 600dp`) or `ModalBottomSheet` (compact) | Trailing split pane | `AdwOverlaySplitView` (`GTK_PACK_END`) |
+| `.onMove`, `.reorderable()` with `.reorderContainer` | Long press, then drag. The place it goes to has an outline | Drag (not checked yet) | Drag, with a picture of the row and an outline at the place it goes to |
 | `.swipeActions` | M3 `SwipeToDismissBox` with leading/trailing action buttons | Trailing/leading hover action row | Hover-revealed flat `GtkRevealer` action buttons |
 | `.searchable` | M3 `SearchBar` / `DockedSearchBar` (`\.isSearching` / `\.dismissSearch`) | `AutoSuggestBox` above content | `GtkSearchEntry` bar above content |
 | `.fileImporter` / `.fileExporter` / `DocumentGroup` | The system's document picker (`ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT`). The URL is of a private copy; saving a document writes it back. A folder (`ACTION_OPEN_DOCUMENT_TREE`) is copied with all that is in it; changes to the copy are not written back. `PhotosPicker` uses the system's photo picker | Not yet: they fail with `FileDialogError.noHandlerConfigured` | `GtkFileDialog` (portal-ready in Flatpak) |

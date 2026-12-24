@@ -140,3 +140,33 @@ struct SlidersScreen: View {
         .background(Color.white)
     }
 }
+
+struct ReorderScreen: View {
+    private struct Letter: Identifiable { var id: String }
+    @State private var rows = ["Ape", "Bee", "Cat"].map(Letter.init(id:))
+    @State private var cells = ["One", "Two", "Three", "Four"].map(Letter.init(id:))
+    @State private var selection: String?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(verbatim: "rows \(rows.map(\.id).joined(separator: " "))")
+            Text(verbatim: "cells \(cells.map(\.id).joined(separator: " "))")
+            Text(verbatim: "chosen \(selection ?? "none")")
+            List(selection: $selection) {
+                ForEach(rows) { Text($0.id) }.onMove { rows.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .frame(height: 260)
+            LazyVGrid(columns: [GridItem(), GridItem()]) {
+                ForEach(cells) { Text($0.id).frame(maxWidth: .infinity, minHeight: 70) }.reorderable()
+            }
+            .reorderContainer(for: Letter.self) { difference in
+                let moving = cells.filter { difference.sources.contains($0.id) }
+                cells.removeAll { difference.sources.contains($0.id) }
+                var place = cells.endIndex
+                if case .before(let id) = difference.destination.position { place = cells.firstIndex { $0.id == id } ?? place }
+                cells.insert(contentsOf: moving, at: place)
+            }
+        }
+        .padding()
+    }
+}

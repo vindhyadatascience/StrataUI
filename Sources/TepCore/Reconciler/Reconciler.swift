@@ -859,6 +859,19 @@ public final class Reconciler {
         backend.setHoverChanged(batching(hoverChanged), for: handle)
         backend.setLongPress(batching(longPress), for: handle)
         backend.setKeyPress(batching(keyPress), for: handle)
+        var dropReceived = dropReceived, geometryChanged = geometryChanged
+        if let row = descriptor.properties.movableRow {
+            let own = dropReceived, ownGeometry = geometryChanged
+            dropReceived = { [weak self] items in
+                row.receive(items, at: self?.backend.eventLocation ?? .zero) || own?(items) ?? false
+            }
+            if node.environment.reorderContainer != nil {
+                geometryChanged = {
+                    row.size = $0
+                    ownGeometry?($0)
+                }
+            }
+        }
         backend.setDropReceived(batching(dropReceived), for: handle)
         backend.setGestureEvent(batching(gestureEvent), for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
@@ -1172,6 +1185,7 @@ public struct ModifierContext {
         public var helpText: String?
         var pointerStyle: String?
         public var dragPayload: String?
+        var movableRow: _MovableRow?
         public var keyboardType: String?
         public var autocapitalization: String?
         public var rotationDegrees: Double?
@@ -1327,6 +1341,10 @@ public struct ModifierContext {
             if let helpText { properties.helpText = helpText }
             if let pointerStyle { properties.pointerStyle = pointerStyle }
             if let dragPayload { properties.dragPayload = dragPayload }
+            if let movableRow {
+                properties.movableRow = movableRow
+                properties.acceptsDrop = true
+            }
             if let keyboardType { properties.keyboardType = keyboardType }
             if let autocapitalization { properties.autocapitalization = autocapitalization }
             if let rotationDegrees { properties.rotationDegrees = rotationDegrees }

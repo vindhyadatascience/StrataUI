@@ -173,6 +173,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// A `.group` that stands in for rows a lazy container has not built (`LazyRowsSpan`).
         public var lazyRows: LazyRowsSpan?
         public var dragPayload: String?
+        /// An item that others can be dropped on to take its place. Hosts show which one that is.
+        public var movableRow: _MovableRow?
         public var acceptsDrop: Bool?
         public var selectedIndex: Int?
         /// For a `List` with a `Set` selection: which of its tagged rows are selected. Rows with a

@@ -911,6 +911,18 @@ def screens():
     shell(f"input swipe {left + width * 8 // 10} {y} {left + width // 8} {y} 600")
     expect("a slider stays in what can be chosen", "level 2")
 
+    show("reorder", "rows Ape Bee Cat")
+    def carry(item, target, x=None):
+        (left, top, right, bottom), (x1, y1, x2, y2) = bounds(find(item)), bounds(find(target))
+        if x: left = right = x1 = x2 = x
+        shell(f"input draganddrop {(left + right) // 2} {(top + bottom) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2} 1500")
+    carry("One", "Four")
+    expect("an item of a grid is dragged to another place", "cells Two Three Four One")
+    carry("Ape", "Cat", x=600)  # beside the words
+    expect("a row with onMove is dragged to another place", "rows Bee Cat Ape")
+    tap("Bee")
+    expect("a tap still selects a row that can be dragged", "chosen Bee")
+
     show("motion", "motion waiting")
     places = Picture().places
     left, top, right, bottom = bounds(find("Go"))

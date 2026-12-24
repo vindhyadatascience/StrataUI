@@ -262,6 +262,8 @@ data class TepWidgetNode(
     val transitionName: String? = null,
     val dragPayload: String? = null,
     val acceptsDrop: Boolean = false,
+    /** Others can be dropped on it to take its place. */
+    val isMovable: Boolean = false,
     val commandMenuRole: String? = null,
     val windowTabs: TepWindowTabs? = null,
     val acceleratorKey: String? = null,
@@ -755,6 +757,7 @@ class TepStore {
             transitionName = obj.optStringOrNull("transitionName"),
             dragPayload = obj.optStringOrNull("dragPayload"),
             acceptsDrop = obj.optBoolean("acceptsDrop", false),
+            isMovable = obj.optBoolean("isMovable", false),
             commandMenuRole = obj.optStringOrNull("commandMenuRole"),
             windowTabs = parseWindowTabs(obj.optJSONObject("windowTabs")),
             acceleratorKey = obj.optStringOrNull("acceleratorKey"),

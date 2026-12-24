@@ -750,6 +750,7 @@ private struct LabelLayout<Title: View, Icon: View>: View {
     @Environment(\.inheritedStyles.labelStyle) private var style
     @Environment(\.labelIconToTitleSpacing) private var spacing
     @Environment(\.labelReservedIconWidth) private var iconWidth
+    @Environment(\.listItemTint) private var tint
 
     init(name: String, title: Title, icon: Icon) {
         self.name = name
@@ -776,7 +777,13 @@ private struct LabelLayout<Title: View, Icon: View>: View {
             }
         } else {
             HStack(spacing: spacing.map { Double($0) } ?? 6) {
-                if let iconWidth { icon.frame(minWidth: iconWidth) } else { icon }
+                if let tint {
+                    icon.foregroundStyle(tint.color).frame(minWidth: iconWidth)
+                } else if let iconWidth {
+                    icon.frame(minWidth: iconWidth)
+                } else {
+                    icon
+                }
                 title
             }
         }

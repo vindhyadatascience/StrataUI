@@ -800,9 +800,9 @@ winui works changes: shortcuts: .defaultAction is Enter
 android works test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
 [.draggable / .dropDestination]
 shared works Drop and drag-hover events reach
-gtk shown motion.drag-source
+gtk works test: Rows and other items are dragged to new places with the mouse
 winui works motion: Dropped: hello,world
-android shown test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
+android works device: an item of a grid is dragged to another place
 [.help (Tooltip)]
 gtk shown controls.disabled-help
 android works device: help shows as a tooltip

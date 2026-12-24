@@ -15,9 +15,9 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 120 | 5 | 40 |
-| Linux | 98 | 42 | 25 |
+| Linux | 99 | 41 | 25 |
 | Windows | 92 | 32 | 41 |
-| Android | 144 | 13 | 8 |
+| Android | 145 | 12 | 8 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -314,7 +314,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.onHover` | ✅ works | ✅ works | untested | ✅ works |
 | `.onKeyPress / KeyPress` | ✅ works | ✅ works | untested | ✅ works |
 | `.keyboardShortcut` | untested | ✅ works | ✅ works | ✅ works |
-| `.draggable / .dropDestination` | ✅ works | 🟡 shown | ✅ works | 🟡 shown |
+| `.draggable / .dropDestination` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.help (Tooltip)` | untested | 🟡 shown | untested | ✅ works |
 | `.disabled` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.onSubmit` | ✅ works | untested | untested | ✅ works |

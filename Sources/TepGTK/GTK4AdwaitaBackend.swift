@@ -4662,6 +4662,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func colorRows(_ rows: [WidgetHandle]) {
         for (index, row) in rows.enumerated() {
             guard let look = liveWidgets[row]?.properties else { continue }
+            tepui_row_sync_movable(nativePointers[row], look.movableRow == nil ? 0 : 1)
             let name = GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber)
             if look.listRowBackground != nil || look.listRowInsets != nil || look.separatorTintBelow != nil {
                 tepui_row_add_css_class(nativePointers[row], name + "-row")
@@ -7460,6 +7461,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if props.acceptsDrop == true || dropHandlers[handle] != nil {
             syncDropTarget(for: handle, ptr: ptr)
         }
+        tepui_row_sync_movable(ptr, props.movableRow == nil ? 0 : 1)
 
         if props.windowTabs != nil { syncWindowTabs(of: handle, ptr: ptr) }
 
