@@ -2863,4 +2863,52 @@ class TepComposeConformanceTest {
         composeRule.runOnIdle { send("update", "Lima") }
         composeRule.onNodeWithText("at Lima").assertIsDisplayed()
     }
+
+    @Test
+    fun cachedNamedBitmapUsesPluggableDecoderForFilePaths() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val tempFile = java.io.File.createTempFile("tepui-custom-vector", ".svg", context.cacheDir)
+        tempFile.writeText("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"/>")
+        TepImageDecoderRegistry.clear()
+        try {
+            var decodedBytesCount = 0
+            TepImageDecoderRegistry.registerByteDecoder { bytes ->
+                decodedBytesCount = bytes.size
+                android.graphics.Bitmap.createBitmap(12, 12, android.graphics.Bitmap.Config.ARGB_8888)
+            }
+            val bitmap = cachedNamedBitmap(context, tempFile.absolutePath)
+            assertNotNull("Expected cachedNamedBitmap to invoke pluggable decoder for non-raster file path", bitmap)
+            assertEquals(12, bitmap!!.width)
+            assertTrue("Expected byte decoder to receive file bytes", decodedBytesCount > 0)
+        } finally {
+            TepImageDecoderRegistry.clear()
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun hStackInsideHorizontalScrollKeepsLineLimitTextVisibleBesideTrailingButton() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 8.0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Reference Tab Label", "lineLimit": 1 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "scrollView", "scrollAxes": "horizontal" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "hStack", "spacing": 6.0 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "hStack", "spacing": 6.0 } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "text", "text": "Reference Tab Label", "lineLimit": 1 } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "button", "text": "x" } }""",
+            """{ "op": "setChildren", "handle": 5, "children": [6, 7] }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val nodes = composeRule.onAllNodesWithText("Reference Tab Label").fetchSemanticsNodes()
+        assertEquals(2, nodes.size)
+        val referenceWidth = nodes[0].boundsInRoot.width
+        val tabLabelWidth = nodes[1].boundsInRoot.width
+        assertTrue(
+            "Expected single-line tab label inside horizontal ScrollView to retain full natural width (ref=$referenceWidth, tab=$tabLabelWidth)",
+            referenceWidth > 0f && tabLabelWidth >= referenceWidth - 1f,
+        )
+    }
 }

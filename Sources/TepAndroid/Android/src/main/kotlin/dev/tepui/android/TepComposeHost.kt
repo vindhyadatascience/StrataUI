@@ -1914,22 +1914,22 @@ internal fun TepRenderNode(
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            takesWidth(child) -> {
+                            sharesWidth && takesWidth(child) -> {
                                 Box(modifier = Modifier.weight(1f)) {
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            isFlexibleBeforeSpacer -> {
+                            sharesWidth && isFlexibleBeforeSpacer -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            childNode != null && (childNode.layoutPriority ?: 0f) > 0f && childNode.widthDp == null && !childNode.fixedSizeHorizontal -> {
+                            sharesWidth && childNode != null && (childNode.layoutPriority ?: 0f) > 0f && childNode.widthDp == null && !childNode.fixedSizeHorizontal -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            childNode?.kind == "text" && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
+                            sharesWidth && childNode?.kind == "text" && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
                                 (childNode.lineLimit == 1 && hasFollowingSibling || (hasMinSpacer && (childNode.text?.length ?: 0) > 4)) -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
