@@ -272,6 +272,7 @@ winui shown drawing: Relative Box
 android works device: containerRelativeFrame divides the container
 
 [List]
+winui works movingrows: lists.selection
 android works test: aTapSelectsARowOfAList
 shared works Rows of a selecting list are selected by their id
 gtk works test: GTK4: rows in the sections of a list are selected
@@ -343,6 +344,7 @@ gtk shown containers.layout-and-splits
 winui shown containers: Left Split
 android shown test: containersAndSplitConformanceLiveInteraction
 [EditButton / .onDelete / .onMove]
+winui works movingrows: lists.move
 gtk works test: Live GTK4 drop-in runtime: App.main()
 android works device: EditButton and onDelete take a row out
 [NavigationStack]
@@ -532,6 +534,7 @@ android works test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldSteppe
 shared works Interactive Slider, Stepper, SecureField
 gtk works test: A slider moves in steps, tells when it is held
 winui shown controls: controls.slider: expected native Slider
+winui works sliders: controls.slider-details
 android works device: a slider follows the finger
 [Stepper]
 shared works Interactive Slider, Stepper, SecureField
@@ -786,6 +789,7 @@ android works test: dragsAreInDpAndZeroDistanceBeginsAtTouchDown
 shared works Pinching and turning at once gives both values
 android works device: a drag after a long press moves the view, not the page
 [.onHover]
+winui works movingrows: gestures.hover: .onHover
 shared works onTapGesture, onLongPressGesture, onHover
 gtk works test: GTK4: only continuous hover hears
 android works test: continuousHoverSaysWhereThePointerIs

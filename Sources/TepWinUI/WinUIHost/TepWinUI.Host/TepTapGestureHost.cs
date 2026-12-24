@@ -13,6 +13,8 @@ namespace TepWinUI.Host;
 public sealed class TepTapGestureHost : Grid
 {
     private readonly Action _onTap;
+    private int _clicks;
+    private long _lastClick;
 
     public TepTapGestureHost(Action onTap)
     {
@@ -20,7 +22,27 @@ public sealed class TepTapGestureHost : Grid
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // transparent but hit-testable
     }
 
+    /// <summary>How many clicks in a row the gesture takes.</summary>
+    public int Count { get; set; } = 1;
+
     public void Activate() => _onTap();
+
+    /// <summary>
+    /// Whether this click is the one that the gesture waits for. WinUI reports the second of two
+    /// quick clicks only as a double tap, so both events come here.
+    /// </summary>
+    public bool Completes()
+    {
+        var now = Environment.TickCount64;
+        _clicks = now - _lastClick <= GetDoubleClickTime() ? _clicks + 1 : 1;
+        _lastClick = now;
+        if (_clicks < Count) return false;
+        _clicks = 0;
+        return true;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
 
     /// <summary>A default <c>.accessibilityAction</c>, which a screen reader runs instead of the tap.</summary>
     public Action? SpokenAction { get; set; }

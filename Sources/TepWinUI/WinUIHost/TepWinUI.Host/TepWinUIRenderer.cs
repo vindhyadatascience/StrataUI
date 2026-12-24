@@ -98,6 +98,7 @@ public sealed partial class TepWinUIRenderer
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
         _ratioBoxes.Remove(handle);
+        _listRows.Remove(handle);
         _tables.Remove(handle);
         CloseNativeView(handle);
     }
@@ -119,7 +120,7 @@ public sealed partial class TepWinUIRenderer
         {
             if (_elements.TryGetValue(childId, out var childEl))
             {
-                childElements.Add(childEl);
+                childElements.Add(AsListRow(childId, childEl));
             }
         }
 
@@ -1322,12 +1323,33 @@ public sealed partial class TepWinUIRenderer
                     {
                         if (!_isApplyingProperties) _events.SendClick(handle);
                     });
-                    tapHost.Tapped += (_, e) =>
+                    bool Click(object source, Windows.Foundation.Point at)
                     {
-                        if (e.OriginalSource is ButtonBase) return; // let nested buttons handle their own taps
-                        tapHost.Activate();
-                    };
+                        if (source is ButtonBase || !tapHost.Completes()) return false; // nested buttons handle their own taps
+                        if (!_isApplyingProperties) _events.SendTap(handle, at.X, at.Y);
+                        return tapHost.Count > 1; // then it is no click for a view around this one
+                    }
+                    tapHost.Tapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost));
+                    tapHost.DoubleTapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost));
                     return tapHost;
+                }
+                if (node.GestureKind == "hover")
+                {
+                    var hoverHost = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+                    void Moved(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e, bool entered)
+                    {
+                        // Only .onContinuousHover wants to know where the pointer is.
+                        if (_store.Nodes.TryGetValue(handle, out var n) && n.DoubleValue == 1)
+                        {
+                            var at = e.GetCurrentPoint(hoverHost).Position;
+                            _events.SendPointerMoved(handle, at.X, at.Y);
+                        }
+                        else if (entered) _events.SendHoverChanged(handle, true);
+                    }
+                    hoverHost.PointerEntered += (_, e) => Moved(e, entered: true);
+                    hoverHost.PointerMoved += (_, e) => Moved(e, entered: false);
+                    hoverHost.PointerExited += (_, _) => _events.SendHoverChanged(handle, false);
+                    return hoverHost;
                 }
                 if (node.GestureKind == "drag")
                 {
@@ -1586,7 +1608,8 @@ public sealed partial class TepWinUIRenderer
                 if (!string.IsNullOrEmpty(node.AccessibilityValue)) AutomationProperties.SetItemStatus(fe, node.AccessibilityValue);
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
                 ApplyTint(fe, node.TintHex);
-                SyncDragAndDrop(node, fe);
+                if (fe is TepTapGestureHost clicked && node.GestureKind == "tap") clicked.Count = Math.Max(1, (int)node.DoubleValue);
+                if (node.ListRowIndex is null) SyncDragAndDrop(node, fe); // else the whole row, in StyleListRows
                 SyncClip(node.IsClipped, fe);
                 SetOptional(fe, AutomationProperties.HeadingLevelProperty, !node.IsHeading ? null
                     : node.HeadingLevel is >= 1 and <= 6 ? (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)node.HeadingLevel.Value

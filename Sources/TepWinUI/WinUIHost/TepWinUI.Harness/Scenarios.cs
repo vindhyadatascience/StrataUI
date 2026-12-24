@@ -139,6 +139,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_pages_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_movingrows_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sliders_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -213,6 +216,7 @@ public static class Scenarios
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
         ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
+        ["movingrows"] = new Scenario("movingrows", tepui_demo_create_winui_movingrows_session, CheckMovingRowsAsync),
         ["pages"] = new Scenario("pages", tepui_demo_create_winui_pages_session, CheckPagesAsync),
         ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
@@ -1556,6 +1560,89 @@ public static class Scenarios
         await mouse.LeftAsync(down: false);
         await ctx.ExpectSoonAsync("Held ()[]", "controls.slider: one drag should have one beginning and one end");
         ctx.Expect(part.Value > 0.51 && part.Value < 1, $"controls.slider: the thumb should have followed the pointer (at {part.Value})");
+    }
+
+    /// <summary>TepMovingRowsDemoView, with the mouse: a click still chooses a row, and a drag moves it.</summary>
+    private static async Task CheckMovingRowsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "lists.move: the harness window is not in the foreground, so the mouse was not used"); return; }
+        var list = ctx.BoundsOf(ctx.TepElements().OfType<ScrollViewer>().First());
+        Windows.Foundation.Point At(string row, bool atEnd = false)
+        {
+            var text = ctx.BoundsOfText(row)!.Value;
+            return new(atEnd ? list.Right - 40 : text.Left + 6, text.Top + text.Height / 2);
+        }
+        async Task Drag(Windows.Foundation.Point from, Windows.Foundation.Point to)
+        {
+            await mouse.MoveAsync(from);
+            await mouse.LeftAsync(down: true);
+            await mouse.MoveAsync(new(from.X, from.Y + 6));
+            for (var i = 1; i <= 5; i++) await mouse.MoveAsync(new(from.X + (to.X - from.X) * i / 5, from.Y + (to.Y - from.Y) * i / 5));
+            await ctx.CaptureAsync("dragging");
+            await mouse.LeftAsync(down: false);
+            await Task.Delay(500);
+        }
+
+        async Task Click(Windows.Foundation.Point at)
+        {
+            await mouse.MoveAsync(at);
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+        }
+        await Click(At("Two"));
+        await ctx.ExpectSoonAsync("Chosen Two", "lists.selection: a click should choose a row that can be moved");
+        await ctx.CaptureAsync("chosen");
+        await Click(At("Number 2", atEnd: false));
+        await ctx.ExpectSoonAsync("Many 2", "lists.selection: a row with a menu and a button in it should be chosen by a click beside them");
+        await Click(At("Number 1"));
+        await ctx.ExpectSoonAsync("Many 1", "lists.selection: a click should select that row only, also where several can be selected");
+        await Task.Delay(600); // or it is a double click
+        await Click(At("Number 1"));
+        await Click(At("Number 1"));
+        await ctx.ExpectSoonAsync("Opened 1", "gestures.tap: a double click should open a row");
+        ctx.ExpectText("Many 1");
+        Item("Number 2")?.AddToSelection();
+        await ctx.ExpectSoonAsync("Many 1 2", "lists.selection: a row can be added to those selected");
+        Item("Number 1")?.RemoveFromSelection();
+        await ctx.ExpectSoonAsync("Many 2", "lists.selection: and one taken out");
+
+        await mouse.MoveAsync(At("Spot"));
+        await ctx.ExpectSoonAsync("Pointer over ", "gestures.hover: .onHover should tell that the pointer is over the view");
+        await Click(At("Spot"));
+        await ctx.ExpectSoonAsync("Pointer over tapped 6", "gestures.tap: a tap should tell where it was in the view");
+        await mouse.MoveAsync(At("Field"));
+        await ctx.ExpectSoonAsync("Pointer away moved 6", "gestures.hover: .onContinuousHover should tell where the pointer is");
+        await mouse.MoveAsync(At("Opened 1"));
+        await ctx.ExpectSoonAsync("Pointer away left", "gestures.hover: and that it left");
+        await Click(At("Info 1"));
+        await ctx.ExpectSoonAsync("Chosen info 1", "lists.selection: a button in a row should be pressed");
+        ctx.ExpectText("Many 2");
+        await Click(At("Two", atEnd: true));
+        await ctx.ExpectSoonAsync("Chosen Two", "lists.selection: a row should be chosen by a click at its empty end too");
+
+        Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider? Item(string name) => ctx.TepElements().OfType<Grid>()
+            .Select(g => Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(g))
+            .Where(p => p?.GetName() == name).Select(p => p.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.SelectionItem))
+            .OfType<Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider>().FirstOrDefault();
+        ctx.Expect(Item("Two") is { IsSelected: true } && Item("Four") is { IsSelected: false }, "lists.selection: only the chosen row should say that it is selected");
+        Item("Four")?.Select();
+        await ctx.ExpectSoonAsync("Chosen Four", "lists.selection: a screen reader should be able to choose a row");
+        Item("Two")?.Select();
+        await ctx.ExpectSoonAsync("Chosen Two", "lists.selection: and another one after it");
+        await Drag(At("One"), At("Three"));
+        await ctx.ExpectSoonAsync("Tasks Two Three One Four", "lists.move: a row dropped on one further down should take its place");
+        await Drag(At("Four", atEnd: true), At("Two", atEnd: true));
+        await ctx.ExpectSoonAsync("Tasks Four Two Three One", "lists.move: a row should be dragged by its empty end too");
+        await Drag(At("Blue"), At("Red"));
+        await ctx.ExpectSoonAsync("Notes Blue Red Green", "lists.move: rows without a selection should move too");
+        await Drag(At("Green", atEnd: true), At("Blue", atEnd: true));
+        await ctx.ExpectSoonAsync("Notes Green Blue Red", "lists.move: a plain row should be dragged by its empty end too");
+        ctx.ExpectText("Chosen Two");
+        await Drag(At("Right"), At("Left"));
+        await ctx.ExpectSoonAsync("Buttons Right Left", "lists.move: rows that are buttons should move too");
+        ctx.ExpectText("Chosen Two"); // a drag is no press
     }
 
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>

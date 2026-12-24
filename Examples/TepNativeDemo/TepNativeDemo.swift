@@ -3434,6 +3434,68 @@ public func tepui_demo_create_winui_spokenactions_session() -> UInt64 {
     }
 }
 
+/// Rows that are dragged to other places: buttons, as a list with a selection has them, and plain texts.
+public struct TepMovingRowsDemoView: View {
+    @State private var chosen: String?
+    @State private var tasks = ["One", "Two", "Three", "Four"]
+    @State private var notes = ["Red", "Green", "Blue"]
+    @State private var buttons = ["Left", "Right"]
+    @State private var many: Set<Int> = []
+    @State private var opened = 0
+    @State private var isOver = false
+    @State private var spot = ""
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            List(selection: $chosen) {
+                ForEach(tasks, id: \.self) { Text($0) }.onMove { tasks.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .frame(height: 130)
+            List {
+                ForEach(notes, id: \.self) { Text($0) }.onMove { notes.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .frame(height: 100)
+            List {
+                ForEach(buttons, id: \.self) { name in Button(name) { chosen = name } }
+                    .onMove { buttons.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .frame(height: 90)
+            List(selection: $many) {
+                ForEach([1, 2], id: \.self) { number in
+                    HStack { Text("Number \(number)"); Spacer(); Button("Info \(number)") { chosen = "info \(number)" } }
+                        .onTapGesture(count: 2) { opened += 1 }
+                        .contextMenu { Button("Copy") {} }
+                }
+            }
+            .frame(height: 100)
+            HStack {
+                Text("Spot").onHover { isOver = $0 }
+                    .onTapGesture { point in spot = "tapped \(Int(point.x.rounded()))" }
+                Text("Field").onContinuousHover { phase in
+                    if case .active(let point) = phase { spot = "moved \(Int(point.x.rounded()))" } else { spot = "left" }
+                }
+                Text("Pointer \(isOver ? "over" : "away") \(spot)")
+                Text("Opened \(opened)")
+            }
+            Text("Many \(many.sorted().map(String.init).joined(separator: " "))")
+            Text("Buttons \(buttons.joined(separator: " "))")
+            Text("Tasks \(tasks.joined(separator: " "))")
+            Text("Notes \(notes.joined(separator: " "))")
+            Text("Chosen \(chosen ?? "none")")
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_movingrows_session")
+public func tepui_demo_create_winui_movingrows_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepMovingRowsDemoView() }
+    } ?? 0
+}
+
 /// Sliders with ticks, a neutral value and enabled bounds, one without a step and one without a thumb.
 public struct TepSlidersDemoView: View {
     @State private var level = 5.0
