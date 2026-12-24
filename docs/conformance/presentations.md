@@ -20,6 +20,8 @@ All cases live in `TepPresentationDemoView` (`Examples/TepNativeDemo/TepNativeDe
 | `present.group` | `Group { Section; Section; if saved { Section } }.confirmationDialog(…).alert(…)` inside a `Form` | Every section shows, in order, also one added later. The dialogs are attached to the first. |
 | `present.sheet.dismiss` | `.sheet(isPresented:, onDismiss:) { … Button("Done") { dismiss() } }` | The sheet shows its content modally. Both `dismiss()` and a native dismissal (Escape, or swiping down on phone) close it and run `onDismiss` once each ("Sheet dismissals: 1", then 2). |
 | `present.sheet.fit` | `.sheet` with a titled `ScrollView` that asks for no size | On desktop the sheet is as tall as its content; with more than fits, it stops short of the window and scrolls. A sheet holding a `List` or `Table` fills the height. |
+| `present.alert.options` | `.alert(…) { TextField(…); Button(…) }.dialogSeverity(.critical).dialogSuppressionToggle("Never ask again", isSuppressed:)` | The alert shows a symbol with its title, the field and the box to tick. Typing and ticking reach the app and leave the alert open; a button closes it. |
+| `present.close-question` | `.dismissalConfirmationDialog("Close without saving?", shouldPresent: true) { Close Anyway; Stay(role: .cancel) }` | Closing the window asks first. It stays with the cancel button, asks again the next time, and goes with the other button. |
 | `present.popover.anchor` | `.popover(isPresented:) { Text("Popover body") }` | The body shows in a popover anchored to its button, and "Popover: open" is shown. A light dismiss closes it and "Popover: closed" is shown. |
 
 Per-form-factor expectations, where SwiftUI itself differs:
@@ -43,6 +45,8 @@ Per-form-factor expectations, where SwiftUI itself differs:
 | `present.group` | pass | shared core test | shared core test | shared core test | shared core test |
 | `present.sheet.dismiss` | pass | pass (`AdwDialog`, `Done` + close → `2`) | pass (device + Robolectric `w360dp`; bottom sheet + Esc) | pass (verified at 832dp + Robolectric `w860dp`; centered dialog + Esc) | pass (Robolectric `w1280dp`; centered dialog <= 560dp + Esc) |
 | `present.sheet.fit` | pass | not checked | not checked | not checked | not checked |
+| `present.alert.options` | pass (`dialogs`) | not checked | not checked | not checked | not checked |
+| `present.close-question` | pass (`dialogs`) | shared core test | not asked | not asked | not asked |
 | `present.popover.anchor` | pass | pass (`GtkPopover`, light-dismiss → `closed`) | pass (device + Robolectric `w360dp`; bottom sheet + Esc) | pass (verified at 832dp + Robolectric `w860dp`; anchored popup + Esc) | pass (Robolectric `w1280dp`; anchored popup <= 420dp + Esc) |
 
 Notes for Android:

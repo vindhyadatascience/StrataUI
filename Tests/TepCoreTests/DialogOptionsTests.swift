@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import TepCore
+@testable import TepWinUI
 
 @Suite("Dialog options") @MainActor
 struct DialogOptionsTests {
@@ -84,6 +85,35 @@ struct DialogOptionsTests {
         defer { quiet.didClose() }
         let (_, second) = mounted(root(false), window: quiet)
         withExtendedLifetime(second) { #expect(quiet.canClose {}) }
+    }
+
+    @Test("On Windows the host asks a window's session, and is told when it can close after all")
+    func closingOnWindows() throws {
+        let registry = TepWinUISessionRegistry.shared
+        func commands() -> [String] {
+            var found: [String] = []
+            while let command = registry.popWindowCommandJSON() { found.append(command) }
+            return found
+        }
+        let id = registry.createSession {
+            Text("x").dismissalConfirmationDialog(Text(verbatim: "Save?"), shouldPresent: true) { Button("Save") {} }
+        }
+        let quiet = registry.createSession { Text("x") }
+        defer { registry.destroySession(id: quiet) }
+        let windows = TepHostWindow.open.count
+        _ = commands()
+        #expect(registry.canClose(sessionID: quiet))
+        #expect(!registry.canClose(sessionID: id))
+        let shown = try #require(registry.drainBatchJSON(sessionID: id))
+        #expect(shown.contains("Save?"))
+        #expect(!commands().contains { $0.contains("\"close\"") })
+        let mutations = try #require((JSONSerialization.jsonObject(with: Data(shown.utf8)) as? [String: Any])?["mutations"] as? [[String: Any]])
+        let button = try #require(mutations.first { ($0["widget"] as? [String: Any])?["kind"] as? String == "button" }?["handle"] as? Int)
+        _ = registry.dispatchEventJSON(sessionID: id, eventJSON: #"{"type":"click","handle":\#(button)}"#)
+        #expect(commands().contains { $0.contains("\"close\"") && $0.contains("\"sessionID\":\(id)") })
+        registry.destroySession(id: id)
+        #expect(TepHostWindow.open.count == windows - 1)
+        #expect(registry.canClose(sessionID: id)) // one that is gone doesn't hold its window
     }
 
     private final class Folders: FileDialogHandler {

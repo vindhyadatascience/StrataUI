@@ -95,6 +95,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_dialogs_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_resize_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_form_session();
@@ -162,6 +164,7 @@ public static class Scenarios
         ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
+        ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
@@ -2361,6 +2364,74 @@ public static class Scenarios
         var wrapped = phrases.Where(t => t.ActualHeight > t.FontSize * 2).Select(t => $"'{t.Text}'").ToList();
         ctx.Expect(wrapped.Count == 0, $"containers.layout-labels: at its natural width no label wraps, but {wrapped.Count} did: {string.Join(", ", wrapped)}");
         ctx.Expect(cut.Count == 0, $"containers.layout-labels: no label should be cut short, but {string.Join(", ", cut)}");
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
+
+    /// <summary>TepDialogOptionsDemoView: what is in an alert besides text and buttons, and a window that asks before it closes.</summary>
+    private static async Task CheckDialogsAsync(HarnessContext ctx)
+    {
+        // present.alert.options
+        await ctx.InvokeButtonAsync("Rename");
+        await Task.Delay(500);
+        var alert = ctx.OpenDialog();
+        ctx.Expect(alert is not null, "alert: a dialog should open");
+        if (alert is null) return;
+        await ctx.CaptureAsync("alert");
+        ctx.Expect(alert.Title is Grid { Children: [FontIcon { Glyph.Length: > 0 }, TextBlock { Text: "Rename the item?" }] }, "alert: a warning sign beside the title");
+        ctx.Expect(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(alert) == "Rename the item?", "alert: named by its title");
+        var parts = ctx.AllIncludingPopups().ToList();
+        var field = parts.OfType<TextBox>().FirstOrDefault();
+        var box = parts.OfType<CheckBox>().FirstOrDefault();
+        ctx.Expect(field is { Text: "Old", ActualWidth: > 100 }, "alert: its field is shown with its text");
+        ctx.Expect(box is { ActualHeight: > 0 } && ctx.PopupHasText("Never ask again"), "alert: its box to tick is shown");
+        if (field is null || box is null) return;
+        await ctx.SetTextAsync(field, "New", "the alert's field");
+        (FrameworkElementAutomationPeer.CreatePeerForElement(box).GetPattern(PatternInterface.Toggle) as IToggleProvider)?.Toggle();
+        await Task.Delay(300);
+        ctx.Expect(ctx.OpenDialog() is not null, "alert: it stays open while it is filled in");
+        ctx.ExpectText("Name New, suppressed yes, answer none");
+        await ctx.InvokePopupButtonAsync("Rename It");
+        await Task.Delay(500);
+        ctx.ExpectText("Name New, suppressed yes, answer renamed");
+        ctx.Expect(ctx.OpenDialog() is null, "alert: its button closes it");
+        await ctx.InvokeButtonAsync("Plain Alert");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog()?.Title as string == "No symbol", "alert: one without a symbol has only its title");
+        await ctx.InvokePopupButtonAsync("Fine");
+        await Task.Delay(400);
+
+        // present.close-question, in a window of its own that can go.
+        var session = tepui_demo_create_winui_dialogs_session();
+        var other = TepWinUIApplication.OpenSessionWindow("Asks first", session);
+        var isClosed = false;
+        other.Closed += (_, _) => isClosed = true;
+        other.Activate();
+        await Task.Delay(1500);
+        var failures = new List<string>();
+        var second = new HarnessContext(other.RootHost, failures, window: other);
+        async Task PressCloseAsync()
+        {
+            const uint WM_SYSCOMMAND = 0x0112;
+            const nint SC_CLOSE = 0xF060;
+            PostMessageW(WinRT.Interop.WindowNative.GetWindowHandle(other), WM_SYSCOMMAND, SC_CLOSE, 0);
+            await Task.Delay(800);
+        }
+        await PressCloseAsync();
+        ctx.Expect(!isClosed, "closing: the window stays while it asks");
+        if (isClosed) return;
+        ctx.Expect(second.OpenDialog()?.Title as string == "Close without saving?", "closing: the app's question is shown");
+        await second.InvokePopupButtonAsync("Stay");
+        await Task.Delay(500);
+        ctx.Expect(!isClosed && second.OpenDialog() is null && second.HasText("answer stayed"), "closing: the window stays when told to");
+        await PressCloseAsync();
+        ctx.Expect(!isClosed && second.OpenDialog() is not null, "closing: it asks again the next time");
+        await second.InvokePopupButtonAsync("Close Anyway");
+        for (var i = 0; i < 30 && !isClosed; i++) await Task.Delay(100);
+        ctx.Expect(isClosed, "closing: the window goes when it is let go");
+        foreach (var failure in failures) ctx.Expect(false, "closing: " + failure);
+        if (!isClosed) other.Close();
     }
 
     /// <summary>TepStyledTextDemoView: the parts of a text have their own styles, and a link is the view's to open.</summary>

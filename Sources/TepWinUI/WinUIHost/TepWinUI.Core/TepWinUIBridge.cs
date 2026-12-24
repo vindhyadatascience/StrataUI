@@ -185,6 +185,19 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_answer_files([MarshalAs(UnmanagedType.LPUTF8Str)] string answerJson);
 
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tepui_winui_can_close(ulong sessionId);
+
+    /// <summary>
+    /// Whether the window can close now. If not, the app is asking about it, and a <c>close</c>
+    /// command follows if the person lets the window go.
+    /// </summary>
+    public bool CanClose()
+    {
+        VerifyThread();
+        return _disposed || tepui_winui_can_close(_sessionId) != 0;
+    }
+
     /// <summary>Tells the app what the person chose for a <c>chooseFiles</c> command. Call it on the UI thread.</summary>
     public static void AnswerFiles(TepWinUIFileAnswer answer) => tepui_winui_answer_files(JsonSerializer.Serialize(answer));
 
