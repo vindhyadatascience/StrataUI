@@ -1287,6 +1287,7 @@ public extension View {
         perform action: @escaping @MainActor (NSUserActivity) -> Void
     ) -> Self {
         _ = (activityType, action)
+        _hasNoEffectYet()
         return self
     }
     #else
@@ -1309,6 +1310,7 @@ public extension View {
         perform action: @escaping @MainActor (TepUserActivity) -> Void
     ) -> Self {
         _ = (activityType, action)
+        _hasNoEffectYet()
         return self
     }
     #endif
