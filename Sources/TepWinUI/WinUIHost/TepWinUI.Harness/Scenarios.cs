@@ -139,6 +139,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_pages_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_sliders_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fixedsize_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -209,6 +212,7 @@ public static class Scenarios
         ["paddedframes"] = new Scenario("paddedframes", tepui_demo_create_winui_paddedframes_session, CheckPaddedFramesAsync),
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
+        ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
         ["pages"] = new Scenario("pages", tepui_demo_create_winui_pages_session, CheckPagesAsync),
         ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
@@ -1494,6 +1498,63 @@ public static class Scenarios
         {
             if (e is UIElement u) yield return u;
         }
+    }
+
+    /// <summary>TepSlidersDemoView: what the native slider lacks, and when its thumb is held.</summary>
+    private static async Task CheckSlidersAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        Slider? Named(string name) => ctx.Find<Slider>(s => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(s) == name);
+        static T? Part<T>(DependencyObject from, string name) where T : FrameworkElement
+        {
+            for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(from); i++)
+            {
+                var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(from, i);
+                if (child is T element && element.Name == name || (child = Part<T>(child, name)!) is not null) return (T)child;
+            }
+            return null;
+        }
+        if (Named("Level") is not { } level || Named("Balance") is not { } balance || Named("Part") is not { } part || Named("Bare") is not { } bare)
+        {
+            ctx.Expect(false, "controls.slider-details: four sliders should show");
+            return;
+        }
+        Windows.Foundation.Rect Thumb(Slider slider) => ctx.BoundsOf(Part<FrameworkElement>(slider, "HorizontalThumb")!);
+        static double Middle(Windows.Foundation.Rect r) => r.Left + r.Width / 2;
+
+        // The labels stand under their values: 5 is where the thumb is.
+        var five = ctx.BoundsOfText("At 5");
+        ctx.Expect(five is { } label && Math.Abs(Middle(label) - Middle(Thumb(level))) < 1 && label.Top >= Thumb(level).Bottom - 6,
+            $"controls.slider-details: the label of 5 should be under the thumb at 5 ({five} and {Thumb(level)})");
+        ctx.Expect(ctx.BoundsOfText("At 0") is not null && ctx.BoundsOfText("At 10") is not null, "controls.slider-details: each label should show");
+
+        var filled = Part<Grid>(balance, "HorizontalTemplate")!.Children.OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().Last();
+        var bounds = ctx.BoundsOf(filled);
+        var track = ctx.BoundsOf(Part<FrameworkElement>(balance, "HorizontalTrackRect")!);
+        ctx.Expect(Math.Abs(bounds.Left - Middle(Thumb(balance))) < 1 && Math.Abs(bounds.Right - Middle(track)) < 1,
+            $"controls.slider-details: from the neutral 50 to 25 the track should be filled, not {bounds.Left:F0} to {bounds.Right:F0}");
+        ctx.Expect(Part<FrameworkElement>(bare, "HorizontalThumb") is { Opacity: 0 } && Part<FrameworkElement>(part, "HorizontalThumb") is { Opacity: 1 },
+            "controls.slider-details: only the last slider should have no thumb");
+
+        // As a key does. A slider from 0 to 1 without a step moves in small steps.
+        ctx.Expect(part.StepFrequency < 0.01 && Math.Abs(part.SmallChange - 0.01) < 1e-9, $"controls.slider: without a step any value can be chosen (steps of {part.StepFrequency})");
+        level.Value = 10;
+        await ctx.ExpectSoonAsync("Level 8", "controls.slider-details: no more than the enabled 8 should be chosen");
+        ctx.Expect(level.Value == 8, $"controls.slider-details: the thumb should stop at 8 too, not at {level.Value}");
+        await ctx.ExpectSoonAsync("Held ()", "controls.slider: a change without the pointer is a beginning and an end");
+        await ctx.CaptureAsync("end");
+
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "controls.slider: the harness window is not in the foreground, so the mouse was not used"); return; }
+        var from = Thumb(part);
+        await mouse.MoveAsync(new(Middle(from), from.Top + from.Height / 2));
+        await mouse.LeftAsync(down: true);
+        await mouse.MoveAsync(new(Middle(from) + 30, from.Top + from.Height / 2));
+        await mouse.MoveAsync(new(Middle(from) + 60, from.Top + from.Height / 2));
+        ctx.ExpectText("Held ()[");
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Held ()[]", "controls.slider: one drag should have one beginning and one end");
+        ctx.Expect(part.Value > 0.51 && part.Value < 1, $"controls.slider: the thumb should have followed the pointer (at {part.Value})");
     }
 
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>

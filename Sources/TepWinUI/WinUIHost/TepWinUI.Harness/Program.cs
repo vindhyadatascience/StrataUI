@@ -602,7 +602,7 @@ public sealed class HarnessMouse : IDisposable
     private readonly nint _window;
     private readonly List<string> _failures;
     private readonly NativeInput.POINT _before;
-    private bool _isRightDown;
+    private bool _isRightDown, _isLeftDown;
 
     internal HarnessMouse(FrameworkElement root, nint window, List<string> failures)
     {
@@ -630,12 +630,20 @@ public sealed class HarnessMouse : IDisposable
         return SendAsync(down ? 0x0008u : 0x0010u, 0);
     }
 
+    public Task LeftAsync(bool down)
+    {
+        if (down && !IsOverOwnWindow()) return Task.CompletedTask;
+        _isLeftDown = down;
+        return SendAsync(down ? 0x0002u : 0x0004u, 0);
+    }
+
     /// <param name="notches">Positive turns the wheel away from the user, which scrolls up.</param>
     public Task WheelAsync(int notches) => IsOverOwnWindow() ? SendAsync(0x0800, notches * 120) : Task.CompletedTask;
 
     public void Dispose()
     {
         if (_isRightDown) _ = RightAsync(down: false);
+        if (_isLeftDown) _ = LeftAsync(down: false);
         NativeInput.SetCursorPos(_before.X, _before.Y);
     }
 

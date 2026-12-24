@@ -7,6 +7,12 @@ public sealed record TepWinUIInsets(double Left, double Top, double Right, doubl
 public sealed record TepWinUIGradientStop(string ColorHex, double Location);
 
 /// <summary>A part of a text with its own style; what is null is as on the text itself.</summary>
+public sealed record TepWinUISliderTick(double Value, string? Label);
+
+/// <summary>What a slider has besides its value, range and step.</summary>
+public sealed record TepWinUISliderDetails(
+    IReadOnlyList<TepWinUISliderTick> Ticks, double? NeutralValue, double? EnabledLower, double? EnabledUpper, bool HidesThumb);
+
 public sealed record TepWinUITextRun(
     string Text,
     double? FontSize = null,
@@ -49,7 +55,8 @@ public sealed record TepWinUIWidgetNode(
     double? ShadowRadius = null,
     double ShadowX = 0,
     double ShadowY = 0,
-    double StepValue = 1.0,
+    double StepValue = 0, // 0: any value
+    TepWinUISliderDetails? SliderDetails = null,
     string? UrlString = null,
     bool IsExpanded = true,
     bool MenuIndicatorHidden = false,
@@ -382,6 +389,19 @@ public sealed class TepWinUIStore
             gradientStops = stops;
         }
 
+        TepWinUISliderDetails? sliderDetails = null;
+        if (el.TryGetProperty("sliderDetails", out var sliderEl) && sliderEl.ValueKind == JsonValueKind.Object)
+        {
+            sliderDetails = new TepWinUISliderDetails(
+                sliderEl.TryGetProperty("ticks", out var ticksEl) && ticksEl.ValueKind == JsonValueKind.Array
+                    ? ticksEl.EnumerateArray().Select(t => new TepWinUISliderTick(GetDouble(t, "value") ?? 0, GetString(t, "label"))).ToList()
+                    : [],
+                GetDouble(sliderEl, "neutralValue"),
+                GetDouble(sliderEl, "enabledLower"),
+                GetDouble(sliderEl, "enabledUpper"),
+                GetBool(sliderEl, "hidesThumb") ?? false);
+        }
+
         IReadOnlyList<TepWinUITextRun>? textRuns = null;
         if (el.TryGetProperty("textRuns", out var runsEl) && runsEl.ValueKind == JsonValueKind.Array && runsEl.GetArrayLength() > 0)
         {
@@ -430,7 +450,8 @@ public sealed class TepWinUIStore
             ShadowX: GetDouble(el, "shadowX") ?? 0,
             ShadowY: GetDouble(el, "shadowY") ?? 0,
             RangeUpper: GetDouble(el, "rangeUpper") ?? 1.0,
-            StepValue: GetDouble(el, "stepValue") ?? 1.0,
+            StepValue: GetDouble(el, "stepValue") ?? 0,
+            SliderDetails: sliderDetails,
             UrlString: GetString(el, "urlString"),
             IsExpanded: GetBool(el, "isExpanded") ?? true,
             MenuIndicatorHidden: GetBool(el, "menuIndicatorHidden") ?? false,

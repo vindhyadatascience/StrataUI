@@ -1020,10 +1020,13 @@ public sealed partial class TepWinUIRenderer
 
             case "slider":
             {
-                var slider = new Slider();
+                var slider = new TepSlider(isHeld => _events.SendBoolChanged(handle, isHeld));
                 slider.ValueChanged += (_, e) =>
                 {
-                    if (!_isApplyingProperties) _events.SendDoubleChanged(handle, e.NewValue);
+                    if (_isApplyingProperties) return;
+                    var allowed = slider.Allowed(e.NewValue);
+                    if (allowed != e.NewValue) slider.Value = allowed; // comes back here
+                    else _events.SendDoubleChanged(handle, e.NewValue);
                 };
                 return slider;
             }
@@ -1754,10 +1757,8 @@ public sealed partial class TepWinUIRenderer
                     pwdBox.PlaceholderText = node.Placeholder ?? string.Empty;
                     break;
 
-                case Slider slider:
-                    slider.Minimum = node.RangeLower;
-                    slider.Maximum = node.RangeUpper;
-                    slider.StepFrequency = node.StepValue > 0 ? node.StepValue : 0.01;
+                case TepSlider slider:
+                    slider.Configure(node.RangeLower, node.RangeUpper, node.StepValue, node.SliderDetails);
                     slider.Value = node.DoubleValue;
                     break;
 

@@ -3426,6 +3426,37 @@ public func tepui_demo_create_winui_spokenactions_session() -> UInt64 {
     }
 }
 
+/// Sliders with ticks, a neutral value and enabled bounds, one without a step and one without a thumb.
+public struct TepSlidersDemoView: View {
+    @State private var level = 5.0
+    @State private var balance = 25.0
+    @State private var part = 0.5
+    @State private var log = ""
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Slider(value: $level, in: 0...10, step: 1, enabledBounds: 2...8, label: { Text("Level") }, tick: { value in
+                value.truncatingRemainder(dividingBy: 5) == 0 ? SliderTick(value) { Text("At \(Int(value))") } : nil
+            }, onEditingChanged: { log += $0 ? "(" : ")" })
+            Slider(value: $balance, in: 0...100, neutralValue: 50, label: { Text("Balance") })
+            Slider(value: $part, onEditingChanged: { log += $0 ? "[" : "]" }).accessibilityLabel("Part")
+            Slider(value: $part).sliderThumbVisibility(.hidden).accessibilityLabel("Bare")
+            Text("Level \(Int(level))")
+            Text("Held \(log)")
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_sliders_session")
+public func tepui_demo_create_winui_sliders_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepSlidersDemoView() }
+    } ?? 0
+}
+
 /// Pages with and without dots, and a plain text editor.
 public struct TepPagesDemoView: View {
     @State private var page = 0
