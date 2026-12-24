@@ -142,6 +142,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_movingrows_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_dragitems_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sliders_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -217,6 +220,7 @@ public static class Scenarios
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
         ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
         ["movingrows"] = new Scenario("movingrows", tepui_demo_create_winui_movingrows_session, CheckMovingRowsAsync),
+        ["dragitems"] = new Scenario("dragitems", tepui_demo_create_winui_dragitems_session, CheckDragItemsAsync),
         ["pages"] = new Scenario("pages", tepui_demo_create_winui_pages_session, CheckPagesAsync),
         ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
@@ -1574,16 +1578,7 @@ public static class Scenarios
             var text = ctx.BoundsOfText(row)!.Value;
             return new(atEnd ? list.Right - 40 : text.Left + 6, text.Top + text.Height / 2);
         }
-        async Task Drag(Windows.Foundation.Point from, Windows.Foundation.Point to)
-        {
-            await mouse.MoveAsync(from);
-            await mouse.LeftAsync(down: true);
-            await mouse.MoveAsync(new(from.X, from.Y + 6));
-            for (var i = 1; i <= 5; i++) await mouse.MoveAsync(new(from.X + (to.X - from.X) * i / 5, from.Y + (to.Y - from.Y) * i / 5));
-            await ctx.CaptureAsync("dragging");
-            await mouse.LeftAsync(down: false);
-            await Task.Delay(500);
-        }
+        Task Drag(Windows.Foundation.Point from, Windows.Foundation.Point to) => DragAsync(ctx, mouse, from, to);
 
         async Task Click(Windows.Foundation.Point at)
         {
@@ -1643,6 +1638,42 @@ public static class Scenarios
         await Drag(At("Right"), At("Left"));
         await ctx.ExpectSoonAsync("Buttons Right Left", "lists.move: rows that are buttons should move too");
         ctx.ExpectText("Chosen Two"); // a drag is no press
+    }
+
+    private static async Task DragAsync(HarnessContext ctx, HarnessMouse mouse, Windows.Foundation.Point from, Windows.Foundation.Point to)
+    {
+        await mouse.MoveAsync(from);
+        await mouse.LeftAsync(down: true);
+        await mouse.MoveAsync(new(from.X, from.Y + 6));
+        for (var i = 1; i <= 5; i++) await mouse.MoveAsync(new(from.X + (to.X - from.X) * i / 5, from.Y + (to.Y - from.Y) * i / 5));
+        await ctx.CaptureAsync("dragging");
+        await mouse.LeftAsync(down: false);
+        await Task.Delay(500);
+    }
+
+    /// <summary>TepDragItemsDemoView, with the mouse: selected items go together, and the app hears of all of it.</summary>
+    private static async Task CheckDragItemsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "motion.drag-items: the harness window is not in the foreground, so the mouse was not used"); return; }
+        Windows.Foundation.Point At(string text)
+        {
+            var box = ctx.BoundsOfText(text)!.Value;
+            return new(box.Left + box.Width / 2, box.Top + box.Height / 2);
+        }
+        await DragAsync(ctx, mouse, At("Card 1"), At("Drop here"));
+        await ctx.ExpectSoonAsync("Drag 1 dataTransferCompleted", "motion.drag-items: .onDragSessionUpdated should tell of the drag to its end");
+        // The mouse stands on whole pixels.
+        bool InTheMiddle(string before) => ctx.Find<TextBlock>(t => t.Text.StartsWith(before))?.Text is { } text
+            && text[before.Length..].Split(' ').Select(double.Parse).ToArray() is [var x, var y] && Math.Abs(x - 150) < 2 && Math.Abs(y - 30) < 2;
+        ctx.Expect(InTheMiddle("Got 1 and 3 at "), "motion.drag-items: the selected items should arrive together, and the place where they were dropped");
+        ctx.Expect(InTheMiddle("Over "), "motion.drag-items: .onDropSessionUpdated should tell where the drag is");
+        await DragAsync(ctx, mouse, At("Card 2"), At("Drop here"));
+        ctx.ExpectText("Drag 1 dataTransferCompleted"); // its container has no such item
+        await DragAsync(ctx, mouse, At("Card 3"), At("Not here"));
+        await ctx.ExpectSoonAsync("Drag 2 cancelled", "motion.drag-items: a refused drop should end the drag as cancelled");
+        ctx.ExpectText("Refused 0");
     }
 
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>

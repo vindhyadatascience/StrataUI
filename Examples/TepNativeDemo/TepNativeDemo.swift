@@ -3496,6 +3496,58 @@ public func tepui_demo_create_winui_movingrows_session() -> UInt64 {
     } ?? 0
 }
 
+/// Items of the app's own type that are dragged, two of them together.
+public struct TepDragItemsDemoView: View {
+    private struct Card: Codable, Identifiable, Transferable {
+        var id: Int
+        static var transferRepresentation: some TransferRepresentation { CodableRepresentation(contentType: .json) }
+    }
+
+    @State private var got = "nothing"
+    @State private var place = "nowhere"
+    @State private var drag = "none"
+    @State private var began = 0
+    @State private var over = "nowhere"
+    @State private var refused = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                ForEach(1..<4) { Text("Card \($0)").frame(width: 90, height: 40).draggable(containerItemID: $0) }
+            }
+            .dragContainer(for: Card.self) { (ids: [Int]) in ids.filter { $0 != 2 }.map { Card(id: $0) } }
+            .dragContainerSelection([1, 3])
+            .onDragSessionUpdated { session in
+                if session.phase == .initial { began += 1 }
+                drag = "\(session.phase)".contains("cancel") ? "cancelled" : "\(session.phase)"
+            }
+            Text("Drop here").frame(width: 300, height: 60).border(.secondary)
+                .dropDestination(for: Card.self) { items, session in
+                    got = items.map { "\($0.id)" }.joined(separator: " and ")
+                    place = "\(Int(session.location.x.rounded())) \(Int(session.location.y.rounded()))"
+                }
+                .onDropSessionUpdated { if $0.phase == .active { over = "\(Int($0.location.x.rounded())) \(Int($0.location.y.rounded()))" } }
+            Text("Not here").frame(width: 300, height: 60).border(.secondary)
+                .dropDestination(for: Card.self) { _, _ in refused += 1 }
+                .dropConfiguration { _ in DropConfiguration(operation: .forbidden) }
+            Text("Got \(got) at \(place)")
+            Text("Over \(over)")
+            Text("Drag \(began) \(drag)")
+            Text("Refused \(refused)")
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_dragitems_session")
+public func tepui_demo_create_winui_dragitems_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepDragItemsDemoView() }
+    } ?? 0
+}
+
 /// Sliders with ticks, a neutral value and enabled bounds, one without a step and one without a thumb.
 public struct TepSlidersDemoView: View {
     @State private var level = 5.0

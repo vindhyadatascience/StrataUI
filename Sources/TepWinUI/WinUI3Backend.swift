@@ -300,6 +300,9 @@ public final class WinUI3Backend: TepBackend {
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 
+    /// What the drag that just began carries; nil if there is nothing to drag.
+    public private(set) var draggedText: String?
+
     /// Where the pointer was in the widget, while its handler runs.
     public private(set) var eventLocation: CGPoint?
 
@@ -322,6 +325,14 @@ public final class WinUI3Backend: TepBackend {
             if let value = event.boolValue { focusHandlers[handle]?(value) }
         case .drop:
             _ = dropHandlers[handle]?(event.textValues ?? [])
+        case .dropMoved:
+            let x = event.x ?? 0, y = event.y ?? 0
+            gestureHandlers[handle]?(GestureEvent(kind: .drop, phase: .changed, startX: x, startY: y, x: x, y: y))
+        case .dragBegan:
+            draggedText = _DragCenter.began(event.textValue ?? "", at: eventLocation ?? .zero)
+        case .dragEnded:
+            draggedText = nil
+            _DragCenter.ended(accepted: event.boolValue ?? false)
         case .hoverChanged:
             if let value = event.boolValue { hoverHandlers[handle]?(value) }
         case .sizeChanged:

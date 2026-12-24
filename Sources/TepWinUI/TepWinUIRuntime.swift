@@ -303,6 +303,8 @@ public final class TepWinUISessionRegistry {
         return json
     }
 
+    func draggedText(sessionID: UInt64) -> String? { sessions[sessionID]?.backend.draggedText }
+
     public func dispatchEventJSON(sessionID: UInt64, eventJSON: String) -> String? {
         guard let session = sessions[sessionID],
               let data = eventJSON.data(using: .utf8) else {
@@ -527,6 +529,19 @@ public func tepui_winui_answer_files(_ answerJSON: UnsafePointer<CChar>?) {
 @_cdecl("tepui_winui_can_close")
 public func tepui_winui_can_close(_ sessionID: UInt64) -> Int32 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.canClose(sessionID: sessionID) ? 1 : 0 } ?? 1
+}
+
+/// After a `dragBegan` event: the text to drag, or null not to.
+@_cdecl("tepui_winui_dragged_text")
+public func tepui_winui_dragged_text(_ sessionID: UInt64) -> UnsafeMutablePointer<CChar>? {
+    let text: String? = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.draggedText(sessionID: sessionID) } ?? nil
+    return text.map(allocateWinUICString)
+}
+
+/// Whether the view under the pointer doesn't want what is dragged over it.
+@_cdecl("tepui_winui_drop_is_refused")
+public func tepui_winui_drop_is_refused() -> Int32 {
+    TepUIThread.withUIThread { _DragCenter.isRefused ? 1 : 0 } ?? 0
 }
 
 @_cdecl("tepui_winui_enable_multi_window")
