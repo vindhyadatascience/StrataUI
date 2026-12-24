@@ -937,8 +937,10 @@ def screens():
         for step in range(1, 7):
             shell(f"input motionevent MOVE {x} {y - 50 * step}")
         shell(f"input motionevent UP {x} {y - 300}")
-        expect("a drag after a long press moves the view, not the page", "dragged up")
-        check("and the page stays", bounds(find("drag here"))[1] == top, top)
+    else:
+        shell(f"input draganddrop {x} {y} {x} {y - 300} 600")
+    expect("a drag after a long press moves the view, not the page", "dragged up")
+    check("and the page stays", bounds(find("drag here"))[1] == top, top)
     before = bounds(find("below 0"))[1]
     shell(f"input swipe {x} {y} {x} {y - 300} 300")
     after = bounds(find("below 0"))[1]
