@@ -97,6 +97,8 @@ data class TepWidgetNode(
     val reportsPosition: Boolean = false,
     val sectionHasHeaderView: Boolean = false,
     val sectionHasFooterView: Boolean = false,
+    /** "section", "header", "footer", "pinnedHeader" or "pinnedFooter", in a stack or grid. */
+    val sectionPart: String? = null,
     val submitLabel: String? = null,
     val isTextSelectable: Boolean = false,
     val interactiveDismissDisabled: Boolean = false,
@@ -603,6 +605,7 @@ class TepStore {
             sensoryFeedback = obj.optStringOrNull("sensoryFeedback"),
             sectionHasHeaderView = obj.optBoolean("sectionHasHeaderView", false),
             sectionHasFooterView = obj.optBoolean("sectionHasFooterView", false),
+            sectionPart = obj.optString("sectionPart").takeIf { it.isNotEmpty() },
             reportsPosition = obj.optBoolean("reportsPosition", false),
             controlSize = obj.optStringOrNull("controlSize"),
             buttonStyle = obj.optStringOrNull("buttonStyle"),

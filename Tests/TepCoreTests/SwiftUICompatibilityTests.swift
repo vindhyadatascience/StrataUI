@@ -147,12 +147,11 @@ struct SwiftUICompatibilityTests {
         let toggle = backend.widgets.values.first { $0.descriptor.kind == .toggle }
         let menu = backend.widgets.values.first { $0.descriptor.kind == .menu }
         let link = backend.widgets.values.first { $0.descriptor.kind == .link }
-        let section = backend.widgets.values.first { $0.descriptor.kind == .section }
+        let texts = Set(backend.widgets.values.compactMap(\.descriptor.properties.text))
         #expect(toggle != nil)
         #expect(menu != nil)
         #expect(link != nil)
-        #expect(section != nil)
-        #expect(section?.children.count == 3) // header + content + footer
+        #expect(texts.isSuperset(of: ["Section Header", "Section Footer"]))
 
         // Flip toggle and confirm both 0-arg and 1-arg .onChange fired!
         backend.setToggle(toggle!.handle, isOn: true)

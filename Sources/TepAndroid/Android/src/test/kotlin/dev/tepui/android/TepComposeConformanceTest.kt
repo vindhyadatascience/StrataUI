@@ -1525,6 +1525,24 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun headersAndFootersStayBesideTheirRows() {
+        fun header(scroll: Int) = tepPinShift(true, start = 100f, length = 40, local = 0f, rows = 40..440, scroll = scroll, viewport = 200)
+        assertEquals(listOf(0f, 0f, 50f, 400f, 400f), listOf(0, 100, 150, 500, 900).map(::header))
+        fun footer(scroll: Int) = tepPinShift(false, start = 540f, length = 20, local = 440f, rows = 40..440, scroll = scroll, viewport = 200)
+        assertEquals(listOf(-360f, -10f, 0f, 0f), listOf(0, 350, 360, 900).map(::footer))
+        // Its section is still below the view.
+        assertEquals(-400f, tepPinShift(false, start = 1000f, length = 20, local = 440f, rows = 40..440, scroll = 0, viewport = 200))
+    }
+
+    @Test
+    fun sectionsHaveLinesOfTheirOwnInAGrid() {
+        val store = TepStore()
+        store.applyMutationBatchJson("""{ "protocolVersion": 1, "mutations": [ ${(1..6).joinToString { """{ "op": "create", "handle": $it, "widget": { "kind": "vStack"${if (it == 4) """, "sectionPart": "section"""" else ""} } }""" }} ] }""")
+        assertEquals(listOf(listOf(1L, 2L), listOf(3L), listOf(4L), listOf(5L, 6L)), tepGridLines((1L..6L).toList(), 2, store))
+        assertEquals(emptyList<List<Long>>(), tepGridLines(emptyList(), 2, store))
+    }
+
+    @Test
     fun aQuickDragScrolls() {
         val (phases, top) = dragAfter(20)
         assertEquals(listOf("changed", "cancelled"), phases)

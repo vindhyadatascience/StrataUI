@@ -944,6 +944,20 @@ def screens():
     after = bounds(find("below 0"))[1]
     check("a quick drag scrolls the page", after < before - 150, (before, after))
 
+    show("pinned", "To 200")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("a section in a grid has its header above its rows, across the grid", "grid", (0.25, 0.25, "red"), (0.75, 0.25, "red"), (0.25, 0.75, "blue"), (0.75, 0.75, "red"))
+    picture.shows("a footer that stays is at the end from the start", "across", (0.03, 0.5, "red"), (0.5, 0.5, "white"), (0.97, 0.5, "blue"))
+    tap("To 200")
+    time.sleep(1.5)
+    picture = Picture(picture.places)
+    picture.shows("pinnedViews keeps a section's header in view", "down", (0.05, 0.1, "red"), (0.05, 0.5, "white"), (0.05, 0.95, "white"))
+    picture.shows("also across", "across", (0.03, 0.5, "red"), (0.5, 0.5, "white"), (0.97, 0.5, "blue"))
+    tap("To 440")
+    time.sleep(1.5)
+    Picture(picture.places).shows("until the section ends", "down", (0.05, 0.05, "blue"), (0.05, 0.2, "red"), (0.05, 0.5, "white"))
+
     if is_emulator():
         shell("settings put global animator_duration_scale 1")
     show("ownMotion", "own motion")

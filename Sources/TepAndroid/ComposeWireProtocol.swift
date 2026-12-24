@@ -119,6 +119,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let reportsPosition: Bool?
     public let sectionHasHeaderView: Bool?
     public let sectionHasFooterView: Bool?
+    public let sectionPart: String?
     public let submitLabel: String?
     public let isTextSelectable: Bool?
     public let interactiveDismissDisabled: Bool?
@@ -387,6 +388,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.sectionHasFooterView = p.sectionHasFooterView
+        self.sectionPart = p.sectionPart?.rawValue
         self.reportsPosition = p.positionSources != nil ? true : nil
         self.controlSize = p.controlSize?.rawValue
         self.toggleStyle = p.toggleStyleName
