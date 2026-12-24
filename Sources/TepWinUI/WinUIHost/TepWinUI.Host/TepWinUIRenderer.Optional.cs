@@ -85,10 +85,11 @@ public sealed partial class TepWinUIRenderer
             if (m == "Menu") { mods |= VirtualKeyModifiers.Menu; names += "Alt+"; }
         }
         element.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = vk, Modifiers = mods });
-        // Windows would show a punctuation key by its number.
+        // Windows would show a punctuation key by its number, and a menu with one stops the app as it opens
+        // unless the item has no tip of its own.
         var unnamed = (int)vk >= 186;
         if (element is MenuFlyoutItem item) SetOptional(item, MenuFlyoutItem.KeyboardAcceleratorTextOverrideProperty, unnamed ? names + key[0] : null);
-        else SetOptional(element, UIElement.KeyboardAcceleratorPlacementModeProperty, unnamed ? KeyboardAcceleratorPlacementMode.Hidden : null);
+        SetOptional(element, UIElement.KeyboardAcceleratorPlacementModeProperty, unnamed ? KeyboardAcceleratorPlacementMode.Hidden : null);
     }
 
     /// <summary>Text with SwiftUI's line ends; a text box ends its lines with a carriage return.</summary>
