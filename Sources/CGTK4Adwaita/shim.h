@@ -3885,6 +3885,39 @@ static inline const char *tepui_accessible_get_value_text(GtkWidget *w) {
     return s ? s : "";
 }
 
+typedef void (*tepui_accessible_action_fn)(void *ctx, int index);
+
+static inline void tepui_on_accessible_action(GSimpleAction *action, GVariant *parameter, gpointer ctx) {
+    (void)parameter;
+    tepui_accessible_action_fn fn = (tepui_accessible_action_fn)g_object_get_data(G_OBJECT(action), "tepui-fn");
+    if (fn) fn(ctx, GPOINTER_TO_INT(g_object_get_data(G_OBJECT(action), "tepui-index")));
+}
+
+/// What screen readers list as the widget's actions: GTK tells them of all in its action groups.
+static inline void tepui_accessible_set_actions(
+    GtkWidget *w, const char *const *names, int count, tepui_accessible_action_fn fn, void *ctx
+) {
+    if (!w) return;
+    GSimpleActionGroup *group = count > 0 ? g_simple_action_group_new() : NULL;
+    for (int i = 0; i < count; i++) {
+        GSimpleAction *action = g_simple_action_new(names[i], NULL);
+        g_object_set_data(G_OBJECT(action), "tepui-fn", (gpointer)fn);
+        g_object_set_data(G_OBJECT(action), "tepui-index", GINT_TO_POINTER(i));
+        g_signal_connect(action, "activate", G_CALLBACK(tepui_on_accessible_action), ctx);
+        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(action));
+        g_object_unref(action);
+    }
+    gtk_widget_insert_action_group(w, "accessibility", group ? G_ACTION_GROUP(group) : NULL);
+    if (group) g_object_unref(group);
+}
+
+static inline int tepui_accessible_perform_action(GtkWidget *w, const char *name) {
+    char *full = g_strconcat("accessibility.", name, NULL);
+    gboolean ran = w && gtk_widget_activate_action(w, full, NULL);
+    g_free(full);
+    return ran ? 1 : 0;
+}
+
 static inline void tepui_accessible_set_selected(GtkWidget *w, gboolean selected) {
     if (w) gtk_accessible_update_state(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_STATE_SELECTED, selected ? 1 : 0, -1);
 }

@@ -177,7 +177,7 @@ public struct Button<LabelView: View>: _BuiltinView {
     public let systemImage: String?
     public let role: ButtonRole?
     public let action: @MainActor () -> Void
-    nonisolated(unsafe) private let customLabel: LabelView?
+    nonisolated(unsafe) let customLabel: LabelView?
 
     nonisolated public init(
         role: ButtonRole? = nil,

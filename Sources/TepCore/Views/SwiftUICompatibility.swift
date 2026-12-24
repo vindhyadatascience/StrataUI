@@ -1436,7 +1436,7 @@ public extension View {
         return transformEnvironment(\.rowBackground) { $0 = background }
     }
 
-    /// A screen reader offers the action by name. On Android; GTK has no such actions.
+    /// A screen reader offers the action by name. On Android and Linux.
     func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> ModifierView<Self> {
         _accessibilityAction(.named, name: name) { _ in handler() }
     }
@@ -1449,17 +1449,13 @@ public extension View {
         _accessibilityAction(.default, name: "") { _ in handler() }
     }
 
-    func accessibilityActions<Content: View>(@ViewBuilder _ content: () -> Content) -> Self {
-        _hasNoEffectYet()
-        _ = content
-        return self
-    }
-
     nonisolated internal func _accessibilityAction(
         _ kind: AccessibilityActionEntry.Kind, name: String, _ handler: @escaping @MainActor (Bool) -> Void
     ) -> ModifierView<Self> {
-        #if !os(Android)
+        #if os(Windows)
         _hasNoEffectYet(kind == .focus ? "accessibilityFocused" : kind == .adjustable ? "accessibilityAdjustableAction" : "accessibilityAction")
+        #elseif !os(Android)
+        if kind == .focus { _hasNoEffectYet("accessibilityFocused") }
         #endif
         return ModifierView(content: self) {
             // Modifiers apply outermost first; the innermost action comes first in the list.

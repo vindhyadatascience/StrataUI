@@ -89,6 +89,8 @@ struct _SelectionEntry {
     var traits = _TabTraits()
     /// Among all tabs, also those that aren't shown.
     var position = 0
+    /// What the entry does, if it is a button that can be used.
+    var accessibilityActions: [AccessibilityActionEntry] = []
     /// What is in a `Section`, which is one entry here: its rows, one after another.
     var sectionEntries: (@MainActor () -> [_SelectionEntry])?
 
@@ -132,6 +134,7 @@ func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
         hasTabItem: false,
         buildView: { AnyView(view) }
     )
+    if let action = (view as? any _AccessibilityActionProvider)?._accessibilityEntry { entry.accessibilityActions = [action] }
     if let section = view as? any _SectionEntryProvider {
         entry.sectionEntries = { section._collectSectionEntries() }
     }
@@ -361,6 +364,7 @@ extension ModifierView: _SelectionEntryProvider {
             if let probedBadge {
                 updated.badgeText = probedBadge
             }
+            if probe.isDisabled == true { updated.accessibilityActions = [] }
             let innerBuild = entry.buildView
             updated.buildView = {
                 AnyView(ModifierView<AnyView>(content: innerBuild(), transform: modTransform))
@@ -373,8 +377,12 @@ extension ModifierView: _SelectionEntryProvider {
 extension EnvironmentModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         let envTransform = transform
+        var probe = EnvironmentValues()
+        envTransform(&probe)
+        let isEnabled = probe.isEnabled
         return _extractEntries(from: content).map { entry in
             var updated = entry
+            if !isEnabled { updated.accessibilityActions = [] }
             let innerBuild = entry.buildView
             updated.buildView = {
                 AnyView(EnvironmentModifierView<AnyView>(content: innerBuild(), transform: envTransform))

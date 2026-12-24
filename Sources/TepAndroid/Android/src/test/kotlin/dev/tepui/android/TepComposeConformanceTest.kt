@@ -2410,7 +2410,7 @@ class TepComposeConformanceTest {
     @Test
     fun screenReadersGetTheActions() {
         val (_, bridge) = show(
-            """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Row", "accessibilityActions": ["named:Delete", "default", "adjustable", "escape"] } }""",
+            """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Row", "accessibilityActions": ["named:Delete", "default", "adjustable", "escape", "scroll"] } }""",
             """{ "op": "setRoot", "handle": 1 }""",
         )
         val row = composeRule.onNodeWithText("Row")
@@ -2421,7 +2421,11 @@ class TepComposeConformanceTest {
         row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(1f) }
         row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(0f) }
         row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)
-        assertEquals(listOf(0 to false, 1 to false, 2 to true, 2 to false, 3 to false), bridge.accessibilityActions)
+        row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 100f) }
+        row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, -100f) }
+        assertEquals(
+            listOf(0 to false, 1 to false, 2 to true, 2 to false, 3 to false, 4 to true, 4 to false), bridge.accessibilityActions,
+        )
     }
 
     @Test

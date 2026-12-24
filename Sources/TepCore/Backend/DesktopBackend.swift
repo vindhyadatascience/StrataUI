@@ -764,6 +764,8 @@ public enum DefaultMetricEstimator {
 public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
     public enum Kind: String, Hashable, Sendable { 
         case `default`, escape, magicTap, named, adjustable
+        /// `.accessibilityScrollAction`: the flag says whether it goes forward.
+        case scroll
         /// `.accessibilityFocused`: whether the view should have the screen reader's focus is in
         /// `name`, "true" or "false". The flag that comes back says whether it has it.
         case focus

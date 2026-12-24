@@ -181,6 +181,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.customActions
@@ -5088,6 +5091,12 @@ private fun Modifier.applyTepWidgetModifiers(
                     // Without a value it would read the made-up range as "50 percent".
                     if (accessibilityValue == null) stateDescription = ""
                     setProgress { target -> onAccessibilityAction(adjustable, target > 0.5f); true }
+                }
+                val scroll = accessibilityActions.indexOf("scroll")
+                if (scroll >= 0) {
+                    // In the middle, so that both ways are offered.
+                    verticalScrollAxisRange = ScrollAxisRange({ 0.5f }, { 1f })
+                    scrollBy { _, y -> onAccessibilityAction(scroll, y > 0f); true }
                 }
                 accessibilityValue?.let { stateDescription = it }
                 accessibilityIdentifier?.let { testTag = it }

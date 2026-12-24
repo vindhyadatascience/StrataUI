@@ -1446,6 +1446,36 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveAccessibilityHidden(for: hiddenKids[1]) == true)
     }
 
+    @Test("Live GTK4 widgets have the actions that a view offers to screen readers")
+    func liveAccessibilityActions() throws {
+        struct Mail: View {
+            @State private var log = ""
+            @State private var canArchive = true
+            var body: some View {
+                Text("mail\(log)")
+                    .accessibilityActions {
+                        Button("Reply") { log += " replied" }
+                        if canArchive { Button("Archive") { log += " archived"; canArchive = false } }
+                    }
+                    .accessibilityAction { log += " opened" }
+                    .accessibilityAdjustableAction { log += $0 == .increment ? " up" : " down" }
+                    .accessibilityScrollAction { log += $0 == .bottom ? " on" : " back" }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Mail())
+        let text = try #require(backend.currentRoot)
+        for name in ["Reply", "Archive", "Activate", "Increase", "Decrease", "Scroll forward", "Scroll back"] {
+            #expect(backend.performLiveAccessibilityAction(name, for: text), "\(name)")
+        }
+        #expect(backend.descriptor(for: text)?.properties.text == "mail replied archived opened up down on back")
+        #expect(!backend.performLiveAccessibilityAction("Archive", for: text))
+        #expect(backend.performLiveAccessibilityAction("Reply", for: text))
+        reconciler.unmount()
+    }
+
     @Test("Live GTK4 controls: segmented/inline Picker, GtkPicture Image, TextEditor, Stepper, DisclosureGroup, SplitView, and List selection")
     func liveGTK4ControlsPickerStylesPictureTextEditorStepperDisclosureSplitAndList() {
         let png1x1 = Data([
