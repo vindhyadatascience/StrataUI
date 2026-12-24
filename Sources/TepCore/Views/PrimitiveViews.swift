@@ -85,6 +85,7 @@ public struct Text: Sendable {
             self.content = "•"
             var piece = TextPiece(text: "•")
             piece.style.image = image.source
+            piece.style.imageSize = image.assetSize
             self.source = .pieces([piece])
         }
     }
@@ -129,7 +130,10 @@ extension Text: _BuiltinView {
         drawn.link = style.link
         if pieces.count > 1 || drawn.needsRun || style.image != nil {
             props.textRuns = pieces.map { TextRun(TextPiece(text: $0.text, style: $0.style.filled(from: drawn))) }
-            if let image = style.image { props.textRuns?[0].image = image }
+            if let image = style.image {
+                props.textRuns?[0].image = image
+                props.textRuns?[0].imageSize = style.imageSize
+            }
         }
         var linkPressed: (@MainActor (String) -> Void)?
         if props.textRuns?.contains(where: { $0.link != nil }) == true {

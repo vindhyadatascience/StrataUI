@@ -917,6 +917,10 @@ public struct GraphicsContext: Sendable {
     }
 
     public func draw(_ image: Image, at point: CGPoint, anchor: UnitPoint = .center) {
+        if let size = image.assetSize {
+            let origin = CGPoint(x: Double(point.x) - anchor.x * size.width, y: Double(point.y) - anchor.y * size.height)
+            return draw(image, in: CGRect(origin: origin, size: CGSize(width: size.width, height: size.height)))
+        }
         _storage.draw(.drawImage(
             name: _imageName(image),
             at: LayoutPoint(x: Double(point.x), y: Double(point.y)),

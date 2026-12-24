@@ -1058,10 +1058,32 @@ private struct DrawingScreen: View {
         try? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAHUlEQVR42mP4z8CAB+GV/M8wqnlU86jmUc0DqxkAoz+OgGX8fzkAAAAASUVORK5CYII=")?.write(to: file)
         return file.path
     }()
+    /// A catalog with an image of 60 pixels for a screen of three pixels to the point: red, and blue in the dark.
+    private let assets: Bundle? = {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("drawing-assets")
+        let set = folder.appendingPathComponent("Assets.xcassets/logo.imageset")
+        try? FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
+        for (name, color) in [("light", [255, 0, 0, 255] as [UInt8]), ("dark", [0, 0, 255, 255])] {
+            try? TepRasterImageEncoder.encodePNG(rgba: Data((0..<3600).flatMap { _ in color }), width: 60, height: 60)?
+                .write(to: set.appendingPathComponent("\(name).png"))
+        }
+        try? Data("""
+            {"images": [{"idiom": "universal", "scale": "3x", "filename": "light.png"},
+                {"idiom": "universal", "scale": "3x", "filename": "dark.png", "appearances": [{"appearance": "luminosity", "value": "dark"}]}]}
+            """.utf8).write(to: set.appendingPathComponent("Contents.json"))
+        return Bundle(path: folder.path)
+    }()
     private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
 
     var body: some View {
         VStack(spacing: 6) {
+            HStack {
+                let logo = Image("logo", bundle: assets)
+                logo.accessibilityElement().accessibilityLabel("asset")
+                logo.environment(\.colorScheme, .dark).accessibilityElement().accessibilityLabel("darkAsset")
+                logo.renderingMode(.template).foregroundStyle(blue).accessibilityElement().accessibilityLabel("template")
+                Text(logo).accessibilityElement().accessibilityLabel("assetText")
+            }
             HStack {
                 red.swatch("color")
                 Color.black.opacity(0.5).swatch("opacity")

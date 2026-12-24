@@ -151,6 +151,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// "none" (nearest-neighbor), "low", "medium", or "high".
         public var imageInterpolation: String?
         public var imageResizing: ImageResizing?
+        /// Whether the image is drawn as a shape in the foreground color.
+        public var isTemplateImage: Bool?
         public var nativeViewType: String?
         /// For `nativeHost`: what its factory gets to show.
         public var nativeViewData: [String: String]?

@@ -27,7 +27,7 @@ public enum TepAssetCatalog {
         }
     }
 
-    private static func candidateRoots(bundle: Bundle?) -> [String] {
+    static func candidateRoots(bundle: Bundle?) -> [String] {
         var roots: [String] = []
         if let envDir = ProcessInfo.processInfo.environment["TEPUI_ASSETS_DIR"], !envDir.isEmpty {
             roots.append(envDir)
@@ -78,32 +78,7 @@ public enum TepAssetCatalog {
     /// Resolves a named image (including nested paths like `"header/Truck"`) against `.xcassets`
     /// `.imageset/Contents.json` manifests and flat `Assets/` files.
     nonisolated public static func resolveImagePath(named name: String, bundle: Bundle? = nil) -> String? {
-        let fm = FileManager.default
-        if fm.fileExists(atPath: name) { return name }
-
-        for root in candidateRoots(bundle: bundle) {
-            let imagesetDir = "\(root)/\(name).imageset"
-            let manifestPath = "\(imagesetDir)/Contents.json"
-            if let data = fm.contents(atPath: manifestPath),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let images = json["images"] as? [[String: Any]] {
-                for entry in images {
-                    if let filename = entry["filename"] as? String, !filename.isEmpty {
-                        let candidate = "\(imagesetDir)/\(filename)"
-                        if fm.fileExists(atPath: candidate) {
-                            return candidate
-                        }
-                    }
-                }
-            }
-            for ext in ["", ".png", ".jpg", ".jpeg", ".webp", ".svg"] {
-                let candidate = "\(root)/\(name)\(ext)"
-                if fm.fileExists(atPath: candidate) {
-                    return candidate
-                }
-            }
-        }
-        return nil
+        image(named: name, bundle: bundle)?.light.path
     }
 
     /// Parses light and dark entries from an Xcode `.colorset/Contents.json` payload.
@@ -269,6 +244,9 @@ public struct Image: Sendable {
     nonisolated public internal(set) var contentMode: ContentMode?
     /// Which parts of it stretch or repeat, if not all of it stretches.
     nonisolated var resizing: ImageResizing? = nil
+    /// The files it has in the app's resources.
+    nonisolated var asset: TepAssetCatalog.ImageAsset? = nil
+    nonisolated var templateMode: TemplateRenderingMode? = nil
     nonisolated public let accessibilityLabelText: String?
     nonisolated public let isDecorative: Bool
     nonisolated public var explicitAspectRatio: Double? = nil
@@ -293,11 +271,8 @@ public struct Image: Sendable {
     }
 
     nonisolated public init(_ name: String, bundle: Bundle? = nil) {
-        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle) {
-            self.source = .filePath(resolved)
-        } else {
-            self.source = .named(name)
-        }
+        self.asset = TepAssetCatalog.image(named: name, bundle: bundle)
+        self.source = asset.map { .filePath($0.light.path) } ?? .named(name)
         self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
@@ -311,11 +286,8 @@ public struct Image: Sendable {
     }
 
     nonisolated public init(_ name: String, bundle: Bundle? = nil, label: Text) {
-        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle) {
-            self.source = .filePath(resolved)
-        } else {
-            self.source = .named(name)
-        }
+        self.asset = TepAssetCatalog.image(named: name, bundle: bundle)
+        self.source = asset.map { .filePath($0.light.path) } ?? .named(name)
         self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
@@ -399,11 +371,8 @@ public struct Image: Sendable {
     }
 
     nonisolated public init(decorative name: String, bundle: Bundle? = nil) {
-        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle) {
-            self.source = .filePath(resolved)
-        } else {
-            self.source = .named(name)
-        }
+        self.asset = TepAssetCatalog.image(named: name, bundle: bundle)
+        self.source = asset.map { .filePath($0.light.path) } ?? .named(name)
         self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
@@ -609,7 +578,17 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
+        // The file for the appearance.
+        let file = asset.map { environment.colorScheme == .dark ? $0.dark ?? $0.light : $0.light }
+        let source = file.map { ImageSource.filePath($0.path) } ?? source
         props.imageSource = source
+        if let file, file.scale != 1, let size = file.size { (props.imagePointWidth, props.imagePointHeight) = (size.width, size.height) }
+        if case .systemSymbol = source {} else if templateMode.map({ $0 == .template }) ?? (asset?.isTemplate == true) {
+            props.isTemplateImage = true
+            #if os(Windows)
+            _hasNoEffectYet("renderingMode")
+            #endif
+        }
         if let largeCGImage {
             // Its size is known now, so nothing moves when the encoded image arrives.
             switch reconciler.backend.largeImageData {

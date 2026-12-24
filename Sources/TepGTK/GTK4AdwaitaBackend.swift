@@ -5933,9 +5933,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return (0, 0)
     }
 
-    /// Whether the image has caps or tiles, or stretches without smoothing.
+    /// Whether the image has caps or tiles, stretches without smoothing, or is a shape in the foreground color.
     private func drawsResized(_ props: WidgetProperties) -> Bool {
-        props.isOn == true && (props.imageResizing != nil || props.imageInterpolation == "none")
+        props.isTemplateImage == true || props.isOn == true && (props.imageResizing != nil || props.imageInterpolation == "none")
     }
 
     private func showResized(_ props: WidgetProperties, in picture: UnsafeMutablePointer<GtkWidget>) -> Bool {
@@ -5951,7 +5951,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return (props.imageData ?? Data()).withUnsafeBytes { data in
             tepui_picture_set_resized(
                 picture, path, data.bindMemory(to: UInt8.self).baseAddress, gsize(data.count), props.imagePointWidth ?? 0,
-                caps, part, resizing.scale, resizing.isTiled ? 1 : 0, props.imageInterpolation == "none" ? 0 : 1
+                caps, part, resizing.scale, resizing.isTiled ? 1 : 0, props.imageInterpolation == "none" ? 0 : 1,
+                props.isTemplateImage == true ? 1 : 0
             ) != 0
         }
     }
@@ -6479,9 +6480,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             switch run.image {
-            case .systemSymbol(let name): _ = tepui_label_add_image(ptr, start, end, Self.freedesktopIconName(for: name), nil, size, color)
-            case .named(let name): _ = tepui_label_add_image(ptr, start, end, nil, Self.resolveNamedImagePath(name), size, nil)
-            case .filePath(let path): _ = tepui_label_add_image(ptr, start, end, nil, path, size, nil)
+            case .systemSymbol(let name): _ = tepui_label_add_image(ptr, start, end, Self.freedesktopIconName(for: name), nil, size, 0, 0, color)
+            case .named(let name): _ = tepui_label_add_image(ptr, start, end, nil, Self.resolveNamedImagePath(name), size, run.imageSize?.width ?? 0, run.imageSize?.height ?? 0, nil)
+            case .filePath(let path): _ = tepui_label_add_image(ptr, start, end, nil, path, size, run.imageSize?.width ?? 0, run.imageSize?.height ?? 0, nil)
             case .url, .data, nil: break
             }
         }
@@ -7064,38 +7065,23 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_picture_set_content_fit(ptr, fitCode)
                 if showResized(props, in: ptr) {
                     // It is made for its size when it draws.
-                } else if let rawData = props.imageData, !rawData.isEmpty {
+                } else {
                     let (frameW, frameH) = resolvePictureTargetSize(for: handle, props: props)
-                    let targetW: Int32 = if frameW > 0 {
-                        frameW
-                    } else if let pw = props.imagePointWidth, pw > 0 {
-                        Int32(pw.rounded())
-                    } else {
-                        0
-                    }
-                    let targetH: Int32 = if frameH > 0 {
-                        frameH
-                    } else if let ph = props.imagePointHeight, ph > 0 {
-                        Int32(ph.rounded())
-                    } else {
-                        0
-                    }
-                    rawData.withUnsafeBytes { rawBuf in
-                        if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
-                            if targetW > 0 || targetH > 0 {
+                    // Its size in points, if its pixels aren't points.
+                    func own(_ length: Double?) -> Int32 { length.flatMap { $0 > 0 ? Int32($0.rounded()) : nil } ?? 0 }
+                    let hasFrame = frameW > 0 || frameH > 0
+                    let targetW = hasFrame ? frameW : own(props.imagePointWidth), targetH = hasFrame ? frameH : own(props.imagePointHeight)
+                    if let rawData = props.imageData, !rawData.isEmpty {
+                        rawData.withUnsafeBytes { rawBuf in
+                            if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
                                 _ = tepui_picture_set_from_bytes_scaled(ptr, base, gsize(rawBuf.count), targetW, targetH)
-                            } else {
-                                _ = tepui_picture_set_from_bytes(ptr, base, gsize(rawBuf.count))
                             }
                         }
+                    } else if case .filePath(let path) = props.imageSource {
+                        _ = tepui_picture_set_from_file_scaled(ptr, path, targetW, targetH)
+                    } else if case .named(let name) = props.imageSource {
+                        _ = tepui_picture_set_from_file_scaled(ptr, Self.resolveNamedImagePath(name), targetW, targetH)
                     }
-                } else if case .filePath(let path) = props.imageSource {
-                    let (targetW, targetH) = resolvePictureTargetSize(for: handle, props: props)
-                    _ = tepui_picture_set_from_file_scaled(ptr, path, targetW, targetH)
-                } else if case .named(let name) = props.imageSource {
-                    let resolved = Self.resolveNamedImagePath(name)
-                    let (targetW, targetH) = resolvePictureTargetSize(for: handle, props: props)
-                    _ = tepui_picture_set_from_file_scaled(ptr, resolved, targetW, targetH)
                 }
             } else if let rawData = props.imageData, !rawData.isEmpty {
                 rawData.withUnsafeBytes { rawBuf in

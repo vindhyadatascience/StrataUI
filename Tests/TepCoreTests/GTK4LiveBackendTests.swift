@@ -4848,6 +4848,45 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("An asset has its size in points and its file for the appearance, and a template the foreground color")
+    func assetImages() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend), assets = AssetImageTests.Assets()
+        try assets.picture("Assets.xcassets/logo.imageset/light.png", 60, [255, 0, 0, 255])
+        try assets.picture("Assets.xcassets/logo.imageset/dark.png", 60, [0, 0, 255, 255])
+        try assets.set("logo", [
+            ["idiom": "universal", "scale": "3x", "filename": "light.png"],
+            ["idiom": "universal", "scale": "3x", "filename": "dark.png", "appearances": [["appearance": "luminosity", "value": "dark"]]],
+        ])
+        let logo = Image("logo", bundle: assets.bundle)
+        reconciler.mount(VStack(spacing: 0) {
+            logo.accessibilityIdentifier("logo")
+            logo.environment(\.colorScheme, .dark).accessibilityIdentifier("dark")
+            logo.renderingMode(.template).foregroundStyle(Color(red: 0, green: 1, blue: 0)).accessibilityIdentifier("template")
+            logo.renderingMode(.template).resizable().frame(width: 40, height: 30).foregroundStyle(Color(red: 0, green: 1, blue: 0))
+                .accessibilityIdentifier("large")
+        })
+        await backend.withLiveTestWindow(width: 200, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            for (name, width, height, color) in [
+                ("logo", 20.0, 20.0, 0xFF0000), ("dark", 20, 20, 0x0000FF), ("template", 20, 20, 0x00FF00), ("large", 40, 30, 0x00FF00),
+            ] {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else {
+                    Issue.record("no \(name)")
+                    continue
+                }
+                let size = backend.liveSize(of: handle)
+                #expect(size == CGSize(width: width, height: height), "\(name): \(size)")
+                #expect(backend.liveColor(of: handle, x: 0.5, y: 0.5) == color, "\(name)")
+            }
+        }
+    }
+
     @Test("A mesh gradient follows its points, also as the fill of a shape")
     func meshGradients() async throws {
         let backend = GTK4AdwaitaBackend()

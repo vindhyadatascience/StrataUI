@@ -3217,6 +3217,10 @@ private fun TepImageNode(
             else -> FilterQuality.Low
         }
         val points = bitmap.asAndroidBitmap().pointsPerPixel
+        // Only the shape of a template counts.
+        val colorFilter = if (node.isTemplateImage) ColorFilter.tint(
+            node.foregroundColor?.resolve(colorScheme) ?: node.tintColor?.resolve(colorScheme) ?: LocalContentColor.current,
+        ) else null
         val hasSize = node.imagePointWidthDp != null && node.imagePointHeightDp != null && node.imagePointWidthDp > 0f && node.imagePointHeightDp > 0f
         val ownSize = Modifier.sizeUpTo(
             if (hasSize) node.imagePointWidthDp!! else bitmap.width * points, if (hasSize) node.imagePointHeightDp!! else bitmap.height * points,
@@ -3229,6 +3233,7 @@ private fun TepImageNode(
                 Image(
                     bitmap = bitmap,
                     contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                    colorFilter = colorFilter,
                     contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
                     filterQuality = filterQuality,
                     modifier = ownSize,
@@ -3244,6 +3249,7 @@ private fun TepImageNode(
             Image(
                 painter = painter,
                 contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                colorFilter = colorFilter,
                 contentScale = resizableScale(node),
                 modifier = modifier,
             )
@@ -3251,6 +3257,7 @@ private fun TepImageNode(
             Image(
                 bitmap = bitmap,
                 contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                colorFilter = colorFilter,
                 contentScale = resizableScale(node),
                 filterQuality = filterQuality,
                 modifier = if (node.imageResizable) modifier else modifier.then(ownSize),
@@ -7045,8 +7052,8 @@ private fun tepTextImages(node: TepWidgetNode, baseSizeSp: Float, typography: Ty
         } else if (run.imageName != null) {
             val bitmap = remember(run.imageName) { cachedNamedBitmap(context, run.imageName) } ?: return@forEachIndexed
             // In its own size, as SwiftUI has it.
-            val width = (bitmap.width * bitmap.pointsPerPixel / baseSizeSp).em
-            val height = (bitmap.height * bitmap.pointsPerPixel / baseSizeSp).em
+            val width = ((run.imageWidth ?: (bitmap.width * bitmap.pointsPerPixel)) / baseSizeSp).em
+            val height = ((run.imageHeight ?: (bitmap.height * bitmap.pointsPerPixel)) / baseSizeSp).em
             images["image$index"] = InlineTextContent(Placeholder(width, height, PlaceholderVerticalAlign.AboveBaseline)) {
                 Image(bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
             }

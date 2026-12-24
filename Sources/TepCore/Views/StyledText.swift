@@ -19,6 +19,7 @@ struct TextStyle: Hashable, Sendable {
     var link: String?
     /// Shown in place of the text.
     var image: ImageSource?
+    var imageSize: LayoutSize?
 
     /// This style, and `outer` where it says nothing.
     func filled(from outer: TextStyle) -> TextStyle {
@@ -126,6 +127,8 @@ public struct TextRun: Equatable, Hashable, Sendable {
     public var link: String?
     /// A symbol, or an image of the app by its name or path, that is shown in place of `text`.
     public var image: ImageSource?
+    /// How large the image is in points, if a pixel of it isn't one.
+    public var imageSize: LayoutSize?
 
     init(_ piece: TextPiece) {
         let style = piece.style
@@ -145,6 +148,7 @@ public struct TextRun: Equatable, Hashable, Sendable {
         baselineOffset = style.baselineOffset
         link = style.link
         image = style.image
+        imageSize = style.imageSize
     }
 }
 

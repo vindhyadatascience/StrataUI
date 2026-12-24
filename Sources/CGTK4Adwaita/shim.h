@@ -288,7 +288,7 @@ static inline void tepui_text_image_draw(cairo_t *cr, PangoAttrShape *shape, gbo
 /// Shows an icon, or the image in `file`, in place of the bytes from `start` to `end` of the label's
 /// text. An icon is `size` points large, or as large as the text around it if that is 0. `rgba` has
 /// four numbers, or is NULL for the color of the label. Comes after the label's other attributes.
-static inline gboolean tepui_label_add_image(GtkWidget *w, int start, int end, const char *icon, const char *file, double size, const double *rgba) {
+static inline gboolean tepui_label_add_image(GtkWidget *w, int start, int end, const char *icon, const char *file, double size, double file_width, double file_height, const double *rgba) {
     if (!w || !GTK_IS_LABEL(w)) return FALSE;
     PangoContext *context = gtk_widget_get_pango_context(w);
     if (size <= 0) {
@@ -303,8 +303,8 @@ static inline gboolean tepui_label_add_image(GtkWidget *w, int start, int end, c
         GdkTexture *texture = gdk_texture_new_from_filename(file, NULL);
         if (!texture) return FALSE;
         image.paintable = GDK_PAINTABLE(texture);
-        width = gdk_texture_get_width(texture);
-        height = gdk_texture_get_height(texture);
+        width = file_width > 0 ? file_width : gdk_texture_get_width(texture);
+        height = file_height > 0 ? file_height : gdk_texture_get_height(texture);
         below = 0;
     } else {
         GtkIconTheme *theme = gtk_icon_theme_get_for_display(gtk_widget_get_display(w));
@@ -4205,6 +4205,7 @@ typedef struct {
     double caps[4]; // top, leading, bottom, trailing
     double part[4]; // x, y, width, height
     gboolean is_tiled, is_smooth;
+    GtkWidget *colored_by; // only the shape counts, in this widget's color
 } TepuiResizedImage;
 
 /// Pixels `from` until `to` of the image fill `start` until `end`, each copy as long as `tile`.
@@ -4227,6 +4228,7 @@ static inline void tepui_resized_image_snapshot(GdkPaintable *paintable, GdkSnap
     TepuiResizedImage *image = (TepuiResizedImage *)paintable;
     GtkSnapshot *snapshot = GTK_SNAPSHOT(gdk_snapshot);
     double across = gdk_texture_get_width(image->texture), down = gdk_texture_get_height(image->texture);
+    if (image->colored_by) gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
     TepuiImagePart columns[3], rows[3];
     tepui_resized_image_parts(image, across, image->part[0], image->part[2], image->caps[1], image->caps[3], width, columns);
     tepui_resized_image_parts(image, down, image->part[1], image->part[3], image->caps[0], image->caps[2], height, rows);
@@ -4245,6 +4247,13 @@ static inline void tepui_resized_image_snapshot(GdkPaintable *paintable, GdkSnap
         gtk_snapshot_append_scaled_texture(snapshot, image->texture, image->is_smooth ? GSK_SCALING_FILTER_LINEAR : GSK_SCALING_FILTER_NEAREST, &all);
         gtk_snapshot_pop(snapshot);
         if (image->is_tiled) gtk_snapshot_pop(snapshot);
+    }
+    if (image->colored_by) {
+        gtk_snapshot_pop(snapshot);
+        GdkRGBA color;
+        gtk_widget_get_color(image->colored_by, &color);
+        gtk_snapshot_append_color(snapshot, &color, &GRAPHENE_RECT_INIT(0, 0, (float)width, (float)height));
+        gtk_snapshot_pop(snapshot);
     }
 }
 
@@ -4268,6 +4277,7 @@ static inline void tepui_resized_image_interface_init(gpointer interface, gpoint
 
 static inline void tepui_resized_image_finalize(GObject *object) {
     g_clear_object(&((TepuiResizedImage *)object)->texture);
+    g_clear_weak_pointer(&((TepuiResizedImage *)object)->colored_by);
     ((GObjectClass *)g_type_class_peek(G_TYPE_OBJECT))->finalize(object);
 }
 
@@ -4280,7 +4290,7 @@ static inline void tepui_resized_image_class_init(gpointer klass, gpointer data)
 /// x, y, width, height. Without `point_width` a pixel is a point.
 static inline gboolean tepui_picture_set_resized(
     GtkWidget *pic, const char *path, const unsigned char *data, gsize length, double point_width,
-    const double *caps, const double *part, double scale, gboolean is_tiled, gboolean is_smooth
+    const double *caps, const double *part, double scale, gboolean is_tiled, gboolean is_smooth, gboolean is_template
 ) {
     if (!pic || !GTK_IS_PICTURE(pic)) return FALSE;
     GdkTexture *texture = NULL;
@@ -4308,6 +4318,7 @@ static inline gboolean tepui_picture_set_resized(
     memcpy(image->part, part, sizeof(image->part));
     image->is_tiled = is_tiled;
     image->is_smooth = is_smooth;
+    if (is_template) g_set_weak_pointer(&image->colored_by, pic);
     gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(image));
     g_object_unref(image);
     return TRUE;

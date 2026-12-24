@@ -50,8 +50,12 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let link: String?
     public let materialIcon: String?
     public let imageName: String?
+    public let imageWidth: Double?
+    public let imageHeight: Double?
 
     public init(_ run: TextRun) {
+        imageWidth = run.imageSize?.width
+        imageHeight = run.imageSize?.height
         text = run.text
         fontTextStyle = run.textStyle?.rawValue
         fontSize = run.pointSize
@@ -253,6 +257,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let imagePointHeight: Double?
     public let imageInterpolation: String?
     public let imageResizing: ImageResizing?
+    public let isTemplateImage: Bool?
     public let animationName: String?
     public let transitionName: String?
     public let dragPayload: String?
@@ -525,6 +530,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.imagePointHeight = p.imagePointHeight
         self.imageInterpolation = p.imageInterpolation
         self.imageResizing = p.imageResizing
+        self.isTemplateImage = p.isTemplateImage
         self.animationName = p.animationName
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload

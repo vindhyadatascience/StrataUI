@@ -32,6 +32,9 @@ data class TepTextRun(
     /** What is shown in place of the text. */
     val materialIcon: String? = null,
     val imageName: String? = null,
+    /** In points, if a pixel of the image isn't one. */
+    val imageWidth: Float? = null,
+    val imageHeight: Float? = null,
 )
 
 data class TepWindowTab(
@@ -253,6 +256,7 @@ data class TepWidgetNode(
     val imagePointHeightDp: Float? = null,
     val imageInterpolation: String? = null,
     val imageResizing: TepImageResizing? = null,
+    val isTemplateImage: Boolean = false,
     val animationName: String? = null,
     val transitionName: String? = null,
     val dragPayload: String? = null,
@@ -743,6 +747,7 @@ class TepStore {
             imagePointWidthDp = if (obj.has("imagePointWidth")) obj.optDouble("imagePointWidth").toFloat() else null,
             imagePointHeightDp = if (obj.has("imagePointHeight")) obj.optDouble("imagePointHeight").toFloat() else null,
             imageInterpolation = obj.optStringOrNull("imageInterpolation"),
+            isTemplateImage = obj.optBoolean("isTemplateImage", false),
             imageResizing = obj.optJSONObject("imageResizing")?.let(::TepImageResizing),
             animationName = obj.optStringOrNull("animationName"),
             transitionName = obj.optStringOrNull("transitionName"),
@@ -848,6 +853,8 @@ class TepStore {
                 link = run.optStringOrNull("link"),
                 materialIcon = run.optStringOrNull("materialIcon"),
                 imageName = run.optStringOrNull("imageName"),
+                imageWidth = number("imageWidth"),
+                imageHeight = number("imageHeight"),
             )
         }
     }

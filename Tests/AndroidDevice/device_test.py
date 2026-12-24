@@ -820,7 +820,11 @@ def screens():
     picture.shows("a resizable image is stretched", "plain", (0.05, 0.05, "red"), (0.45, 0.95, "red"), (0.55, 0.05, "blue"), (0.95, 0.95, "blue"))
     picture.shows("an image paints a shape", "paint", (25 / 60, 0.5, "red"), (35 / 60, 0.5, "blue"), (0.03, 0.05, "white"))
     dp = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
-    for name, size in (("natural", 10), ("naturalFile", 20)):
+    picture.shows("an asset is drawn", "asset", (0.5, 0.5, "red"))
+    picture.shows("an asset has another file in the dark", "darkAsset", (0.5, 0.5, "blue"))
+    picture.shows("a template image has the foreground color", "template", (0.5, 0.5, "blue"))
+    picture.shows("an asset is drawn in a text", "assetText", (0.5, 0.5, "red"))
+    for name, size in (("natural", 10), ("naturalFile", 20), ("asset", 20), ("darkAsset", 20), ("template", 20)):
         left, top, right, bottom = bounds(find(name))
         check(f"an image is as large as its pixels, {name}", abs(right - left - size * dp) < 3 and abs(bottom - top - size * dp) < 3, (right - left, dp))
     picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
