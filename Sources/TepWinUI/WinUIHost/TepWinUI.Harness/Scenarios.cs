@@ -133,6 +133,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_spokenactions_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_scenephase_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fixedsize_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -203,6 +206,7 @@ public static class Scenarios
         ["paddedframes"] = new Scenario("paddedframes", tepui_demo_create_winui_paddedframes_session, CheckPaddedFramesAsync),
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
+        ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
         ["moved"] = new Scenario("moved", tepui_demo_create_winui_moved_session, CheckMovedAsync),
@@ -3156,6 +3160,49 @@ public static class Scenarios
         await Press(options, "Options", "pressed");
         await Choose(options, "Options", "Pin", "pinned");
     }
+
+    /// <summary>TepScenePhaseDemoView: scenes.phase.</summary>
+    private static async Task CheckScenePhaseAsync(HarnessContext ctx)
+    {
+        async Task Expect(string when, string now, string had)
+        {
+            await Task.Delay(700);
+            ctx.Expect(ctx.TextBlockWith($"Now {now}") is not null && ctx.TextBlockWith($"Had {had}") is not null,
+                $"scenes.phase: {when}, the phase should be {now} after '{had}' (it is: {string.Join(", ", ctx.TepElements().OfType<TextBlock>().Select(t => t.Text))})");
+        }
+        var presenter = (Microsoft.UI.Windowing.OverlappedPresenter)ctx.Window.AppWindow.Presenter;
+        ctx.Expect(ctx.Find<TextBlock>(t => t.Text.StartsWith("Had active")) is not null, "scenes.phase: the views should see a window that opens become active");
+        // Restoring a window puts it in front, whatever had the keyboard when the check started.
+        presenter.Minimize();
+        await Task.Delay(700);
+        presenter.Restore(true);
+        await Task.Delay(700);
+        var before = ctx.Find<TextBlock>(t => t.Text.StartsWith("Had "))!.Text[4..];
+        ctx.Expect(before.EndsWith("background active", StringComparison.Ordinal), $"scenes.phase: a restored window should be active (it had: {before})");
+        var activated = ctx.Find<TextBlock>(t => t.Text.StartsWith("Activated "))!.Text;
+
+        // Another window of the app takes the keyboard: nothing changes.
+        var other = new Window { Content = new TextBlock { Text = "Other" } };
+        other.Activate();
+        await Expect("with another window of the app in front", "active", before);
+        other.Close();
+        await Expect("back in the window", "active", before);
+        // The desktop is another program's.
+        SetForegroundWindow(GetShellWindow());
+        await Expect("with another program in front", "inactive", before + " inactive");
+        presenter.Minimize();
+        await Expect("minimized", "background", before + " inactive background");
+        presenter.Restore(true);
+        await Expect("restored", "active", before + " inactive background active");
+        ctx.Expect(ctx.Find<TextBlock>(t => t.Text.StartsWith("Activated "))!.Text != activated, "scenes.phase: the app should be told that it became active");
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint GetShellWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(nint window);
 
     /// <summary>TepFixedSizeDemoView: layout.fixed-size.stack.</summary>
     private static async Task CheckFixedSizeAsync(HarnessContext ctx)

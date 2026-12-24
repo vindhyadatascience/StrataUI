@@ -229,7 +229,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP "winui-harness"
           $failed = @()
           foreach ($scenario in "demo", "layout", "showcase", "spacer", "presentation", "grid", "search", "split", "navigation", "theme", "unavailable", "decor", "symbols", "toolbar", "a11y", "commands", "styles", "motion", "table", "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-              "sidebar", "vector", "scrollto", "nativepage", "form", "layoutlabels", "changes", "longtitle", "longlists", "files", "clipboard", "canvas", "paint", "aspectratio", "paddedframes", "stackframes", "spokenactions", "fixedsize", "overlaysizes", "spacerpriority", "pointer", "windowtabs", "styledtext", "dialogs", "moved", "appservices") {
+              "sidebar", "vector", "scrollto", "nativepage", "form", "layoutlabels", "changes", "longtitle", "longlists", "files", "clipboard", "canvas", "paint", "aspectratio", "paddedframes", "stackframes", "spokenactions", "scenephase", "fixedsize", "overlaysizes", "spacerpriority", "pointer", "windowtabs", "styledtext", "dialogs", "moved", "appservices") {
             $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; $failed += "$scenario (timeout)" }
             elseif ($p.ExitCode -ne 0) { $failed += "$scenario (exit $($p.ExitCode))" }

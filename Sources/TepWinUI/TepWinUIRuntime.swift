@@ -224,6 +224,8 @@ public final class TepWinUISessionRegistry {
             present: { [weak self] in self?.enqueueWindowCommand("activate", sessionID: id) }
         )
         env.hostWindow = hostWindow
+        // The host reports each phase, from when the window opens.
+        env.scenePhase = .inactive
         let backend = WinUI3Backend()
         let reconciler = Reconciler(backend: backend, environment: env)
         reconciler.mount(rootView())
@@ -353,8 +355,21 @@ public final class TepWinUISessionRegistry {
         return json
     }
 
+    public func setScenePhaseJSON(sessionID: UInt64, phase: ScenePhase) -> String? {
+        guard let session = sessions[sessionID] else { return nil }
+        TepUIThread.drainMainQueue()
+        session.reconciler.setScenePhase(phase)
+        TepUIThread.drainMainQueue()
+        session.reconciler.flushIfNeeded()
+        guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     public func destroySession(id: UInt64) {
-        if isApplication, sessions.count == 1, sessions[id] != nil { TepAppLifecycle.shared.willTerminate() }
+        if isApplication, sessions.count == 1, let last = sessions[id] {
+            last.reconciler.setScenePhase(.background)
+            TepAppLifecycle.shared.willTerminate()
+        }
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
             session.hostWindow.didClose()
@@ -442,6 +457,20 @@ public func tepui_winui_set_viewport_size(
             sessionID: sessionID,
             width: width,
             height: height
+        )
+    } ?? nil
+    return diff.map(allocateWinUICString)
+}
+
+@_cdecl("tepui_winui_set_scene_phase")
+public func tepui_winui_set_scene_phase(
+    _ sessionID: UInt64,
+    _ phase: Int32
+) -> UnsafeMutablePointer<CChar>? {
+    let diff: String? = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.setScenePhaseJSON(
+            sessionID: sessionID,
+            phase: phase == 0 ? .background : phase == 1 ? .inactive : .active
         )
     } ?? nil
     return diff.map(allocateWinUICString)

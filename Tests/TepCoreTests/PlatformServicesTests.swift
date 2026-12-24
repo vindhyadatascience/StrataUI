@@ -155,13 +155,18 @@ struct PlatformServicesTests {
         let delegate = Quitting(), previous = NSApplication.shared.delegate
         NSApplication.shared.delegate = delegate
         final class Count: @unchecked Sendable { var value = 0 }
-        let quits = Count()
-        let observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in quits.value += 1 }
+        let quits = Count(), backgrounds = Count(), backgroundsAtQuit = Count()
+        let observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+            quits.value += 1
+            backgroundsAtQuit.value = backgrounds.value
+        }
+        let background = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in backgrounds.value += 1 }
         defer {
             NSApplication.shared.delegate = previous
             NSApplication.shared.onTerminate = terminate
             TepPlatformScreen.onKeepsOnChanged = hook
             NotificationCenter.default.removeObserver(observer)
+            NotificationCenter.default.removeObserver(background)
         }
         func closing() -> [UInt64] {
             var found: [UInt64] = []
@@ -190,8 +195,10 @@ struct PlatformServicesTests {
         #expect(!registry.canClose(sessionID: first))
         NSApplication.shared.reply(toApplicationShouldTerminate: true)
         #expect(closing() == [first])
+        _ = registry.setScenePhaseJSON(sessionID: first, phase: .active)
         registry.destroySession(id: first)
         #expect(delegate.asked == 5 && quits.value == 1)
+        #expect(backgroundsAtQuit.value == 1, "the views may save what they hold first")
     }
 
     @Test("On Windows the screen stays on for as long as the app asks")

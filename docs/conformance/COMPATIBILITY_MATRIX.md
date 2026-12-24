@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 120 | 5 | 40 |
 | Linux | 97 | 43 | 25 |
-| Windows | 92 | 32 | 41 |
+| Windows | 93 | 32 | 40 |
 | Android | 144 | 13 | 8 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -28,7 +28,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `DocumentGroup` | Windows | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Android | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Windows | closing the window doesn't ask to save (strata-ogi) |
-| `ScenePhase` | Windows | always .active (strata-czz) |
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
 | `@FocusedValue` | all | a value is there even when its view has no focus (strata-y3n) |
 | `@FocusedBinding` | all | a value is there even when its view has no focus (strata-y3n) |
@@ -123,7 +122,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandGroup` | ✅ works | untested | ✅ works | ✅ works |
 | `SidebarCommands` | ✅ works | ✅ works | untested | untested |
-| `ScenePhase` | ✅ works | 🟡 shown | untested (gap) | ✅ works |
+| `ScenePhase` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `#Preview` | ✅ works | untested | untested | untested |
 
 ### State & Data Flow

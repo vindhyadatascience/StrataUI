@@ -3213,6 +3213,26 @@ public struct TepSpokenActionsDemoView: View {
     }
 }
 
+/// The phases that the window has had, and how often the app was told that it became active.
+public struct TepScenePhaseDemoView: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var phases: [String] = []
+    @State private var activations = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Now \(phase.rawValue)")
+            Text("Had \(phases.joined(separator: " "))")
+            Text("Activated \(activations)")
+        }
+        .padding(16)
+        .onChange(of: phase) { _, new in phases.append(new.rawValue) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in activations += 1 }
+    }
+}
+
 public struct TepFixedSizeDemoView: View {
     public init() {}
 
@@ -3391,6 +3411,13 @@ public func tepui_demo_create_winui_stackframes_session() -> UInt64 {
 public func tepui_demo_create_winui_spokenactions_session() -> UInt64 {
     MainActor.assumeIsolated {
         TepWinUISessionRegistry.shared.createSession { TepSpokenActionsDemoView() }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_scenephase_session")
+public func tepui_demo_create_winui_scenephase_session() -> UInt64 {
+    MainActor.assumeIsolated {
+        TepWinUISessionRegistry.shared.createSession { TepScenePhaseDemoView() }
     }
 }
 

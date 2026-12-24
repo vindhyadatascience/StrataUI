@@ -142,6 +142,8 @@ public sealed partial class TepWinUIWindow : Window
         };
     }
 
+    internal void ReportScenePhase(TepScenePhase phase) => _nativeBridge?.SetScenePhase(phase);
+
     internal void ShowTitle(string title)
     {
         Title = title;

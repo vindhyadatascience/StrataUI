@@ -144,6 +144,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     private static extern nint tepui_winui_set_viewport_size(ulong sessionId, double width, double height);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_set_scene_phase(ulong sessionId, int phase);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_destroy_session(ulong sessionId);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
@@ -293,6 +296,18 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         {
             // Older Swift DLLs without tepui_winui_set_viewport_size gracefully ignore resize sync.
         }
+    }
+
+    /// <summary>
+    /// Tells Swift's <c>@Environment(\.scenePhase)</c> whether the app is in front, and the app's
+    /// delegates and lifecycle notifications along with it.
+    /// </summary>
+    public void SetScenePhase(TepScenePhase phase)
+    {
+        if (_disposed) return;
+        VerifyThread();
+        if (ConsumeOwnedUtf8(tepui_winui_set_scene_phase(_sessionId, (int)phase)) is { } diffJson) _store.ApplyMutationBatchJson(diffJson);
+        DrainHostCommands();
     }
 
     /// <summary>Enables Swift multi-window, openURL, and clipboard host commands.</summary>
