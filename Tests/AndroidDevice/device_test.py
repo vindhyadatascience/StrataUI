@@ -757,7 +757,9 @@ def screens():
         for _ in range(15):
             if find("tepui-folder", seconds=2) is not None:
                 break
-            step = find("Downloads?", seconds=1) or find("(?i)show roots", seconds=1)
+            step = find("Downloads?", seconds=1)
+            if step is None:
+                step = find("(?i)show roots", seconds=1)
             if step is not None:
                 touch(step)
         tap("tepui-folder")
