@@ -248,6 +248,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityIdentifier: String?
     public let accessibilityValue: String?
     public let accessibilityHidden: Bool?
+    /// "default", "adjustable", "named:Delete" …, in the order of `accessibilityActions`.
+    public let accessibilityActions: [String]?
     public let allowsHitTesting: Bool?
     public let columnTitles: [String]?
     public let gridColumnSpecs: [String]?
@@ -426,6 +428,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.accessibilityValue = p.accessibilityValue
         self.accessibilityHidden = p.accessibilityHidden
+        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named ? "named:\($0.name)" : $0.kind.rawValue }
         self.allowsHitTesting = p.allowsHitTesting
         self.columnTitles = p.columnTitles
         self.gridColumnSpecs = p.gridColumnSpecs
@@ -600,6 +603,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case sizeChanged
         /// Rows of a lazily built `ForEach` came near the viewport (`intValue` ..< `endValue`).
         case rowsNeeded
+        /// A screen reader ran an action (`intValue` = its place in `accessibilityActions`, `boolValue` = its flag).
+        case accessibilityAction
     }
 
     public let type: EventType

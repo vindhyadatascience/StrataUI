@@ -22,6 +22,9 @@ public sealed class TepTapGestureHost : Grid
 
     public void Activate() => _onTap();
 
+    /// <summary>A default <c>.accessibilityAction</c>, which a screen reader runs instead of the tap.</summary>
+    public Action? SpokenAction { get; set; }
+
     protected override AutomationPeer OnCreateAutomationPeer() => new TapGesturePeer(this);
 
     private sealed class TapGesturePeer(TepTapGestureHost owner)
@@ -34,6 +37,6 @@ public sealed class TepTapGestureHost : Grid
         protected override object? GetPatternCore(PatternInterface patternInterface) =>
             patternInterface == PatternInterface.Invoke ? this : base.GetPatternCore(patternInterface);
 
-        public void Invoke() => owner.Activate();
+        public void Invoke() => (owner.SpokenAction ?? owner.Activate)();
     }
 }

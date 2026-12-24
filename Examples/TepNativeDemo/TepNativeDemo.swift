@@ -3163,6 +3163,56 @@ public struct TepStackFramesDemoView: View {
 }
 
 /// layout.fixed-size.stack: in a row that is too narrow, a view with .fixedSize() keeps its width.
+/// Cells that are only drawn, and what else a screen reader can do with a view.
+public struct TepSpokenActionsDemoView: View {
+    @State private var last = "nothing"
+
+    public init() {}
+
+    private func cells(_ row: Int, isPressable: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach(1..<4) { column in
+                let cell = Color.teal.opacity(Double(column) / 4).frame(width: 40, height: 40).padding(2)
+                    .accessibilityElement()
+                    .accessibilityLabel("Cell \(row).\(column)")
+                    .accessibilityIdentifier("cell\(row).\(column)")
+                    .accessibilityHint("Marks it")
+                if isPressable {
+                    cell.accessibilityAction { last = "marked \(column)" }
+                        .accessibilityAction(named: Text("Clear")) { last = "cleared \(column)" }
+                } else {
+                    cell
+                }
+            }
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Last: \(last)")
+            cells(1, isPressable: false)
+            cells(2, isPressable: true)
+            Text("A picture").frame(width: 200, height: 30)
+                .accessibilityAction { last = "text" }
+            Text("A row")
+                .accessibilityActions {
+                    Button("Delete") { last = "deleted" }
+                    Button("Archive") { last = "archived" }
+                }
+            HStack { Text("Rating") }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Rating")
+                .accessibilityAdjustableAction { last = $0 == .increment ? "more" : "less" }
+            HStack { Text("Open") }
+                .onTapGesture { last = "tapped" }
+                .accessibilityAction { last = "opened" }
+            Button("Options") { last = "pressed" }
+                .accessibilityAction(named: Text("Pin")) { last = "pinned" }
+        }
+        .padding(16)
+    }
+}
+
 public struct TepFixedSizeDemoView: View {
     public init() {}
 
@@ -3335,6 +3385,13 @@ public func tepui_demo_create_winui_stackframes_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepStackFramesDemoView() }
     } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_spokenactions_session")
+public func tepui_demo_create_winui_spokenactions_session() -> UInt64 {
+    MainActor.assumeIsolated {
+        TepWinUISessionRegistry.shared.createSession { TepSpokenActionsDemoView() }
+    }
 }
 
 @_cdecl("tepui_demo_create_winui_fixedsize_session")

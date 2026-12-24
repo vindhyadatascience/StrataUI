@@ -130,6 +130,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_spokenactions_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fixedsize_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -199,6 +202,7 @@ public static class Scenarios
         ["overlaysizes"] = new Scenario("overlaysizes", tepui_demo_create_winui_overlaysizes_session, CheckOverlaySizesAsync),
         ["paddedframes"] = new Scenario("paddedframes", tepui_demo_create_winui_paddedframes_session, CheckPaddedFramesAsync),
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
+        ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
         ["moved"] = new Scenario("moved", tepui_demo_create_winui_moved_session, CheckMovedAsync),
@@ -3092,6 +3096,65 @@ public static class Scenarios
         // 390 is left of the 650 for the last one.
         At("widest short", 415, 70, 40, 20);
         At("widest long", 415, 90, 80, 20);
+    }
+
+    /// <summary>TepSpokenActionsDemoView: a11y.actions.</summary>
+    private static async Task CheckSpokenActionsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("spokenactions");
+        FrameworkElement? Named(string name) => ctx.TepElements().Concat(VisualTreeDump.Walk(ctx.Root)).OfType<FrameworkElement>()
+            .FirstOrDefault(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == name);
+        async Task Press(FrameworkElement? element, string name, string expected)
+        {
+            var peer = element is null ? null : FrameworkElementAutomationPeer.CreatePeerForElement(element);
+            if (peer?.GetPattern(PatternInterface.Invoke) is not IInvokeProvider press)
+            {
+                ctx.Expect(false, $"a11y.actions: '{name}' should be there to press ({peer?.GetClassName() ?? "no element"})");
+                return;
+            }
+            press.Invoke();
+            await Task.Delay(200);
+            ctx.ExpectText($"Last: {expected}");
+        }
+        async Task Choose(FrameworkElement? element, string name, string item, string expected)
+        {
+            if (element is null) { ctx.Expect(false, $"a11y.actions: there is no '{name}'"); return; }
+            FrameworkElementAutomationPeer.CreatePeerForElement(element).ShowContextMenu();
+            await Task.Delay(400);
+            var items = VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Where(p => p.Child is not null)
+                .SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<MenuFlyoutItem>().ToList();
+            var wanted = items.FirstOrDefault(i => i.Text == item);
+            ctx.Expect(wanted is not null, $"a11y.actions: the menu of '{name}' should have '{item}' (it has: {string.Join(", ", items.Select(i => i.Text))})");
+            if (wanted is null) return;
+            (FrameworkElementAutomationPeer.CreatePeerForElement(wanted).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+            await Task.Delay(300);
+            ctx.ExpectText($"Last: {expected}");
+        }
+
+        // Cells that can be pressed are laid out like those that cannot.
+        for (var column = 1; column < 4; column++)
+        {
+            if (Named($"Cell 1.{column}") is not { } plain || Named($"Cell 2.{column}") is not { } pressable) { ctx.Expect(false, $"a11y.actions: cell {column} is missing"); continue; }
+            var (a, b) = (ctx.BoundsOf(plain), ctx.BoundsOf(pressable));
+            ctx.Expect(Math.Abs(a.Left - b.Left) <= 1 && Math.Abs(a.Width - b.Width) <= 1 && Math.Abs(a.Height - b.Height) <= 1,
+                $"a11y.actions: cell {column} should have the same place and size with an action ({b}, not {a})");
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement(pressable);
+            ctx.Expect(peer.GetAutomationId() == $"cell2.{column}" && peer.GetHelpText() == "Marks it", $"a11y.actions: cell {column} should keep its identifier and hint");
+            ctx.Expect(peer.GetChildren() is null or { Count: 0 }, $"a11y.actions: cell {column} should be one element");
+        }
+        await Press(Named("Cell 2.2"), "Cell 2.2", "marked 2");
+        await Choose(Named("Cell 2.3"), "Cell 2.3", "Clear", "cleared 3");
+        // What stands for a text: the element around it that has its name.
+        FrameworkElement? HostOf(string text) => ctx.TextBlockWith(text)?.Parent is FrameworkElement host
+            && FrameworkElementAutomationPeer.CreatePeerForElement(host)?.GetName() == text ? host : null;
+        await Press(HostOf("A picture"), "A picture", "text");
+        await Choose(HostOf("A row"), "A row", "Archive", "archived");
+        await Choose(Named("Rating"), "Rating", "Decrease", "less");
+        await Choose(Named("Rating"), "Rating", "Increase", "more");
+        await Press(ctx.TepElements().OfType<TepWinUI.Host.TepTapGestureHost>().FirstOrDefault(), "Open", "opened");
+        var options = ctx.TepElements().OfType<Button>().FirstOrDefault();
+        await Press(options, "Options", "pressed");
+        await Choose(options, "Options", "Pin", "pinned");
     }
 
     /// <summary>TepFixedSizeDemoView: layout.fixed-size.stack.</summary>

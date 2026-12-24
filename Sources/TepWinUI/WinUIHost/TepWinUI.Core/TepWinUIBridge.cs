@@ -28,6 +28,7 @@ public interface ITepWinUIEventSink
     void SendDrop(ulong handle, IReadOnlyList<string> items) { }
     void SendHoverChanged(ulong handle, bool isHovered) { }
     void SendLongPress(ulong handle) { }
+    void SendAccessibilityAction(ulong handle, int index, bool flag) { }
     void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) { }
@@ -373,6 +374,10 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <summary>Long-press gesture fired on a .onLongPressGesture host.</summary>
     public void SendLongPress(ulong handle) =>
         Dispatch(new { type = "longPress", handle });
+
+    /// <summary>A screen reader ran the action at this place in the view's list. The flag is for stepping up or forward.</summary>
+    public void SendAccessibilityAction(ulong handle, int index, bool flag) =>
+        Dispatch(new { type = "accessibilityAction", handle, intValue = index, boolValue = flag });
 
     /// <summary>Hardware key press event fired on a .onKeyPress host.</summary>
     public void SendKeyPress(ulong handle, string key, int modifiers = 0) =>

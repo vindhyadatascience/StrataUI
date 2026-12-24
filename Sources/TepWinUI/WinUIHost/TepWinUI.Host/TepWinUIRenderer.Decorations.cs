@@ -82,7 +82,7 @@ public sealed partial class TepWinUIRenderer
         var hasWrapper = _decorations.TryGetValue(node.Handle, out var decoration);
         var content = hasWrapper ? decoration!.Content : element;
 
-        if (!hasWrapper && (WantsOverlay(node) || WantsFrameWrapper(node, content) || WantsShrinking(node, content) || (WantsDecoration(node) && !CanDecorateNatively(content))))
+        if (!hasWrapper && (WantsOverlay(node) || WantsActionHost(node, content) || WantsFrameWrapper(node, content) || WantsShrinking(node, content) || (WantsDecoration(node) && !CanDecorateNatively(content))))
         {
             var wrapper = new Border();
             decoration = new Decoration(wrapper, content);
@@ -92,15 +92,33 @@ public sealed partial class TepWinUIRenderer
             hasWrapper = true;
         }
 
+        TepActionHost? pressable = null;
         if (hasWrapper)
         {
-            // It stays once made: with 1 as its limit it changes nothing.
-            if (decoration!.Wrapper.Child == content && WantsShrinking(node, content))
+            // Both hosts stay once made. With 1 as its limit the first changes nothing.
+            var wrapper = decoration!.Wrapper;
+            if (WantsShrinking(node, content) && ShrinkHostIn(wrapper) is null)
             {
-                decoration.Wrapper.Child = null;
-                decoration.Wrapper.Child = new TepShrinkHost(content);
+                if (wrapper.Child is TepActionHost around)
+                {
+                    around.Children.Clear();
+                    around.Children.Add(new TepShrinkHost(content));
+                }
+                else
+                {
+                    wrapper.Child = null;
+                    wrapper.Child = new TepShrinkHost(content);
+                }
             }
-            if (decoration.Wrapper.Child is TepShrinkHost host) host.Minimum = WantsShrinking(node, content) ? node.MinimumScaleFactor!.Value : 1;
+            if (ShrinkHostIn(wrapper) is { } host) host.Minimum = WantsShrinking(node, content) ? node.MinimumScaleFactor!.Value : 1;
+            if (WantsActionHost(node, content) && wrapper.Child is not TepActionHost)
+            {
+                var view = wrapper.Child;
+                wrapper.Child = null;
+                wrapper.Child = new TepActionHost(view);
+            }
+            pressable = wrapper.Child as TepActionHost;
+            if (pressable is not null) MoveSpeech(node, content, pressable);
             ApplyWrapper(node, decoration.Wrapper, decoration.Content);
             SyncShadow(node, decoration, attached);
         }
@@ -113,7 +131,11 @@ public sealed partial class TepWinUIRenderer
         {
             RemoveNativeDecoration(content);
         }
+        SyncAccessibilityActions(node, content, pressable);
     }
+
+    private static TepShrinkHost? ShrinkHostIn(Border wrapper) =>
+        (wrapper.Child is TepActionHost { Children: [var view] } ? view : wrapper.Child) as TepShrinkHost;
 
     /// <summary>Panels and controls whose own background or corners a modifier set.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> _nativelyDecorated = new();
@@ -229,7 +251,8 @@ public sealed partial class TepWinUIRenderer
             fe.VerticalAlignment = node.FillMaxHeight || fills ? FillVertical(node, fe) : ToVertical(node.FrameVerticalAlignment);
             if (node.FillMaxWidth) wrapper.HorizontalAlignment = HorizontalAlignment.Stretch;
             if (node.FillMaxHeight) wrapper.VerticalAlignment = VerticalAlignment.Stretch;
-            if (wrapper.Child is TepShrinkHost host)
+            // The outermost of the hosts around it sits there instead.
+            if (wrapper.Child is Panel host and (TepActionHost or TepShrinkHost))
             {
                 (host.HorizontalAlignment, host.VerticalAlignment) = (fe.HorizontalAlignment, fe.VerticalAlignment);
                 (fe.HorizontalAlignment, fe.VerticalAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Stretch);
