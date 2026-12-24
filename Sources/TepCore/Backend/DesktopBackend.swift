@@ -216,6 +216,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var frame: FrameConstraints?
         public var font: Font?
         public var foregroundColor: ColorValue?
+        /// What a text or a symbol is painted with in place of `foregroundColor`, which is then its first color.
+        public var foregroundPaint: ForegroundPaint?
         public var backgroundColor: ColorValue?
         public var tintColor: ColorValue?
         public var borderColor: ColorValue?

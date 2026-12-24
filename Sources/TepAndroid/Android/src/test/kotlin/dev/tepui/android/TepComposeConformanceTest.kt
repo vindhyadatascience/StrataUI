@@ -1598,6 +1598,34 @@ class TepComposeConformanceTest {
         assertEquals(8 + 40 * 30 * 4, bytes.size)
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aGradientColorsATextAndASymbol() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        fun colors(widget: String): Pair<Int, Int> {
+            val store = TepStore()
+            fun color(r: Int, b: Int) = """{ "semantic": "custom", "r": $r, "g": 0, "b": $b, "a": 1 }"""
+            val paint = """{ "isElliptical": false, "paint": { "kind": "linear", "radius": 0, "yScale": 1, "angle": 0,
+                "start": { "x": 0, "y": 0.5 }, "end": { "x": 1, "y": 0.5 },
+                "stops": [ { "location": 0, "color": ${color(1, 0)} }, { "location": 1, "color": ${color(0, 1)} } ] } }"""
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                    { "op": "create", "handle": 1, "widget": { $widget, "foregroundPaint": $paint } }, { "op": "setRoot", "handle": 1 } ] }""",
+            )
+            val picture = composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), -1.0, -1.0, 2.0) }!!
+            // The first and the last place that is drawn.
+            val row = (0 until picture.width).flatMap { x -> (0 until picture.height).map { picture.getPixel(x, it) } }
+                .filter { android.graphics.Color.alpha(it) > 250 }
+            return row.first() to row.last()
+        }
+        for (widget in listOf(""""kind": "text", "text": "HHHHHH", "fontSize": 30""", """"kind": "image", "materialIcon": "star", "systemImage": "star"""")) {
+            val (first, last) = colors(widget)
+            fun red(color: Int) = android.graphics.Color.red(color) - android.graphics.Color.blue(color)
+            assertTrue("$widget ${Integer.toHexString(first)} ${Integer.toHexString(last)}", red(first) > 150 && red(last) < -150)
+        }
+    }
+
     private fun placeAfterSwipe(kind: String, disabled: Boolean): Float {
         val rows = (10..60).toList()
         show(

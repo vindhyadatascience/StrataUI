@@ -148,6 +148,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let pageDots: String?
     public let gestureKind: String?
     public let gestureGoesFirst: Bool?
+    public let foregroundPaint: ForegroundPaint?
     public let nativeViewType: String?
     public let nativeViewData: [String: String]?
     public let spacing: Double?
@@ -402,6 +403,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.pageDots = p.pageDots
         self.gestureKind = p.gestureKind
         self.gestureGoesFirst = p.gestureGoesFirst
+        self.foregroundPaint = p.foregroundPaint
         self.nativeViewType = p.nativeViewType
         self.nativeViewData = p.nativeViewData
         self.spacing = p.spacing

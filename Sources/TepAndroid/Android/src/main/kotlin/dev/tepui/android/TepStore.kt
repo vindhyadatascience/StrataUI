@@ -143,6 +143,8 @@ data class TepWidgetNode(
     val gestureKind: String? = null,
     /// Before the gestures of the views inside.
     val gestureGoesFirst: Boolean = false,
+    /** A gradient for a text or a symbol, as JSON (`ForegroundPaint` of Swift). */
+    val foregroundPaint: String? = null,
     val nativeViewType: String? = null,
     /** What a registered native view is to show: `nativeViewData` of the Swift view. */
     val nativeViewData: Map<String, String> = emptyMap(),
@@ -635,6 +637,7 @@ class TepStore {
             pageDots = obj.optStringOrNull("pageDots"),
             gestureKind = obj.optStringOrNull("gestureKind"),
             gestureGoesFirst = obj.optBoolean("gestureGoesFirst", false),
+            foregroundPaint = obj.optJSONObject("foregroundPaint")?.toString(),
             nativeViewType = obj.optStringOrNull("nativeViewType"),
             nativeViewData = obj.optJSONObject("nativeViewData")?.let { data -> data.keys().asSequence().associateWith { data.getString(it) } }.orEmpty(),
             spacingDp = obj.optDouble("spacing", 8.0).toFloat(),

@@ -1055,12 +1055,15 @@ public extension View {
     }
 
     func foregroundStyle<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.foregroundColor = style.resolvedColorValue }
+        ModifierView(content: self) {
+            $0.foregroundColor = style.resolvedColorValue
+            $0.foregroundPaint = style.gradientPaint
+        }
     }
 
     func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> ModifierView<Self> {
         _ = secondary
-        return ModifierView(content: self) { $0.foregroundColor = primary.resolvedColorValue }
+        return foregroundStyle(primary)
     }
 
     func tint(_ color: Color?) -> EnvironmentModifierView<ModifierView<Self>> {

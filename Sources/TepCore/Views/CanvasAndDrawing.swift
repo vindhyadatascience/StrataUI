@@ -526,9 +526,10 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
-        let fillColor = modifiers.foregroundColor ?? ColorValue.primary
+        let fillColor = modifiers.foregroundColor ?? environment.foregroundColor ?? .primary
         props.canvasCommands = [.fill(path: elements, color: fillColor)]
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(

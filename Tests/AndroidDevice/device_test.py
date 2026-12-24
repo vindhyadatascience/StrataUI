@@ -593,6 +593,11 @@ def screens():
     shell(f"input swipe 900 {y} 150 {y} 200")
     expect("pages of a TabView can be swiped", "page 1")
 
+    show("gradients", "gradients")
+    picture = Picture()
+    for name in ("painted text", "painted symbol", "painted shape"):
+        picture.shows(f"a gradient colors the {name}", name, (0.26, 0.5, "red"), (0.74, 0.5, "blue"))
+
     show("clocks", "clocks")
     first = find(r"Left 1:0\d:\d\d").get("text")
     latest.clear()

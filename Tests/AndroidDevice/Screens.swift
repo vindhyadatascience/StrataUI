@@ -32,6 +32,7 @@ struct Screens: View {
         case "chat": ChatScreen()
         case "control-styles": ControlStylesScreen()
         case "clocks": ClocksScreen()
+        case "gradients": GradientsScreen()
         case "columns": ColumnsScreen()
         case "menus": AppSceneView(GardenApp())
         case "paths": PathsScreen()
@@ -897,6 +898,23 @@ private struct EffectsScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { Color.white.ignoresSafeArea().accessibilityElement().accessibilityLabel("everywhere") }
     }
+}
+
+private struct GradientsScreen: View {
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("gradients")
+            Group {
+                Text("███████").font(.system(size: 40)).accessibilityLabel("painted text")
+                Image(systemName: "stop.fill").font(.system(size: 80)).accessibilityLabel("painted symbol")
+                Rectangle().frame(width: 200, height: 60).accessibilityLabel("painted shape")
+            }
+            .foregroundStyle(LinearGradient(
+                stops: [.init(color: red, location: 0.3), .init(color: blue, location: 0.7)], startPoint: .leading, endPoint: .trailing
+            ))
+        }
+    }
+    private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
 }
 
 private struct ClocksScreen: View {

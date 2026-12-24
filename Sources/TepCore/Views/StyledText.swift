@@ -8,7 +8,9 @@ struct TextStyle: Hashable, Sendable {
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
-    var color: ColorValue?
+    var color: ColorValue? { didSet { paint = nil } }
+    /// The gradient whose first color is `color`. Set after it. A part of a text has only the color.
+    var paint: _ShapePaint?
     var backgroundColor: ColorValue?
     var isUnderlined: Bool?
     var isStruckThrough: Bool?
@@ -29,7 +31,10 @@ struct TextStyle: Hashable, Sendable {
         style.isBold = style.isBold ?? (weight == nil ? outer.isBold : nil)
         style.isItalic = style.isItalic ?? outer.isItalic
         style.isMonospacedDigit = style.isMonospacedDigit ?? outer.isMonospacedDigit
-        style.color = style.color ?? outer.color
+        if style.color == nil {
+            style.color = outer.color
+            style.paint = outer.paint
+        }
         style.backgroundColor = style.backgroundColor ?? outer.backgroundColor
         style.isUnderlined = style.isUnderlined ?? outer.isUnderlined
         style.isStruckThrough = style.isStruckThrough ?? outer.isStruckThrough
@@ -58,7 +63,10 @@ struct TextStyle: Hashable, Sendable {
         if let isBold { modifiers.isBold = isBold }
         if let isItalic { modifiers.isItalic = isItalic }
         if let isMonospacedDigit { modifiers.isMonospacedDigit = isMonospacedDigit }
-        if let color { modifiers.foregroundColor = color }
+        if let color {
+            modifiers.foregroundColor = color
+            modifiers.foregroundPaint = paint
+        }
         if let tracking { modifiers.tracking = tracking }
     }
 
@@ -219,8 +227,12 @@ public extension Text {
     nonisolated func foregroundColor(_ color: Color?) -> Text { styled { $0.color = $0.color ?? color?.value } }
 
     @MainActor func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text {
-        let color = style.resolvedColorValue
-        return styled { $0.color = $0.color ?? color }
+        let color = style.resolvedColorValue, paint = style.gradientPaint
+        return styled {
+            guard $0.color == nil else { return }
+            $0.color = color
+            $0.paint = paint
+        }
     }
 
     /// The line has the color of the text.

@@ -172,6 +172,10 @@ private struct VerticalSizeClassKey: EnvironmentKey {
     static let defaultValue: UserInterfaceSizeClass? = .regular
 }
 
+private struct ForegroundPaintKey: EnvironmentKey {
+    static var defaultValue: _ShapePaint? { nil }
+}
+
 private struct ForegroundStyleKey: EnvironmentKey {
     static let defaultValue: ColorValue? = nil
 }
@@ -319,7 +323,16 @@ public struct EnvironmentValues {
 
     public var foregroundColor: ColorValue? {
         get { self[ForegroundStyleKey.self] }
-        set { self[ForegroundStyleKey.self] = newValue }
+        set {
+            self[ForegroundStyleKey.self] = newValue
+            foregroundPaint = nil
+        }
+    }
+
+    /// The gradient whose first color is `foregroundColor`. Set after it.
+    var foregroundPaint: _ShapePaint? {
+        get { self[ForegroundPaintKey.self] }
+        set { self[ForegroundPaintKey.self] = newValue }
     }
 
     public var tintColor: ColorValue? {

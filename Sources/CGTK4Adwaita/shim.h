@@ -8175,6 +8175,102 @@ static inline GtkWidget *tepui_mask_stack_new(void) {
     return GTK_WIDGET(g_object_new(type, NULL));
 }
 
+// MARK: Gradients over texts and symbols
+
+/// Kinds as for `tepui_cairo_set_gradient`. Places and radii are in points, from the corner of the text.
+typedef struct {
+    int kind, count;
+    gboolean is_elliptical;
+    double x0, y0, x1, y1, radius, angle;
+    GskColorStop stops[];
+} TepuiForegroundPaint;
+
+/// Where in a label its text is, or in an image its symbol.
+static inline graphene_rect_t tepui_foreground_bounds(GtkWidget *w) {
+    double width = gtk_widget_get_width(w), height = gtk_widget_get_height(w);
+    if (GTK_IS_LABEL(w)) {
+        int x = 0, y = 0;
+        PangoRectangle text;
+        gtk_label_get_layout_offsets(GTK_LABEL(w), &x, &y);
+        pango_layout_get_pixel_extents(gtk_label_get_layout(GTK_LABEL(w)), NULL, &text);
+        return GRAPHENE_RECT_INIT((float)(x + text.x), (float)(y + text.y), (float)text.width, (float)text.height);
+    }
+    double side = MIN(width, height);
+    int natural = 0;
+    gtk_widget_measure(w, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &natural, NULL, NULL);
+    if (natural > 0 && natural < side) side = natural;
+    return GRAPHENE_RECT_INIT((float)((width - side) / 2), (float)((height - side) / 2), (float)side, (float)side);
+}
+
+static inline GQuark tepui_plain_snapshot_quark(void) { return g_quark_from_static_string("tepui-plain-snapshot"); }
+
+static inline void tepui_painted_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
+    typedef void (*Snapshot)(GtkWidget *, GtkSnapshot *);
+    Snapshot plain = (Snapshot)g_type_get_qdata(GTK_IS_LABEL(w) ? GTK_TYPE_LABEL : GTK_TYPE_IMAGE, tepui_plain_snapshot_quark());
+    TepuiForegroundPaint *paint = (TepuiForegroundPaint *)g_object_get_data(G_OBJECT(w), "tepui-foreground-paint");
+    graphene_rect_t place;
+    if (paint) place = tepui_foreground_bounds(w);
+    if (!paint || place.size.width < 1 || place.size.height < 1) {
+        plain(w, snapshot);
+        return;
+    }
+    gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
+    plain(w, snapshot);
+    gtk_snapshot_pop(snapshot);
+    double left = place.origin.x, top = place.origin.y, width = place.size.width, height = place.size.height;
+    graphene_point_t start = GRAPHENE_POINT_INIT((float)(left + paint->x0 * width), (float)(top + paint->y0 * height));
+    graphene_point_t end = GRAPHENE_POINT_INIT((float)(left + paint->x1 * width), (float)(top + paint->y1 * height));
+    // Letters may reach out of their lines a little.
+    graphene_rect_t area = place;
+    graphene_rect_inset(&area, -8, -8);
+    if (paint->kind == 1) {
+        gtk_snapshot_append_linear_gradient(snapshot, &area, &start, &end, paint->stops, (gsize)paint->count);
+    } else if (paint->kind == 2) {
+        double across = paint->is_elliptical ? paint->radius * width : paint->radius;
+        double down = paint->is_elliptical ? paint->radius * height : paint->radius;
+        gtk_snapshot_append_radial_gradient(snapshot, &area, &start, (float)MAX(across, 0.01), (float)MAX(down, 0.01), 0, 1, paint->stops, (gsize)paint->count);
+    } else {
+        // GTK starts at the top.
+        gtk_snapshot_append_conic_gradient(snapshot, &area, &start, (float)(paint->angle * 180 / G_PI + 90), paint->stops, (gsize)paint->count);
+    }
+    gtk_snapshot_pop(snapshot);
+}
+
+/// Has the drawing of a class look for a gradient first. A label can't be a type of ours: newer versions of GTK make it final.
+static inline void tepui_class_draws_paints(GType type) {
+    if (g_type_get_qdata(type, tepui_plain_snapshot_quark())) return;
+    GtkWidgetClass *klass = GTK_WIDGET_CLASS(g_type_class_ref(type));
+    g_type_set_qdata(type, tepui_plain_snapshot_quark(), (gpointer)klass->snapshot);
+    klass->snapshot = tepui_painted_snapshot;
+}
+
+/// Without stops, the widget has its own color again.
+static inline void tepui_widget_set_foreground_paint(
+    GtkWidget *w, int kind, double x0, double y0, double x1, double y1, double radius, int is_elliptical, double angle,
+    const double *offsets, const double *r, const double *g, const double *b, const double *a, int count
+) {
+    if (!w || !(GTK_IS_LABEL(w) || GTK_IS_IMAGE(w))) return;
+    if (count < 2) {
+        if (!g_object_get_data(G_OBJECT(w), "tepui-foreground-paint")) return;
+        g_object_set_data(G_OBJECT(w), "tepui-foreground-paint", NULL);
+        gtk_widget_queue_draw(w);
+        return;
+    }
+    tepui_class_draws_paints(GTK_IS_LABEL(w) ? GTK_TYPE_LABEL : GTK_TYPE_IMAGE);
+    TepuiForegroundPaint *paint = (TepuiForegroundPaint *)g_malloc0(sizeof(TepuiForegroundPaint) + sizeof(GskColorStop) * (gsize)count);
+    paint->kind = kind; paint->count = count; paint->is_elliptical = is_elliptical != 0;
+    paint->x0 = x0; paint->y0 = y0; paint->x1 = x1; paint->y1 = y1; paint->radius = radius; paint->angle = angle;
+    float last = 0;
+    for (int i = 0; i < count; i++) {
+        // They have to go up.
+        last = MAX(last, (float)CLAMP(offsets[i], 0, 1));
+        paint->stops[i].offset = last;
+        paint->stops[i].color = (GdkRGBA){ (float)r[i], (float)g[i], (float)b[i], (float)a[i] };
+    }
+    g_object_set_data_full(G_OBJECT(w), "tepui-foreground-paint", paint, g_free);
+    gtk_widget_queue_draw(w);
+}
+
 /// A context to trace an outline with, for `tepui_clip_box_take_path`.
 static inline cairo_t *tepui_path_context_new(void) {
     cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);

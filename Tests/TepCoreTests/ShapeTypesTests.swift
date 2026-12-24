@@ -42,6 +42,44 @@ struct ShapeTypesTests {
         #expect(ConcentricRectangle().path(in: frame).contains(CGPoint(x: 1, y: 1)), "no container has no round corners")
     }
 
+    @Test("A gradient as the foreground reaches texts, symbols and bare shapes, until another style")
+    func foregroundGradients() throws {
+        struct Line: Shape { func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width, height: 2)) } }
+        let fade = LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing)
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            VStack {
+                Text("inherits")
+                Text("green").foregroundStyle(.green)
+                Text("sweeps").foregroundStyle(AngularGradient(colors: [.red, .blue], center: .center))
+                Label("label", systemImage: "star")
+                Circle()
+                Line()
+                Path(CGRect(x: 0, y: 0, width: 9, height: 9))
+            }
+            .foregroundStyle(fade)
+            Text("own").foregroundStyle(fade)
+            Text("tinted").foregroundStyle(LinearGradient(colors: [.clear, .blue], startPoint: .top, endPoint: .bottom).opacity(0.5))
+            Text("plain")
+        })
+        defer { reconciler.unmount() }
+        func paint(_ text: String) -> ForegroundPaint? {
+            backend.findWidgets { $0.descriptor.properties.text == text }.first?.descriptor.properties.foregroundPaint
+        }
+        let linear = try #require(paint("inherits"))
+        #expect(linear.paint.kind == .linear && linear.paint.stops.map(\.color) == [.red, .blue])
+        #expect(linear.placed(in: CGSize(width: 80, height: 20)).end == LayoutPoint(x: 80, y: 10))
+        #expect(paint("own") == linear && paint("label") == linear)
+        #expect(paint("green") == nil && paint("plain") == nil && paint("sweeps")?.paint.kind == .angular)
+        #expect(backend.findWidgets { $0.descriptor.kind == .image }.first?.descriptor.properties.foregroundPaint == linear)
+        // A host cuts the gradient out with the text, whose color must not be clear then.
+        #expect(backend.findWidgets { $0.descriptor.properties.text == "tinted" }.first?.descriptor.properties.foregroundColor?.opacity == 1)
+        let circle = try #require(backend.findWidgets { $0.descriptor.properties.shapeKind == "circle" }.first?.descriptor.properties)
+        #expect(circle.gradientStops?.count == 2 && circle.gradientEnd == .trailing && circle.foregroundPaint == nil)
+        let drawn = backend.findWidgets { $0.descriptor.properties.canvasCommands?.isEmpty == false }.compactMap(\.descriptor.properties.canvasCommands)
+        #expect(drawn.count == 2 && drawn.allSatisfy { if case .fillLinearGradient = $0[0] { true } else { false } })
+    }
+
     @Test("A partial sweep fills the rest with its last and first colors, half each")
     func angularStops() {
         let red = ColorValue(semantic: .custom, red: 1, green: 0, blue: 0), blue = ColorValue(semantic: .custom, red: 0, green: 0, blue: 1)

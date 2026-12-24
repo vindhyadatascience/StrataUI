@@ -752,8 +752,11 @@ internal fun TepRenderNode(
             val measurer = if (node.minimumScaleFactor < 1f) rememberTextMeasurer() else null
             val baseSize = if (resolvedFontSize.isSp) resolvedFontSize.value else 16f
             val typography = MaterialTheme.typography
-            val shownText = remember(node.text, node.textRuns, baseSize, colorScheme, typography) {
-                tepAnnotatedText(node, baseSize, colorScheme, typography) { link -> bridge.onTextChanged(handle, link) }
+            val paint = tepForegroundBrush(node, colorScheme)
+            val shownText = remember(node.text, node.textRuns, baseSize, colorScheme, typography, paint) {
+                val text = tepAnnotatedText(node, baseSize, colorScheme, typography) { link -> bridge.onTextChanged(handle, link) }
+                // Around the parts, so that their own colors stay. As a style, the text's color would hide it.
+                if (paint == null) text else buildAnnotatedString { withStyle(SpanStyle(brush = paint)) { append(text) } }
             }
             val textBody: @Composable (Modifier) -> Unit = { mod ->
                 val label: @Composable () -> Unit = { Text(
@@ -3254,6 +3257,7 @@ private fun TepImageNode(
             ?: node.tintColor?.resolve(colorScheme)
             ?: LocalContentColor.current
         val iconVector = resolveMaterialIcon(node.materialIcon ?: "help_outline")
+        val paint = tepForegroundBrush(node, colorScheme)
         val iconDesc = node.accessibilityLabel ?: node.title
         if (hasFixedFrame) {
             Box(
@@ -3263,7 +3267,7 @@ private fun TepImageNode(
                 Icon(
                     imageVector = iconVector,
                     contentDescription = iconDesc,
-                    modifier = if (iconSizeDp != null) Modifier.size(iconSizeDp.dp) else Modifier,
+                    modifier = (if (iconSizeDp != null) Modifier.size(iconSizeDp.dp) else Modifier).paintedOver(paint),
                     tint = iconTint,
                 )
             }
@@ -3276,7 +3280,7 @@ private fun TepImageNode(
             Icon(
                 imageVector = iconVector,
                 contentDescription = iconDesc,
-                modifier = sizedMod,
+                modifier = sizedMod.paintedOver(paint),
                 tint = iconTint,
             )
         }
@@ -5715,6 +5719,38 @@ private fun canvasStroke(stroke: JSONObject, scale: Float): Stroke {
         pathEffect = dashEffect,
     )
 }
+
+/** The gradient of a text or a symbol, laid over its size. */
+@Composable
+private fun tepForegroundBrush(node: TepWidgetNode, colorScheme: ColorScheme): ShaderBrush? {
+    val json = node.foregroundPaint ?: return null
+    val density = LocalDensity.current.density
+    return remember(json, colorScheme, density) {
+        object : ShaderBrush() {
+            override fun createShader(size: Size): Shader {
+                val painted = JSONObject(json)
+                val paint = painted.getJSONObject("paint")
+                for (name in listOf("start", "end")) {
+                    val point = paint.optJSONObject(name) ?: continue
+                    point.put("x", point.optDouble("x") * size.width / density)
+                    point.put("y", point.optDouble("y") * size.height / density)
+                }
+                if (painted.optBoolean("isElliptical")) {
+                    paint.put("radius", paint.optDouble("radius") * size.width / density)
+                    paint.put("yScale", (size.height / size.width.coerceAtLeast(0.001f)).toDouble())
+                }
+                return (canvasBrush(paint, density, colorScheme) as ShaderBrush).createShader(size)
+            }
+        }
+    }
+}
+
+/** Paints over what is drawn inside, and only there. */
+private fun Modifier.paintedOver(brush: Brush?): Modifier = if (brush == null) this else
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        drawRect(brush, blendMode = BlendMode.SrcIn)
+    }
 
 /** A `CanvasPaint` of Swift. */
 private fun canvasBrush(paint: JSONObject, scale: Float, colorScheme: ColorScheme): Brush {

@@ -4759,6 +4759,42 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A gradient colors a text and a symbol, and only them")
+    func gradientForegrounds() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        func fade(_ start: UnitPoint, _ end: UnitPoint) -> LinearGradient { LinearGradient(colors: [.red, .blue], startPoint: start, endPoint: end) }
+        reconciler.mount(VStack(spacing: 0) {
+            Text("██████").foregroundStyle(fade(.leading, .trailing)).accessibilityIdentifier("text")
+            // The gradient is as wide as the text, and not as its frame.
+            Text("███").foregroundStyle(fade(.leading, .trailing)).frame(width: 200).accessibilityIdentifier("framed")
+            Text("██████").foregroundStyle(EllipticalGradient(colors: [.red, .blue])).accessibilityIdentifier("ellipse")
+            Text("██████").foregroundStyle(AngularGradient(colors: [.red, .blue], center: .center)).accessibilityIdentifier("sweep")
+            Image(systemName: "stop.fill").font(.system(size: 40)).foregroundStyle(fade(.top, .bottom)).accessibilityIdentifier("symbol")
+            Text("██").foregroundColor(.green).accessibilityIdentifier("plain")
+        }.font(.system(size: 30)))
+        await backend.withLiveTestWindow(width: 240, height: 360) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            /// How red and how blue, from 0 to 9.
+            @MainActor func color(_ name: String, _ x: Double, _ y: Double = 0.5) -> String {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.flatMap { backend.liveColor(of: $0.key, x: x, y: y) }
+                    .map { $0 >> 16 > 2 * ($0 & 0xFF) ? "red" : $0 & 0xFF > 2 * ($0 >> 16) ? "blue" : "\(String($0, radix: 16))" } ?? "none"
+            }
+            #expect([color("text", 0.05), color("text", 0.95)] == ["red", "blue"])
+            let framed = stride(from: 0.02, to: 1, by: 0.04).map { color("framed", $0) }
+            #expect(framed.first == framed.last && framed.first != "red" && framed.contains("red") && framed.contains("blue"), "\(framed)")
+            #expect([color("ellipse", 0.5), color("ellipse", 0.03), color("ellipse", 0.97)] == ["red", "blue", "blue"])
+            #expect([color("sweep", 0.9, 0.55), color("sweep", 0.9, 0.45)] == ["red", "blue"])
+            let symbol = stride(from: 0.05, to: 1, by: 0.05).map { color("symbol", 0.5, $0) }
+            #expect((symbol.firstIndex(of: "red") ?? 99) < (symbol.lastIndex(of: "blue") ?? -1), "\(symbol)")
+        }
+    }
+
     @Test("Views overlap in a stack with negative spacing, the later ones in front")
     func negativeSpacing() async throws {
         let backend = GTK4AdwaitaBackend()

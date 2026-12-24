@@ -1341,6 +1341,7 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if shape.reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         if shape.isDrawn(in: modifiers.frame) {
             _ShapeDrawing(path: { shape.outline(in: $0, environment) }, fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
                 .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)

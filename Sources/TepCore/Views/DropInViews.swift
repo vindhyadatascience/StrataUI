@@ -1063,6 +1063,7 @@ public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         modifiers.applying(to: &props, environment: environment)
@@ -1092,6 +1093,7 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         props.cornerRadius = cornerRadius
@@ -1117,6 +1119,7 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         if isDrawn(in: modifiers.frame) {
             _CustomShapeView(shape: self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -1146,6 +1149,7 @@ public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         props.cornerRadius = shapeCornerRadius
@@ -1171,6 +1175,7 @@ public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         props.cornerRadius = shapeCornerRadius
@@ -1239,6 +1244,7 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         let shape = resolved(in: environment)
         props.shapeKind = shape.kind
@@ -1265,6 +1271,7 @@ public struct DefaultGlassEffectShape: Shape, _BuiltinView, Equatable, Sendable 
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         props.cornerRadius = shapeCornerRadius
