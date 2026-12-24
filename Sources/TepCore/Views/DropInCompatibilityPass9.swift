@@ -1886,42 +1886,6 @@ public struct ScrollTransitionConfiguration: Sendable {
     }
 }
 
-public protocol ScrollTargetBehavior: Sendable {}
-
-public struct PagingScrollTargetBehavior: ScrollTargetBehavior, Sendable {
-    nonisolated public init() {}
-}
-
-public struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior, Sendable {
-    public enum LimitBehavior: Sendable {
-        case automatic
-        case always
-        case alwaysByOne
-        case alwaysByFew
-        case never
-    }
-
-    public let limitBehavior: LimitBehavior
-
-    nonisolated public init(limitBehavior: LimitBehavior = .automatic) {
-        self.limitBehavior = limitBehavior
-    }
-}
-
-public extension ScrollTargetBehavior where Self == PagingScrollTargetBehavior {
-    nonisolated static var paging: PagingScrollTargetBehavior { PagingScrollTargetBehavior() }
-}
-
-public extension ScrollTargetBehavior where Self == ViewAlignedScrollTargetBehavior {
-    nonisolated static var viewAligned: ViewAlignedScrollTargetBehavior { ViewAlignedScrollTargetBehavior() }
-
-    nonisolated static func viewAligned(
-        limitBehavior: ViewAlignedScrollTargetBehavior.LimitBehavior
-    ) -> ViewAlignedScrollTargetBehavior {
-        ViewAlignedScrollTargetBehavior(limitBehavior: limitBehavior)
-    }
-}
-
 public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -2051,20 +2015,12 @@ public extension View {
     /// The views directly in this stack are where a `.viewAligned` scroll view stops.
     /// They are also what `.scrollPosition` tells of.
     nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> some View {
-        ModifierView(content: transformEnvironment(\.scrollTargets) { $0.forRows = isEnabled ? $0.forLayout : nil }) {
+        ModifierView(content: transformEnvironment(\.scrollTargets) {
+            $0.forRows = isEnabled ? $0.forLayout : nil
+            $0.visibilityForRows = isEnabled ? $0.visibilityForLayout : []
+        }) {
             $0.isScrollTargetLayout = isEnabled
         }
-    }
-
-    /// Where scroll views stop. Of behaviors of an app's own, nothing shows.
-    nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> ModifierView<Self> {
-        let snap: String? = if behavior is PagingScrollTargetBehavior { "paging" } else if behavior is ViewAlignedScrollTargetBehavior { "aligned" } else { nil }
-        #if os(Windows)
-        _hasNoEffectYet()
-        #else
-        if snap == nil { _hasNoEffectYet() }
-        #endif
-        return ModifierView(content: self) { $0.scrollSnap = .some(snap) }
     }
 
     nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> Self {

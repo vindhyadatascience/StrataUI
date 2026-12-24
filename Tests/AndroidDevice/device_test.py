@@ -566,6 +566,11 @@ def screens():
     shell(f"input swipe {end} {(top + bottom) // 2} {end * 2 // 5} {(top + bottom) // 2} 900")
     time.sleep(1)
     expect("a scroll view stops at a view", "across [1-9]00 .*")
+    expect("onScrollTargetVisibilityChange tells what shows at first", "steps 0 from 0")
+    _, top, _, bottom = bounds(find("step 1"))
+    shell(f"input swipe {end} {(top + bottom) // 2} {end * 3 // 4} {(top + bottom) // 2} 900")
+    # Of the tile that starts at 200, half has gone at 250.
+    expect("a scroll target behavior of the app's own says where to stop", "steps 250 from 3")
     expect("onScrollVisibilityChange tells that a view has left", ".* top false")
     expect("onScrollGeometryChange follows the finger", "scrolled [1-9][0-9]+ of [1-9][0-9]*")
 

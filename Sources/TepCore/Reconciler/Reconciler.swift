@@ -298,13 +298,13 @@ public final class Reconciler {
 
     private struct ScrollRequest {
         weak var node: ViewNode?
-        let target: ScrollTarget
+        let target: _ScrollDestination
         let anchor: UnitPoint?
     }
 
     /// Scrolls to something inside `node` after the next update, so a handler can add a row and
     /// scroll to it. Does nothing if the target is not there then.
-    func scroll(to target: ScrollTarget, anchor: UnitPoint?, in node: ViewNode) {
+    func scroll(to target: _ScrollDestination, anchor: UnitPoint?, in node: ViewNode) {
         scrollRequests.append(ScrollRequest(node: node, target: target, anchor: anchor))
         scheduleFlushIfNeeded()
     }

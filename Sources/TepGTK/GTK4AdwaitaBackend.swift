@@ -900,6 +900,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-no-focus-effect:focus-visible, .tepui-no-focus-effect *:focus-visible,
     .tepui-no-focus-effect:focus-within, .tepui-no-focus-effect *:focus-within { outline-color: transparent; }
     .tepui-tab-badge { border-radius: 9999px; padding: 1px 7px; background-color: alpha(@window_fg_color, 0.14); }
+    scrolledwindow.tepui-no-bars > scrollbar { opacity: 0; }
     .tepui-alternating row.tepui-list-row:nth-child(even):not(:selected) { background-color: alpha(@window_fg_color, 0.05); }
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
     .tepui-table-row.tepui-alternate { background-color: alpha(@window_fg_color, 0.05); }
@@ -6670,6 +6671,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 tepui_scrolled_window_set_axes(ptr, 0, 1)
             }
+            tepui_scrolled_window_hide_bars(ptr, props.scrollIndicatorsHidden == true ? 1 : 0)
             tepui_scrolled_window_snap(ptr, props.scrollSnap == "paging" ? 1 : props.scrollSnap == "aligned" ? 2 : 0)
             tepui_scrolled_window_hold(ptr, props.scrollAnchor.map { Double($0.x) } ?? -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
         case .menu:
@@ -6691,6 +6693,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_widget_remove_css_class(ptr, "suggested-action")
             }
         case .list:
+            tepui_scrolled_window_hide_bars(ptr, props.scrollIndicatorsHidden == true ? 1 : 0)
             tepui_scrolled_window_hold(ptr, -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
             let listPtr = tepui_list_box_unwrap(ptr) ?? ptr
             setCSSClass("tepui-alternating", props.alternatesRows == true, on: ptr)
