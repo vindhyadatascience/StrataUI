@@ -2351,12 +2351,32 @@ public static class Scenarios
         ctx.Expect(ctx.TextBlockWith("Opened https://example.com/guide") is not null, "text.link: a press should reach openURL");
         ctx.Expect(linked.Inlines.Contains(link), "text.link: the link stays the same one when the view updates");
 
+        // text.symbol: a symbol is drawn in the line, from an icon font, and isn't read out.
+        static string Spoken(TextBlock block) => FrameworkElementAutomationPeer.CreatePeerForElement(block).GetName();
+        TextBlock? Ending(string end) => ctx.Find<TextBlock>(t => Joined(t).EndsWith(end) || t.Text.EndsWith(end));
+        static bool IsIcon(Run run) => run.FontFamily.Source.Contains("Icons") && run.Text != "\u2022";
+        var marked = Ending(" deleted");
+        ctx.Expect(marked is not null, "text.symbol: the text with two symbols should be shown");
+        if (marked is null) return;
+        var parts = Runs(marked);
+        ctx.Expect(parts.Count == 4 && IsIcon(parts[0]) && !IsIcon(parts[1]) && IsIcon(parts[2]) && !IsIcon(parts[3]), "text.symbol: symbol, words, symbol, words");
+        ctx.Expect((parts[0].Foreground as SolidColorBrush)?.Color != (parts[1].Foreground as SolidColorBrush)?.Color, "text.symbol: a symbol has its own color");
+        ctx.Expect(parts[2].FontWeight.Weight == 400, "text.symbol: a bold symbol isn't smeared");
+        ctx.Expect(parts[0].FontSize == marked.FontSize, $"text.symbol: a symbol goes with its text's size ({parts[0].FontSize:F1} beside {marked.FontSize:F1})");
+        ctx.Expect(Spoken(marked) == "Marked, then  deleted", $"text.symbol: only the words are read out ('{Spoken(marked)}')");
+        var large = Ending(" Large")!;
+        ctx.Expect(Runs(large)[0].FontSize == large.FontSize && large.FontSize > marked.FontSize * 1.5, "text.symbol: it grows with the font");
+        ctx.Expect(ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Add item") is not null, "text.symbol: a button is named by its words");
+        ctx.Expect(Spoken(Ending("One symbol")!) == "One symbol", "text.symbol: read out before the switch");
+
         // The same words, in one style and back.
         ctx.Expect(Runs(Block("Same words")!).Count == 2, "text.runs: two parts at first");
         await ctx.InvokeButtonAsync("Switch");
         await Task.Delay(200);
         var same = Block("Same words")!;
         ctx.Expect(same.Text == "Same words" && Runs(same).All(r => r.FontWeight.Weight == same.FontWeight.Weight), $"text.runs: the style goes when its part does ('{same.Text}')");
+        var without = Ending("No symbol");
+        ctx.Expect(without is not null && Spoken(without) == "No symbol", "text.symbol: its name goes when it does");
         await ctx.InvokeButtonAsync("Switch");
         await Task.Delay(200);
         same = Block("Same words")!;

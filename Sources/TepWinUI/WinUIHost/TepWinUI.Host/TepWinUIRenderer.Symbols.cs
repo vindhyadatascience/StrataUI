@@ -33,17 +33,14 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private static void SetSymbol(FontIcon icon, string? fluentIcon, string? segoeGlyph)
     {
-        if (HasFluentSystemIcons && fluentIcon is { Length: > 2 } && fluentIcon[1] == ':')
-        {
-            icon.FontFamily = fluentIcon[0] == 'f' ? FluentFilled : FluentRegular;
-            icon.Glyph = fluentIcon[2..];
-        }
-        else
-        {
-            icon.FontFamily = SegoeIcons;
-            icon.Glyph = string.IsNullOrEmpty(segoeGlyph) ? "\uE946" : segoeGlyph;
-        }
+        (icon.FontFamily, icon.Glyph) = SymbolGlyph(fluentIcon, segoeGlyph);
     }
+
+    /// <summary>The font and the character in it that draw a symbol.</summary>
+    private static (FontFamily Font, string Glyph) SymbolGlyph(string? fluentIcon, string? segoeGlyph) =>
+        HasFluentSystemIcons && fluentIcon is { Length: > 2 } && fluentIcon[1] == ':'
+            ? (fluentIcon[0] == 'f' ? FluentFilled : FluentRegular, fluentIcon[2..])
+            : (SegoeIcons, string.IsNullOrEmpty(segoeGlyph) ? "\uE946" : segoeGlyph);
 
     private static FontIcon SymbolIcon(string? fluentIcon, string? segoeGlyph)
     {

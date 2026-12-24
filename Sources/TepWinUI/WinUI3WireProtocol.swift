@@ -40,6 +40,9 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let tracking: Double?
     public let baselineOffset: Double?
     public let link: String?
+    /// A symbol shown in place of `text`, as `fluentIcon` and `fluentGlyph` of a widget.
+    public let fluentIcon: String?
+    public let fluentGlyph: String?
 
     public init(_ run: TextRun) {
         text = run.text
@@ -56,6 +59,12 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
         tracking = run.tracking
         baselineOffset = run.baselineOffset
         link = run.link
+        if case .systemSymbol(let name)? = run.image {
+            let symbol = SemanticSymbol.lookup(name)
+            (fluentIcon, fluentGlyph) = (symbol.fluentIconSpec, symbol.fluentGlyph)
+        } else {
+            (fluentIcon, fluentGlyph) = (nil, nil)
+        }
     }
 }
 

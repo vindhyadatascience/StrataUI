@@ -2458,6 +2458,11 @@ public struct TepStyledTextDemoView: View {
             Text("Read [the guide](https://example.com/guide) **first**.")
             Text("Opened \(opened)")
             isPlain ? Text("Same words") : Text("Same ") + Text("words").bold()
+            (Text(Image(systemName: "star.fill")).foregroundColor(.orange) + Text(" Marked, then ")
+                + Text(Image(systemName: "trash")).bold() + Text(" deleted"))
+            isPlain ? Text("No symbol") : Text(Image(systemName: "star")) + Text(" One symbol")
+            (Text(Image(systemName: "folder")) + Text(" Large")).font(.largeTitle)
+            Button { } label: { Text(Image(systemName: "plus")) + Text(" Add item") }
             Button("Switch") { isPlain.toggle() }
         }
         .padding(16)

@@ -486,6 +486,28 @@ public sealed class TepWinUIStoreTests
     }
 
     [Fact]
+    public void TextRuns_WithASymbol_AreReadOutWithoutItsStandIn()
+    {
+        var store = new TepWinUIStore();
+        store.ApplyMutationBatchJson("""
+        { "mutations": [
+          { "op": "create", "handle": 1, "widget": { "kind": "text", "text": "\u2022 Saved", "textRuns": [
+            { "text": "\u2022", "fluentIcon": "f:S", "fluentGlyph": "G" }, { "text": " Saved" } ] } },
+          { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "\u2022", "textRuns": [
+            { "text": "\u2022", "fluentGlyph": "G" } ] } },
+          { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "\u2022 plain", "textRuns": [ { "text": "\u2022 " }, { "text": "plain" } ] } }
+        ] }
+        """);
+
+        var runs = store.Nodes[1].TextRuns!;
+        Assert.Equal(("f:S", "G", true), (runs[0].FluentIcon, runs[0].FluentGlyph, runs[0].IsSymbol));
+        Assert.False(runs[1].IsSymbol);
+        Assert.Equal("Saved", store.Nodes[1].SpokenText);
+        Assert.Equal("\u2022", store.Nodes[2].SpokenText);
+        Assert.Equal("\u2022 plain", store.Nodes[3].SpokenText);
+    }
+
+    [Fact]
     public void TextRuns_KeepTheirOrderAndStyles_AndAreAbsentForOneStyle()
     {
         var store = new TepWinUIStore();
