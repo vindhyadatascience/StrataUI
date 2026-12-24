@@ -38,7 +38,8 @@ public sealed partial class TepWinUIRenderer
         return false;
     }
 
-    private static bool CanDecorateNatively(UIElement element) => element is StackPanel or Grid or Control or Border;
+    // A TepModifiedViewPanel lays out by itself, without the padding that a Grid would have inside its background.
+    private static bool CanDecorateNatively(UIElement element) => element is StackPanel or Grid and not TepModifiedViewPanel or Control or Border;
 
     /// <summary>
     /// A text, image or icon in a fixed .frame is laid out through a wrapper Border the frame's
