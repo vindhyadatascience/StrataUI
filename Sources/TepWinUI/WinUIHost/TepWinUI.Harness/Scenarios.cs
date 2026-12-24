@@ -104,6 +104,9 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_windowtoolbar_session();
 
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_files_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", tepui_demo_create_winui_session, CheckDemoAsync),
@@ -142,6 +145,7 @@ public static class Scenarios
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
+        ["files"] = new Scenario("files", tepui_demo_create_winui_files_session, CheckFilesAsync),
     };
 
     public static Scenario Get(string name) =>
@@ -2329,6 +2333,50 @@ public static class Scenarios
             ctx.Expect(ctx.HasText("Other page") && !ctx.HasText("Own") && ctx.HasText("First"), "toolbar.page: the page's item should go with its page");
             await ctx.InvokeButtonAsync("First");
             await Task.Delay(300);
+        }
+    }
+
+    private static async Task CheckFilesAsync(HarnessContext ctx)
+    {
+        var folder = Directory.CreateTempSubdirectory("tepui-files-").FullName;
+        string one = Path.Combine(folder, "One.txt"), two = Path.Combine(folder, "Two.txt"), saved = Path.Combine(folder, "Saved");
+        File.WriteAllText(one, "first text");
+        File.WriteAllText(two, "second text");
+        try
+        {
+            // files.open: with the app's own words, over its window.
+            var dialog = await OpenAsync("Open one");
+            ctx.Expect(dialog.Title == "Pick a note", $"files.open: the message should be the title, not '{dialog.Title}'");
+            ctx.Expect(dialog.AcceptLabel.Replace("&", "") == "Use it", $"files.open: the button should say 'Use it', not '{dialog.AcceptLabel}'");
+            await dialog.AcceptAsync(one);
+            await ctx.ExpectSoonAsync("Read first text", "files.open: the app should read the chosen file");
+
+            // files.cancel: closing the dialog changes nothing, and it opens again.
+            dialog = await OpenAsync("Open one");
+            await dialog.CancelAsync();
+            await Task.Delay(300);
+            ctx.Expect(ctx.HasText("Read first text"), "files.cancel: nothing should change");
+
+            dialog = await OpenAsync("Open many");
+            await dialog.AcceptAsync($"\"{one}\" \"{two}\"");
+            await ctx.ExpectSoonAsync("Chose One.txt and Two.txt", "files.many: both files should arrive");
+
+            // files.save: a name Windows accepts, and the type's extension.
+            dialog = await OpenAsync("Save");
+            ctx.Expect(dialog.FileName.StartsWith("A- note", StringComparison.Ordinal), $"files.save: the suggested name should be 'A- note', not '{dialog.FileName}'");
+            await dialog.AcceptAsync(saved);
+            await ctx.ExpectSoonAsync("Saved Saved.txt", "files.save: the app should learn the name");
+            ctx.Expect(File.Exists(saved + ".txt") && File.ReadAllText(saved + ".txt") == "Saved text", "files.save: the file should hold the text");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        async Task<SystemFileDialog> OpenAsync(string button)
+        {
+            await ctx.InvokeButtonAsync(button);
+            return await SystemFileDialog.WaitAsync(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window));
         }
     }
 

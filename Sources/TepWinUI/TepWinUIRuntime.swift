@@ -15,10 +15,11 @@ public final class TepWinUISessionRegistry {
         public let id: UInt64
         public let backend: WinUI3Backend
         public let reconciler: Reconciler
+        var fileDialogs: WinUIFileDialogs?
     }
 
     public struct AuxiliaryWindowCommand: Encodable, Sendable {
-        public let action: String // "open", "dismiss", "openURL", or "copyClipboard"
+        public let action: String // "open", "dismiss", "openURL", "copyClipboard", or "chooseFiles"
         public let id: String
         public let title: String?
         public let kind: String?
@@ -27,6 +28,7 @@ public final class TepWinUISessionRegistry {
         public let height: Double?
         public let url: String?
         public let clipboardText: String?
+        public let files: WireWindowsFileRequest?
 
         public init(
             action: String,
@@ -37,7 +39,8 @@ public final class TepWinUISessionRegistry {
             width: Double? = nil,
             height: Double? = nil,
             url: String? = nil,
-            clipboardText: String? = nil
+            clipboardText: String? = nil,
+            files: WireWindowsFileRequest? = nil
         ) {
             self.action = action
             self.id = id
@@ -48,6 +51,7 @@ public final class TepWinUISessionRegistry {
             self.height = height
             self.url = url
             self.clipboardText = clipboardText
+            self.files = files
         }
     }
 
@@ -81,8 +85,8 @@ public final class TepWinUISessionRegistry {
     private init() {}
 
     /// Installs `TepPlatformWindowManager`, `TepPlatformURLOpener`, and clipboard host command hooks
-    /// so SwiftUI `openWindow(id:)`, `Settings`, `dismissWindow(id:)`, `Link`/`openURL`, and
-    /// clipboard writes bridge natively into the WinUI 3 host.
+    /// so SwiftUI `openWindow(id:)`, `Settings`, `dismissWindow(id:)`, `Link`/`openURL`, clipboard
+    /// writes, and file dialogs bridge natively into the WinUI 3 host.
     public func installMultiWindowHooks() {
         hostCommandsEnabled = true
         TepPlatformURLOpener.handler = { [weak self] url in
@@ -166,6 +170,7 @@ public final class TepWinUISessionRegistry {
         let id = nextID
         nextID += 1
         var env = environment
+        var fileDialogs: WinUIFileDialogs?
         if hostCommandsEnabled {
             env.openURL = OpenURLAction { [weak self] url in
                 self?.enqueueOpenURL(url)
@@ -173,10 +178,20 @@ public final class TepWinUISessionRegistry {
             }
             env.clipboard = WinUIBridgedClipboard(registry: self)
         }
+        if env.fileDialogHandler == nil {
+            // The first window's session comes before its host asks for commands.
+            fileDialogs = WinUIFileDialogs { [weak self] request in
+                guard let self, self.hostCommandsEnabled else { return false }
+                self.pendingWindowCommands.append(AuxiliaryWindowCommand(action: "chooseFiles", sessionID: id, files: request))
+                self.wakeHosts() // Asked for outside of any event, such as from a task.
+                return true
+            }
+            env.fileDialogHandler = fileDialogs
+        }
         let backend = WinUI3Backend()
         let reconciler = Reconciler(backend: backend, environment: env)
         reconciler.mount(rootView())
-        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler)
+        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs)
         return id
     }
 
@@ -237,6 +252,13 @@ public final class TepWinUISessionRegistry {
     /// told to collect what the handlers changed.
     public func deliverOpenURL(_ url: URL) {
         TepPlatformIncomingURLCenter.shared.deliver(url)
+        wakeHosts()
+    }
+
+    /// The host's answer to a `chooseFiles` command. The windows collect what the app did with it.
+    public func answerFiles(json: String) {
+        guard let answer = try? JSONDecoder().decode(WireWindowsFileAnswer.self, from: Data(json.utf8)) else { return }
+        for session in sessions.values where session.fileDialogs?.answer(answer) == true { break }
         wakeHosts()
     }
 
@@ -389,6 +411,14 @@ public func tepui_winui_deliver_open_url(_ url: UnsafePointer<CChar>?) {
     guard let url = url.flatMap({ URL(string: String(cString: $0)) }) else { return }
     _ = TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.deliverOpenURL(url)
+    }
+}
+
+@_cdecl("tepui_winui_answer_files")
+public func tepui_winui_answer_files(_ answerJSON: UnsafePointer<CChar>?) {
+    guard let json = answerJSON.map({ String(cString: $0) }) else { return }
+    _ = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.answerFiles(json: json)
     }
 }
 

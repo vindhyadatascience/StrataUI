@@ -645,6 +645,66 @@ struct WindowAndSplitViewShimTests {
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON() == nil)
     }
 
+    @Test("A file dialog asks the WinUI host and gives its answer to the view that asked")
+    func winUIFileDialogs() throws {
+        defer {
+            TepPlatformWindowManager.shared.reset()
+            TepPlatformWindowBridge.shared.reset()
+            TepPlatformURLOpener.handler = nil
+        }
+        final class Asker { var dialogs: (any FileDialogHandler)? }
+        struct AskingView: View {
+            let asker: Asker
+            @Environment(\.fileDialogHandler) var dialogs
+            var body: some View {
+                asker.dialogs = dialogs
+                return Text("Files")
+            }
+        }
+        struct Command: Decodable {
+            let action: String
+            let sessionID: UInt64
+            let files: WireWindowsFileRequest
+        }
+        let registry = TepWinUISessionRegistry.shared
+        registry.installMultiWindowHooks()
+        let askers = [Asker(), Asker()]
+        let sessions = askers.map { asker in registry.createSession { AskingView(asker: asker) } }
+        defer { sessions.forEach { registry.destroySession(id: $0) } }
+
+        func ask(_ index: Int, _ request: FileDialogRequest, _ done: @escaping @MainActor (Result<[URL], any Error>) -> Void) throws -> WireWindowsFileRequest {
+            try #require(askers[index].dialogs).present(request, completion: done)
+            let command = try JSONDecoder().decode(Command.self, from: Data(#require(registry.popWindowCommandJSON()).utf8))
+            #expect(command.action == "chooseFiles" && command.sessionID == sessions[index])
+            return command.files
+        }
+
+        // Two windows ask at once; each hears of its own.
+        var first: Result<[URL], any Error>?, second: Result<[URL], any Error>?
+        var request = FileDialogRequest(mode: .open, allowedContentTypes: [.image], allowsMultipleSelection: true)
+        request.message = "Pick some"
+        let photos = try ask(0, request) { first = $0 }
+        #expect(photos.kind == .open && photos.mimeTypes == ["image/*"] && photos.allowsMultiple && photos.message == "Pick some")
+        let folder = try ask(1, FileDialogRequest(mode: .open, allowedContentTypes: [.folder])) { second = $0 }
+        #expect(folder.kind == .folder && folder.suffixes.isEmpty)
+        registry.answerFiles(json: #"{"id":\#(folder.id),"paths":[],"error":null}"#)
+        #expect(throws: FileDialogError.cancelled) { try second?.get() }
+        #expect(first == nil)
+        registry.answerFiles(json: #"{"id":\#(photos.id),"paths":["/tmp/a.png","/tmp/b.png"]}"#)
+        #expect(try first?.get().map(\.lastPathComponent) == ["a.png", "b.png"])
+
+        let save = try ask(0, FileDialogRequest(mode: .save, allowedContentTypes: [.json], defaultFilename: "Data")) { first = $0 }
+        #expect(save.kind == .save && save.suffixes == ["json"] && save.name == "Data")
+        registry.answerFiles(json: #"{"id":\#(save.id),"paths":[],"error":"No space"}"#)
+        #expect(throws: CocoaError.self) { try first?.get() }
+
+        // One dialog can't show both.
+        second = nil
+        try #require(askers[1].dialogs).present(FileDialogRequest(mode: .open, allowedContentTypes: [.folder, .json])) { second = $0 }
+        #expect(throws: CocoaError.self) { try second?.get() }
+        #expect(registry.popWindowCommandJSON() == nil)
+    }
+
     struct NamespaceAndVisualEffectView: View {
         @Namespace private var heroNS
         @State var tick = 0

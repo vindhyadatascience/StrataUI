@@ -449,6 +449,13 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
         if (!condition) failures.Add(message);
     }
 
+    /// <summary>For what follows an answer from outside the window.</summary>
+    public async Task ExpectSoonAsync(string text, string message)
+    {
+        for (var i = 0; i < 50 && !HasText(text); i++) await Task.Delay(100);
+        Expect(HasText(text), $"{message} (no '{text}')");
+    }
+
     public void ExpectText(string text) => Expect(HasText(text), $"expected visible text '{text}'");
 
     /// <summary>Clicks a button the way an assistive technology would (UI Automation Invoke).</summary>

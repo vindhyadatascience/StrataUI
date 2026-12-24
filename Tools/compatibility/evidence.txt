@@ -31,7 +31,6 @@ gtk works documents.windows
 gap winui shows one document at a time (strata-ogi)
 gap android shows one document at a time (strata-ogi)
 gap winui closing the window doesn't ask to save (strata-ogi)
-gap winui can't open or save, for lack of file dialogs (strata-33m)
 shared works Android: files are asked for
 gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
@@ -458,8 +457,11 @@ gap winui .buttonStyle(.borderedProminent) changes nothing for menus
 [.fileImporter / .fileExporter]
 shared works .fileImporter and .fileExporter invoke
 shared works An importer can take several files
+shared works A file dialog asks the WinUI host
 gtk works test: GTK4: a file dialog offers the allowed types
-gap winui always fails, for lack of file dialogs (strata-33m)
+winui works files: files.open: the app should read the chosen file
+winui works files: files.many: both files should arrive
+winui works files: files.save: the file should hold the text
 android works device: fileExporter saves through the system's dialog
 android works device: fileImporter reads what the person chose
 android works test: filesAreOpenedSavedAndWrittenBack

@@ -2777,6 +2777,67 @@ public func tepui_demo_create_winui_longtitle_session() -> UInt64 {
     } ?? 0
 }
 
+/// Opens and saves text files with the system's dialogs.
+public struct TepFilesDemoView: View {
+    private struct Note: FileDocument {
+        static let readableContentTypes = [UTType.plainText]
+        var text: String
+
+        init(text: String) { self.text = text }
+        init(configuration: ReadConfiguration) throws {
+            text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self)
+        }
+        func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+            FileWrapper(regularFileWithContents: Data(text.utf8))
+        }
+    }
+
+    @State private var opensOne = false
+    @State private var opensMany = false
+    @State private var saves = false
+    @State private var status = "Nothing chosen"
+
+    public init() {}
+
+    public var body: some View {
+        VStack {
+            Button("Open one") { opensOne = true }
+                .fileImporter(isPresented: $opensOne, allowedContentTypes: [.plainText]) { result in
+                    status = switch result {
+                    case .success(let url): "Read " + ((try? String(contentsOf: url, encoding: .utf8)) ?? "nothing")
+                    case .failure(let error): "Failed: \(error)"
+                    }
+                }
+                .fileDialogMessage("Pick a note")
+                .fileDialogConfirmationLabel("Use it")
+            Button("Open many") { opensMany = true }
+                .fileImporter(isPresented: $opensMany, allowedContentTypes: [.plainText], allowsMultipleSelection: true) { result in
+                    status = switch result {
+                    case .success(let urls): "Chose " + urls.map(\.lastPathComponent).sorted().joined(separator: " and ")
+                    case .failure(let error): "Failed: \(error)"
+                    }
+                }
+            Button("Save") { saves = true }
+                .fileExporter(isPresented: $saves, document: Note(text: "Saved text"), contentType: .plainText, defaultFilename: "A: note") { result in
+                    status = switch result {
+                    case .success(let url): "Saved \(url.lastPathComponent)"
+                    case .failure(let error): "Failed: \(error)"
+                    }
+                }
+            Text(status)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_files_session")
+public func tepui_demo_create_winui_files_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepFilesDemoView()
+        }
+    } ?? 0
+}
+
 /// Modifiers that come and go on views that stay, disabled controls, shortcuts, and an editor.
 public struct TepModifierChangesDemoView: View {
     @State private var on = false

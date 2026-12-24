@@ -13,7 +13,8 @@ public sealed record TepWinUIHostCommand(
     [property: JsonPropertyName("width")] double? Width = null,
     [property: JsonPropertyName("height")] double? Height = null,
     [property: JsonPropertyName("url")] string? Url = null,
-    [property: JsonPropertyName("clipboardText")] string? ClipboardText = null
+    [property: JsonPropertyName("clipboardText")] string? ClipboardText = null,
+    [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null
 );
 
 public interface ITepWinUIEventSink
@@ -77,7 +78,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     private static nint _preloadedHandle;
     private static bool _resolverInstalled;
 
-    /// <summary>Raised on the UI thread when Swift emits a host command (open/dismiss window, openURL, copyClipboard).</summary>
+    /// <summary>Raised on the UI thread when Swift emits a host command (open/dismiss window, openURL, copyClipboard, chooseFiles).</summary>
     public event Action<TepWinUIHostCommand>? HostCommandReceived;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -178,6 +179,12 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
             // An older Swift library cannot take links.
         }
     }
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_answer_files([MarshalAs(UnmanagedType.LPUTF8Str)] string answerJson);
+
+    /// <summary>Tells the app what the person chose for a <c>chooseFiles</c> command. Call it on the UI thread.</summary>
+    public static void AnswerFiles(TepWinUIFileAnswer answer) => tepui_winui_answer_files(JsonSerializer.Serialize(answer));
 
     /// <summary>
     /// The app's accent (its AccentColor color set) as #AARRGGBB for the light and dark themes,
@@ -286,7 +293,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         }
     }
 
-    /// <summary>Drains queued Swift host commands (open/dismiss window, openURL, copyClipboard).</summary>
+    /// <summary>Drains queued Swift host commands (open/dismiss window, openURL, copyClipboard, chooseFiles).</summary>
     public void DrainHostCommands()
     {
         if (_disposed || HostCommandReceived is null) return;

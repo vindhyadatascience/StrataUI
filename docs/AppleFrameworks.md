@@ -233,7 +233,7 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 
 | UIKit or AppKit | Instead |
 | --- | --- |
-| `UIDocumentPickerViewController`, `NSOpenPanel`, `NSSavePanel` | `.fileImporter`, `.fileExporter` (not on Windows yet) |
+| `UIDocumentPickerViewController`, `NSOpenPanel`, `NSSavePanel` | `.fileImporter`, `.fileExporter` |
 | `UIActivityViewController`, `NSSharingServicePicker` | `ShareLink` |
 | `UIImagePickerController` | `PhotosPicker` |
 | `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
