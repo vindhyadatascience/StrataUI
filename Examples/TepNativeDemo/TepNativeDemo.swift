@@ -549,7 +549,10 @@ public struct TepPresentationDemoView: View {
             Button("Show Options") { showOptions = true }
                 .sheet(isPresented: $showOptions) { TepPresentationOptions(title: "Fitted") }
             Button("Show Untitled") { showUntitled = true }
-                .sheet(isPresented: $showUntitled) { TepPresentationOptions(title: "") }
+                .sheet(isPresented: $showUntitled) {
+                    TepPresentationOptions(title: "")
+                        .safeAreaInset(edge: .bottom) { Text("Below the page") }
+                }
 
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
