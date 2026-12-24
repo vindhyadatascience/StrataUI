@@ -1309,6 +1309,9 @@ public static class Scenarios
             opener?.Expand();
             await Task.Delay(500);
             ctx.Expect(opener?.ExpandCollapseState == Microsoft.UI.Xaml.Automation.ExpandCollapseState.Expanded, $"commands.open: {menu.Title} should open");
+            // Changing the View menu's toggle above has built that menu again.
+            var shown = ctx.AllIncludingPopups().OfType<MenuFlyoutItemBase>().Count();
+            ctx.Expect(shown == menu.Items.Count, $"commands.open: {menu.Title} should show its {menu.Items.Count} items, not {shown}");
             opener?.Collapse();
             await Task.Delay(200);
         }
