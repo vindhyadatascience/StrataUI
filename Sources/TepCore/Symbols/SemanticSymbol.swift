@@ -425,7 +425,7 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("minus.square",                         nil       , "list-remove-symbolic", "indeterminate_check_box", fluent: 0x0EBD9, filled: 0x0EBD3),
         entry("circle.lefthalf.filled",               nil       , "weather-clear-night-symbolic", "contrast", fluent: 0x0E452, filled: 0x0E45E),
         entry("rectangle.split.1x2",                  nil       , "view-dual-symbolic", "view_stream", fluent: 0xF04A8, filled: 0xF0509),
-        entry("square.grid.3x3",                      nil       , "view-app-grid-symbolic", "apps", fluent: 0x0F462, filled: 0x0F466),
+        entry("square.grid.3x3",                      nil       , "view-app-grid-symbolic", "apps", fluent: 0x0E6C4, filled: 0x0E6D1),
         entry("rectangle.grid.1x2",                   nil       , "view-list-symbolic", "view_agenda", fluent: 0xF04A8, filled: 0xF0509),
         entry("rectangle.3.group",                    nil       , "view-paged-symbolic", "workspaces", fluent: 0x0F122, filled: 0x0F122),
         entry("uiwindow.split.2x1",                   nil       , "window-new-symbolic", "splitscreen", fluent: 0x0F8B8, filled: 0x0F8D0),
