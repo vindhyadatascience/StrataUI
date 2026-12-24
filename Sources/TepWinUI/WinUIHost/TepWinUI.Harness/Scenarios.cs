@@ -1030,7 +1030,7 @@ public static class Scenarios
             .Select(c => (canvas: c, visual: Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(c) as Microsoft.UI.Composition.SpriteVisual))
             .Where(s => s.visual is { IsVisible: true, Shadow: Microsoft.UI.Composition.DropShadow })
             .Select(s => (s.canvas, s.visual, shadow: (Microsoft.UI.Composition.DropShadow)s.visual!.Shadow)).ToList();
-        ctx.Expect(shadows.Count == 3, $"decor.shadow: three views have .shadow (found {shadows.Count} shadows)");
+        ctx.Expect(shadows.Count == 4, $"decor.shadow: four views have .shadow (found {shadows.Count} shadows)");
         if (ctx.TextBlockWith("Raised") is { } raised && FindAncestor<Border>(raised, b => b.Background is not null) is { } raisedCard)
         {
             var host = VisualTreeHelper.GetParent(raisedCard) as Grid;
@@ -1063,6 +1063,19 @@ public static class Scenarios
             ctx.Expect(shadows.Any(x => x.shadow.Mask is Microsoft.UI.Composition.CompositionBrush && x.shadow.Offset.X == 2 && x.visual.Size.X == (float)glow.ActualWidth),
                 "decor.shadow: the text's shadow follows the text, offset 2pt");
         }
+        if (ctx.TepElements().OfType<FrameworkElement>().FirstOrDefault(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == "Pair") is { } pair)
+        {
+            // Two circles of 20pt, 20pt apart, with a shadow 5pt to the right.
+            using var mouse = ctx.TakeMouse();
+            if (mouse is null) { ctx.Expect(false, "decor.shadow: the harness window is not in the foreground, so its colors were not read"); return; }
+            var end = pair.TransformToVisual(ctx.Root).TransformPoint(new Windows.Foundation.Point(pair.ActualWidth, pair.ActualHeight / 2));
+            Task<Windows.UI.Color> ColorAt(double x) => mouse.ColorAtAsync(new Windows.Foundation.Point(end.X + x, end.Y));
+            var (between, beside, around) = (await ColorAt(-30), await ColorAt(2.5), await ColorAt(12));
+            ctx.Expect(beside.R > 180 && beside.G < 100, $"decor.shadow: a group's views should cast its shadow (#{beside.R:X2}{beside.G:X2}{beside.B:X2} beside the last one)");
+            ctx.Expect(Math.Abs(between.R - around.R) < 8 && Math.Abs(between.G - around.G) < 8,
+                $"decor.shadow: but not the space between them (#{between.R:X2}{between.G:X2}{between.B:X2} there, #{around.R:X2}{around.G:X2}{around.B:X2} around)");
+        }
+        else ctx.Expect(false, "decor.shadow: the pair of circles is missing");
         await ctx.CaptureAsync("decor");
     }
 

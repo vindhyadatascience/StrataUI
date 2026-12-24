@@ -1228,6 +1228,12 @@ public struct TepDecorationDemoView: View {
                     .shadow(radius: 4)
                 Text("Glow")
                     .shadow(color: .red, radius: 1, x: 2, y: 2)
+                HStack(spacing: 20) {
+                    Circle().fill(Color.blue).frame(width: 20, height: 20)
+                    Circle().fill(Color.blue).frame(width: 20, height: 20)
+                }
+                .accessibilityLabel("Pair")
+                .shadow(color: .red, radius: 1, x: 5)
             }
             .padding(8)
         }
