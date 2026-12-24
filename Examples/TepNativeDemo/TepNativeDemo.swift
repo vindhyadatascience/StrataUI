@@ -3108,6 +3108,62 @@ public func tepui_demo_create_winui_aspectratio_session() -> UInt64 {
 }
 
 /// Spacers beside views that take all the space they are offered.
+/// Goes to the next row where the width ends.
+private struct TepWrappingLayout: Layout {
+    private func places(_ width: CGFloat, _ subviews: Subviews) -> (points: [CGPoint], height: CGFloat) {
+        var points: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { (x, y, row) = (0, y + row + 4, 0) }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + 6
+            row = max(row, size.height)
+        }
+        return (points, y + row)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = proposal.width ?? 200
+        return CGSize(width: width, height: places(width, subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        for (subview, point) in zip(subviews, places(bounds.width, subviews).points) {
+            subview.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+}
+
+/// Texts with a background that move, turn and fade as a whole (`styles.background.moves`).
+public struct TepMovedDemoView: View {
+    @State private var isPlain = true
+
+    public init() {}
+
+    private func label(_ text: String) -> some View {
+        Text(text).lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 1)
+            .background(Color.orange.opacity(0.4)).clipShape(Capsule())
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TepWrappingLayout {
+                label("A first label that is long")
+                label("The second label")
+                label("Third")
+            }
+            .frame(width: 240)
+            label("Moved").offset(x: 60, y: 10)
+            label("Grown").scaleEffect(2)
+            label("Faded").opacity(0.4)
+            Text("Later").border(Color.green, width: isPlain ? 0 : 1).offset(x: isPlain ? 0 : 80).opacity(isPlain ? 1 : 0.5)
+            Button("Change") { isPlain.toggle() }
+        }
+        .padding(40)
+    }
+}
+
 public struct TepSpacerPriorityDemoView: View {
     @State private var name = ""
 
@@ -3162,6 +3218,15 @@ public struct TepSpacerPriorityDemoView: View {
         }
         .padding()
     }
+}
+
+@_cdecl("tepui_demo_create_winui_moved_session")
+public func tepui_demo_create_winui_moved_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepMovedDemoView()
+        }
+    } ?? 0
 }
 
 @_cdecl("tepui_demo_create_winui_spacerpriority_session")

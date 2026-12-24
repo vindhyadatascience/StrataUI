@@ -1475,10 +1475,12 @@ public sealed partial class TepWinUIRenderer
         _isApplyingProperties = true;
         try
         {
-            PrepareAnimatedChange(node, element);
-            element.Opacity = node.Opacity;
+            // What a wrapper draws, such as the background of a text, fades and moves with the view.
+            var whole = _elements.TryGetValue(node.Handle, out var outermost) ? outermost : element;
+            PrepareAnimatedChange(node, whole);
+            whole.Opacity = node.Opacity;
             // A view at opacity 0 takes no clicks either, as in SwiftUI: they reach what is behind it.
-            SetOptional(element, UIElement.IsHitTestVisibleProperty, node.LazyRows is null && node.AllowsHitTesting && node.Opacity > 0 ? null : false);
+            SetOptional(whole, UIElement.IsHitTestVisibleProperty, node.LazyRows is null && node.AllowsHitTesting && node.Opacity > 0 ? null : false);
             if (node.LazyRows is { } lazyRows) SyncLazyRowsPlaceholder(node.Handle, lazyRows, (FrameworkElement)element);
             if (node.Kind == "groupBox" && element is Grid groupBoxHost) SyncGroupBoxTitle(groupBoxHost, node);
             if (node.Kind == "section" && element is StackPanel sectionPanel) SyncSectionHeader(sectionPanel, node);
@@ -1516,7 +1518,7 @@ public sealed partial class TepWinUIRenderer
                 }
                 if (node.BlurRadius is double blur && blur > 0.01)
                 {
-                    fe.Opacity = Math.Min(fe.Opacity, Math.Clamp(1.0 - blur * 0.02, 0.35, 0.92));
+                    whole.Opacity = Math.Min(whole.Opacity, Math.Clamp(1.0 - blur * 0.02, 0.35, 0.92));
                 }
                 if (node.Kind == "navigationSplitView" && element is NavigationView splitNav)
                 {
@@ -1540,8 +1542,8 @@ public sealed partial class TepWinUIRenderer
                     }
                 }
                 var transformed = node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null;
-                SetOptional(fe, UIElement.RenderTransformOriginProperty, transformed ? new Point(node.AnchorX ?? 0.5, node.AnchorY ?? 0.5) : null);
-                SetOptional(fe, UIElement.RenderTransformProperty, !transformed ? null : new CompositeTransform
+                SetOptional(whole, UIElement.RenderTransformOriginProperty, transformed ? new Point(node.AnchorX ?? 0.5, node.AnchorY ?? 0.5) : null);
+                SetOptional(whole, UIElement.RenderTransformProperty, !transformed ? null : new CompositeTransform
                 {
                     Rotation = node.RotationDegrees ?? 0,
                     ScaleX = node.ScaleX ?? 1,

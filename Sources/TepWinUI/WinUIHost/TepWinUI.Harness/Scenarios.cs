@@ -130,6 +130,9 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
 
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_moved_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", tepui_demo_create_winui_session, CheckDemoAsync),
@@ -175,6 +178,7 @@ public static class Scenarios
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
+        ["moved"] = new Scenario("moved", tepui_demo_create_winui_moved_session, CheckMovedAsync),
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
         ["files"] = new Scenario("files", tepui_demo_create_winui_files_session, CheckFilesAsync),
@@ -2885,6 +2889,42 @@ public static class Scenarios
         Sized("scroll", "unlimited height", 120, 60);
         Sized("scroll", "unlimited width", 80, 40);
         return Task.CompletedTask;
+    }
+
+    /// <summary>TepMovedDemoView: styles.background.moves.</summary>
+    private static async Task CheckMovedAsync(HarnessContext ctx)
+    {
+        // The border that draws a text's background.
+        Border? Back(string text) => ctx.TextBlockWith(text) is { } block ? VisualTreeHelper.GetParent(block) as Border : null;
+        double Shown(string text)
+        {
+            var opacity = 1.0;
+            for (DependencyObject? at = ctx.TextBlockWith(text); at is UIElement element; at = VisualTreeHelper.GetParent(at)) opacity *= element.Opacity;
+            return opacity;
+        }
+        void Around(string text)
+        {
+            var inner = ctx.BoundsOfText(text) ?? default;
+            var outer = Back(text) is { } back ? ctx.BoundsOf(back) : default;
+            ctx.Expect(inner.Width > 0 && outer.Left <= inner.Left + 0.5 && outer.Right >= inner.Right - 0.5 && outer.Top <= inner.Top + 0.5 && outer.Bottom >= inner.Bottom - 0.5,
+                $"styles.background.moves: the background of '{text}' should be around it ({outer} around {inner})");
+        }
+
+        await Task.Delay(500);
+        foreach (var text in new[] { "A first label that is long", "The second label", "Third", "Moved", "Grown", "Faded" }) Around(text);
+        var first = ctx.BoundsOfText("A first label that is long") ?? default;
+        var second = ctx.BoundsOfText("The second label") ?? default;
+        ctx.Expect(second.Top >= first.Bottom && Math.Abs(second.Left - first.Left) <= 1, $"styles.background.moves: the second label should be on a row of its own ({second} below {first})");
+        ctx.Expect(Math.Abs((ctx.BoundsOfText("Moved") ?? default).Left - first.Left - 60) <= 1, "styles.background.moves: .offset should move the text once");
+        ctx.Expect(Back("Faded") is { } faded && Math.Abs(faded.Opacity - 0.4) < 0.01 && Math.Abs(Shown("Faded") - 0.4) < 0.01, "styles.background.moves: the background should fade with its text");
+        await ctx.CaptureAsync("moved");
+
+        // A border, and a move, that come later.
+        await ctx.InvokeButtonAsync("Change");
+        await Task.Delay(500);
+        Around("Later");
+        ctx.Expect(Math.Abs((ctx.BoundsOfText("Later") ?? default).Left - first.Left - 80 + 6) <= 1.5 && Math.Abs(Shown("Later") - 0.5) < 0.01,
+            $"styles.background.moves: a text that gets a border should move 80 and fade to half, once (at {(ctx.BoundsOfText("Later") ?? default).Left - first.Left:F0}, {Shown("Later"):F2})");
     }
 
     /// <summary>TepSpacerPriorityDemoView: layout.spacer.priority, sizes as measured on macOS.</summary>
