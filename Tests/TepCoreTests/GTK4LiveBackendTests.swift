@@ -6084,6 +6084,59 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("The tabs of a window show what the app says, and tell it what a person wants")
+    func windowTabs() async throws {
+        struct Editor: View {
+            @State private var notes = ["Alpha", "Beta", "Gamma"]
+            @State private var selected = "Alpha"
+            var body: some View {
+                VStack {
+                    Text("Shows \(selected)")
+                    Text("Order \(notes.joined(separator: " "))")
+                }
+                .windowTabs(
+                    (notes + ["Locked"]).map { WindowTab(id: $0, title: $0, isClosable: $0 != "Alpha") },
+                    selection: Binding(get: { selected }, set: { if $0 != "Locked" { selected = $0 } }),
+                    add: { notes.append("New"); selected = "New" },
+                    close: { note in
+                        notes.removeAll { $0 == note }
+                        if selected == note { selected = notes.last! }
+                    },
+                    move: { note, index in
+                        notes.removeAll { $0 == note }
+                        notes.insert(note, at: min(index, notes.count))
+                    }
+                )
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Editor())
+        let strip = try #require(backend.liveWidgets.first { $0.value.properties.windowTabs != nil }?.key)
+        await backend.withLiveTestWindow(width: 600, height: 300) {
+            @MainActor func after(_ action: GTK4AdwaitaBackend.WindowTabAction?) async -> String {
+                if let action { backend.emitWindowTabAction(action, for: strip) }
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                return backend.liveWindowTabs(of: strip)
+            }
+            @MainActor func shows(_ text: String) -> Bool { backend.liveWidgets.values.contains { $0.properties.text == text } }
+            #expect(await after(nil) == "[Alpha] Beta Gamma Locked +, 1 fixed")
+            #expect(await after(.choose(1)) == "Alpha [Beta] Gamma Locked +, 1 fixed" && shows("Shows Beta"))
+            #expect(await after(.choose(3)) == "Alpha [Beta] Gamma Locked +, 1 fixed", "the app won't have it")
+            #expect(await after(.move(1, to: 0)) == "[Beta] Alpha Gamma Locked +, 1 fixed" && shows("Order Beta Alpha Gamma"))
+            #expect(await after(.close(1)) == "[Beta] Alpha Gamma Locked +, 1 fixed", "it can't be closed")
+            #expect(await after(.close(0)) == "Alpha [Gamma] Locked +, 1 fixed" && shows("Shows Gamma"))
+            #expect(await after(.add) == "Alpha Gamma [New] Locked +, 1 fixed" && shows("Shows New"))
+            #expect(backend.liveSize(of: strip).width == 600)
+        }
+        reconciler.unmount()
+    }
+
     @Test("Two fingers that turn give an angle, also beyond half a turn")
     func rotationGesture() throws {
         final class Log: @unchecked Sendable { var values: [String] = [] }

@@ -206,6 +206,14 @@ struct LayoutAndCompletenessTests {
 
         reconciler.unmount()
         #expect(FocusedValuesStore.shared.values.activeDocumentTitle == nil)
+
+        // Views that go without being unmounted offer nothing either, nor do those that get their addresses.
+        for index in 0..<50 {
+            let dropped = Reconciler(backend: MockBackend())
+            dropped.mount(Text("Editor").focusedValue(\.activeDocumentTitle, "Dropped"))
+            if index.isMultiple(of: 2) { dropped.unmount() }
+        }
+        #expect(FocusedValuesStore.shared.values.activeDocumentTitle == nil)
     }
 
     @Test("OutlineGroup, MultiDatePicker, RenameButton, DocumentGroup & MenuBarExtra work end-to-end")

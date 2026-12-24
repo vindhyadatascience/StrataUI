@@ -903,6 +903,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     list > row.tepui-list-row.tepui-no-separator { border-bottom-color: transparent; }
     list.tepui-list > row.tepui-list-row.tepui-lazy-rows { padding: 0; min-height: 0; border: none; }
     .tepui-group-box { padding: 12px; }
+    .tepui-fixed-tab button { opacity: 0; }
     .tepui-focusable:focus:focus-visible { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: 1px; border-radius: 6px; }
     .tepui-no-focus-effect:focus-visible, .tepui-no-focus-effect *:focus-visible,
     .tepui-no-focus-effect:focus-within, .tepui-no-focus-effect *:focus-within { outline-color: transparent; }
@@ -1122,6 +1123,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var tableColumnSizeGroups: [WidgetHandle: [UnsafeMutableRawPointer]] = [:]
     private var tableRowTrailingSpacers: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var searchBarEntries: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var windowTabStrips: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var searchBarContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var toolbarTopBars: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var toolbarWindowTitles: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1345,6 +1347,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             tepui_popover_unparent(pop)
             programmaticallyClosingPresentations.remove(handle)
+        }
+        if let strip = windowTabStrips.removeValue(forKey: handle) {
+            tepui_tabs_silence(strip)
+            g_object_unref(strip)
         }
         let searchEntry = searchBarEntries.removeValue(forKey: handle)
         searchBarContentBoxes.removeValue(forKey: handle)
@@ -1806,6 +1812,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
             childPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
+        case .group where descriptor.properties.windowTabs != nil:
+            syncWindowTabs(of: parent, ptr: parentPtr)
+            for child in children {
+                guard let childPtr = nativePointers[child] else { continue }
+                gtk_widget_set_hexpand(childPtr, 1)
+                gtk_widget_set_vexpand(childPtr, 1)
+                tepui_widget_set_align(childPtr, expandsHorizontally(child) ? 0 : 2, expandsVertically(child) ? 0 : 2)
+            }
+            gtk_widget_set_hexpand(parentPtr, 1)
+            gtk_widget_set_vexpand(parentPtr, 1)
+            tepui_widget_set_align(parentPtr, 0, 0)
+            let strip: [UnsafeMutablePointer<GtkWidget>?] = [windowTabStrips[parent]]
+            (strip + childPtrs).withUnsafeBufferPointer { tepui_box_clear_and_append(parentPtr, $0.baseAddress, Int32($0.count)) }
         case .group:
             let boxPtr = tepui_geometry_clamp_get_box(parentPtr) ?? parentPtr
             let isGeometry = descriptor.properties.gestureKind == "geometry"
@@ -2225,6 +2244,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                     return 1
                 }, rawCtx)
+            } else if liveWidgets[handle]?.properties.windowTabs != nil {
+                // The button in the strip. What is below it isn't one.
             } else if kind == .group || kind == .tableRow || kind == .contextMenu {
                 let count = liveWidgets[handle]?.properties.gestureKind == "tap" ? liveWidgets[handle]?.properties.doubleValue : nil
                 tepui_widget_set_tap_count(ptr, Int32(count ?? 1))
@@ -3165,6 +3186,62 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_simulate_button_click(ptr)
         }
     }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    /// Has the strip show the tabs that the app says.
+    private func syncWindowTabs(of handle: WidgetHandle, ptr: UnsafeMutablePointer<GtkWidget>) {
+        guard let tabs = liveWidgets[handle]?.properties.windowTabs, let context = callbackContexts[handle] else { return }
+        let strip: UnsafeMutablePointer<GtkWidget>
+        if let existing = windowTabStrips[handle] {
+            strip = existing
+        } else {
+            guard let made = tepui_tabs_new(Unmanaged.passUnretained(context).toOpaque(), { raw, wish in
+                guard let raw, let wish = wish.map({ String(cString: $0) }) else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { box.backend?.handleWindowTabWish(wish, of: box.handle) }
+            }) else { return }
+            strip = tepui_ref_sink_widget(made)
+            windowTabStrips[handle] = strip
+        }
+        tepui_tabs_begin(strip)
+        for (index, tab) in tabs.tabs.enumerated() {
+            tepui_tabs_put(strip, Int32(index), tab.key, tab.title, tab.isClosable ? 1 : 0)
+        }
+        tepui_tabs_end(strip, tabs.selected, tabs.canAdd ? 1 : 0)
+    }
+
+    private func handleWindowTabWish(_ wish: String, of handle: WidgetHandle) {
+        if wish == "add" { handleNativeClick(handle) } else { textHandlers[handle]?(wish) }
+        // Not while GTK is still at it. If nothing came of the wish the strip goes back.
+        Task { @MainActor [weak self] in
+            guard let self, let ptr = nativePointers[handle] else { return }
+            syncWindowTabs(of: handle, ptr: ptr)
+        }
+    }
+
+    /// The titles in the strip, with the selected one in brackets, "+" for the button, and how many can't be closed.
+    func liveWindowTabs(of handle: WidgetHandle) -> String {
+        guard let strip = windowTabStrips[handle] else { return "none" }
+        var isSelected: gboolean = 0, canAdd: gboolean = 0
+        let titles = (0..<tepui_tabs_count(strip)).map { index in
+            let title = String(cString: tepui_tabs_title(strip, index, &isSelected, &canAdd))
+            return isSelected != 0 ? "[\(title)]" : title
+        }
+        return (titles + (canAdd != 0 ? ["+"] : [])).joined(separator: " ") + ", \(tepui_tabs_count_fixed(strip)) fixed"
+    }
+
+    enum WindowTabAction { case choose(Int), close(Int), move(Int, to: Int), add }
+
+    func emitWindowTabAction(_ action: WindowTabAction, for handle: WidgetHandle) {
+        guard let strip = windowTabStrips[handle] else { return }
+        switch action {
+        case .choose(let index): tepui_tabs_simulate(strip, 0, Int32(index), 0)
+        case .close(let index): tepui_tabs_simulate(strip, 1, Int32(index), 0)
+        case .move(let index, let to): tepui_tabs_simulate(strip, 2, Int32(index), Int32(to))
+        case .add: tepui_tabs_simulate(strip, 3, 0, 0)
+        }
+    }
+    #endif
 
     /// Two fingers on a live view that turn to these angles, in radians, and leave.
     public func emitNativeRotation(for handle: WidgetHandle, _ angles: [Double]) {
@@ -4357,7 +4434,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .scrollView, .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView,
              .textField, .secureField, .searchBar, .slider:
             return true
-        case .group where hasFixedRatio(handle):
+        case .group where hasFixedRatio(handle) || desc.properties.windowTabs != nil:
             return true
         case .color, .shape, .linearGradient, .radialGradient:
             return desc.properties.frame?.maxWidth == nil
@@ -4412,6 +4489,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         switch desc.kind {
         case .scrollView:
             return desc.properties.scrollAxes?.contains(.vertical) ?? true
+        case .group where desc.properties.windowTabs != nil:
+            return true
         case .group where hasFixedRatio(handle):
             return false
         case .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView:
@@ -6423,7 +6502,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if descriptor.properties.gestureKind == "geometry" {
                 return tepui_geometry_clamp_new()
             }
-            let spacing = Int32(descriptor.properties.spacing ?? 8)
+            let spacing = Int32(descriptor.properties.spacing ?? (descriptor.properties.windowTabs == nil ? 8 : 0))
             return tepui_stack_box_new(GTK_ORIENTATION_VERTICAL, spacing)
         case .form:
             return tepui_form_new()
@@ -7222,6 +7301,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if props.acceptsDrop == true || dropHandlers[handle] != nil {
             syncDropTarget(for: handle, ptr: ptr)
         }
+
+        if props.windowTabs != nil { syncWindowTabs(of: handle, ptr: ptr) }
 
         var effectiveProps = props
         if descriptor.kind == .group, props.gestureKind == "geometry", let box = tepui_geometry_clamp_get_box(ptr) {

@@ -22,7 +22,7 @@ struct GTK4HarnessMain {
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
         "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-        "relaunch", "documents", "quitting", "app-menus",
+        "relaunch", "documents", "quitting", "window-tabs", "app-menus",
     ]
 
     static func main() {
@@ -129,6 +129,7 @@ struct GTK4HarnessMain {
         case "relaunch": runRelaunch(runner)
         case "documents": runDocuments(runner)
         case "quitting": runQuitting(runner)
+        case "window-tabs": runWindowTabs(runner)
         case "app-menus": runAppMenus(runner)
         default:
             runner.check("harness.unknown", false, "Unknown scenario '\(name)'")
@@ -1173,6 +1174,32 @@ struct GTK4HarnessMain {
         host.run(app: DocumentApp())
         driver.cancel()
         r.check("documents.windows", steps == ["2 windows", "Cancel 0", "Don't Save 0", "Don't Save 1"], "\(steps)")
+    }
+
+    /// The documents of a window as tabs, in an app.
+    private static func runWindowTabs(_ r: ScenarioRunner) {
+        struct TabsApp: App {
+            var body: some Scene { WindowGroup { TepWindowTabsDemoView() } }
+        }
+        let host = GTK4AppHost(applicationID: "dev.tepui.harness.windowtabs", title: "Notes", defaultWidth: 700, defaultHeight: 320)
+        var left: Double?, size = CGSize.zero, tabs: WindowTabsDescriptor?
+        let driver = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            if let main = host.backends.first, let root = main.currentRoot,
+               let strip = r.find(in: main, root: root, matching: { $1.properties.windowTabs != nil }) {
+                (left, size, tabs) = (main.liveLeft(of: strip), main.liveSize(of: strip), main.descriptor(for: strip)?.properties.windowTabs)
+            }
+        }
+        setenv("TEPUI_AUTO_EXIT_MS", "1200", 1)
+        setenv("TEPUI_AUTO_SCREENSHOT_PATH", "\(r.outDir)/window-tabs.png", 1)
+        defer {
+            unsetenv("TEPUI_AUTO_EXIT_MS")
+            unsetenv("TEPUI_AUTO_SCREENSHOT_PATH")
+        }
+        host.run(app: TabsApp())
+        driver.cancel()
+        r.check("window-tabs.fills-window", tabs?.tabs.count == 4 && left == 0 && size.width > 650 && size.height > 200,
+                "\(tabs?.tabs.count ?? 0) tabs, left \(left as Any), size \(size)")
     }
 
     /// The app's delegate refuses to quit, then takes its time, and then agrees.
