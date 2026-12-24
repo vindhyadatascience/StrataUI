@@ -753,10 +753,13 @@ def screens():
         folder = "/sdcard/Download/tepui-folder"
         shell(f"rm -rf {folder}; mkdir -p {folder}/inner; echo a > {folder}/a.txt; echo b > {folder}/inner/b.txt")
         tap("Pick folder")
-        if find("tepui-folder", seconds=5) is None:
-            if find("Downloads?", seconds=2) is None:
-                tap("(?i)show roots")
-            tap("Downloads?")
+        # Where it opens depends on the system, and it may take long to list what is there.
+        for _ in range(15):
+            if find("tepui-folder", seconds=2) is not None:
+                break
+            step = find("Downloads?", seconds=1) or find("(?i)show roots", seconds=1)
+            if step is not None:
+                touch(step)
         tap("tepui-folder")
         tap("(?i)use this folder")
         tap("(?i)allow")
