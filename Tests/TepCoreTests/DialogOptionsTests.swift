@@ -118,9 +118,8 @@ struct DialogOptionsTests {
 
     private final class Quitting: NSObject, NSApplicationDelegate {
         var answer = NSApplication.TerminateReply.terminateCancel
-        var asked = 0, quits = 0
+        var asked = 0
         func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply { asked += 1; return answer }
-        func applicationWillTerminate(_ notification: Notification) { quits += 1 }
     }
 
     @Test("On Windows the app's delegate is asked about the last window, and about quitting")
@@ -129,7 +128,13 @@ struct DialogOptionsTests {
         registry.installMultiWindowHooks()
         let delegate = Quitting(), previous = NSApplication.shared.delegate
         NSApplication.shared.delegate = delegate
-        defer { NSApplication.shared.delegate = previous }
+        final class Count: @unchecked Sendable { var value = 0 }
+        let quits = Count()
+        let observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in quits.value += 1 }
+        defer {
+            NSApplication.shared.delegate = previous
+            NotificationCenter.default.removeObserver(observer)
+        }
         func closing() -> [UInt64] {
             var found: [UInt64] = []
             while let command = registry.popWindowCommandJSON() {
@@ -148,7 +153,7 @@ struct DialogOptionsTests {
         #expect(closing() == [second, first])
 
         registry.destroySession(id: second)
-        #expect(delegate.quits == 0)
+        #expect(quits.value == 0)
         delegate.answer = .terminateCancel
         #expect(!registry.canClose(sessionID: first) && closing().isEmpty)
         delegate.answer = .terminateLater
@@ -159,17 +164,20 @@ struct DialogOptionsTests {
         NSApplication.shared.reply(toApplicationShouldTerminate: true)
         #expect(closing() == [first])
         registry.destroySession(id: first)
-        #expect(delegate.asked == 5 && delegate.quits == 1)
+        #expect(delegate.asked == 5 && quits.value == 1)
     }
 
     @Test("On Windows the screen stays on for as long as the app asks")
     func screenOnWindows() {
         let registry = TepWinUISessionRegistry.shared
-        let original = registry.keepScreenOn
-        defer { registry.keepScreenOn = original }
+        let original = registry.keepScreenOn, hook = TepPlatformScreen.onKeepsOnChanged
+        defer {
+            TepPlatformScreen.onKeepsOnChanged = hook
+            registry.keepScreenOn = original
+        }
         var told: [Bool] = []
         registry.keepScreenOn = { told.append($0) }
-        registry.installMultiWindowHooks()
+        registry.installScreenHook()
         UIApplication.shared.isIdleTimerDisabled = true
         UIApplication.shared.isIdleTimerDisabled = true
         UIApplication.shared.isIdleTimerDisabled = false

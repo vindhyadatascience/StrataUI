@@ -95,6 +95,10 @@ public final class TepWinUISessionRegistry {
 
     private init() {}
 
+    func installScreenHook() {
+        TepPlatformScreen.onKeepsOnChanged = { [weak self] in self?.keepScreenOn($0) }
+    }
+
     /// Installs `TepPlatformWindowManager`, `TepPlatformURLOpener`, and clipboard host command hooks
     /// so SwiftUI `openWindow(id:)`, `Settings`, `dismissWindow(id:)`, `Link`/`openURL`, clipboard
     /// writes, and file dialogs bridge natively into the WinUI 3 host.
@@ -108,7 +112,6 @@ public final class TepWinUISessionRegistry {
             if let text { self?.enqueueClipboardCopy(text) }
         }
         UIPasteboard.general.onReadString = { [weak self] in self?.clipboardText }
-        TepPlatformScreen.onKeepsOnChanged = { [weak self] in self?.keepScreenOn($0) }
         NSApplication.shared.onTerminate = { [weak self] in self?.quit() }
         TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
             guard let self else { return false }
@@ -492,6 +495,7 @@ public func tepui_winui_can_close(_ sessionID: UInt64) -> Int32 {
 public func tepui_winui_enable_multi_window() {
     _ = TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.installMultiWindowHooks()
+        TepWinUISessionRegistry.shared.installScreenHook()
     }
 }
 
