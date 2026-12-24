@@ -1787,14 +1787,9 @@ internal fun TepRenderNode(
                             val childNode = store.nodes[child]
                             when {
                                 childNode?.kind == "spacer" -> {
-                                    val minLen = childNode.minLengthDp
-                                    val spacerWeight = if (hasWeightedContentSibling) 0.001f else 1f
-                                    val spacerMod = if (minLen != null && minLen > 0f) {
-                                        Modifier.weight(spacerWeight).heightIn(min = minLen.dp)
-                                    } else {
-                                        Modifier.weight(spacerWeight)
-                                    }
-                                    Spacer(modifier = spacerMod)
+                                    // Only its least length beside what fills the column.
+                                    val minLen = (childNode.minLengthDp ?: 0f).dp
+                                    Spacer(modifier = if (hasWeightedContentSibling) Modifier.height(minLen) else Modifier.weight(1f).heightIn(min = minLen))
                                 }
                                 tepFills(child, store, horizontal = true) || tepFills(child, store, horizontal = false) -> {
                                     val fillsHeight = (!inVerticalScroll || node.heightDp != null) && tepFills(child, store, horizontal = false)
@@ -1879,6 +1874,14 @@ internal fun TepRenderNode(
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
                 val sharesWidth = !LocalTepInHorizontalScroll.current || node.widthDp != null
+                val takesWidth = { id: Long ->
+                    val view = store.nodes[id]
+                    view != null && view.widthDp == null && !view.fixedSizeHorizontal &&
+                        (view.fillMaxWidth || view.kind in setOf("textField", "secureField") || containsHorizontalExpandingChild(id, store))
+                }
+                val hasFillingSibling = sharesWidth && node.children.any { id ->
+                    store.nodes[id]?.kind != "spacer" && (tepFills(id, store, horizontal = true) || takesWidth(id))
+                }
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) {
                     node.children.forEachIndexedKeyed { idx, child ->
                         val childNode = store.nodes[child]
@@ -1891,6 +1894,8 @@ internal fun TepRenderNode(
                             !childNode.fixedSizeHorizontal &&
                             (childNode.kind == "menu" || childNode.kind == "hStack")
                         when {
+                            childNode?.kind == "spacer" && hasFillingSibling ->
+                                Spacer(modifier = Modifier.width((childNode.minLengthDp ?: 0f).dp))
                             childNode?.kind == "spacer" -> {
                                 val minLen = childNode.minLengthDp
                                 if (minLen != null && minLen > 0f) {
@@ -1907,8 +1912,7 @@ internal fun TepRenderNode(
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            childNode != null && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
-                                (childNode.fillMaxWidth || childNode.kind in setOf("textField", "secureField") || containsHorizontalExpandingChild(child, store)) -> {
+                            takesWidth(child) -> {
                                 Box(modifier = Modifier.weight(1f)) {
                                     TepRenderNode(child, store, bridge)
                                 }

@@ -836,7 +836,7 @@ def screens():
     unit = (boxes[0][2] - boxes[0][0]) / 100
     heights = [round((bottom - top) / unit) for _, top, _, bottom in boxes]
     check("a view that fills leaves a spacer only its least length", heights == [100, 80, 50, 50], heights)
-    left, _, right, _ = bounds(find("field"))
+    left, _, right, _ = bounds(control("EditText"))
     check("and so does a text field", (right - left) / unit > 160, (left, right, unit))
 
     show("layout", "first")
