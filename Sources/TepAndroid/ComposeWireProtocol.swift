@@ -485,7 +485,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.gradientEndY = p.gradientEnd?.y
         self.canvasCommands = p.canvasCommands
         self.imageDataBase64 = p.imageData?.base64EncodedString()
-        if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
+        switch p.imageSource {
+        case .named(let name): self.imageName = name
+        case .filePath(let path): self.imageName = path
+        default: self.imageName = nil
+        }
         self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
         self.imageContentMode = p.imageContentMode
         self.imagePointWidth = p.imagePointWidth
