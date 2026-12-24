@@ -210,6 +210,7 @@ def run():
     copies = int(shell("getprop ro.build.version.sdk")) >= 31
     if copies:
         shell("input keycombination CTRL_LEFT A")
+        time.sleep(1)  # A busy emulator gets both at once, and nothing is selected yet when it copies.
         shell("input keycombination CTRL_LEFT C")
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
