@@ -20,6 +20,25 @@ public sealed class TepWinUIStoreTests
     }
 
     [Fact]
+    public void NativeViewData_FollowsTheSwiftView()
+    {
+        var store = new TepWinUIStore();
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "nativeHost", "nativeViewType": "Place", "nativeViewData": { "name": "Oslo", "zoom": "3" } } },
+                { "op": "create", "handle": 2, "widget": { "kind": "nativeHost", "nativeViewType": "Place" } }] }
+            """);
+        Assert.Equal(new Dictionary<string, string> { ["name"] = "Oslo", ["zoom"] = "3" }, store.Nodes[1].SafeNativeViewData);
+        Assert.Empty(store.Nodes[2].SafeNativeViewData);
+
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "update", "handle": 1, "widget": { "kind": "nativeHost", "nativeViewType": "Place" } }] }
+            """);
+        Assert.Empty(store.Nodes[1].SafeNativeViewData);
+    }
+
+    [Fact]
     public void ABatchWithoutMutationsRaisesNothing()
     {
         var store = new TepWinUIStore();

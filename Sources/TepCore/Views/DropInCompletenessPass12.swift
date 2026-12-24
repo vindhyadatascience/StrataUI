@@ -591,11 +591,6 @@ public extension View {
         return ModifierView(content: self) { $0.pointerStyle = $0.pointerStyle ?? style?.rawValue }
     }
 
-    func scrollBounceBehavior(_ behavior: ScrollBounceBehavior, axes: Axis.Set = .vertical) -> Self {
-        _ = (behavior, axes)
-        return self
-    }
-
     /// Behind the whole page, window or sheet that this view is the content of, up to its title bar.
     func containerBackground<S: ShapeStyle>(_ style: S, for placement: ContainerBackgroundPlacement) -> some View {
         containerBackground(for: placement) { Rectangle().fill(style) }

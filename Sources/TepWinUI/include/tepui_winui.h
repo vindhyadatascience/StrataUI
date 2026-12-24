@@ -68,6 +68,11 @@ char *tepui_winui_pop_window_command(void);
 /// the first one to mount. Windows are then woken to collect what the handlers changed.
 void tepui_winui_deliver_open_url(const char *url);
 
+/// Answers a `chooseFiles` command with UTF-8 JSON: the request's `id`, the chosen `paths` (none if
+/// the person closed the dialog), and an `error` if it could not be shown. Windows are then woken
+/// to collect what the app did with the files.
+void tepui_winui_answer_files(const char *answer_json);
+
 #ifdef __cplusplus
 }
 #endif

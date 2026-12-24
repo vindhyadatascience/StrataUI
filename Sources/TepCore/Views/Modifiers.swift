@@ -164,14 +164,20 @@ public struct ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
             environment.scrollTargets.forRows = nil
         }
         let existing = node.childrenByIdentity[childIdentity]
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: existing,
-            identity: childIdentity,
-            environment: environment,
-            modifiers: modifiers,
-            parent: node
-        )
+        let childNode: ViewNode
+        let visibility = environment.scrollTargets.visibilityForRows
+        if visibility.isEmpty {
+            childNode = reconciler.reconcile(
+                view: content, existing: existing, identity: childIdentity,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+        } else {
+            environment.scrollTargets.visibilityForRows = []
+            childNode = reconciler.reconcile(
+                view: _VisibilityTarget(content: content, id: AnyHashableSendable(explicitID), observers: visibility),
+                existing: existing, identity: childIdentity, environment: environment, modifiers: modifiers, parent: node
+            )
+        }
         reconciler.replaceChildren(of: node, with: [childNode])
     }
 }

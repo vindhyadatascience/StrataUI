@@ -109,6 +109,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let lazyRows: [Int]?
     /// For `nativeHost`: the Swift type name of the `TepNativeViewRepresentable`.
     public let nativeViewType: String?
+    /// For `nativeHost`: what its C# factory gets to show.
+    public let nativeViewData: [String: String]?
     public let padding: WinUIInsetsPayload?
     public let paddingInsideBackground: Bool?
     /// The padding is inside the fixed-size frame (`.padding(8).frame(width: 220)`).
@@ -162,6 +164,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let blurRadius: Double?
     public let glassEffect: Bool?
     public let columnVisibility: String?
+    public let removesSidebarToggle: Bool?
     public let sidebarWidth: Double?
     public let listRowInsets: WinUIInsetsPayload?
     public let splitColumns: String?
@@ -263,6 +266,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let alertMessage: String?
     public let gradientStops: [WinUIGradientStopPayload]?
     public let canvasCommands: [CanvasDrawCommand]?
+    /// The commands' colors in the order they are used, as the other colors on the wire.
+    public let canvasColors: [String]?
     public let imageDataBase64: String?
     public let imagePointWidth: Double?
     public let imagePointHeight: Double?
@@ -305,6 +310,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         }
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.nativeViewType = p.nativeViewType
+        self.nativeViewData = p.nativeViewData
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.paddingInsideBackground = p.paddingInsideBackground
         self.paddingInsideFrame = p.paddingInsideFrame
@@ -431,6 +437,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.alertMessage = p.alertMessage
         self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)
         self.canvasCommands = p.canvasCommands
+        self.canvasColors = p.canvasCommands.map { $0.flatMap(Self.colors(of:)).map(WinUI3StyleRenderer.fluentColorSpec) }
         self.imageDataBase64 = p.imageData?.base64EncodedString()
         self.imagePointWidth = p.imagePointWidth
         self.imagePointHeight = p.imagePointHeight
@@ -456,6 +463,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect
         self.columnVisibility = p.columnVisibility
+        self.removesSidebarToggle = p.removesSidebarToggle
         self.sidebarWidth = p.sidebarWidth
         self.listRowInsets = p.listRowInsets.map(WinUIInsetsPayload.init)
         self.splitColumns = p.splitColumns
@@ -463,6 +471,14 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.stackSizedBy = p.stackSizedBy
         self.windowSceneID = p.windowSceneID
         self.matchedGeometryID = p.matchedGeometryID
+    }
+
+    private static func colors(of command: CanvasDrawCommand) -> [ColorValue] {
+        switch command {
+        case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): [color]
+        case .fillLinearGradient(_, let stops, _, _), .fillRadialGradient(_, let stops, _, _, _): stops.map(\.color)
+        default: []
+        }
     }
 
     static func wireAlignment(_ a: HorizontalAlignment) -> String {

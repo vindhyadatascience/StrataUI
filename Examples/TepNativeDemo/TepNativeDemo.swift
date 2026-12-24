@@ -549,7 +549,10 @@ public struct TepPresentationDemoView: View {
             Button("Show Options") { showOptions = true }
                 .sheet(isPresented: $showOptions) { TepPresentationOptions(title: "Fitted") }
             Button("Show Untitled") { showUntitled = true }
-                .sheet(isPresented: $showUntitled) { TepPresentationOptions(title: "") }
+                .sheet(isPresented: $showUntitled) {
+                    TepPresentationOptions(title: "")
+                        .safeAreaInset(edge: .bottom) { Text("Below the page") }
+                }
 
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
@@ -918,20 +921,40 @@ public struct TepSidebarFooterDemoView: View {
     @State private var selection: String? = "Inbox"
     @State private var settingsOpened = 0
     @State private var showsPreview = false
+    @State private var isMuted = false
+    @State private var ownToggle = false
+    @State private var visibility = NavigationSplitViewVisibility.automatic
+    @State private var count = 12
 
     public init() {}
 
     public var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $visibility) {
             List(selection: $selection) {
                 ForEach(["Inbox", "Archive"], id: \.self) { place in
                     HStack {
                         Label(place, systemImage: place == "Inbox" ? "tray" : "archivebox")
+                        if place == "Inbox" {
+                            Spacer()
+                            Text("\(count)")
+                        }
                         if showsPreview { Button("Preview") {} }
                     }
+                    .help("Go to " + place)
+                    .accessibilityIdentifier("place." + place)
                     .tag(place)
                 }
             }
+            .toolbar {
+                Menu {
+                    Toggle("Mute", isOn: $isMuted)
+                } label: {
+                    Label("Options", systemImage: "ellipsis.circle")
+                }
+                Button { settingsOpened += 1 } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add")
+            }
+            .toolbar(removing: ownToggle ? .sidebarToggle : nil)
             .safeAreaInset(edge: .bottom) {
                 VStack {
                     Button { settingsOpened += 1 } label: { Label("Settings", systemImage: "gearshape") }
@@ -942,7 +965,11 @@ public struct TepSidebarFooterDemoView: View {
             VStack {
                 Text("Place: \(selection ?? "none")")
                 Text("Settings opened: \(settingsOpened)")
+                Text(isMuted ? "Muted" : "Not muted")
                 Button("Toggle previews") { showsPreview.toggle() }
+                Button("Own toggle") { ownToggle.toggle() }
+                Button("Detail only") { visibility = visibility == .detailOnly ? .automatic : .detailOnly }
+                Button("Below zero") { count = count == 12 ? -5 : 12 }
             }
         }
     }
@@ -2777,6 +2804,144 @@ public func tepui_demo_create_winui_longtitle_session() -> UInt64 {
     } ?? 0
 }
 
+/// What a Canvas can draw besides shapes, and dividers in a row.
+public struct TepCanvasDemoView: View {
+    public init() {}
+
+    public var body: some View {
+        VStack {
+            Canvas { context, _ in
+                context.draw(context.resolve(Image("tepui-styled")), in: CGRect(x: 0, y: 0, width: 20, height: 20))
+                var clipped = context
+                clipped.clip(to: Path(CGRect(x: 30, y: 0, width: 10, height: 20)))
+                clipped.fill(Path(CGRect(x: 30, y: 0, width: 20, height: 20)), with: .color(Color(red: 1, green: 0, blue: 0)))
+                var moved = context
+                moved.translateBy(x: 60, y: 0)
+                moved.scaleBy(x: 2, y: 2)
+                moved.fill(Path(CGRect(x: 0, y: 0, width: 10, height: 10)), with: .color(Color(red: 1, green: 0, blue: 0)))
+                context.fill(Path(CGRect(x: 0, y: 30, width: 40, height: 20)), with: .linearGradient(
+                    Gradient(colors: [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)]),
+                    startPoint: CGPoint(x: 0, y: 30), endPoint: CGPoint(x: 40, y: 30)))
+                context.draw(Text("Corner").bold().foregroundColor(Color(red: 1, green: 0, blue: 0)), at: CGPoint(x: 120, y: 70), anchor: .bottomTrailing)
+                context.draw(Text("Theme"), at: CGPoint(x: 60, y: 60), anchor: .topLeading)
+                for (row, dash) in [[5.0], [6, 2, 1]].enumerated() {
+                    var line = Path()
+                    line.move(to: CGPoint(x: 90, y: 5 + 10 * Double(row)))
+                    line.addLine(to: CGPoint(x: 120, y: 5 + 10 * Double(row)))
+                    context.stroke(line, with: .color(Color(red: 1, green: 0, blue: 0)), style: StrokeStyle(lineWidth: 2, dash: dash.map { CGFloat($0) }))
+                }
+            }
+            .frame(width: 120, height: 80)
+            HStack(spacing: 4) {
+                Text("One")
+                Divider().frame(height: 20).padding(.horizontal, 4)
+                Text("Two")
+                Divider()
+                ScrollView(.horizontal) { Text("Three") }
+            }
+            .frame(height: 40)
+            Divider()
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_canvas_session")
+public func tepui_demo_create_winui_canvas_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepCanvasDemoView()
+        }
+    } ?? 0
+}
+
+/// Copies to and pastes from the system's clipboard.
+public struct TepClipboardDemoView: View {
+    @Environment(\.clipboard) private var clipboard
+    @State private var pasted = "Nothing pasted"
+
+    public init() {}
+
+    public var body: some View {
+        VStack {
+            Button("Copy") { clipboard.setString("From the app") }
+            Button("Paste from environment") { pasted = "Environment: " + (clipboard.getString() ?? "nothing") }
+            Button("Paste from pasteboard") { pasted = "Pasteboard: " + (UIPasteboard.general.string ?? "nothing") }
+            Text(pasted)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_clipboard_session")
+public func tepui_demo_create_winui_clipboard_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepClipboardDemoView()
+        }
+    } ?? 0
+}
+
+/// Opens and saves text files with the system's dialogs.
+public struct TepFilesDemoView: View {
+    private struct Note: FileDocument {
+        static let readableContentTypes = [UTType.plainText]
+        var text: String
+
+        init(text: String) { self.text = text }
+        init(configuration: ReadConfiguration) throws {
+            text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self)
+        }
+        func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+            FileWrapper(regularFileWithContents: Data(text.utf8))
+        }
+    }
+
+    @State private var opensOne = false
+    @State private var opensMany = false
+    @State private var saves = false
+    @State private var status = "Nothing chosen"
+
+    public init() {}
+
+    public var body: some View {
+        VStack {
+            Button("Open one") { opensOne = true }
+                .fileImporter(isPresented: $opensOne, allowedContentTypes: [.plainText]) { result in
+                    status = switch result {
+                    case .success(let url): "Read " + ((try? String(contentsOf: url, encoding: .utf8)) ?? "nothing")
+                    case .failure(let error): "Failed: \(error)"
+                    }
+                }
+                .fileDialogMessage("Pick a note")
+                .fileDialogConfirmationLabel("Use it")
+            Button("Open many") { opensMany = true }
+                .fileImporter(isPresented: $opensMany, allowedContentTypes: [.plainText], allowsMultipleSelection: true) { result in
+                    status = switch result {
+                    case .success(let urls): "Chose " + urls.map(\.lastPathComponent).sorted().joined(separator: " and ")
+                    case .failure(let error): "Failed: \(error)"
+                    }
+                }
+            Button("Save") { saves = true }
+                .fileExporter(isPresented: $saves, document: Note(text: "Saved text"), contentType: .plainText, defaultFilename: "A: note") { result in
+                    status = switch result {
+                    case .success(let url): "Saved \(url.lastPathComponent)"
+                    case .failure(let error): "Failed: \(error)"
+                    }
+                }
+            Text(status)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_files_session")
+public func tepui_demo_create_winui_files_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepFilesDemoView()
+        }
+    } ?? 0
+}
+
 /// Modifiers that come and go on views that stay, disabled controls, shortcuts, and an editor.
 public struct TepModifierChangesDemoView: View {
     @State private var on = false
@@ -2870,6 +3035,52 @@ public struct TepScrollToDemoView: View {
             .onAppear { proxy.scrollTo("line-45", anchor: .top) }
         }
     }
+}
+
+/// A page of the app that is written in C# (`CustomerPage.cs` in the harness).
+private struct CustomerPage: TepNativeViewRepresentable {
+    let name: String
+    let save: @MainActor (String) -> Void
+
+    var nativeViewData: [String: String] { ["name": name] }
+    func nativeViewSent(_ message: String, context: TepNativeViewContext<Void>) { save(message) }
+
+    func makeNativeView(context: TepNativeViewContext<Void>) -> TepConformanceNativeHandle { TepConformanceNativeHandle() }
+    func updateNativeView(_ nativeView: TepConformanceNativeHandle, context: TepNativeViewContext<Void>) {}
+}
+
+/// A Swift screen around a page in C#: it gets data, keeps its own state, and answers.
+public struct TepNativePageDemoView: View {
+    private let customers = ["Ada", "Grace"]
+    @State private var index = 0
+    @State private var showsPage = true
+    @State private var saved = "Nothing saved"
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Button("Next customer") { index = (index + 1) % customers.count }
+                Button(showsPage ? "Close page" : "Open page") { showsPage.toggle() }
+                Text(saved)
+            }
+            if showsPage {
+                CustomerPage(name: customers[index]) { saved = "Saved for \(customers[index]): \($0)" }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_nativepage_session")
+public func tepui_demo_create_winui_nativepage_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepNativePageDemoView()
+        }
+    } ?? 0
 }
 
 @_cdecl("tepui_demo_create_winui_scrollto_session")

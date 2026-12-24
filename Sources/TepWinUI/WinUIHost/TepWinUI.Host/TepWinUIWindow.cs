@@ -56,6 +56,7 @@ public sealed partial class TepWinUIWindow : Window
         Renderer.RootElementChanged += OnRootElementChanged;
         Renderer.WindowToolbarHiddenChanged += SetTitleBarHidden;
         Renderer.AttachThemeProbeHost(_themeProbes);
+        Closed += (_, _) => Renderer.CloseNativeViews();
 
         if (eventSink is TepWinUINativeBridge nativeBridge)
         {

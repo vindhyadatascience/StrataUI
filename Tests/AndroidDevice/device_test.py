@@ -376,6 +376,21 @@ def screens():
     touch(find("Press long"), hold=900)
     expect("a long press is recognized", "action pressed")
 
+    show("listDetails", "trees Oak,Elm,Ash")
+    gap = bounds(find("lower"))[1] - bounds(find("upper"))[3]
+    height = bounds(find("upper"))[3] - bounds(find("upper"))[1]
+    check("rows of a section are as far apart as asked", gap > height * 0.6, (gap, height))
+    left, _, right, _ = bounds(find("upper"))
+    check("a color fills its row", right - left > height * 6, (left, right))
+    tap("Add 0")
+    expect("a section's actions are its last row", "Add 1")
+    tap("Edit")
+    tap("Delete")
+    expect("a list over a binding deletes from it", "trees Elm,Ash")
+    tap("↓")
+    expect("and moves in it", "trees Ash,Elm")
+    tap("Done")
+
     show("picks", "One")
     tap("Two")
     tap("Three")
@@ -566,6 +581,11 @@ def screens():
     shell(f"input swipe {end} {(top + bottom) // 2} {end * 2 // 5} {(top + bottom) // 2} 900")
     time.sleep(1)
     expect("a scroll view stops at a view", "across [1-9]00 .*")
+    expect("onScrollTargetVisibilityChange tells what shows at first", "steps 0 from 0")
+    _, top, _, bottom = bounds(find("step 1"))
+    shell(f"input swipe {end} {(top + bottom) // 2} {end * 3 // 4} {(top + bottom) // 2} 900")
+    # Of the tile that starts at 200, half has gone at 250.
+    expect("a scroll target behavior of the app's own says where to stop", "steps 250 from 3")
     expect("onScrollVisibilityChange tells that a view has left", ".* top false")
     expect("onScrollGeometryChange follows the finger", "scrolled [1-9][0-9]+ of [1-9][0-9]*")
 
@@ -810,6 +830,14 @@ def screens():
     check("round gauges show their values", find("41") is not None and find("71") is not None)
     ends = [bounds(find(text)) for text in ("0", "9")]
     check("a gauge leaves room for the labels of its ends", ends[1][2] - ends[1][0] > 10 and ends[0][2] < ends[1][0], ends)
+
+    show("spacers", "spacers")
+    boxes = [bounds(find(name)) for name in ("one", "two", "three", "four")]
+    unit = (boxes[0][2] - boxes[0][0]) / 100
+    heights = [round((bottom - top) / unit) for _, top, _, bottom in boxes]
+    check("a view that fills leaves a spacer only its least length", heights == [100, 80, 50, 50], heights)
+    left, _, right, _ = bounds(control("EditText"))
+    check("and so does a text field", (right - left) / unit > 160, (left, right, unit))
 
     show("layout", "first")
     (_, y1, _, _), (_, y2, _, _) = bounds(find("first")), bounds(find("second"))

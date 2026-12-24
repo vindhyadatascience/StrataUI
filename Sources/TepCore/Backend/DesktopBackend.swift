@@ -177,6 +177,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var canGoBack: Bool?
         public var navigationDepth: Int?
         public var columnVisibility: String?
+        /// Set by `.toolbar(removing: .sidebarToggle)` in a sidebar.
+        public var removesSidebarToggle: Bool?
         public var sortColumnIndex: Int?
         public var sortAscending: Bool?
         public var gridColumnCount: Int?
@@ -391,6 +393,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// `.listRowSeparator(.hidden)`: no line between a List row and the one above or below it.
         public var hidesSeparatorAbove: Bool?
         public var hidesSeparatorBelow: Bool?
+        /// `.listRowSeparatorTint`: the color of the line above and below a List row.
+        public var separatorTintAbove: ColorValue?
+        public var separatorTintBelow: ColorValue?
+        /// Of a list or a section in one: the space between its rows.
+        public var listRowSpacing: Double?
         public var accessibilityTraits: AccessibilityTraits?
         /// 1 to 6, for a header.
         public var headingLevel: Int?

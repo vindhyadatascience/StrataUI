@@ -233,7 +233,7 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 
 | UIKit or AppKit | Instead |
 | --- | --- |
-| `UIDocumentPickerViewController`, `NSOpenPanel`, `NSSavePanel` | `.fileImporter`, `.fileExporter` (not on Windows yet) |
+| `UIDocumentPickerViewController`, `NSOpenPanel`, `NSSavePanel` | `.fileImporter`, `.fileExporter` |
 | `UIActivityViewController`, `NSSharingServicePicker` | `ShareLink` |
 | `UIImagePickerController` | `PhotosPicker` |
 | `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
@@ -270,7 +270,39 @@ TepNativeViewRegistry.register("PlaceMap") { node, _, bridge ->
 }
 ```
 
-On Windows a factory in `NativeViewFactories` makes the control, but doesn't get the data yet (`strata-jnd`).
+On Windows it is any WinUI control, or a whole page in C#. Register it once, before the first window opens; it is then
+there in every window. Say your Swift code has this view:
+
+```swift
+struct CustomerPage: TepNativeViewRepresentable {
+    let name: String
+    let save: (String) -> Void
+
+    var nativeViewData: [String: String] { ["name": name] }
+    func nativeViewSent(_ message: String, context: TepNativeViewContext<Void>) { save(message) }
+
+    // Only Linux shows what these make.
+    func makeNativeView(context: TepNativeViewContext<Void>) -> NSObject { NSObject() }
+    func updateNativeView(_ nativeView: NSObject, context: TepNativeViewContext<Void>) {}
+}
+```
+
+Then the C# program that hosts it has the page, here a `UserControl` of your own:
+
+```csharp
+protected override void OnTepLaunched(LaunchActivatedEventArgs args)
+{
+    TepWinUINativeViews.Register("CustomerPage",
+        make: send => new CustomerPage(send),                 // send("…") arrives in nativeViewSent
+        update: (page, data) => page.ShowName(data["name"]),  // at first, and when the data changes
+        close: page => page.StopTimers());                    // the view is gone, or its window closed
+    OpenSessionWindow("My app", create_session()).Activate();
+}
+```
+
+The page stays the same object while its data changes, so what a person typed in it stays. A page that is to fill its place
+asks for it in Swift, with `.frame(maxWidth: .infinity, maxHeight: .infinity)`. Values are strings: for more than a few,
+send JSON in one of them. [`CustomerPage.cs`](../Sources/TepWinUI/WinUIHost/TepWinUI.Harness/CustomerPage.cs) is a full example.
 
 ## Recipes
 

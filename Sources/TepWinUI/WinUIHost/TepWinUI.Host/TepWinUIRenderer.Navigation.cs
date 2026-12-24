@@ -32,7 +32,8 @@ public sealed partial class TepWinUIRenderer
     /// <summary>
     /// A desktop sidebar of icon-and-title rows (`List(selection:) { Label(...).tag(...) }`,
     /// NavigationLinks) reads as Fluent navigation items: the native selection indicator, hover,
-    /// keyboard and compact rail. Sections become item headers. Any richer row keeps the list.
+    /// keyboard and compact rail. Sections become item headers, and a number at a row's end its
+    /// badge. Any richer row keeps the list.
     /// </summary>
     private List<object>? NativeSidebarEntries(ulong listHandle)
     {
@@ -61,16 +62,23 @@ public sealed partial class TepWinUIRenderer
         return list.SafeChildren.All(Walk) && entries.OfType<SidebarRow>().Any() ? entries : null;
     }
 
-    /// <summary>A row or button with one line of text and at most one symbol; null for anything richer.</summary>
+    /// <summary>A row, button or menu with one line of text (or a named symbol) and at most one symbol; null for anything richer.</summary>
     private SidebarRow? ReadSidebarRow(TepWinUIWidgetNode node)
     {
         var texts = new List<string>();
         TepWinUIWidgetNode? symbol = null;
+        var badge = node.BadgeText;
+        var atEnd = false;
 
         bool ReadLabel(TepWinUIWidgetNode part)
         {
             switch (part.Kind)
             {
+                case "text" when atEnd && !string.IsNullOrEmpty(part.Text):
+                    if (badge is not null || !int.TryParse(part.Text, System.Globalization.NumberStyles.AllowThousands,
+                            System.Globalization.CultureInfo.CurrentCulture, out var count)) return false;
+                    badge = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    return true;
                 case "text":
                     if (!string.IsNullOrEmpty(part.Text)) texts.Add(part.Text);
                     return true;
@@ -79,6 +87,7 @@ public sealed partial class TepWinUIRenderer
                     symbol = part;
                     return true;
                 case "spacer":
+                    atEnd = texts.Count > 0;
                     return true;
                 case "hStack" or "group" or "label" or "zStack":
                     return part.SafeChildren.All(child => _store.Nodes.TryGetValue(child, out var c) && ReadLabel(c));
@@ -87,22 +96,33 @@ public sealed partial class TepWinUIRenderer
             }
         }
 
-        if (!node.SafeChildren.All(child => _store.Nodes.TryGetValue(child, out var c) && ReadLabel(c))) return null;
+        var label = node.Kind != "menu" ? node.SafeChildren : MenuParts(node).Label is ulong custom ? new[] { custom } : Array.Empty<ulong>();
+        if (!label.All(child => _store.Nodes.TryGetValue(child, out var c) && ReadLabel(c))) return null;
         if (texts.Count == 0 && !string.IsNullOrEmpty(node.Title)) texts.Add(node.Title);
+        // A symbol alone still has the name that assistive technologies read.
+        if (texts.Count == 0 && symbol is not null && (NonEmpty(node.AutomationName) ?? NonEmpty(node.TooltipText)) is { } name) texts.Add(name);
         return texts.Count == 1
-            ? new SidebarRow(node.Handle, texts[0], symbol, node.IsSelected, node.BadgeText, node.IsDisabled)
+            ? new SidebarRow(node.Handle, texts[0], symbol, node.IsSelected, badge, node.IsDisabled)
             : null;
     }
 
     /// <summary>
     /// The buttons a sidebar keeps below its list (`List { … }.safeAreaInset(edge: .bottom) { … }`,
-    /// a stack of the list and the inset), and the list itself; no buttons for a list alone.
+    /// a stack of the list and the inset) or in its toolbar, and the list itself; no buttons for a
+    /// list alone.
     /// </summary>
     private (ulong List, List<SidebarRow> Footer)? SplitSidebarFooter(ulong sidebar)
     {
         if (!_store.Nodes.TryGetValue(sidebar, out var node)) return null;
         var footer = new List<SidebarRow>();
         if (node.Kind == "list") return (sidebar, footer);
+        if (node.Kind == "toolbar")
+        {
+            var parts = node.SafeChildren.Where(_store.Nodes.ContainsKey).ToLookup(h => _store.Nodes[h].ToolbarPlacement is null);
+            if (parts[true].Count() != 1 || SplitSidebarFooter(parts[true].First()) is not { } inner) return null;
+            footer.AddRange(inner.Footer);
+            return parts[false].All(Walk) ? (inner.List, footer) : null;
+        }
         if (node.Kind != "vStack" || node.SafeChildren.Count < 2) return null;
 
         bool Walk(ulong handle)
@@ -111,6 +131,7 @@ public sealed partial class TepWinUIRenderer
             switch (part.Kind)
             {
                 case "button":
+                case "menu" when part.CommandMenuRole is null && part.Options is not { Count: > 0 }:
                     if (ReadSidebarRow(part) is not { } row) return false;
                     footer.Add(row);
                     return true;
@@ -123,7 +144,11 @@ public sealed partial class TepWinUIRenderer
             }
         }
 
-        return node.SafeChildren.Skip(1).All(Walk) && footer.Count > 0 ? (node.SafeChildren[0], footer) : null;
+        if (!node.SafeChildren.Skip(1).All(Walk) || footer.Count == 0) return null;
+        // The list may have a toolbar of its own inside the inset; those buttons come last.
+        if (SplitSidebarFooter(node.SafeChildren[0]) is not { } list) return null;
+        footer.AddRange(list.Footer);
+        return (list.List, footer);
     }
 
     private readonly HashSet<ulong> _sidebarFooterClicks = new();
@@ -135,14 +160,30 @@ public sealed partial class TepWinUIRenderer
         item.DispatcherQueue.TryEnqueue(() =>
         {
             _sidebarFooterClicks.Remove(row);
-            _events.SendClick(row);
+            if (TryGetContentElement(row, out var element) && element is DropDownButton menu) menu.Flyout?.ShowAt(item);
+            else _events.SendClick(row);
         });
+    }
+
+    /// <summary>What a modifier set on the row, or on the one view that the row wraps.</summary>
+    private string? OfRow(ulong handle, Func<TepWinUIWidgetNode, string?> value)
+    {
+        while (_store.Nodes.TryGetValue(handle, out var node))
+        {
+            if (NonEmpty(value(node)) is { } found) return found;
+            if (node.SafeChildren.Count != 1) return null;
+            handle = node.SafeChildren[0];
+        }
+        return null;
     }
 
     private void ApplySidebarRow(NavigationViewItem item, SidebarRow row)
     {
         if (!Equals(item.Content, row.Title)) item.Content = row.Title;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, row.Title);
+        SetOptional(item, ToolTipService.ToolTipProperty, OfRow(row.Handle, n => n.TooltipText));
+        SetOptional(item, Microsoft.UI.Xaml.Automation.AutomationProperties.HelpTextProperty, OfRow(row.Handle, n => n.AccessibilityHint));
+        SetOptional(item, Microsoft.UI.Xaml.Automation.AutomationProperties.AutomationIdProperty, OfRow(row.Handle, n => n.AccessibilityIdentifier));
         if (row.Symbol is { } symbol)
         {
             if (item.Icon is FontIcon icon) SetSymbol(icon, symbol.FluentIcon, symbol.FluentGlyph);
@@ -256,10 +297,29 @@ public sealed partial class TepWinUIRenderer
             : native && nav.ActualWidth > 0 && nav.ActualWidth < SidebarCompactBelowWidth
                 ? NavigationViewPaneDisplayMode.LeftCompact
                 : NavigationViewPaneDisplayMode.Left;
+        var toggles = native && !detailOnly && !RemovesSidebarToggle(nav);
+        // A pane that the person folded is folded again when the window is wide or the sidebar is back.
+        var couldFold = nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left && nav.IsPaneToggleButtonVisible;
+        if (couldFold) _foldedPanes[nav] = !nav.IsPaneOpen;
         if (nav.PaneDisplayMode != mode) nav.PaneDisplayMode = mode;
-        nav.IsPaneToggleButtonVisible = native && !detailOnly;
-        if (mode == NavigationViewPaneDisplayMode.Left) nav.IsPaneOpen = true;
-        else if (mode == NavigationViewPaneDisplayMode.LeftMinimal) nav.IsPaneOpen = false;
+        nav.IsPaneToggleButtonVisible = toggles;
+        if (mode == NavigationViewPaneDisplayMode.LeftMinimal) nav.IsPaneOpen = false;
+        else if (mode == NavigationViewPaneDisplayMode.Left && !toggles) nav.IsPaneOpen = true;
+        else if (mode == NavigationViewPaneDisplayMode.Left && !couldFold) nav.IsPaneOpen = !_foldedPanes.GetValueOrDefault(nav);
+    }
+
+    private readonly Dictionary<NavigationView, bool> _foldedPanes = new();
+
+    /// <summary>Whether the sidebar has <c>.toolbar(removing: .sidebarToggle)</c>.</summary>
+    private bool RemovesSidebarToggle(NavigationView nav)
+    {
+        var next = _splitSidebars.TryGetValue(nav, out var sidebar) ? sidebar : (ulong?)null;
+        while (next is ulong handle && _store.Nodes.TryGetValue(handle, out var node))
+        {
+            if (node.RemovesSidebarToggle) return true;
+            next = node.Kind == "list" ? null : node.SafeChildren.Cast<ulong?>().FirstOrDefault();
+        }
+        return false;
     }
 
     /// <summary>

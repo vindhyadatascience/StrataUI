@@ -10,6 +10,7 @@ Platform-neutral conformance cases using `TepScenesAndMediaDemoView` (`Examples/
 | `scenes.single-instance` | `TepWinUIApplication.RunSingleInstance` | Starting the app again brings its window forward instead of opening a second copy. | by hand | not checked | no windows |
 | `scenes.on-screen` | a window with a size (`ResizeClient`, `Window(…).defaultSize`) | All of the window is inside its display's work area. | `WindowPlacementTests` | not checked | not checked |
 | `scenes.minimum-size` | `TepWinUIWindow.SetMinimumSize` | The window can't be made smaller than its minimum. | harness `windowtoolbar` | not checked | no windows |
+| `native.page` | `TepNativeViewRepresentable` with `nativeViewData` and `nativeViewSent`, for a whole page (`TepNativePageDemoView`) | The page fills a full-size frame. New data reaches the same page, which keeps what was typed. What it sends reaches the view as it is now. It is told when the view goes or its window closes. | harness `nativepage` | not checked | data and messages: `TepComposeConformanceTest` |
 | `scenes.rename-and-multidate` | `RenameButton`, `PasteButton`, `MultiDatePicker` | Clicking `RenameButton` invokes `.renameAction` live and updates counter; `PasteButton` and `MultiDatePicker` render natively. | harness `scenes` (`Button` + `CalendarDatePicker`) | harness `scenes` (`GtkButton` + `GtkCalendar`) | harness `scenes` (`TepComposeConformanceTest`) |
 
 Entry points: `tepui_demo_create_winui_scenes_session`, `tepui_demo_create_android_scenes_session`.

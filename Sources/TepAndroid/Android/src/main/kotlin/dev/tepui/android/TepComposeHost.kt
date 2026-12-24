@@ -1787,14 +1787,9 @@ internal fun TepRenderNode(
                             val childNode = store.nodes[child]
                             when {
                                 childNode?.kind == "spacer" -> {
-                                    val minLen = childNode.minLengthDp
-                                    val spacerWeight = if (hasWeightedContentSibling) 0.001f else 1f
-                                    val spacerMod = if (minLen != null && minLen > 0f) {
-                                        Modifier.weight(spacerWeight).heightIn(min = minLen.dp)
-                                    } else {
-                                        Modifier.weight(spacerWeight)
-                                    }
-                                    Spacer(modifier = spacerMod)
+                                    // Only its least length beside what fills the column.
+                                    val minLen = (childNode.minLengthDp ?: 0f).dp
+                                    Spacer(modifier = if (hasWeightedContentSibling) Modifier.height(minLen) else Modifier.weight(1f).heightIn(min = minLen))
                                 }
                                 tepFills(child, store, horizontal = true) || tepFills(child, store, horizontal = false) -> {
                                     val fillsHeight = (!inVerticalScroll || node.heightDp != null) && tepFills(child, store, horizontal = false)
@@ -1879,6 +1874,14 @@ internal fun TepRenderNode(
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
                 val sharesWidth = !LocalTepInHorizontalScroll.current || node.widthDp != null
+                val takesWidth = { id: Long ->
+                    val view = store.nodes[id]
+                    view != null && view.widthDp == null && !view.fixedSizeHorizontal &&
+                        (view.fillMaxWidth || view.kind in setOf("textField", "secureField") || containsHorizontalExpandingChild(id, store))
+                }
+                val hasFillingSibling = sharesWidth && node.children.any { id ->
+                    store.nodes[id]?.kind != "spacer" && (tepFills(id, store, horizontal = true) || takesWidth(id))
+                }
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) {
                     node.children.forEachIndexedKeyed { idx, child ->
                         val childNode = store.nodes[child]
@@ -1891,6 +1894,8 @@ internal fun TepRenderNode(
                             !childNode.fixedSizeHorizontal &&
                             (childNode.kind == "menu" || childNode.kind == "hStack")
                         when {
+                            childNode?.kind == "spacer" && hasFillingSibling ->
+                                Spacer(modifier = Modifier.width((childNode.minLengthDp ?: 0f).dp))
                             childNode?.kind == "spacer" -> {
                                 val minLen = childNode.minLengthDp
                                 if (minLen != null && minLen > 0f) {
@@ -1907,8 +1912,7 @@ internal fun TepRenderNode(
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            sharesWidth && childNode != null && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
-                                (childNode.fillMaxWidth || childNode.kind in setOf("textField", "secureField") || containsHorizontalExpandingChild(child, store)) -> {
+                            sharesWidth && takesWidth(child) -> {
                                 Box(modifier = Modifier.weight(1f)) {
                                     TepRenderNode(child, store, bridge)
                                 }
@@ -2314,6 +2318,7 @@ internal fun TepRenderNode(
                 CompositionLocalProvider(
                     LocalTepScrollViewport provides viewport,
                     LocalTepInList provides true,
+                    LocalTepInHorizontalRow provides false,
                     LocalTepList provides handle,
                     LocalTepInInsetList provides isInsetCard,
                     LocalTepListColor provides listColor,
@@ -2328,7 +2333,8 @@ internal fun TepRenderNode(
                         userScrollEnabled = !node.scrollDisabled,
                         modifier = Modifier.fillMaxWidth().unboundedHeightToWindow().onSizeChanged { viewport.value = it },
                         verticalArrangement = Arrangement.spacedBy(
-                            node.listSectionSpacing?.dp?.takeIf { hasSections } ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp,
+                            node.listSectionSpacing?.dp?.takeIf { hasSections } ?: node.listRowSpacing?.dp?.takeIf { !hasSections }
+                                ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp,
                         ),
                     ) {
                         itemsIndexed(node.children, key = { _, id -> id }) { rowIdx, child ->
@@ -2401,7 +2407,7 @@ internal fun TepRenderNode(
                         contentColor = LocalContentColor.current,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(node.listRowSpacing?.dp ?: 0.dp)) {
                             rows.forEachIndexedKeyed { index, child ->
                                 TepListRow(child, rows.getOrNull(index + 1), index, isInsetCard, store, bridge)
                             }
@@ -3197,7 +3203,7 @@ private fun TepButtonOrNavLinkNode(
     val tint = node.tintColor?.resolve(colorScheme)
 
     // Selectable List/NavigationLink row (inside a List, including inside Section/DisclosureGroup)
-    if (node.kind == "navigationLink" || (inList && node.buttonStyle == null && node.buttonRole == null)) {
+    if (node.kind == "navigationLink" || (inList && !LocalTepInHorizontalRow.current && node.buttonStyle == null && node.buttonRole == null)) {
         val rowBg = if (node.isSelected) {
             colorScheme.secondaryContainer
         } else {
@@ -6649,7 +6655,7 @@ private fun TepListRowContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(modifier = Modifier.weight(1f)) {
+            Box(modifier = Modifier.weight(1f), propagateMinConstraints = tepFills(child, store, horizontal = true)) {
                 TepRenderNode(child, store, bridge)
             }
             if (badge != null) {
@@ -6666,14 +6672,20 @@ private fun TepListRowContent(
                 .padding(insets ?: PaddingValues(horizontal = 16.dp, vertical = 6.dp)),
             contentAlignment = Alignment.CenterStart,
         ) {
-            TepRenderNode(child, store, bridge)
+            if (tepFills(child, store, horizontal = true)) {
+                Box(modifier = Modifier.fillMaxWidth(), propagateMinConstraints = true) { TepRenderNode(child, store, bridge) }
+            } else {
+                TepRenderNode(child, store, bridge)
+            }
         }
     }
-    val hidesSeparator = rowNode?.hidesSeparatorBelow == true || next?.let { store.nodes[it] }?.hidesSeparatorAbove == true
+    val nextNode = next?.let { store.nodes[it] }
+    val hidesSeparator = rowNode?.hidesSeparatorBelow == true || nextNode?.hidesSeparatorAbove == true
+    val separatorTint = (rowNode?.separatorTintBelow ?: nextNode?.separatorTintAbove)?.resolve(MaterialTheme.colorScheme)
     if (isInsetCard && next != null && !hidesSeparator) {
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.outlineVariant,
+            color = separatorTint ?: MaterialTheme.colorScheme.outlineVariant,
         )
     }
 }

@@ -476,6 +476,14 @@ static inline void tepui_scrolled_window_set_axes(GtkWidget *w, gboolean allow_h
     tepui_scrolled_window_sync_hscroll_policy(w);
 }
 
+/// The view still scrolls; its bars don't show and can't be grabbed.
+static inline void tepui_scrolled_window_hide_bars(GtkWidget *w, gboolean hidden) {
+    if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return;
+    if (hidden) gtk_widget_add_css_class(w, "tepui-no-bars"); else gtk_widget_remove_css_class(w, "tepui-no-bars");
+    gtk_widget_set_can_target(gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(w)), !hidden);
+    gtk_widget_set_can_target(gtk_scrolled_window_get_hscrollbar(GTK_SCROLLED_WINDOW(w)), !hidden);
+}
+
 typedef struct {
     double at;       // 0 to 1; negative: none
     gboolean is_there;
@@ -2577,6 +2585,13 @@ static inline void tepui_window_title_set_subtitle(GtkWidget *wt, const char *su
 static inline void tepui_row_add_css_class(GtkWidget *child, const char *name) {
     for (int i = 0; child && i < 4 && !GTK_IS_LIST_BOX(child); i++, child = gtk_widget_get_parent(child)) {
         if (GTK_IS_LIST_BOX_ROW(child)) { gtk_widget_add_css_class(child, name); return; }
+    }
+}
+
+/// The space below the list row that `child` is in.
+static inline void tepui_row_set_spacing(GtkWidget *child, int spacing) {
+    for (int i = 0; child && i < 4 && !GTK_IS_LIST_BOX(child); i++, child = gtk_widget_get_parent(child)) {
+        if (GTK_IS_LIST_BOX_ROW(child)) { gtk_widget_set_margin_bottom(child, spacing); return; }
     }
 }
 

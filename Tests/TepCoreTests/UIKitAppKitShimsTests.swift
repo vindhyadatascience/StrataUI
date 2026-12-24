@@ -103,6 +103,10 @@ struct UIKitAppKitShimsTests {
         #expect(openedURL == target)
 
         // UIPasteboard.general stays synced with TepCore's InMemoryClipboard.shared
+        // while no host has a clipboard of its own; a session from another test may have left one.
+        let (prevRead, prevWrite) = (UIPasteboard.general.onReadString, UIPasteboard.general.onWriteString)
+        (UIPasteboard.general.onReadString, UIPasteboard.general.onWriteString) = (nil, nil)
+        defer { (UIPasteboard.general.onReadString, UIPasteboard.general.onWriteString) = (prevRead, prevWrite) }
         UIPasteboard.general.string = "shared-clip-value"
         #expect(InMemoryClipboard.shared.getString() == "shared-clip-value")
         InMemoryClipboard.shared.setString("updated-from-tepcore")

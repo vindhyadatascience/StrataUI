@@ -229,7 +229,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP "winui-harness"
           $failed = @()
           foreach ($scenario in "demo", "layout", "showcase", "spacer", "presentation", "grid", "search", "split", "navigation", "theme", "unavailable", "decor", "symbols", "toolbar", "a11y", "commands", "styles", "motion", "table", "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-              "sidebar", "vector", "scrollto", "form", "layoutlabels", "changes", "longtitle", "longlists") {
+              "sidebar", "vector", "scrollto", "nativepage", "form", "layoutlabels", "changes", "longtitle", "longlists", "files", "clipboard", "canvas") {
             $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; $failed += "$scenario (timeout)" }
             elseif ($p.ExitCode -ne 0) { $failed += "$scenario (exit $($p.ExitCode))" }
@@ -316,11 +316,19 @@ jobs:
           swift sdk list
       - name: Cross-compile TepAndroid, TepUI, TepApp (.so), and unmodified DropInSwiftUISample for ARM64 Android
         run: |
-          swift build --swift-sdk aarch64-unknown-linux-android28 --product TepAndroid
-          swift build --swift-sdk aarch64-unknown-linux-android28 --product TepUI
-          swift build --swift-sdk aarch64-unknown-linux-android28 --target DropInSwiftUISample
-          swift build --swift-sdk aarch64-unknown-linux-android28 --target TepSwiftData
-          swift build --swift-sdk aarch64-unknown-linux-android28 --product TepApp
+          # Swift 6.4.4's swift-build sometimes crashes in libdispatch once it has compiled everything.
+          # Only that (139) is tried again; an error in the code isn't.
+          build() {
+            local status=0
+            swift build "$@" || status=$?
+            if [ $status = 139 ]; then echo "::warning::swift build crashed; trying again"; status=0; swift build "$@" || status=$?; fi
+            return $status
+          }
+          build --swift-sdk aarch64-unknown-linux-android28 --product TepAndroid
+          build --swift-sdk aarch64-unknown-linux-android28 --product TepUI
+          build --swift-sdk aarch64-unknown-linux-android28 --target DropInSwiftUISample
+          build --swift-sdk aarch64-unknown-linux-android28 --target TepSwiftData
+          build --swift-sdk aarch64-unknown-linux-android28 --product TepApp
           BIN_PATH=$(swift build --swift-sdk aarch64-unknown-linux-android28 --show-bin-path)
           test -f "$BIN_PATH/libTepApp.so"
           SYMS=$(readelf --dyn-syms --wide "$BIN_PATH/libTepApp.so")

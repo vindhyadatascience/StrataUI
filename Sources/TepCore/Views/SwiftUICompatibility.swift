@@ -1390,11 +1390,6 @@ public extension View {
         ModifierView(content: self) { $0.scrollDismissesKeyboard = mode }
     }
 
-    func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> ModifierView<Self> {
-        _ = axes
-        return ModifierView(content: self) { $0.scrollIndicatorsHidden = visibility == .hidden ? true : nil }
-    }
-
     func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {
         let reachesTop = edges.contains(.top) && regions.contains(.container)
         return ModifierView(content: self) {
@@ -2804,7 +2799,7 @@ public extension View {
     /// view of a `scrollTargetLayout`. On Windows it doesn't follow the user, and points are ignored.
     func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> some View {
         _ScrollPositionView(content: self, position: position, anchor: anchor, needsGeometry: true, target: { position in
-            let target: ScrollTarget? = position.id.map { .id($0) } ?? position.edge.map { .edge($0) } ?? position.point.map { .point($0) }
+            let target: _ScrollDestination? = position.id.map { .id($0) } ?? position.edge.map { .edge($0) } ?? position.point.map { .point($0) }
             return target.map { ($0, position.anchor ?? anchor) }
         }, scrolled: { $0.scrolledByUser(to: $1) })
     }

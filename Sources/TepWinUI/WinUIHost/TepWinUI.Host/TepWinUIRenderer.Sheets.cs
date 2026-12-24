@@ -120,6 +120,7 @@ public sealed partial class TepWinUIRenderer
         foreach (var (item, element) in ordered) StyleSheetAction(item, element);
         sheet.FooterBand.Visibility = ordered.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        if (roots.Count > 0) ClearSheetEdge(roots[0]);
         SizeSheet(sheet, roots, dialog.XamlRoot);
         if (!ReferenceEquals(dialog.Content, sheet.Body)) dialog.Content = sheet.Body;
     }
@@ -173,6 +174,45 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    /// <summary>
+    /// The sheet's title, or a toolbar with nothing above it, is clear of the dialog's edge: in a
+    /// window, a bar or title above gives them their space. Follows what the sheet draws first.
+    /// </summary>
+    private void ClearSheetEdge(ulong handle)
+    {
+        var atTop = true;
+        for (var depth = 0; depth < 64 && _store.Nodes.TryGetValue(handle, out var node); depth++)
+        {
+            if (node.Kind == "navigationStack" && _navigationHeaders.TryGetValue(handle, out var header))
+            {
+                header.Row.Margin = new Thickness(16, 16, 16, 8);
+                if (header.Row.Visibility == Visibility.Visible) atTop = false;
+            }
+            else if (node.Kind == "toolbar" && ToolbarHostOf(handle) is { } toolbar)
+            {
+                var bar = (Grid)toolbar.Children[0];
+                bar.Margin = new Thickness(16, atTop && node.Padding is not { Top: > 0 } ? 16 : 0, 16, 8);
+                if (bar.Visibility == Visibility.Visible) atTop = false;
+            }
+            if (node.Padding is { Top: > 0 }) atTop = false;
+            var drawn = node.SafeChildren.Where(c => _store.Nodes.TryGetValue(c, out var n) && n.ToolbarPlacement is null &&
+                !(n.Kind == "group" && n.SafeChildren.Count == 0)).ToList();
+            if (drawn.Count == 0) return;
+            switch (node.Kind)
+            {
+                case "zStack":
+                    handle = node.StackSizedBy == "last" ? drawn[^1] : drawn[0]; // an overlay or background: the view itself
+                    break;
+                case "group" or "navigationStack" or "toolbar" or "vStack":
+                case var kind when IsPresentationKind(kind):
+                    handle = drawn[0];
+                    break;
+                default:
+                    return;
+            }
+        }
+    }
+
     private void SizeSheet(SheetParts sheet, IReadOnlyList<ulong> roots, XamlRoot root)
     {
         var maxWidth = Math.Max(200, root.Size.Width - 2 * SheetWindowMargin);
@@ -206,26 +246,13 @@ public sealed partial class TepWinUIRenderer
          (IsPresentationKind(node.Kind) ? node.SafeChildren.Take(1) : node.SafeChildren).Any(c => HoldsList(c, depth + 1)));
 
     /// <summary>
-    /// The size the sheet's content asks for: its outermost ideal or fixed frame. On the way, a
-    /// navigation title, or a toolbar with nothing above it, gets room above it.
+    /// The size the sheet's content asks for: its outermost ideal or fixed frame.
     /// </summary>
     private (double? Width, double? Height, double? MinWidth) SheetFrame(ulong handle)
     {
         double? width = null, height = null, minWidth = null;
-        var atTop = true;
         for (var depth = 0; depth < 64 && _store.Nodes.TryGetValue(handle, out var node); depth++)
         {
-            if (node.Kind == "navigationStack" && _navigationHeaders.TryGetValue(handle, out var header))
-            {
-                header.Row.Margin = new Thickness(16, 16, 16, 8); // the dialog's title: no bar above it
-                if (header.Row.Visibility == Visibility.Visible) atTop = false;
-            }
-            else if (node.Kind == "toolbar" && _elements.TryGetValue(handle, out var host) &&
-                ContentElementOf(handle, host) is Grid toolbar && toolbar.Children[0] is Grid bar)
-            {
-                bar.Margin = new Thickness(16, atTop ? 16 : 0, 16, 8);
-                if (bar.Visibility == Visibility.Visible) atTop = false;
-            }
             width ??= node.IdealWidth ?? node.Width;
             height ??= node.IdealHeight ?? node.Height;
             minWidth ??= node.MinWidth;

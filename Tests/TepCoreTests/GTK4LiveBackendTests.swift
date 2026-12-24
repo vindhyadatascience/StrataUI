@@ -5569,6 +5569,103 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    // Measured in SwiftUI on macOS 27.3.
+    @Test("A view that fills leaves a Spacer only its least length")
+    func spacerYields() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack {
+            VStack(spacing: 0) { Color.red; Spacer(minLength: 0) }.frame(width: 40, height: 100)
+            VStack(spacing: 0) { Color.red; Spacer(minLength: 20) }.frame(width: 40, height: 100)
+            VStack(spacing: 0) { Color.red; Color.blue; Spacer(minLength: 0) }.frame(width: 40, height: 100)
+            HStack(spacing: 0) { TextField("", text: .constant("")); Spacer(minLength: 0) }.frame(width: 200)
+        })
+        await backend.withLiveTestWindow(width: 400, height: 600) {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            @MainActor func sizes(_ kind: WidgetKind) -> [CGSize] {
+                backend.liveWidgets.filter { $0.value.kind == kind }.keys.sorted { $0.rawValue < $1.rawValue }.map { backend.liveSize(of: $0) }
+            }
+            let heights = sizes(.color).map(\.height)
+            #expect(heights == [100, 80, 50, 50], "\(heights)")
+            // An entry tells its width without its padding, so the spacer beside it is looked at.
+            #expect(sizes(.spacer).last?.width == 0 && sizes(.spacer).map(\.height).prefix(3) == [0, 20, 0], "\(sizes(.spacer))")
+        }
+    }
+
+    @Test("Rows of a list and of a section keep the row spacing, and lines have the color asked for")
+    func rowSpacingAndTint() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        let blue = Color(red: 0, green: 0, blue: 1)
+        reconciler.mount(List {
+            ForEach(0..<2, id: \.self) { _ in Color(red: 1, green: 0, blue: 0).frame(height: 30).listRowInsets(EdgeInsets()).listRowSeparatorTint(blue) }
+        }
+        .listStyle(.insetGrouped).listRowSpacing(20))
+        await backend.withLiveTestWindow(width: 200, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let list = backend.liveWidgets.first { $0.value.kind == .list }!.key
+            let colors = (0..<100).map { backend.liveColor(of: list, x: 0.5, y: (Double($0) + 0.5) / Double(backend.liveSize(of: list).height)) }
+            let red = colors.indices.filter { colors[$0] == 0xFF0000 }
+            #expect(colors.contains(0x0000FF), "\(colors.map { String($0 ?? 0, radix: 16) })")
+            let second = zip(red, red.dropFirst()).first { $1 - $0 > 5 }
+            #expect(second.map { (20...22).contains($1 - $0 - 1) } == true, "\(red)")
+        }
+    }
+
+    @Test("A scroll target behavior of the app's own, visible targets, and hidden scroll bars")
+    func ownScrollBehavior() async throws {
+        struct Every70: ScrollTargetBehavior {
+            let seen: Seen
+            func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+                seen.velocities.append(context.velocity.dy)
+                seen.axes = context.axes
+                target.rect.origin.y = (target.rect.minY / 70).rounded(.up) * 70
+            }
+        }
+        final class Seen { var velocities: [CGFloat] = []; var axes: Axis.Set = []; var ids: [[Int]] = [] }
+        let seen = Seen()
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ScrollView {
+            VStack(spacing: 0) { ForEach(0..<40, id: \.self) { _ in Color.red.frame(height: 50) } }.scrollTargetLayout()
+        }
+        .scrollTargetBehavior(Every70(seen: seen))
+        .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.8) { seen.ids.append($0) }
+        .scrollIndicators(.hidden))
+        @MainActor func settle(_ rounds: Int = 20) async {
+            for _ in 0..<rounds {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            await settle()
+            let scroller = backend.liveWidgets.first { $0.value.kind == .scrollView }!.key
+            #expect(seen.velocities.isEmpty, "nothing scrolled")
+            #expect(seen.ids.last == [0, 1, 2, 3], "\(seen.ids)")
+            #expect(tepui_widget_has_css_class_named(backend.nativePointers[scroller]!, "tepui-no-bars") != 0)
+            backend.scrollLive(scroller, to: 150)
+            await settle(60)
+            #expect(abs(backend.liveScrollOffset(for: scroller) - 210) < 2, "\(backend.liveScrollOffset(for: scroller))")
+            #expect(seen.velocities.count == 1 && seen.velocities[0] > 0 && seen.axes == .vertical, "\(seen.velocities) \(seen.axes)")
+            #expect(seen.ids.last == [4, 5, 6, 7], "80 percent of row 4 shows: \(seen.ids)")
+        }
+    }
+
     @Test("onScrollGeometryChange follows a scroll view", arguments: [false, true])
     func scrollGeometry(isLazy: Bool) async throws {
         final class Seen { var last: ScrollGeometry?; var count = 0; var phases: [ScrollPhase] = [] }

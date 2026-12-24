@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -6,7 +7,9 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using TepWinUI.Core;
 using TepWinUI.Host;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace TepWinUI.Harness;
 
@@ -98,11 +101,20 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_nativepage_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sidebar_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_vector_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_windowtoolbar_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_files_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_clipboard_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_canvas_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -134,6 +146,7 @@ public static class Scenarios
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
+        ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
@@ -142,6 +155,9 @@ public static class Scenarios
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
+        ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
+        ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
+        ["files"] = new Scenario("files", tepui_demo_create_winui_files_session, CheckFilesAsync),
     };
 
     public static Scenario Get(string name) =>
@@ -227,21 +243,84 @@ public static class Scenarios
         ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive", $"split.sidebar-native: the rows should be navigation items, got '{Names(nav.MenuItems)}'");
         ctx.Expect((nav.SelectedItem as NavigationViewItem)?.Content as string == "Inbox", "split.sidebar-native: Inbox should be selected");
 
+        var inbox = nav.MenuItems.OfType<NavigationViewItem>().First();
+        ctx.Expect(inbox.InfoBadge?.Value == 12, "split.sidebar-native: the number at the row's end should be its badge");
+        ctx.Expect(Equals(ToolTipService.GetToolTip(inbox), "Go to Inbox") && Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(inbox) == "place.Inbox",
+            "split.sidebar-native: a row should keep its help and identifier");
+
         // split.sidebar-footer: buttons inset below the list are the pane's footer items.
-        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync", $"split.sidebar-footer: the buttons should be footer items, got '{Names(nav.FooterMenuItems)}'");
+        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync,Options,Add", $"split.sidebar-footer: the buttons should be footer items, got '{Names(nav.FooterMenuItems)}'");
         var footer = nav.FooterMenuItems.OfType<NavigationViewItem>().ToList();
-        if (footer.Count != 2) return;
+        if (footer.Count != 4) return;
         ctx.Expect(footer[0].Icon is not null, "split.sidebar-footer: Settings should keep its symbol");
         ctx.Expect(footer[0].IsEnabled && !footer[1].IsEnabled, "split.sidebar-footer: only Sync should be disabled");
         var last = ctx.BoundsOf((NavigationViewItem)nav.MenuItems[^1]);
         ctx.Expect(IsShown(footer[0]) && ctx.BoundsOf(footer[0]).Top > last.Bottom, "split.sidebar-footer: Settings should sit below the rows");
-        ctx.Expect(ctx.BoundsOf(footer[1]).Bottom > nav.ActualHeight - 60, "split.sidebar-footer: the footer should be at the bottom of the pane");
+        ctx.Expect(ctx.BoundsOf(footer[3]).Bottom > nav.ActualHeight - 60, "split.sidebar-footer: the footer should be at the bottom of the pane");
 
         await ctx.SelectNavigationItemAsync("Settings");
         ctx.ExpectText("Settings opened: 1");
         ctx.Expect((nav.SelectedItem as NavigationViewItem)?.Content as string == "Inbox", "split.sidebar-footer: a button should not take the selection");
         await ctx.SelectNavigationItemAsync("Archive");
         ctx.ExpectText("Place: Archive");
+
+        // split.sidebar-footer: a menu of the sidebar's toolbar opens from its item.
+        await ctx.SelectNavigationItemAsync("Options");
+        await Task.Delay(400);
+        var mute = VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<ToggleMenuFlyoutItem>().FirstOrDefault();
+        ctx.Expect(mute?.Text == "Mute", "split.sidebar-footer: Options should open its menu");
+        if (mute is not null)
+        {
+            ((IToggleProvider)new ToggleMenuFlyoutItemAutomationPeer(mute)).Toggle();
+            await Task.Delay(300);
+            ctx.ExpectText("Muted");
+        }
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot)) popup.IsOpen = false;
+
+        // split.sidebar-rail: folding leaves the rows' symbols, and the pane stays folded or open
+        // as the person left it while the window changes size.
+        nav.Width = 1200;
+        await Task.Delay(400);
+        ctx.Expect(nav.IsPaneToggleButtonVisible && nav.IsPaneOpen && nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left, "split.sidebar-rail: a wide window should show the whole pane");
+        nav.IsPaneOpen = false; // what the pane's own button does
+        await Task.Delay(400);
+        ctx.Expect(IsShown(inbox) && inbox.ActualWidth is > 0 and < 60, $"split.sidebar-rail: a folded pane should show the symbols, got {inbox.ActualWidth:F0} wide");
+        nav.Width = 1150;
+        await Task.Delay(400);
+        ctx.Expect(!nav.IsPaneOpen, "split.sidebar-rail: a folded pane should stay folded at another width");
+        nav.Width = 800;
+        await Task.Delay(400);
+        ctx.Expect(nav.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact, "split.sidebar-rail: a narrow window should fold the pane");
+        nav.Width = 1200;
+        await Task.Delay(400);
+        ctx.Expect(!nav.IsPaneOpen, "split.sidebar-rail: it should still be folded when the window is wide again");
+
+        // ... and when the app updates or hides its columns.
+        await ctx.SelectNavigationItemAsync("Archive");
+        ctx.ExpectText("Place: Archive");
+        ctx.Expect(!nav.IsPaneOpen, "split.sidebar-rail: a change of the detail should leave the pane folded");
+        await ctx.SelectNavigationItemAsync("Inbox");
+        await ctx.InvokeButtonAsync("Detail only");
+        ctx.Expect(nav.MenuItems.Count == 0 && !nav.IsPaneOpen && !nav.IsPaneToggleButtonVisible, "split.sidebar-rail: .detailOnly should hide the sidebar and its button");
+        await ctx.InvokeButtonAsync("Detail only");
+        await Task.Delay(400);
+        ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive" && nav.IsPaneToggleButtonVisible && !nav.IsPaneOpen, "split.sidebar-rail: the sidebar should come back folded");
+        nav.IsPaneOpen = true;
+        await Task.Delay(400);
+
+        // split.sidebar-rail: an app with a button of its own takes the platform's away.
+        await ctx.InvokeButtonAsync("Own toggle");
+        ctx.Expect(!nav.IsPaneToggleButtonVisible && nav.IsPaneOpen, "split.sidebar-rail: .toolbar(removing: .sidebarToggle) should remove the button");
+        await ctx.InvokeButtonAsync("Own toggle");
+        ctx.Expect(nav.IsPaneToggleButtonVisible, "split.sidebar-rail: the button should come back");
+        nav.Width = double.NaN;
+        await Task.Delay(400);
+
+        // Only a count is a badge: InfoBadge takes no number below zero.
+        await ctx.InvokeButtonAsync("Below zero");
+        ctx.Expect(nav.MenuItems.Count == 0 && nav.PaneCustomContent is not null, "split.sidebar-native: a row that ends in -5 should show the list itself");
+        await ctx.InvokeButtonAsync("Below zero");
+        ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive", "split.sidebar-native: a count should bring the items back");
 
         // A row with more than a label shows the list itself, with its buttons, and back again.
         await ctx.InvokeButtonAsync("Toggle previews");
@@ -250,7 +329,7 @@ public static class Scenarios
         ctx.Expect(ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Settings") is { } hosted && IsShown(hosted),
             "split.sidebar-footer: the hosted list should keep its Settings button");
         await ctx.InvokeButtonAsync("Toggle previews");
-        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync" && nav.PaneCustomContent is null, "split.sidebar-footer: label rows should bring the items back");
+        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync,Options,Add" && nav.PaneCustomContent is null, "split.sidebar-footer: label rows should bring the items back");
     }
 
     /// <summary>TepIntegrationDemoView (Examples/TepNativeDemo).</summary>
@@ -1588,8 +1667,11 @@ public static class Scenarios
         else ctx.Expect(false, "sheet.fit: the content and its button should show");
 
         // Without a title, a toolbar item that doesn't end the sheet is its first row, clear of the edge.
+        double ShowerWidth() => ctx.All().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Show Untitled").ActualWidth;
+        var shower = ShowerWidth();
         await ctx.InvokeButtonAsync("Show Untitled");
         await Task.Delay(500);
+        ctx.Expect(Math.Abs(ShowerWidth() - shower) < 1, $"sheet.fit: the button that shows a sheet should keep its width under it ({shower:F0}, then {ShowerWidth():F0})");
         if (PopupButton("Fewer lines") is { } fewer && VisualTreeDump.Walk(ctx.OpenDialog()!).OfType<FrameworkElement>()
                 .FirstOrDefault(e => e.Name == "BackgroundElement") is { } panel)
         {
@@ -2051,6 +2133,82 @@ public static class Scenarios
         await Task.Delay(200);
     }
 
+    private sealed class SentMessages : ITepWinUIEventSink
+    {
+        public List<(ulong Handle, string Message)> Sent { get; } = new();
+        public void SendTextChanged(ulong handle, string value) => Sent.Add((handle, value));
+        public void SendClick(ulong handle) { }
+        public void SendBoolChanged(ulong handle, bool value) { }
+        public void SendDoubleChanged(ulong handle, double value) { }
+        public void SendSelectionChanged(ulong handle, int index) { }
+        public void SendFocusChanged(ulong handle, bool isFocused) { }
+    }
+
+    /// <summary>TepNativePageDemoView: a page made in C# (CustomerPage) inside a Swift screen.</summary>
+    private static async Task CheckNativePageAsync(HarnessContext ctx)
+    {
+        CustomerPage? Page() => ctx.Find<CustomerPage>(_ => true);
+        if (Page() is not { } page)
+        {
+            ctx.Expect(false, "native.page: the registered page should show");
+            return;
+        }
+        // native.page.fills: under the row of buttons, to the other three edges (Root is inside the screen's padding).
+        var (place, root, next) = (ctx.BoundsOf(page), ctx.Root, ctx.BoundsOf(ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Next customer")!));
+        ctx.Expect(Math.Abs(place.Left) < 1 && Math.Abs(place.Right - root.ActualWidth) < 1 &&
+            Math.Abs(place.Top - (next.Bottom + 12)) < 1 && Math.Abs(place.Bottom - root.ActualHeight) < 1,
+            $"native.page.fills: {place.Left:F0},{place.Top:F0} to {place.Right:F0},{place.Bottom:F0} in {root.ActualWidth:F0}x{root.ActualHeight:F0}, under {next.Bottom:F0}");
+
+        // native.page.update: new data reaches the same page, which keeps what was typed.
+        ctx.ExpectText("Ada");
+        await ctx.SetTextAsync(page.Note, "Call back", "the note");
+        await ctx.InvokeButtonAsync("Next customer");
+        await Task.Delay(300);
+        ctx.ExpectText("Grace");
+        ctx.Expect(ReferenceEquals(Page(), page) && page.Note.Text == "Call back", $"native.page.update: the page should stay, with its note (was '{Page()?.Note.Text}')");
+
+        // native.page.send: a message reaches the Swift view as it is now, for the new customer.
+        await ctx.InvokeButtonAsync("Save note");
+        await Task.Delay(300);
+        ctx.ExpectText("Saved for Grace: Call back");
+        await ctx.CaptureAsync("page");
+
+        // native.page.close: told when the view goes; shown again, it is a new page.
+        ctx.Expect(page.IsOpen, "native.page.close: the page should be open while it shows");
+        await ctx.InvokeButtonAsync("Close page");
+        await Task.Delay(400);
+        ctx.Expect(Page() is null && !page.IsOpen, $"native.page.close: the page should be told that it is gone (shown {Page() is not null}, open {page.IsOpen})");
+        await ctx.InvokeButtonAsync("Open page");
+        await Task.Delay(400);
+        ctx.Expect(Page() is { IsOpen: true } again && !ReferenceEquals(again, page) && again.Note.Text == "", "native.page.close: opened again, it should be a new page");
+
+        // native.page.windows: one registration serves another window, and closing that one closes its page.
+        var (store, sent) = (new TepWinUIStore(), new SentMessages());
+        var window = new TepWinUIWindow("Second", store, sent);
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "nativeHost", "nativeViewType": "CustomerPage", "nativeViewData": { "name": "Lin" } } },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        window.Renderer.TryGetElement(1, out var second);
+        window.Activate();
+        await Task.Delay(500);
+        if (second is CustomerPage other)
+        {
+            other.Note.Text = "Hello";
+            await ctx.InvokeAsync(VisualTreeDump.Walk(other).OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Save note"), "the second page's button");
+            ctx.Expect(sent.Sent.SequenceEqual([(1UL, "Hello")]), $"native.page.windows: its message should come from its own view ({string.Join(", ", sent.Sent)})");
+            window.Close();
+            await Task.Delay(300);
+            ctx.Expect(!other.IsOpen && Page() is { IsOpen: true }, "native.page.windows: closing a window should close its page only");
+        }
+        else
+        {
+            ctx.Expect(false, $"native.page.windows: a second window should show the page too (was {second?.GetType().Name ?? "nothing"})");
+            window.Close();
+        }
+    }
+
     /// <summary>TepLongListsDemoView: a List scrolls, and long lists build only the rows near the viewport.</summary>
     private static async Task CheckScrollToAsync(HarnessContext ctx)
     {
@@ -2329,6 +2487,156 @@ public static class Scenarios
             ctx.Expect(ctx.HasText("Other page") && !ctx.HasText("Own") && ctx.HasText("First"), "toolbar.page: the page's item should go with its page");
             await ctx.InvokeButtonAsync("First");
             await Task.Delay(300);
+        }
+    }
+
+    private static async Task CheckCanvasAsync(HarnessContext ctx)
+    {
+        var canvas = ctx.TepElements().OfType<Canvas>().FirstOrDefault(c => c.ActualWidth == 120 && c.ActualHeight == 80);
+        if (canvas is null) { ctx.Expect(false, "drawing.canvas-pictures: no canvas"); return; }
+        var colors = new Dictionary<string, string>();
+        for (var attempt = 0; attempt < 20; attempt++) // the picture is decoded in the background
+        {
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(canvas);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            string At(int x, int y)
+            {
+                var i = (y * bitmap.PixelHeight / 80 * bitmap.PixelWidth + x * bitmap.PixelWidth / 120) * 4;
+                return i + 3 >= pixels.Length || pixels[i + 3] < 128 ? "none"
+                    : pixels[i + 1] > 150 ? "green" : pixels[i + 2] > 170 ? "red" : pixels[i] > 170 ? "blue" : "mixed";
+            }
+            colors = new()
+            {
+                ["picture"] = At(10, 10), ["inside clip"] = At(35, 10), ["outside clip"] = At(45, 10), ["moved"] = At(75, 15),
+                ["after move"] = At(100, 10), ["gradient start"] = At(3, 40), ["gradient middle"] = At(20, 40), ["gradient end"] = At(37, 40),
+            };
+            if (colors["picture"] == "green") break;
+            await Task.Delay(100);
+        }
+        void Drawn(string rule, string part, string color) =>
+            ctx.Expect(colors[part] == color, $"{rule}: {part} should be {color}, not {colors[part]}");
+        Drawn("drawing.canvas-pictures", "picture", "green");
+        Drawn("drawing.canvas-layers", "inside clip", "red");
+        Drawn("drawing.canvas-layers", "outside clip", "none");
+        Drawn("drawing.canvas-layers", "moved", "red");
+        Drawn("drawing.canvas-layers", "after move", "none");
+        Drawn("drawing.canvas-gradient", "gradient start", "red");
+        Drawn("drawing.canvas-gradient", "gradient middle", "mixed");
+        Drawn("drawing.canvas-gradient", "gradient end", "blue");
+
+        var text = ctx.Find<TextBlock>(t => t.Text == "Corner");
+        var corner = text?.TransformToVisual(canvas).TransformPoint(new Windows.Foundation.Point(text.ActualWidth, text.ActualHeight));
+        ctx.Expect(corner is { } c && Math.Abs(c.X - 120) <= 1 && Math.Abs(c.Y - 70) <= 1, $"drawing.canvas-text: its corner should be at 120,70, not {corner}");
+        ctx.Expect(text is { FontWeight.Weight: >= 600, Foreground: SolidColorBrush { Color: { R: 255, G: 0, B: 0 } } }, "drawing.canvas-text: it should be bold and red");
+
+        // drawing.canvas-dash: an odd list of lengths repeats, so the dashes become gaps.
+        var dashes = ctx.TepElements().OfType<Microsoft.UI.Xaml.Shapes.Path>().Where(p => p.StrokeDashArray?.Count > 0)
+            .Select(p => string.Join(" ", p.StrokeDashArray.Select(d => d * p.StrokeThickness))).ToList();
+        ctx.Expect(dashes.SequenceEqual(new[] { "5 5", "6 2 1 6 2 1" }), $"drawing.canvas-dash: got {string.Join(", ", dashes)}");
+
+        // drawing.canvas-theme: what follows the theme is drawn again in its new colors.
+        bool IsLight() => ctx.Find<TextBlock>(t => t.Text == "Theme")?.Foreground is SolidColorBrush { Color.R: > 128 };
+        var root = (FrameworkElement)VisualTreeHelper.GetParent(ctx.Root);
+        var dark = ctx.Root.ActualTheme == ElementTheme.Dark;
+        ctx.Expect(IsLight() == dark, "drawing.canvas-theme: the text should contrast with the window");
+        root.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
+        await Task.Delay(500);
+        ctx.Expect(IsLight() != dark, "drawing.canvas-theme: the text should follow the new theme");
+        root.ClearValue(FrameworkElement.RequestedThemeProperty);
+        await Task.Delay(300);
+
+        // stacks.divider: upright in a row, however its siblings share the width, and flat below one.
+        Windows.Foundation.Rect Box(FrameworkElement e) =>
+            e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        bool IsLine(double length) => length is > 0.5 and < 2; // rounded to whole pixels of a scaled display
+        var one = Box(ctx.Find<TextBlock>(t => t.Text == "One")!);
+        var two = Box(ctx.Find<TextBlock>(t => t.Text == "Two")!);
+        var lines = ctx.TepElements().OfType<Border>().Select(Box).Where(b => IsLine(b.Width) || IsLine(b.Height)).ToList();
+        ctx.Expect(lines.Count == 3 && IsLine(lines[0].Width) && Math.Abs(lines[0].Height - 20) < 1 && IsLine(lines[1].Width) && Math.Abs(lines[1].Height - 40) < 1 && lines[2].Width > 100,
+            $"stacks.divider: expected 1x20, 1x40 and a flat one, got {string.Join("; ", lines.Select(l => $"{l.Width:F0}x{l.Height:F0}"))}");
+        ctx.Expect(Math.Abs(two.Left - one.Right - 17) <= 1, $"stacks.divider: 17 between the texts, not {two.Left - one.Right:F0}");
+    }
+
+    private static async Task CheckClipboardAsync(HarnessContext ctx)
+    {
+        var before = await ReadClipboardAsync();
+        try
+        {
+            // clipboard.copy: in the first window, whose session is older than its host's connection.
+            await ctx.InvokeButtonAsync("Copy");
+            await Task.Delay(200);
+            ctx.Expect(await ReadClipboardAsync() == "From the app", "clipboard.copy: other programs should see the app's copy");
+
+            // clipboard.paste: what another program copied, not the app's own older copy.
+            using (var other = Process.Start(new ProcessStartInfo("clip.exe") { RedirectStandardInput = true, UseShellExecute = false })!)
+            {
+                await other.StandardInput.WriteAsync("From elsewhere");
+                other.StandardInput.Close();
+                await other.WaitForExitAsync();
+            }
+            await ctx.InvokeButtonAsync("Paste from environment");
+            await ctx.ExpectSoonAsync("Environment: From elsewhere", "clipboard.paste: the environment's clipboard should paste it");
+            await ctx.InvokeButtonAsync("Paste from pasteboard");
+            await ctx.ExpectSoonAsync("Pasteboard: From elsewhere", "clipboard.paste: the pasteboard should paste it");
+        }
+        finally
+        {
+            // The machine's owner may be using it.
+            var package = new DataPackage();
+            package.SetText(before ?? "");
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+        }
+
+        static async Task<string?> ReadClipboardAsync()
+        {
+            var content = Clipboard.GetContent();
+            return content.Contains(StandardDataFormats.Text) ? await content.GetTextAsync() : null;
+        }
+    }
+
+    private static async Task CheckFilesAsync(HarnessContext ctx)
+    {
+        var folder = Directory.CreateTempSubdirectory("tepui-files-").FullName;
+        string one = Path.Combine(folder, "One.txt"), two = Path.Combine(folder, "Two.txt"), saved = Path.Combine(folder, "Saved");
+        File.WriteAllText(one, "first text");
+        File.WriteAllText(two, "second text");
+        try
+        {
+            // files.open: with the app's own words, over its window.
+            var dialog = await OpenAsync("Open one");
+            ctx.Expect(dialog.Title == "Pick a note", $"files.open: the message should be the title, not '{dialog.Title}'");
+            ctx.Expect(dialog.AcceptLabel.Replace("&", "") == "Use it", $"files.open: the button should say 'Use it', not '{dialog.AcceptLabel}'");
+            await dialog.AcceptAsync(one);
+            await ctx.ExpectSoonAsync("Read first text", "files.open: the app should read the chosen file");
+
+            // files.cancel: closing the dialog changes nothing, and it opens again.
+            dialog = await OpenAsync("Open one");
+            await dialog.CancelAsync();
+            await Task.Delay(300);
+            ctx.Expect(ctx.HasText("Read first text"), "files.cancel: nothing should change");
+
+            dialog = await OpenAsync("Open many");
+            await dialog.AcceptAsync($"\"{one}\" \"{two}\"");
+            await ctx.ExpectSoonAsync("Chose One.txt and Two.txt", "files.many: both files should arrive");
+
+            // files.save: a name Windows accepts, and the type's extension.
+            dialog = await OpenAsync("Save");
+            ctx.Expect(dialog.FileName.StartsWith("A- note", StringComparison.Ordinal), $"files.save: the suggested name should be 'A- note', not '{dialog.FileName}'");
+            await dialog.AcceptAsync(saved);
+            await ctx.ExpectSoonAsync("Saved Saved.txt", "files.save: the app should learn the name");
+            ctx.Expect(File.Exists(saved + ".txt") && File.ReadAllText(saved + ".txt") == "Saved text", "files.save: the file should hold the text");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        async Task<SystemFileDialog> OpenAsync(string button)
+        {
+            await ctx.InvokeButtonAsync(button);
+            return await SystemFileDialog.WaitAsync(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window));
         }
     }
 

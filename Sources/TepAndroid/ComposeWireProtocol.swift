@@ -267,6 +267,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let detentHeights: [Double]?
     public let hidesSeparatorAbove: Bool?
     public let hidesSeparatorBelow: Bool?
+    public let separatorTintAbove: WireRGBA?
+    public let separatorTintBelow: WireRGBA?
+    public let listRowSpacing: Double?
     public let accessibilityTraits: [String]?
     public let accessibilitySortPriority: Double?
     public let layoutDirection: String?
@@ -521,6 +524,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.detentHeights = p.presentationDetents.map { $0.compactMap(\.fixedHeight).sorted() }
         self.hidesSeparatorAbove = p.hidesSeparatorAbove
         self.hidesSeparatorBelow = p.hidesSeparatorBelow
+        self.separatorTintAbove = p.separatorTintAbove.map(WireRGBA.init)
+        self.separatorTintBelow = p.separatorTintBelow.map(WireRGBA.init)
+        self.listRowSpacing = p.listRowSpacing
         self.accessibilitySortPriority = p.accessibilitySortPriority
         self.layoutDirection = p.layoutDirection?.rawValue
         self.accessibilityTraits = p.accessibilityTraits.map { traits in
