@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import TepAndroid
 @testable import TepCore
+@testable import TepWinUI
 
 @Suite("What an app asks of the system", .serialized)
 @MainActor
@@ -103,6 +104,78 @@ struct PlatformServicesTests {
     }
 
     #if !canImport(AppKit)
+    private final class Quitting: NSObject, NSApplicationDelegate {
+        var answer = NSApplication.TerminateReply.terminateCancel
+        var asked = 0
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply { asked += 1; return answer }
+    }
+
+    @Test("On Windows the app's delegate is asked about the last window, and about quitting")
+    func quittingOnWindows() throws {
+        let registry = TepWinUISessionRegistry()
+        let terminate = NSApplication.shared.onTerminate, hook = TepPlatformScreen.onKeepsOnChanged
+        TepPlatformScreen.onKeepsOnChanged = nil
+        registry.installApplicationHooks()
+        let delegate = Quitting(), previous = NSApplication.shared.delegate
+        NSApplication.shared.delegate = delegate
+        final class Count: @unchecked Sendable { var value = 0 }
+        let quits = Count()
+        let observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in quits.value += 1 }
+        defer {
+            NSApplication.shared.delegate = previous
+            NSApplication.shared.onTerminate = terminate
+            TepPlatformScreen.onKeepsOnChanged = hook
+            NotificationCenter.default.removeObserver(observer)
+        }
+        func closing() -> [UInt64] {
+            var found: [UInt64] = []
+            while let command = registry.popWindowCommandJSON() {
+                let fields = try? JSONSerialization.jsonObject(with: Data(command.utf8)) as? [String: Any]
+                if fields?["action"] as? String == "close", let id = fields?["sessionID"] as? UInt64 { found.append(id) }
+            }
+            return found
+        }
+        let first = registry.createSession { Text("x") }, second = registry.createSession { Text("y") }
+        #expect(registry.canClose(sessionID: second) && delegate.asked == 0) // another window is left
+        NSApplication.shared.terminate(nil)
+        #expect(delegate.asked == 1 && closing().isEmpty)
+        delegate.answer = .terminateNow
+        NSApplication.shared.terminate(nil)
+        #expect(closing() == [second, first])
+
+        registry.destroySession(id: second)
+        #expect(quits.value == 0)
+        delegate.answer = .terminateCancel
+        #expect(!registry.canClose(sessionID: first) && closing().isEmpty)
+        delegate.answer = .terminateLater
+        #expect(!registry.canClose(sessionID: first))
+        NSApplication.shared.reply(toApplicationShouldTerminate: false)
+        #expect(closing().isEmpty)
+        #expect(!registry.canClose(sessionID: first))
+        NSApplication.shared.reply(toApplicationShouldTerminate: true)
+        #expect(closing() == [first])
+        registry.destroySession(id: first)
+        #expect(delegate.asked == 5 && quits.value == 1)
+    }
+
+    @Test("On Windows the screen stays on for as long as the app asks")
+    func screenOnWindows() {
+        let registry = TepWinUISessionRegistry()
+        let hook = TepPlatformScreen.onKeepsOnChanged, terminate = NSApplication.shared.onTerminate
+        TepPlatformScreen.onKeepsOnChanged = nil
+        defer {
+            TepPlatformScreen.onKeepsOnChanged = hook
+            NSApplication.shared.onTerminate = terminate
+        }
+        var told: [Bool] = []
+        registry.keepScreenOn = { told.append($0) }
+        registry.installApplicationHooks()
+        UIApplication.shared.isIdleTimerDisabled = true
+        UIApplication.shared.isIdleTimerDisabled = true
+        UIApplication.shared.isIdleTimerDisabled = false
+        #expect(told == [true, false])
+    }
+
     @Test("The app's delegate decides whether the app quits, now or later")
     func quits() {
         final class Delegate: NSApplicationDelegate {

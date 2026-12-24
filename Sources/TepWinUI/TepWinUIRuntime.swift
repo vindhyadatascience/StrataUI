@@ -84,6 +84,7 @@ public final class TepWinUISessionRegistry {
         InMemoryClipboard.shared.getString()
         #endif
     }
+    private var isApplication = false
     var keepScreenOn: @MainActor (Bool) -> Void = { keepsOn in
         #if os(Windows)
         WindowsScreen.keepOn(keepsOn)
@@ -93,10 +94,13 @@ public final class TepWinUISessionRegistry {
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
     private var hostCommandsEnabled: Bool = false
 
-    private init() {}
+    init() {}
 
-    func installScreenHook() {
+    /// What an app asks of the whole system: that the screen stays on, and to quit.
+    func installApplicationHooks() {
+        isApplication = true
         TepPlatformScreen.onKeepsOnChanged = { [weak self] in self?.keepScreenOn($0) }
+        NSApplication.shared.onTerminate = { [weak self] in self?.quit() }
     }
 
     /// Installs `TepPlatformWindowManager`, `TepPlatformURLOpener`, and clipboard host command hooks
@@ -112,7 +116,6 @@ public final class TepWinUISessionRegistry {
             if let text { self?.enqueueClipboardCopy(text) }
         }
         UIPasteboard.general.onReadString = { [weak self] in self?.clipboardText }
-        NSApplication.shared.onTerminate = { [weak self] in self?.quit() }
         TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
             guard let self else { return false }
             if let existingSessionID = self.auxiliarySessionByWindowID[request.id],
@@ -347,7 +350,7 @@ public final class TepWinUISessionRegistry {
     }
 
     public func destroySession(id: UInt64) {
-        if hostCommandsEnabled, sessions.count == 1, sessions[id] != nil { TepAppLifecycle.shared.willTerminate() }
+        if isApplication, sessions.count == 1, sessions[id] != nil { TepAppLifecycle.shared.willTerminate() }
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
             session.hostWindow.didClose()
@@ -495,7 +498,7 @@ public func tepui_winui_can_close(_ sessionID: UInt64) -> Int32 {
 public func tepui_winui_enable_multi_window() {
     _ = TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.installMultiWindowHooks()
-        TepWinUISessionRegistry.shared.installScreenHook()
+        TepWinUISessionRegistry.shared.installApplicationHooks()
     }
 }
 
