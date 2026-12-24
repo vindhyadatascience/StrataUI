@@ -709,11 +709,11 @@ struct WindowAndSplitViewShimTests {
         registry.answerFiles(json: #"{"id":\#(save.id),"paths":[],"error":"No space"}"#)
         #expect(throws: CocoaError.self) { try first?.get() }
 
-        // One dialog can't show both.
-        second = nil
-        try #require(askers[1].dialogs).present(FileDialogRequest(mode: .open, allowedContentTypes: [.folder, .json])) { second = $0 }
-        #expect(throws: CocoaError.self) { try second?.get() }
-        #expect(registry.popWindowCommandJSON() == nil)
+        // One dialog can't show both, so it asks for the files.
+        let both = try ask(1, FileDialogRequest(mode: .open, allowedContentTypes: [.json, .folder], allowsMultipleSelection: true)) { second = $0 }
+        #expect(both.kind == .open && both.suffixes == ["json"] && both.mimeTypes == ["application/json"] && both.allowsMultiple)
+        registry.answerFiles(json: #"{"id":\#(both.id),"paths":["/tmp/a.json"]}"#)
+        #expect(try second?.get().map(\.lastPathComponent) == ["a.json"])
     }
 
     struct NamespaceAndVisualEffectView: View {
