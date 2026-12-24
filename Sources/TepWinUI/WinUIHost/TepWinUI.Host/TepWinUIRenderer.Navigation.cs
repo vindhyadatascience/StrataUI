@@ -165,16 +165,25 @@ public sealed partial class TepWinUIRenderer
         });
     }
 
+    /// <summary>What a modifier set on the row, or on the one view that the row wraps.</summary>
+    private string? OfRow(ulong handle, Func<TepWinUIWidgetNode, string?> value)
+    {
+        while (_store.Nodes.TryGetValue(handle, out var node))
+        {
+            if (NonEmpty(value(node)) is { } found) return found;
+            if (node.SafeChildren.Count != 1) return null;
+            handle = node.SafeChildren[0];
+        }
+        return null;
+    }
+
     private void ApplySidebarRow(NavigationViewItem item, SidebarRow row)
     {
         if (!Equals(item.Content, row.Title)) item.Content = row.Title;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, row.Title);
-        if (_store.Nodes.TryGetValue(row.Handle, out var node))
-        {
-            SetOptional(item, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText));
-            SetOptional(item, Microsoft.UI.Xaml.Automation.AutomationProperties.HelpTextProperty, NonEmpty(node.AccessibilityHint));
-            SetOptional(item, Microsoft.UI.Xaml.Automation.AutomationProperties.AutomationIdProperty, NonEmpty(node.AccessibilityIdentifier));
-        }
+        SetOptional(item, ToolTipService.ToolTipProperty, OfRow(row.Handle, n => n.TooltipText));
+        SetOptional(item, Microsoft.UI.Xaml.Automation.AutomationProperties.HelpTextProperty, OfRow(row.Handle, n => n.AccessibilityHint));
+        SetOptional(item, Microsoft.UI.Xaml.Automation.AutomationProperties.AutomationIdProperty, OfRow(row.Handle, n => n.AccessibilityIdentifier));
         if (row.Symbol is { } symbol)
         {
             if (item.Icon is FontIcon icon) SetSymbol(icon, symbol.FluentIcon, symbol.FluentGlyph);
@@ -289,16 +298,14 @@ public sealed partial class TepWinUIRenderer
                 ? NavigationViewPaneDisplayMode.LeftCompact
                 : NavigationViewPaneDisplayMode.Left;
         var toggles = native && !detailOnly && !RemovesSidebarToggle(nav);
-        if (nav.PaneDisplayMode != mode)
-        {
-            // A pane that the person folded stays folded when the window is wide again.
-            if (nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left) _foldedPanes[nav] = !nav.IsPaneOpen;
-            nav.PaneDisplayMode = mode;
-            if (mode == NavigationViewPaneDisplayMode.Left) nav.IsPaneOpen = !_foldedPanes.GetValueOrDefault(nav);
-        }
+        // A pane that the person folded is folded again when the window is wide or the sidebar is back.
+        var couldFold = nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left && nav.IsPaneToggleButtonVisible;
+        if (couldFold) _foldedPanes[nav] = !nav.IsPaneOpen;
+        if (nav.PaneDisplayMode != mode) nav.PaneDisplayMode = mode;
         nav.IsPaneToggleButtonVisible = toggles;
-        if (mode == NavigationViewPaneDisplayMode.Left && !toggles) nav.IsPaneOpen = true;
-        else if (mode == NavigationViewPaneDisplayMode.LeftMinimal) nav.IsPaneOpen = false;
+        if (mode == NavigationViewPaneDisplayMode.LeftMinimal) nav.IsPaneOpen = false;
+        else if (mode == NavigationViewPaneDisplayMode.Left && !toggles) nav.IsPaneOpen = true;
+        else if (mode == NavigationViewPaneDisplayMode.Left && !couldFold) nav.IsPaneOpen = !_foldedPanes.GetValueOrDefault(nav);
     }
 
     private readonly Dictionary<NavigationView, bool> _foldedPanes = new();

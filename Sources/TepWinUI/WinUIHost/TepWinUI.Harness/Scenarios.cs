@@ -297,10 +297,10 @@ public static class Scenarios
         ctx.Expect(!nav.IsPaneOpen, "split.sidebar-rail: a change of the detail should leave the pane folded");
         await ctx.SelectNavigationItemAsync("Inbox");
         await ctx.InvokeButtonAsync("Detail only");
-        ctx.Expect(!IsShown(inbox) && !nav.IsPaneToggleButtonVisible, "split.sidebar-rail: .detailOnly should hide the sidebar and its button");
+        ctx.Expect(nav.MenuItems.Count == 0 && !nav.IsPaneOpen && !nav.IsPaneToggleButtonVisible, "split.sidebar-rail: .detailOnly should hide the sidebar and its button");
         await ctx.InvokeButtonAsync("Detail only");
         await Task.Delay(400);
-        ctx.Expect(IsShown(inbox) && !nav.IsPaneOpen, "split.sidebar-rail: the sidebar should come back folded");
+        ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive" && nav.IsPaneToggleButtonVisible && !nav.IsPaneOpen, "split.sidebar-rail: the sidebar should come back folded");
         nav.IsPaneOpen = true;
         await Task.Delay(400);
 
