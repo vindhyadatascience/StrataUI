@@ -14,7 +14,18 @@ public sealed record TepWinUIHostCommand(
     [property: JsonPropertyName("height")] double? Height = null,
     [property: JsonPropertyName("url")] string? Url = null,
     [property: JsonPropertyName("clipboardText")] string? ClipboardText = null,
-    [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null
+    [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null,
+    [property: JsonPropertyName("window")] TepWinUIWindowState? Window = null
+);
+
+/// <summary>What a window lets people do, and how it is.</summary>
+public sealed record TepWinUIWindowState(
+    [property: JsonPropertyName("canClose")] bool CanClose = true,
+    [property: JsonPropertyName("canMinimize")] bool CanMinimize = true,
+    [property: JsonPropertyName("canResize")] bool CanResize = true,
+    [property: JsonPropertyName("staysAboveMainWindow")] bool StaysAboveMainWindow = false,
+    [property: JsonPropertyName("movesByBackground")] bool MovesByBackground = false,
+    [property: JsonPropertyName("fitsContent")] bool FitsContent = false
 );
 
 public interface ITepWinUIEventSink
@@ -196,6 +207,39 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         VerifyThread();
         return _disposed || tepui_winui_can_close(_sessionId) != 0;
+    }
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_set_resizing(ulong sessionId, int isResizing);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void MeasureDelegate(ref double width, ref double height);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tepui_winui_placed_size(ulong sessionId, [In, Out] double[] values, MeasureDelegate measure);
+
+    /// <summary>The person starts or stops resizing the window.</summary>
+    public void SetResizing(bool isResizing)
+    {
+        if (_disposed) return;
+        VerifyThread();
+        tepui_winui_set_resizing(_sessionId, isResizing ? 1 : 0);
+    }
+
+    /// <summary>
+    /// How large the window's scene wants it at first, or null if it doesn't say. <paramref name="measure"/>
+    /// gives the size that the content takes of one that is offered; null in it means any.
+    /// </summary>
+    public (double Width, double Height)? PlacedSize(
+        (double Width, double Height) size, (double Width, double Height) display, (double Width, double Height) workArea,
+        Func<double?, double?, (double Width, double Height)> measure)
+    {
+        if (_disposed) return null;
+        VerifyThread();
+        double[] values = [size.Width, size.Height, display.Width, display.Height, workArea.Width, workArea.Height];
+        void Measure(ref double width, ref double height) =>
+            (width, height) = measure(width < 0 ? null : width, height < 0 ? null : height);
+        return tepui_winui_placed_size(_sessionId, values, Measure) != 0 ? (values[0], values[1]) : null;
     }
 
     /// <summary>Tells the app what the person chose for a <c>chooseFiles</c> command. Call it on the UI thread.</summary>

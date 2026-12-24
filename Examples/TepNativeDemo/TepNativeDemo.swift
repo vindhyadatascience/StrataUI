@@ -2573,6 +2573,63 @@ public struct TepDialogOptionsDemoView: View {
     }
 }
 
+/// An app with windows of several kinds (`scenes.windows`, `scenes.window-limits`).
+struct TepWindowsDemoApp: App {
+    private struct Main: View {
+        @Environment(\.openWindow) private var openWindow
+        @Environment(\.pushWindow) private var pushWindow
+        @Environment(\.dismissWindow) private var dismissWindow
+        @State private var resizes = "none"
+
+        var body: some View {
+            VStack(spacing: 8) {
+                Text("Resizing: \(resizes)")
+                Button("Open Fixed") { openWindow(id: "fixed") }
+                Button("Close Fixed") { dismissWindow(id: "fixed") }
+                Button("Push Small") { pushWindow(id: "small") }
+                Button("Close Small") { dismissWindow(id: "small") }
+                Button("Open Tools") { openWindow(id: "tools") }
+                Button("Close Tools") { dismissWindow(id: "tools") }
+                Button("Open Placed") { openWindow(id: "placed") }
+            }
+            .padding(20)
+            .onInteractiveResizeChange { resizes += $0 ? ", starts" : ", stops" }
+        }
+    }
+
+    private struct Small: View {
+        @State private var isLong = false
+        var body: some View {
+            Text(isLong ? "Much longer content than at the start" : "Short content").padding(24)
+                .task {
+                    try? await Task.sleep(for: .milliseconds(1800))
+                    isLong = true
+                }
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup("Windows", id: "main") { Main() }
+        Window("Fixed Window", id: "fixed") {
+            Text("People can only look").frame(minWidth: 200, minHeight: 100)
+                .windowDismissBehavior(.disabled).windowMinimizeBehavior(.disabled).windowResizeBehavior(.disabled)
+        }
+        .defaultSize(width: 420, height: 300)
+        Window("Small Window", id: "small") { Small() }.windowResizability(.contentSize)
+        UtilityWindow("Tool Window", id: "tools") { Text("Tools") }
+        Window("Placed Window", id: "placed") { Text("Placed").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            .defaultWindowPlacement { content, context in
+                let size = content.sizeThatFits(ProposedViewSize(width: 340, height: nil))
+                return WindowPlacement(width: size.width + 60, height: context.defaultDisplay.visibleRect.height / 2)
+            }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_windows_session")
+public func tepui_demo_create_winui_windows_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepWindowsDemoApp()) } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_dialogs_session")
 public func tepui_demo_create_winui_dialogs_session() -> UInt64 {
     TepUIThread.withUIThread {

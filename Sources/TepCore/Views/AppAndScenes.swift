@@ -501,12 +501,9 @@ public extension Scene {
 
     func defaultSize(_ size: CGSize) -> _EnvironmentScene<Self> { defaultSize(width: size.width, height: size.height) }
 
-    /// `.contentSize` keeps people from resizing a window whose content has one size only. On Linux.
+    /// `.contentSize` keeps people from resizing a window whose content has one size only. On Linux and Windows.
     func windowResizability(_ resizability: WindowResizability) -> _EnvironmentScene<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return _EnvironmentScene(content: self) { $0.hostWindow?.setFitsContent(resizability == .contentSize) }
+        _EnvironmentScene(content: self) { $0.hostWindow?.setFitsContent(resizability == .contentSize) }
     }
 }
 
@@ -699,7 +696,12 @@ public final class TepHostWindow {
     /// For the window's scene, if it has an ID.
     var sceneID: String?
 
-    /// To be called for each size that a person gives the window.
+    /// For a host that is told when a person starts and stops resizing the window.
+    public func isResizing(_ resizing: Bool) {
+        for action in resizeActions.values { action(resizing) }
+    }
+
+    /// For one that isn't: to be called for each size that a person gives the window.
     public func isResized() {
         guard !resizeActions.isEmpty else { return }
         if let resizeEnd { resizeEnd.cancel() } else { for action in resizeActions.values { action(true) } }

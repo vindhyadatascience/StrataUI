@@ -20,7 +20,7 @@ public final class TepWinUISessionRegistry {
     }
 
     public struct AuxiliaryWindowCommand: Encodable, Sendable {
-        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "title", "activate", or "close"
+        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "title", "activate", "close", "hide", "show", or "window"
         public let id: String
         public let title: String?
         public let kind: String?
@@ -30,6 +30,7 @@ public final class TepWinUISessionRegistry {
         public let url: String?
         public let clipboardText: String?
         public let files: WireWindowsFileRequest?
+        public let window: WireWindowState?
 
         public init(
             action: String,
@@ -41,7 +42,8 @@ public final class TepWinUISessionRegistry {
             height: Double? = nil,
             url: String? = nil,
             clipboardText: String? = nil,
-            files: WireWindowsFileRequest? = nil
+            files: WireWindowsFileRequest? = nil,
+            window: WireWindowState? = nil
         ) {
             self.action = action
             self.id = id
@@ -53,7 +55,19 @@ public final class TepWinUISessionRegistry {
             self.url = url
             self.clipboardText = clipboardText
             self.files = files
+            self.window = window
         }
+    }
+
+    /// What a window lets people do, and how it is.
+    public struct WireWindowState: Encodable, Equatable, Sendable {
+        var canClose = true
+        var canMinimize = true
+        var canResize = true
+        var staysAboveMainWindow = false
+        var movesByBackground = false
+        /// Whether it has the size of its content, if that has only one.
+        var fitsContent = false
     }
 
     @MainActor
@@ -85,10 +99,15 @@ public final class TepWinUISessionRegistry {
         #endif
     }
     private var auxiliarySessionByWindowID: [String: UInt64] = [:]
+    /// What the app asked for, for each window that isn't its main one.
+    private var requests: [UInt64: TepWindowOpenRequest] = [:]
+    private var windowStates: [UInt64: WireWindowState] = [:]
+    /// Whether the main window that closed took the app with it.
+    private var hasEnded = false
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
     private var hostCommandsEnabled: Bool = false
 
-    private init() {}
+    init() {}
 
     /// Installs `TepPlatformWindowManager`, `TepPlatformURLOpener`, and clipboard host command hooks
     /// so SwiftUI `openWindow(id:)`, `Settings`, `dismissWindow(id:)`, `Link`/`openURL`, clipboard
@@ -122,6 +141,11 @@ public final class TepWinUISessionRegistry {
                 request.makeRootView()
             }
             self.auxiliarySessionByWindowID[request.id] = sessionID
+            self.requests[sessionID] = request
+            // What the window said about itself as it was mounted comes after it is opened.
+            let said = self.pendingWindowCommands.filter { $0.sessionID == sessionID }
+            self.pendingWindowCommands.removeAll { $0.sessionID == sessionID }
+            defer { self.pendingWindowCommands += said }
             self.pendingWindowCommands.append(AuxiliaryWindowCommand(
                 action: "open",
                 id: request.id,
@@ -134,9 +158,10 @@ public final class TepWinUISessionRegistry {
             return true
         }
         TepPlatformWindowManager.shared.onDismissWindow = { [weak self] id in
-            guard let self, let sessionID = self.auxiliarySessionByWindowID.removeValue(forKey: id) else {
+            guard let self, let sessionID = self.auxiliarySessionByWindowID[id], let session = self.sessions[sessionID] else {
                 return false
             }
+            guard TepPlatformWindowManager.shared.dismissesWithoutAsking || self.mayClose(session) else { return false }
             self.pendingWindowCommands.append(AuxiliaryWindowCommand(
                 action: "dismiss",
                 id: id,
@@ -206,6 +231,21 @@ public final class TepWinUISessionRegistry {
             setTitle: { [weak self] in self?.enqueueWindowCommand("title", sessionID: id, title: $0) },
             present: { [weak self] in self?.enqueueWindowCommand("activate", sessionID: id) }
         )
+        hostWindow.close = { [weak self] withoutAsking in
+            guard let self, let session = sessions[id] else { return }
+            if withoutAsking || mayClose(session) { enqueueWindowCommand("close", sessionID: id) }
+        }
+        hostWindow.setHidden = { [weak self] in self?.enqueueWindowCommand($0 ? "hide" : "show", sessionID: id) }
+        hostWindow.setFitsContent = { [weak self] fits in self?.changeWindow(id) { $0.fitsContent = fits } }
+        hostWindow.onTraitsChange = { [weak self] traits in
+            self?.changeWindow(id) {
+                $0.canClose = traits.canClose
+                $0.canMinimize = traits.canMinimize
+                $0.canResize = traits.canResize
+                $0.staysAboveMainWindow = traits.staysAboveMainWindow
+                $0.movesByBackground = traits.movesByBackground
+            }
+        }
         env.hostWindow = hostWindow
         let backend = WinUI3Backend()
         let reconciler = Reconciler(backend: backend, environment: env)
@@ -219,12 +259,43 @@ public final class TepWinUISessionRegistry {
         wakeHosts()
     }
 
+    private func changeWindow(_ sessionID: UInt64, _ change: (inout WireWindowState) -> Void) {
+        let old = windowStates[sessionID] ?? WireWindowState()
+        var new = old
+        change(&new)
+        guard new != old else { return }
+        windowStates[sessionID] = new
+        pendingWindowCommands.append(AuxiliaryWindowCommand(action: "window", sessionID: sessionID, window: new))
+        wakeHosts()
+    }
+
+    /// Whether the window can go now. If not, a `close` command follows if the person lets it.
+    private func mayClose(_ session: Session) -> Bool {
+        let id = session.id
+        return session.hostWindow.canClose { [weak self] in self?.enqueueWindowCommand("close", sessionID: id) }
+    }
+
+    /// The person starts or stops resizing the window.
+    public func setResizing(sessionID: UInt64, _ isResizing: Bool) {
+        guard let session = sessions[sessionID] else { return }
+        TepUIThread.drainMainQueue()
+        session.hostWindow.isResizing(isResizing)
+        wakeHosts()
+    }
+
+    /// The size that the window's scene wants for it before it is first shown, if it says.
+    public func placedSize(
+        sessionID: UInt64, default size: CGSize, display: DisplayProxy, measure: @escaping @MainActor (ProposedViewSize) -> CGSize
+    ) -> CGSize? {
+        sessions[sessionID]?.hostWindow.placedSize(default: size, display: display, measure: measure)
+    }
+
     /// Whether a window that the person is closing can go. If not, the app is asking about it in the
     /// window, and a `close` command follows if they let it go.
     public func canClose(sessionID: UInt64) -> Bool {
         guard let session = sessions[sessionID] else { return true }
         TepUIThread.drainMainQueue()
-        let canClose = session.hostWindow.canClose { [weak self] in self?.enqueueWindowCommand("close", sessionID: sessionID) }
+        let canClose = mayClose(session)
         if !canClose { wakeHosts() } // to show the question
         return canClose
     }
@@ -322,7 +393,24 @@ public final class TepWinUISessionRegistry {
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
             session.hostWindow.didClose()
+            windowStates[id] = nil
+            if let request = requests.removeValue(forKey: id) {
+                if auxiliarySessionByWindowID[request.id] == id { auxiliarySessionByWindowID[request.id] = nil }
+                request.onDidClose()
+            } else {
+                hasEnded = session.hostWindow.endsApp
+            }
+            closeRest()
         }
+    }
+
+    /// Without the main window, the app goes on while it has one other than for tools and settings.
+    /// If its first scene is a `Window`, it ends with that, but for documents.
+    private func closeRest() {
+        guard sessions.keys.allSatisfy({ requests[$0] != nil }) else { return }
+        let keeping: Set = hasEnded ? [TepWindowOpenRequest.documentKind] : [TepWindowOpenRequest.documentKind, "window", "windowGroup"]
+        guard !requests.values.contains(where: { keeping.contains($0.kind) }) else { return }
+        for id in sessions.keys.sorted() { enqueueWindowCommand("close", sessionID: id) }
     }
 }
 
@@ -460,6 +548,36 @@ public func tepui_winui_answer_files(_ answerJSON: UnsafePointer<CChar>?) {
 @_cdecl("tepui_winui_can_close")
 public func tepui_winui_can_close(_ sessionID: UInt64) -> Int32 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.canClose(sessionID: sessionID) ? 1 : 0 } ?? 1
+}
+
+@_cdecl("tepui_winui_set_resizing")
+public func tepui_winui_set_resizing(_ sessionID: UInt64, _ isResizing: Int32) {
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.setResizing(sessionID: sessionID, isResizing != 0) }
+}
+
+/// Asks the window's scene how large the window starts. `values` has the usual width and height, the
+/// display's, and those of its work area; the answer goes into the first two. `measure` changes the
+/// width and height it is given, where a negative one means any, to those that the content takes.
+@_cdecl("tepui_winui_placed_size")
+public func tepui_winui_placed_size(
+    _ sessionID: UInt64, _ values: UnsafeMutablePointer<Double>,
+    _ measure: @convention(c) (UnsafeMutablePointer<Double>, UnsafeMutablePointer<Double>) -> Void
+) -> Int32 {
+    nonisolated(unsafe) let (values, measure) = (values, measure)
+    return TepUIThread.withUIThread {
+        let display = DisplayProxy(
+            bounds: CGRect(x: 0, y: 0, width: values[2], height: values[3]), visibleRect: CGRect(x: 0, y: 0, width: values[4], height: values[5]))
+        let size = TepWinUISessionRegistry.shared.placedSize(
+            sessionID: sessionID, default: CGSize(width: values[0], height: values[1]), display: display
+        ) { proposal in
+            var width = proposal.width.map { Double($0) } ?? -1, height = proposal.height.map { Double($0) } ?? -1
+            measure(&width, &height)
+            return CGSize(width: width, height: height)
+        }
+        guard let size else { return 0 }
+        (values[0], values[1]) = (Double(size.width), Double(size.height))
+        return 1
+    } ?? 0
 }
 
 @_cdecl("tepui_winui_enable_multi_window")

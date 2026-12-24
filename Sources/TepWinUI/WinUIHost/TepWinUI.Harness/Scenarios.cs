@@ -96,6 +96,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_windows_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_resize_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -167,6 +170,7 @@ public static class Scenarios
         ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
+        ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
@@ -2449,6 +2453,81 @@ public static class Scenarios
         ctx.Expect(isClosed, "closing: the window goes when it is let go");
         foreach (var failure in failures) ctx.Expect(false, "closing: " + failure);
         if (!isClosed) other.Close();
+    }
+
+    /// <summary>TepWindowsDemoApp: what Windows says of the windows that the app opens.</summary>
+    private static async Task CheckWindowsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        var main = WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window);
+        static nint Named(string title) => TepWindows.Mine().FirstOrDefault(w => TepWindows.Title(w) == title);
+        async Task<nint> OpenAsync(string button, string title)
+        {
+            await ctx.InvokeButtonAsync(button);
+            for (var i = 0; i < 40 && Named(title) == 0; i++) await Task.Delay(100);
+            await Task.Delay(700);
+            var window = Named(title);
+            ctx.Expect(window != 0, $"scenes.windows: '{button}' should open '{title}'");
+            return window;
+        }
+        async Task PressCloseAsync(nint window)
+        {
+            PostMessageW(window, 0x0112, 0xF060, 0);
+            await Task.Delay(700);
+        }
+        var scale = ctx.Root.XamlRoot.RasterizationScale;
+
+        // scenes.window-limits
+        var usual = TepWindows.Style(main);
+        ctx.Expect((usual & (TepWindows.Frame | TepWindows.MinimizeBox | TepWindows.MaximizeBox)) == (TepWindows.Frame | TepWindows.MinimizeBox | TepWindows.MaximizeBox),
+            "scenes.window-limits: a window has all its buttons and borders otherwise");
+        var fixedWindow = await OpenAsync("Open Fixed", "Fixed Window");
+        if (fixedWindow == 0) return;
+        ctx.Expect((TepWindows.Style(fixedWindow) & (TepWindows.Frame | TepWindows.MinimizeBox | TepWindows.MaximizeBox)) == 0,
+            $"scenes.window-limits: it can't be resized or minimized ({TepWindows.Style(fixedWindow):X})");
+        var (fixedWidth, fixedHeight) = TepWindows.ClientSize(fixedWindow);
+        ctx.Expect(Math.Abs(fixedWidth / scale - 420) <= 3 && Math.Abs(fixedHeight / scale - 340) <= 3,
+            $"scenes.window-limits: it has the scene's size below its title bar ({fixedWidth / scale:F0} x {fixedHeight / scale:F0})");
+        await PressCloseAsync(fixedWindow);
+        ctx.Expect(Named("Fixed Window") != 0, "scenes.window-limits: a person can't close it");
+        await ctx.InvokeButtonAsync("Close Fixed");
+        await Task.Delay(700);
+        ctx.Expect(Named("Fixed Window") == 0, "scenes.window-limits: the app can close it");
+
+        // In front of the main window
+        var tools = await OpenAsync("Open Tools", "Tool Window");
+        ctx.Expect(TepWindows.Owner(tools) == main, "scenes.window-limits: a utility window stays in front of the main window");
+        await ctx.InvokeButtonAsync("Close Tools");
+        await Task.Delay(700);
+        ctx.Expect(Named("Tool Window") == 0 && TepWindows.IsVisible(main), "scenes.windows: the main window stays when the tools close");
+
+        // Pushed, with the size of its content
+        var small = await OpenAsync("Push Small", "Small Window");
+        ctx.Expect(!TepWindows.IsVisible(main), "scenes.windows: a pushed window hides the one it came from");
+        ctx.Expect((TepWindows.Style(small) & TepWindows.Frame) == 0, "scenes.window-limits: a window with the size of its content can't be resized");
+        var (smallWidth, smallHeight) = TepWindows.ClientSize(small);
+        ctx.Expect(smallWidth / scale is > 80 and < 250 && smallHeight / scale is > 90 and < 200, $"scenes.window-limits: it has the size of its content ({smallWidth / scale:F0} x {smallHeight / scale:F0})");
+        await Task.Delay(1800);
+        var (longWidth, longHeight) = TepWindows.ClientSize(small);
+        ctx.Expect(longWidth > smallWidth + 60 * scale && longHeight == smallHeight, $"scenes.window-limits: it grows with its content ({longWidth / scale:F0} x {longHeight / scale:F0})");
+        await PressCloseAsync(small);
+        ctx.Expect(Named("Small Window") == 0 && TepWindows.IsVisible(main), "scenes.windows: the window comes back when the pushed one closes");
+
+        // A size from its content and the display
+        var placed = await OpenAsync("Open Placed", "Placed Window");
+        var (placedWidth, placedHeight) = TepWindows.ClientSize(placed);
+        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(ctx.Window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+        ctx.Expect(placedWidth / scale is > 90 and <= 405 && Math.Abs(placedHeight / scale - 40 - work.Height / scale / 2) <= 3,
+            $"scenes.windows: the scene says how large it starts ({placedWidth / scale:F0} x {placedHeight / scale:F0}, work area {work.Height / scale:F0})");
+        await PressCloseAsync(placed);
+
+        // What Windows sends as a person resizes: no mouse is used.
+        TepWindows.Resize(main, sizing: false);
+        await Task.Delay(300);
+        ctx.ExpectText("Resizing: none");
+        TepWindows.Resize(main, sizing: true);
+        await Task.Delay(300);
+        ctx.ExpectText("Resizing: none, starts, stops");
     }
 
     /// <summary>TepStyledTextDemoView: the parts of a text have their own styles, and a link is the view's to open.</summary>

@@ -98,6 +98,7 @@ public sealed partial class TepWinUIWindow : Window
         frame.Children.Add(RootHost);
         Content = frame;
         AttachRootElement(Renderer.CurrentRootElement);
+        WatchResizing();
     }
 
     /// <summary>
@@ -202,7 +203,7 @@ public sealed partial class TepWinUIWindow : Window
 
     /// <summary>
     /// Sizes the window so its client area is <paramref name="width"/> x <paramref name="height"/>
-    /// effective pixels (SwiftUI points) below the title bar, whatever the display scale. <c>AppWindow.Resize</c>
+    /// effective pixels (SwiftUI points) below the title bar, whatever the display scale. <c>AppWindow</c>
     /// takes physical pixels, so at 150% a 1280 x 820 request would give an 853 x 547 window.
     /// The window stays inside its display's work area, smaller than asked if it has to be.
     /// </summary>
@@ -210,8 +211,11 @@ public sealed partial class TepWinUIWindow : Window
     {
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         if (scale <= 0) scale = 1;
-        AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(
-            (int)Math.Round(width * scale), (int)Math.Round((height + TitleBarHeight) * scale)));
+        // Not AppWindow.ResizeClient: it adds the height of the system's title bar, which this window has no room for.
+        var (outer, client) = (AppWindow.Size, AppWindow.ClientSize);
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(
+            (int)Math.Round(width * scale) + outer.Width - client.Width,
+            (int)Math.Round((height + TitleBarHeight) * scale) + outer.Height - client.Height));
         // Windows places a new window before it has this size, which can put its end off the display.
         var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
         var frame = (AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
