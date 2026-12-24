@@ -15,13 +15,22 @@ enum WindowsSounds {
         "Submarine": "Windows Background", "Tink": "Windows Information Bar",
     ]
 
+    private static let folder: String = {
+        #if os(Windows)
+        var path = [WCHAR](repeating: 0, count: Int(MAX_PATH) + 1)
+        _ = GetSystemWindowsDirectoryW(&path, UINT(path.count))
+        return String(decoding: path.prefix { $0 != 0 }, as: UTF16.self) + "/Media"
+        #else
+        return ""
+        #endif
+    }()
+
     /// The file to play, or nil: Windows plays only WAV here.
     static func path(for sound: TepSound) -> String? {
         switch sound {
         case .file(let url): return url.pathExtension.lowercased() == "wav" ? url.path : nil
         case .system(let name):
-            guard let file = files[name], let windows = ProcessInfo.processInfo.environment["SystemRoot"] else { return nil }
-            return "\(windows)/Media/\(file).wav"
+            return files[name].map { "\(folder)/\($0).wav" }
         }
     }
 
