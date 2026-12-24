@@ -5569,6 +5569,30 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    // Measured in SwiftUI on macOS 27.3.
+    @Test("Padding is part of a least size around it, and outside of one within it")
+    func paddingInLeastSize() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(HStack(spacing: 0) {
+            VStack(spacing: 0) { Color.red.frame(width: 10, height: 10).padding(20).frame(minWidth: 100, minHeight: 80) }
+            VStack(spacing: 0) { Color.red.frame(width: 90, height: 70).padding(20).frame(minWidth: 100, minHeight: 80) }
+            VStack(spacing: 0) { Color.red.frame(width: 10, height: 10).frame(minWidth: 100, minHeight: 80).padding(20) }
+        })
+        await backend.withLiveTestWindow(width: 400, height: 600) {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let stacks = backend.liveWidgets.filter { $0.value.kind == .vStack }.keys.sorted { $0.rawValue < $1.rawValue }
+            let sizes = stacks.map { backend.liveSize(of: $0) }
+            #expect(sizes.map(\.width) == [100, 130, 140] && sizes.map(\.height) == [80, 110, 120], "\(sizes)")
+        }
+    }
+
     @Test("Control-C copies, Return searches, and held keys are told")
     func focusAndCommands() async throws {
         let backend = GTK4AdwaitaBackend()

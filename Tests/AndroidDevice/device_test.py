@@ -860,11 +860,17 @@ def screens():
     expect("onSubmit(of: .search) is called", ".*searched 1")
 
     show("spacers", "spacers")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+        latest.clear()
     boxes = [bounds(find(name)) for name in ("one", "two", "three", "four")]
     unit = (boxes[0][2] - boxes[0][0]) / 100
     heights = [round((bottom - top) / unit) for _, top, _, bottom in boxes]
     check("a view that fills leaves a spacer only its least length", heights == [100, 80, 50, 50], heights)
     left, _, right, _ = bounds(control("EditText"))
+    lines = [bounds(find(name)) for name in ("top", "between", "bottom")]
+    gaps = [round((low[1] - high[3]) / unit) for high, low in zip(lines, lines[1:])]
+    check("padding is part of a least size around it, not of one within it", gaps == [80, 120], gaps)
     check("and so does a text field", (right - left) / unit > 160, (left, right, unit))
 
     show("layout", "first")

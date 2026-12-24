@@ -318,6 +318,11 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
     }
 }
 
+extension FrameConstraints {
+    /// Whether the padding of what is in this frame is part of the frame's size, fixed or least.
+    var countsPadding: Bool { width != nil || height != nil || (minWidth ?? 0) > 0 || (minHeight ?? 0) > 0 }
+}
+
 // MARK: - View Extension Modifiers
 
 public extension View {
@@ -325,8 +330,8 @@ public extension View {
         ModifierView(content: self) {
             // Modifiers apply outermost first: a background already set wraps this padding.
             let insideBackground = $0.backgroundColor != nil
-            // Likewise a fixed-size frame already set is outside this padding.
-            let insideFrame = $0.frame?.width != nil || $0.frame?.height != nil
+            // Likewise a frame with a size already set is outside this padding.
+            let insideFrame = $0.frame?.countsPadding == true
             if let outer = $0.padding,
                ($0.paddingInsideBackground ?? false) == insideBackground,
                ($0.paddingInsideFrame ?? false) == insideFrame {

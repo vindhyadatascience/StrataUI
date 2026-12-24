@@ -4689,7 +4689,7 @@ private fun Modifier.applyTepWidgetModifiers(
     val paddingOutsideFixedFrame = padding != null &&
         !paddingInsideFrame &&
         !paddingInsideBackground &&
-        (widthDp != null || heightDp != null)
+        (widthDp != null || heightDp != null || (minWidthDp ?: 0f) > 0f || (minHeightDp ?: 0f) > 0f)
     if (paddingOutsideFixedFrame) {
         mod = applyPadding(mod)
     }

@@ -1027,6 +1027,13 @@ private struct SpacersScreen: View {
             VStack(spacing: 0) { part(.red, "two"); Spacer(minLength: 20) }.frame(width: 100, height: 100)
             VStack(spacing: 0) { part(.red, "three"); part(.blue, "four"); Spacer(minLength: 0) }.frame(width: 100, height: 100)
             HStack(spacing: 0) { TextField("field", text: $text); Spacer(minLength: 0) }.frame(width: 200)
+            VStack(spacing: 0) {
+                part(.green, "top").frame(height: 10)
+                Color.red.frame(width: 10, height: 10).padding(20).frame(minWidth: 100, minHeight: 80)
+                part(.green, "between").frame(height: 10)
+                Color.red.frame(width: 10, height: 10).frame(minWidth: 100, minHeight: 80).padding(20)
+                part(.green, "bottom").frame(height: 10)
+            }
         }
     }
 }
