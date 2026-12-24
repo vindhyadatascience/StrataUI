@@ -301,6 +301,10 @@ def run():
     expect("a link is delivered once", "links tepuitest://cold")
 
 
+def is_emulator():
+    return shell("getprop ro.kernel.qemu").strip() == "1" or shell("getprop ro.boot.qemu").strip() == "1"
+
+
 def screens():
     show("controls", "values .*")
     touch(control("Spinner"))
@@ -520,8 +524,7 @@ def screens():
     back()
 
     # emulator.sh turns animations off, and then nothing moves. A real device keeps its settings.
-    is_emulator = shell("getprop ro.kernel.qemu").strip() == "1" or shell("getprop ro.boot.qemu").strip() == "1"
-    if is_emulator:
+    if is_emulator():
         shell("settings put global animator_duration_scale 1")
     show("effects", "page 0")
     places = Picture().places
@@ -550,7 +553,7 @@ def screens():
     time.sleep(2.5)
     picture = Picture(places)
     picture.shows("matchedGeometryEffect moves from the old view", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
-    if is_emulator:
+    if is_emulator():
         shell("settings put global animator_duration_scale 0")
     left, top, right, bottom = bounds(find("first page"))
     y = (top + bottom) // 2
@@ -799,8 +802,7 @@ def screens():
     expect("the completion of withAnimation runs", "motion frames .*")
     frames = int(find("motion frames .*").get("text").split()[-1])
     # 30 a second on a phone. An emulator without a graphics card draws as fast as its computer can.
-    is_emulator = shell("getprop ro.kernel.qemu").strip() == "1" or shell("getprop ro.boot.qemu").strip() == "1"
-    check("an animation is shown in many frames", frames > (40 if is_emulator else 120), f"{frames} in 4 s")
+    check("an animation is shown in many frames", frames > (40 if is_emulator() else 120), f"{frames} in 4 s")
     print(f"      {frames} frames in 4 s", flush=True)
     picture = Picture(places)
     picture.shows("animations end where they should", "grows", (0.95, 0.5, "red"))
@@ -889,6 +891,32 @@ def screens():
     tap("Do it")
     expect("an alert's field is typed into", "renamed new")
     expect("a box in an alert can be ticked", "never again")
+
+    if is_emulator():
+        shell("settings put global animator_duration_scale 1")
+    show("ownMotion", "own motion")
+    expect("a timeline of an app's own dates gets to the last", "entry 2")
+    places = Picture().places
+    Picture(places).shows("a geometry effect is where it should be", "pushed", (0.05, 0.5, "red"), (0.95, 0.5, "red"))
+    tap("Push")
+    time.sleep(1.5)
+    Picture(places).shows("an app's own animation moves a geometry effect", "pushed", (0.05, 0.5, "white"), (0.95, 0.5, "red"))
+    tap("Pass")
+    time.sleep(2.5)
+    Picture(places).shows("an app's own transition moves the view in", "passing", (0.05, 0.5, "red"), (0.95, 0.5, "white"))
+    end = time.time() + 30
+    while Picture(places).at("passing", 0.95, 0.5) != "red" and time.time() < end:
+        time.sleep(1)
+    Picture(places).shows("an app's own transition ends in place", "passing", (0.95, 0.5, "red"))
+    tap("Pass")
+    time.sleep(2.5)
+    Picture(places).shows("an app's own transition moves a removed view out", "passing", (0.05, 0.5, "white"), (0.95, 0.5, "red"))
+    end = time.time() + 30
+    while Picture(places).at("passing", 0.95, 0.5) != "white" and time.time() < end:
+        time.sleep(1)
+    Picture(places).shows("and it is gone in the end", "passing", (0.95, 0.5, "white"))
+    if is_emulator():
+        shell("settings put global animator_duration_scale 0")
 
     show("ratios", "ratios")
     unit = (lambda box: (box[2] - box[0]) / 120)(bounds(find("rest")))

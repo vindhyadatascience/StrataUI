@@ -816,7 +816,7 @@ public extension ComposeBackend {
         let batch = WireMutationBatch(
             abiVersion: TepAndroidABI.version,
             mutations: drainMutationBatch().map(WireMutationOp.init),
-            animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
+            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name
         )
         return try WireJSON.encode(batch)
     }

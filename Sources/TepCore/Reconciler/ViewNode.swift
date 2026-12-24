@@ -58,6 +58,10 @@ public final class ViewNode {
     var passage: Passage?
     /// For a view that came back while it was leaving: how far out it was.
     var entersFrom: Double?
+    /// For a view with a transition of the app's own.
+    var transitionPhase: TransitionPhase?
+    /// For a `TimelineView`.
+    var timeline: _TimelineDates?
     /// Whether this widget's children were attached before.
     var hasShownChildren = false
 

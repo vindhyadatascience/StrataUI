@@ -26,8 +26,17 @@ value to the new one a frame at a time, and hosts only show the frames.
   `repeatForever`, and the completion of `withAnimation`. An animation that is interrupted goes on from
   where it is, but not at the speed it had.
 - **`PhaseAnimator`** waits for each phase's animation; **`KeyframeAnimator`** follows its tracks.
-- **By the host:** views that slide because others changed, and `.transition`. These have an ease-in-out
-  curve and the animation's own duration, without its delay, speed or repeats.
+- **`.transition`:** the named ones and an app's own `Transition` or `AnyTransition.modifier(active:identity:)`,
+  coming in and leaving, with the animation's own curve. On Windows the host shows them: it knows fading,
+  scaling and sliding, and fades an app's own. One that comes back before it has left starts from outside if it is
+  the app's own.
+- **`GeometryEffect`** and `projectionEffect` move, turn and scale; perspective and shear are left out. The size
+  is zero until the view has been laid out.
+- **`CustomAnimation`** gives the part of the way at each time. `velocity` and `shouldMerge` aren't asked for: what
+  interrupts another animation starts from where that is.
+- **`TimelineView`** follows any `TimelineSchedule`, also an app's own.
+- **By the host:** views that slide because others changed. These have an ease-in-out curve and the
+  animation's own duration, without its delay, speed or repeats.
 - **Not animated:** font sizes, text contents, changes between a system color such as `.primary` and
   another color, and what `@Animatable` (the macro) would synthesize: write `animatableData`.
 

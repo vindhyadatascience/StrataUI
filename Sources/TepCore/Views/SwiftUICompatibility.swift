@@ -222,6 +222,10 @@ public struct ModifiedContent<Content: View, Modifier: ViewModifier>: _BuiltinVi
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if Modifier.Body.self == Never.self, let effect = modifier as? any GeometryEffect {
+            effect.show(content, on: node, reconciler, environment, modifiers)
+            return
+        }
         reconciler.reconcileModifier(
             content: content,
             modifier: modifier,
@@ -1667,15 +1671,16 @@ public extension AnyTransition {
     }
 
     static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition {
-        AnyTransition(
-            name: "asymmetric(\(insertion.name),\(removal.name))",
-            timing: insertion.timing == nil && removal.timing == nil
-                ? nil : _TransitionTiming(insertion: insertion.timing?.insertion, removal: removal.timing?.removal)
-        )
+        let timing = insertion.timing == nil && removal.timing == nil
+            ? nil : _TransitionTiming(insertion: insertion.timing?.insertion, removal: removal.timing?.removal)
+        if insertion.own != nil || removal.own != nil { return ownAsymmetric(insertion, removal, timing) }
+        return AnyTransition(name: "asymmetric(\(insertion.name),\(removal.name))", timing: timing)
     }
 
     func combined(with other: AnyTransition) -> AnyTransition {
-        AnyTransition(name: "\(name)+\(other.name)", timing: timing ?? other.timing)
+        let timing = timing ?? other.timing
+        if own != nil || other.own != nil { return .ownCombined(self, other, timing) }
+        return AnyTransition(name: "\(name)+\(other.name)", timing: timing)
     }
 }
 
@@ -1729,7 +1734,7 @@ public struct GestureMask: OptionSet, Equatable, Hashable, Sendable {
     public static let all: GestureMask = [.gesture, .subviews]
 }
 
-public protocol Gesture {
+public protocol Gesture<Value> {
     associatedtype Value
 }
 
@@ -3437,7 +3442,30 @@ public extension View {
 
 // MARK: - TimelineView & TimelineSchedule
 
-public protocol TimelineSchedule: Sendable {}
+public protocol TimelineSchedule: Sendable {
+    typealias Mode = TimelineScheduleMode
+    associatedtype Entries: Sequence where Entries.Element == Date
+    /// The dates to update at. The first is the one to show at `startDate`, so not after it if there is such a one.
+    nonisolated func entries(from startDate: Date, mode: Mode) -> Entries
+}
+
+/// Dates with the same time between them.
+public struct _EvenDates: Sequence, IteratorProtocol, Sendable {
+    private var upcoming: Date
+    let interval: TimeInterval
+
+    /// Those that are whole intervals from `origin`, starting with the last one before `date`.
+    nonisolated init(from origin: Date, by interval: TimeInterval, at date: Date) {
+        self.interval = Swift.max(interval, 0.01)
+        let passed = (date.timeIntervalSince(origin) / self.interval).rounded(.down)
+        upcoming = origin.addingTimeInterval(Swift.max(passed, 0) * self.interval)
+    }
+
+    nonisolated public mutating func next() -> Date? {
+        defer { upcoming += interval }
+        return upcoming
+    }
+}
 
 public struct AnimationTimelineSchedule: TimelineSchedule, Equatable, Sendable {
     public let minimumInterval: Double?
@@ -3446,6 +3474,10 @@ public struct AnimationTimelineSchedule: TimelineSchedule, Equatable, Sendable {
     nonisolated public init(minimumInterval: Double? = nil, paused: Bool = false) {
         self.minimumInterval = minimumInterval
         self.paused = paused
+    }
+
+    nonisolated public func entries(from startDate: Date, mode: TimelineScheduleMode) -> _EvenDates {
+        _EvenDates(from: startDate, by: paused ? .greatestFiniteMagnitude : minimumInterval ?? 1 / 30, at: startDate)
     }
 }
 
@@ -3457,10 +3489,18 @@ public struct PeriodicTimelineSchedule: TimelineSchedule, Equatable, Sendable {
         self.startDate = startDate
         self.interval = interval
     }
+
+    nonisolated public func entries(from startDate: Date, mode: TimelineScheduleMode) -> _EvenDates {
+        _EvenDates(from: self.startDate, by: interval, at: startDate)
+    }
 }
 
 public struct EveryMinuteTimelineSchedule: TimelineSchedule, Equatable, Sendable {
     nonisolated public init() {}
+
+    nonisolated public func entries(from startDate: Date, mode: TimelineScheduleMode) -> _EvenDates {
+        _EvenDates(from: Date(timeIntervalSinceReferenceDate: 0), by: 60, at: startDate)
+    }
 }
 
 public extension TimelineSchedule where Self == AnimationTimelineSchedule {
@@ -3522,23 +3562,24 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let cadence: TimelineViewDefaultContext.Cadence
-        let intervalSeconds: Double?
-        if schedule is EveryMinuteTimelineSchedule {
-            cadence = .minutes
-            intervalSeconds = 60.0
-        } else if let periodic = schedule as? PeriodicTimelineSchedule {
-            cadence = periodic.interval >= 60 ? .minutes : (periodic.interval >= 1 ? .seconds : .live)
-            intervalSeconds = max(0.01, periodic.interval)
-        } else if let anim = schedule as? AnimationTimelineSchedule {
-            cadence = .live
-            intervalSeconds = anim.paused ? nil : max(0.01, anim.minimumInterval ?? (1.0 / 30.0))
-        } else {
-            cadence = .live
-            intervalSeconds = nil
+        let cadence: TimelineViewDefaultContext.Cadence = switch schedule {
+        case is EveryMinuteTimelineSchedule: .minutes
+        case let periodic as PeriodicTimelineSchedule: periodic.interval >= 60 ? .minutes : periodic.interval >= 1 ? .seconds : .live
+        default: .live
         }
-
-        let ctx = TimelineViewDefaultContext(date: Date(), cadence: cadence)
+        let now = Date()
+        let isAnimation = schedule is AnimationTimelineSchedule
+        let dates: _TimelineDates
+        if let known = node.timeline, let last = known.schedule as? Schedule, SameInputs.areSame(schedule, last) {
+            dates = known
+            dates.advance(to: now)
+        } else {
+            node.activeTask?.cancel()
+            node.activeTask = nil
+            dates = _TimelineDates(schedule, from: now)
+            node.timeline = dates
+        }
+        let ctx = TimelineViewDefaultContext(date: isAnimation ? now : dates.current, cadence: cadence)
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: reconciler.tracked(node) { content(ctx) },
@@ -3550,18 +3591,16 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
         )
         reconciler.replaceChildren(of: node, with: [childNode])
 
-        if let intervalSeconds, node.activeTask == nil {
-            let nanos = UInt64(min(Double(UInt64.max / 2), intervalSeconds * 1_000_000_000))
-            node.activeTask = Task { @MainActor [weak node] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: nanos)
-                    guard !Task.isCancelled, let node else { break }
-                    node.markDirty()
-                }
+        guard node.activeTask == nil, (schedule as? AnimationTimelineSchedule)?.paused != true else { return }
+        node.activeTask = Task { @MainActor [weak node] in
+            while !Task.isCancelled, let next = dates.next {
+                let seconds = min(max(next.timeIntervalSinceNow, 0.001), 86_400)
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                guard !Task.isCancelled, let node else { break }
+                guard next <= Date() else { continue }
+                dates.advance(to: Date())
+                node.markDirty()
             }
-        } else if intervalSeconds == nil {
-            node.activeTask?.cancel()
-            node.activeTask = nil
         }
     }
 }

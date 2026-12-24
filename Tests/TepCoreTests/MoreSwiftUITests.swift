@@ -69,9 +69,9 @@ struct MoreSwiftUITests {
     @Test("withAnimation runs its body off the main thread too, and puts the animation back")
     func animationAnywhere() async {
         #expect(await Task.detached { TepCore.withAnimation(.linear) { 7 } }.value == 7)
-        let inside = TepCore.withAnimation(.linear(duration: 3)) { AnimationContext.shared.currentAnimation }
+        let inside = TepCore.withAnimation(.linear(duration: 3)) { TepAnimationContext.shared.currentAnimation }
         #expect(inside?.duration == 3)
-        #expect(AnimationContext.shared.currentAnimation == nil)
+        #expect(TepAnimationContext.shared.currentAnimation == nil)
     }
 
     @Test("Older names mean the same")

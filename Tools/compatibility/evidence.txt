@@ -634,14 +634,15 @@ shared works withAnimation tags the next batch once
 gtk works motion.with-animation
 winui works motion: motion.with-animation: the footer should slide
 [.transition / AnyTransition]
-shared shown Node payload carries .animation, .transition
-gtk shown motion.transition
+shared works An app's own transition shows its phases, coming in and leaving
+gtk works test: A view comes and goes with its transition
+gtk works test: A transition and a geometry effect of an app's own move their views
 winui shown motion: motion.transition: toggling again
 android works device: a transition moves the view in
 android works device: a transition ends in place
-gap gtk only fades (strata-8st)
 gap winui moves and offsets only fade (strata-8st)
-gap android views that go away do so at once (strata-8st)
+android works device: a removed view is gone in the end
+android works device: an app's own transition moves the view in
 [PhaseAnimator / KeyframeAnimator]
 shared works Keyframe tracks move on their own times
 android works device: keyframes move
@@ -659,7 +660,7 @@ gtk shown scenes.descriptors-and-media
 winui shown scenes: Visual Effect
 android works device: visualEffect moves by the view's own size
 shared works visualEffect gets the size and place
-gap all .scrollTransition does nothing (strata-auz)
+gap winui .scrollTransition does nothing (strata-roi.17)
 [ImageRenderer]
 shared works BlendMode modifier and ImageRenderer
 gtk works test: ImageRenderer draws the view

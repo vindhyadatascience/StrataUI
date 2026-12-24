@@ -266,7 +266,7 @@ public final class WinUI3Backend: TepBackend {
         let batch = WinUIMutationBatch(
             abiVersion: TepWinUIABI.version,
             mutations: drainMutationBatch().map(WinUIMutationOp.init),
-            animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
+            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name
         )
         return try WireJSON.encode(batch)
     }

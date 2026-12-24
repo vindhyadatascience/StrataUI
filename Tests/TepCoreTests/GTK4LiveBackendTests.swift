@@ -6051,6 +6051,77 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    /// Comes from the left and leaves to the right.
+    private struct Passing: Transition {
+        func body(content: Content, phase: TransitionPhase) -> some View { content.offset(x: 200 * phase.value) }
+    }
+
+    /// Moves by a part of its own width.
+    private struct Push: GeometryEffect {
+        var part: Double
+        var animatableData: Double {
+            get { part }
+            set { part = newValue }
+        }
+        func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: size.width * part, y: 0)) }
+    }
+
+    private struct OwnMotion: View {
+        let presence: Presence
+        var body: some View {
+            VStack(spacing: 0) {
+                ZStack {
+                    Color(red: 0, green: 0, blue: 1)
+                    if presence.shows { Color(red: 1, green: 0, blue: 0).transition(Passing()) }
+                }
+                .frame(width: 200, height: 40).clipped().accessibilityIdentifier("passing")
+                ZStack {
+                    Color(red: 0, green: 0, blue: 1)
+                    Color(red: 1, green: 0, blue: 0).modifier(Push(part: presence.shows ? 1 : 0))
+                }
+                .frame(width: 200, height: 40).clipped().accessibilityIdentifier("pushed")
+            }
+        }
+    }
+
+    @Test("A transition and a geometry effect of an app's own move their views")
+    func ownMotion() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        var time = 10.0
+        reconciler.animator.isAutomatic = false
+        reconciler.animator.clock = { time }
+        let presence = Presence()
+        reconciler.mount(VStack { OwnMotion(presence: presence) })
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            /// Those of the transition, then of the effect.
+            @MainActor func colors(after seconds: Double) async -> [Int?] {
+                time += seconds
+                for _ in 0..<8 {
+                    reconciler.animator.showFrame()
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                return ["passing", "pushed"].flatMap { name -> [Int?] in
+                    guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else { return [nil] }
+                    return [0.1, 0.9].map { backend.liveColor(of: handle, x: $0, y: 0.5) }
+                }
+            }
+            let red = 0xFF0000, blue = 0x0000FF
+            #expect(await colors(after: 0) == [blue, blue, red, red])
+            withAnimation(.linear(duration: 1)) { presence.shows.toggle() }
+            reconciler.flushIfNeeded()
+            #expect(await colors(after: 0.5) == [red, blue, blue, red])
+            #expect(await colors(after: 1) == [red, red, blue, blue])
+            withAnimation(.linear(duration: 1)) { presence.shows.toggle() }
+            reconciler.flushIfNeeded()
+            #expect(await colors(after: 0.5) == [blue, red, blue, red], "on its way out")
+            #expect(await colors(after: 1) == [blue, blue, red, red])
+        }
+    }
+
     @Test("Colors, shapes and gradients fill the room that stacks have for them")
     func fillingViews() async {
         func named(_ view: some View, _ name: String) -> some View { view.accessibilityIdentifier(name) }

@@ -3080,7 +3080,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
         let prev = activeBatchAnimationName
-        activeBatchAnimationName = AnimationContext.shared.takePendingBatchAnimation()?.name
+        activeBatchAnimationName = TepAnimationContext.shared.takePendingBatchAnimation()?.name
         #if os(Linux) && canImport(CGTK4Adwaita)
         let prevFlush = isInFlushBatch
         isInFlushBatch = true
