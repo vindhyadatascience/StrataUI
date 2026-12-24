@@ -101,6 +101,20 @@ public struct TableColumn<RowValue> {
     public var minWidth: Double?
     public var maxWidth: Double?
 
+    var alignment: TableColumnAlignment = .automatic
+
+    /// Of the cells in the column. Its title stays where the host puts titles.
+    nonisolated public func alignment(_ alignment: TableColumnAlignment) -> TableColumn {
+        var column = self
+        column.alignment = alignment
+        return column
+    }
+
+    func cell(for row: RowValue) -> AnyView {
+        guard let side = alignment.horizontal else { return cellView(row) }
+        return AnyView(cellView(row).frame(maxWidth: .infinity, alignment: Alignment(horizontal: side, vertical: .center)))
+    }
+
     nonisolated public func customizationID(_ id: String) -> TableColumn {
         var column = self
         column.customizationID = id
@@ -192,16 +206,52 @@ public struct TableColumn<RowValue> {
 // Only assembles an array, so (like SwiftUI's builders) it needs no actor isolation.
 @resultBuilder
 public enum TableColumnBuilder<RowValue> {
-    public static func buildExpression(_ expression: TableColumn<RowValue>) -> TableColumn<RowValue> {
-        expression
+    public static func buildExpression(_ expression: TableColumn<RowValue>) -> [TableColumn<RowValue>] { [expression] }
+    public static func buildExpression<Data: RandomAccessCollection, ID: Hashable>(
+        _ expression: TableColumnForEach<Data, ID, RowValue>
+    ) -> [TableColumn<RowValue>] { expression.columns }
+
+    public static func buildBlock(_ columns: [TableColumn<RowValue>]...) -> [TableColumn<RowValue>] { columns.flatMap { $0 } }
+    public static func buildArray(_ components: [[TableColumn<RowValue>]]) -> [TableColumn<RowValue>] { components.flatMap { $0 } }
+    public static func buildOptional(_ component: [TableColumn<RowValue>]?) -> [TableColumn<RowValue>] { component ?? [] }
+    public static func buildEither(first component: [TableColumn<RowValue>]) -> [TableColumn<RowValue>] { component }
+    public static func buildEither(second component: [TableColumn<RowValue>]) -> [TableColumn<RowValue>] { component }
+    public static func buildLimitedAvailability(_ component: [TableColumn<RowValue>]) -> [TableColumn<RowValue>] { component }
+}
+
+/// Columns made from data.
+public struct TableColumnForEach<Data: RandomAccessCollection, ID: Hashable, RowValue> {
+    nonisolated(unsafe) let columns: [TableColumn<RowValue>]
+
+    nonisolated public init(
+        _ data: Data, id: KeyPath<Data.Element, ID>, @TableColumnBuilder<RowValue> content: (Data.Element) -> [TableColumn<RowValue>]
+    ) {
+        columns = data.flatMap { content($0) }
     }
 
-    public static func buildBlock(_ columns: TableColumn<RowValue>...) -> [TableColumn<RowValue>] {
-        columns
+    nonisolated public init(
+        _ data: Data, @TableColumnBuilder<RowValue> content: (Data.Element) -> [TableColumn<RowValue>]
+    ) where Data.Element: Identifiable, ID == Data.Element.ID {
+        columns = data.flatMap { content($0) }
     }
+}
 
-    public static func buildArray(_ components: [[TableColumn<RowValue>]]) -> [TableColumn<RowValue>] {
-        components.flatMap { $0 }
+public struct TableColumnAlignment: Hashable, Sendable {
+    private let name: String
+    public static let automatic = TableColumnAlignment(name: "automatic")
+    public static let leading = TableColumnAlignment(name: "leading")
+    public static let center = TableColumnAlignment(name: "center")
+    public static let trailing = TableColumnAlignment(name: "trailing")
+    public static let numeric = TableColumnAlignment(name: "numeric")
+    public static func numeric(_ numberingSystem: Locale.NumberingSystem) -> TableColumnAlignment { .numeric }
+
+    var horizontal: HorizontalAlignment? {
+        switch name {
+        case "leading": .leading
+        case "center": .center
+        case "trailing", "numeric": .trailing
+        default: nil
+        }
     }
 }
 
@@ -560,7 +610,7 @@ private struct _TableRowView<RowValue>: _BuiltinView {
         for (idx, col) in columns.enumerated() {
             let cellID = node.identity.appending(.slot(idx))
             let cellNode = reconciler.reconcile(
-                view: reconciler.tracked(node) { col.cellView(row) },
+                view: reconciler.tracked(node) { col.cell(for: row) },
                 existing: node.childrenByIdentity[cellID],
                 identity: cellID,
                 environment: environment,

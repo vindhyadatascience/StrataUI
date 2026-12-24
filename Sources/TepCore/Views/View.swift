@@ -415,6 +415,8 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(id))]
                 childEnv.scrollTargets.forRows = nil
             }
+            let visibility = environment.scrollTargets.visibilityForRows
+            if !visibility.isEmpty { childEnv.scrollTargets.visibilityForRows = [] }
             let menu = environment.rowMenu?(AnyHashable(id))
             if menu != nil { childEnv.rowMenu = nil }
             if isEditing && hasEditActions {
@@ -437,6 +439,15 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             } else if let menu {
                 childNode = reconciler.reconcile(
                     view: menu.around(rowContent),
+                    existing: existing,
+                    identity: childIdentity,
+                    environment: childEnv,
+                    modifiers: modifiers,
+                    parent: node
+                )
+            } else if !visibility.isEmpty {
+                childNode = reconciler.reconcile(
+                    view: _VisibilityTarget(content: rowContent, id: AnyHashableSendable(id), observers: visibility),
                     existing: existing,
                     identity: childIdentity,
                     environment: childEnv,

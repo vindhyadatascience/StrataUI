@@ -596,17 +596,24 @@ extension GestureCallbackWrapper: _GestureDispatchable {
     }
 
     func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
-        if let inner = base as? any _GestureDispatchable {
-            inner._dispatchGestureEvent(event, origin: origin)
-        }
-        guard let value = _makeGestureValue(for: Base.Value.self, from: _moved(event, origin)) else { return }
+        let value = _makeGestureValue(for: Base.Value.self, from: _moved(event, origin))
         switch event.phase {
         case .changed:
-            onChangedHandler?(value)
+            if let inner = base as? any _GestureDispatchable {
+                inner._dispatchGestureEvent(event, origin: origin)
+            }
+            if let value { onChangedHandler?(value) }
         case .ended:
-            onEndedHandler?(value)
+            // Run onEnded before inner GestureStateGesture resets @GestureState so
+            // .onChange(of: gestureState) observers cannot clear state read by onEnded.
+            if let value { onEndedHandler?(value) }
+            if let inner = base as? any _GestureDispatchable {
+                inner._dispatchGestureEvent(event, origin: origin)
+            }
         case .cancelled:
-            break
+            if let inner = base as? any _GestureDispatchable {
+                inner._dispatchGestureEvent(event, origin: origin)
+            }
         }
     }
 }

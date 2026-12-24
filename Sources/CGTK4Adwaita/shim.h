@@ -476,6 +476,14 @@ static inline void tepui_scrolled_window_set_axes(GtkWidget *w, gboolean allow_h
     tepui_scrolled_window_sync_hscroll_policy(w);
 }
 
+/// The view still scrolls; its bars don't show and can't be grabbed.
+static inline void tepui_scrolled_window_hide_bars(GtkWidget *w, gboolean hidden) {
+    if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return;
+    if (hidden) gtk_widget_add_css_class(w, "tepui-no-bars"); else gtk_widget_remove_css_class(w, "tepui-no-bars");
+    gtk_widget_set_can_target(gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(w)), !hidden);
+    gtk_widget_set_can_target(gtk_scrolled_window_get_hscrollbar(GTK_SCROLLED_WINDOW(w)), !hidden);
+}
+
 typedef struct {
     double at;       // 0 to 1; negative: none
     gboolean is_there;
@@ -1386,18 +1394,24 @@ static inline void tepui_split_view_set_panes(
     GtkWidget *sidebarWidget,
     const char *sidebarTitle,
     GtkWidget *contentWidget,
-    const char *contentTitle
+    const char *contentTitle,
+    gboolean showWindowButtons
 ) {
+    gboolean detailOnly = (sidebarWidget == NULL);
     if (sidebarWidget && tepui_split_view_keeps_pane(splitView, "tepui-split-sidebar", sidebarWidget)) {
         GtkWidget *hb = (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-sidebar-hb");
         gboolean hasTitle = (sidebarTitle && sidebarTitle[0] != '\0');
-        if (hb) adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), hasTitle);
+        if (hb) {
+            adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), hasTitle);
+            adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), showWindowButtons);
+            adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), FALSE);
+        }
         adw_navigation_page_set_title(
             adw_navigation_split_view_get_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView)), hasTitle ? sidebarTitle : "Sidebar"
         );
     } else if (sidebarWidget) {
         GtkWidget *sidebarHB = NULL;
-        GtkWidget *wrappedSidebar = tepui_split_view_wrap_pane(sidebarWidget, TRUE, FALSE, &sidebarHB);
+        GtkWidget *wrappedSidebar = tepui_split_view_wrap_pane(sidebarWidget, showWindowButtons, FALSE, &sidebarHB);
         gboolean hasSidebarTitle = (sidebarTitle && sidebarTitle[0] != '\0');
         if (sidebarHB) {
             adw_header_bar_set_show_title(ADW_HEADER_BAR(sidebarHB), hasSidebarTitle);
@@ -1410,13 +1424,17 @@ static inline void tepui_split_view_set_panes(
     if (contentWidget && tepui_split_view_keeps_pane(splitView, "tepui-split-content", contentWidget)) {
         GtkWidget *hb = (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-content-hb");
         gboolean hasTitle = (contentTitle && contentTitle[0] != '\0');
-        if (hb) adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), hasTitle);
+        if (hb) {
+            adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), hasTitle);
+            adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), showWindowButtons && detailOnly);
+            adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), showWindowButtons);
+        }
         adw_navigation_page_set_title(
             adw_navigation_split_view_get_content(ADW_NAVIGATION_SPLIT_VIEW(splitView)), hasTitle ? contentTitle : "Detail"
         );
     } else if (contentWidget) {
         GtkWidget *contentHB = NULL;
-        GtkWidget *wrappedContent = tepui_split_view_wrap_pane(contentWidget, FALSE, TRUE, &contentHB);
+        GtkWidget *wrappedContent = tepui_split_view_wrap_pane(contentWidget, showWindowButtons && detailOnly, showWindowButtons, &contentHB);
         gboolean hasContentTitle = (contentTitle && contentTitle[0] != '\0');
         if (contentHB) {
             adw_header_bar_set_show_title(ADW_HEADER_BAR(contentHB), hasContentTitle);
@@ -2570,6 +2588,13 @@ static inline void tepui_row_add_css_class(GtkWidget *child, const char *name) {
     }
 }
 
+/// The space below the list row that `child` is in.
+static inline void tepui_row_set_spacing(GtkWidget *child, int spacing) {
+    for (int i = 0; child && i < 4 && !GTK_IS_LIST_BOX(child); i++, child = gtk_widget_get_parent(child)) {
+        if (GTK_IS_LIST_BOX_ROW(child)) { gtk_widget_set_margin_bottom(child, spacing); return; }
+    }
+}
+
 static inline const char *tepui_window_title_get_title(GtkWidget *wt) {
     if (!wt || !ADW_IS_WINDOW_TITLE(wt)) return "";
     const char *t = adw_window_title_get_title(ADW_WINDOW_TITLE(wt));
@@ -2581,6 +2606,11 @@ static inline GtkWidget *tepui_inline_header_bar_new(void) {
     adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), FALSE);
     adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), FALSE);
     return hb;
+}
+
+static inline void tepui_header_bar_set_show_title(GtkWidget *hb, gboolean show) {
+    if (!hb) return;
+    adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), show);
 }
 
 static inline void tepui_header_bar_set_show_title_buttons(GtkWidget *hb, gboolean showStart, gboolean showEnd) {
@@ -5965,9 +5995,12 @@ static inline void tepui_tab_bar_configure_top(
         stack = ADW_VIEW_STACK(adw_view_stack_new());
         g_object_ref_sink(stack);
         switcher = adw_view_switcher_new();
-        adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(switcher), ADW_VIEW_SWITCHER_POLICY_WIDE);
+        adw_view_switcher_set_policy(
+            ADW_VIEW_SWITCHER(switcher),
+            count >= 4 ? ADW_VIEW_SWITCHER_POLICY_NARROW : ADW_VIEW_SWITCHER_POLICY_WIDE
+        );
         adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(switcher), stack);
-        gtk_widget_set_halign(switcher, GTK_ALIGN_CENTER);
+        gtk_widget_set_halign(switcher, count >= 4 ? GTK_ALIGN_FILL : GTK_ALIGN_CENTER);
         gtk_widget_set_hexpand(switcher, TRUE);
         gtk_box_append(GTK_BOX(container), switcher);
         g_object_set_data(G_OBJECT(container), "tepui-adw-view-switcher", switcher);
@@ -5989,6 +6022,12 @@ static inline void tepui_tab_bar_configure_top(
                 );
             }
         }
+    } else {
+        adw_view_switcher_set_policy(
+            ADW_VIEW_SWITCHER(switcher),
+            count >= 4 ? ADW_VIEW_SWITCHER_POLICY_NARROW : ADW_VIEW_SWITCHER_POLICY_WIDE
+        );
+        gtk_widget_set_halign(switcher, count >= 4 ? GTK_ALIGN_FILL : GTK_ALIGN_CENTER);
     }
 
     g_object_set_data(G_OBJECT(stack), "tepui-syncing-tabs", GINT_TO_POINTER(1));

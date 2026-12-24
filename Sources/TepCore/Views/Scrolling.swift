@@ -1,6 +1,6 @@
 // Finding what `ScrollViewReader` and `.scrollPosition` scroll to; backends do the scrolling.
 
-enum ScrollTarget {
+enum _ScrollDestination {
     /// A `ForEach` element's id or an `.id(_:)`.
     case id(AnyHashableSendable)
     case edge(Edge)
@@ -135,6 +135,10 @@ struct _ScrollTargetsScope {
     var forScrollView: _ScrollTargets?
     var forLayout: _ScrollTargets?
     var forRows: _ScrollTargets?
+    /// The same steps, for `onScrollTargetVisibilityChange`.
+    var visibilityForScrollView: [_TargetVisibility] = []
+    var visibilityForLayout: [_TargetVisibility] = []
+    var visibilityForRows: [_TargetVisibility] = []
 }
 
 extension EnvironmentValues {
@@ -153,7 +157,7 @@ struct _ScrollPositionView<Content: View, Position: Equatable>: _BuiltinView {
     let anchor: UnitPoint?
     /// Whether to follow scrolling also where there are no targets, and to scroll to points.
     var needsGeometry = false
-    let target: @MainActor (Position) -> (ScrollTarget, UnitPoint?)?
+    let target: @MainActor (Position) -> (_ScrollDestination, UnitPoint?)?
     /// The position once the user has scrolled to a row, or somewhere.
     let scrolled: @MainActor (Position, AnyHashableSendable?) -> Position
 
@@ -200,19 +204,13 @@ struct _ScrollPositionView<Content: View, Position: Equatable>: _BuiltinView {
         }
     }
 
-    /// Lines up the same part of the content and of what shows of it, which puts the content there.
     private func scroll(to point: CGPoint, _ targets: _ScrollTargets, _ reconciler: Reconciler, _ node: ViewNode) {
         guard let geometry = targets.geometry else {
             targets.pendingPoint = point
             return
         }
         targets.pendingPoint = nil
-        func part(_ offset: CGFloat, _ hidden: CGFloat) -> CGFloat { hidden > 0 ? min(1, max(0, offset / hidden)) : 0 }
-        let anchor = UnitPoint(
-            x: part(point.x, geometry.contentSize.width - geometry.containerSize.width),
-            y: part(point.y, geometry.contentSize.height - geometry.containerSize.height)
-        )
         targets.willScroll()
-        reconciler.scroll(to: .point(point), anchor: anchor, in: node)
+        reconciler.scroll(to: point, geometry, in: node)
     }
 }

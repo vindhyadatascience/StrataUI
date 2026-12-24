@@ -17,6 +17,7 @@ struct Screens: View {
         case "rowMenus": RowMenusScreen()
         case "lists": ListsScreen()
         case "picks": PicksScreen()
+        case "listDetails": ListDetailsScreen()
         case "places": PlacesScreen()
         case "layers": LayersScreen()
         case "form": FormScreen()
@@ -447,6 +448,29 @@ private struct ListsScreen: View {
     }
 }
 
+private struct ListDetailsScreen: View {
+    private struct Item: Identifiable { let id: Int; var name: String }
+    @State private var items = ["Oak", "Elm", "Ash"].enumerated().map { Item(id: $0.offset, name: $0.element) }
+    @State private var added = 0
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "trees \(items.map(\.name).joined(separator: ","))")
+            EditButton()
+            List($items, editActions: .all) { $item in Text(verbatim: "tree \(item.name)") }.frame(height: 260)
+            List {
+                Section("Spaced") {
+                    Color(red: 1, green: 0, blue: 0).frame(height: 40).listRowInsets(EdgeInsets()).accessibilityLabel("upper")
+                    Color(red: 1, green: 0, blue: 0).frame(height: 40).listRowInsets(EdgeInsets()).accessibilityLabel("lower")
+                }
+                .sectionActions { Button("Add \(added)") { added += 1 } }
+            }
+            .listStyle(.insetGrouped)
+            .listRowSpacing(30)
+        }
+    }
+}
+
 private struct ColumnsScreen: View {
     @State private var plant: String?
     var body: some View {
@@ -714,7 +738,17 @@ private struct Triangle: Shape {
     }
 }
 
+/// Stops at every 250 points.
+private struct Steps: ScrollTargetBehavior {
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        let up: FloatingPointRoundingRule = context.velocity.dx > 0 ? .up : .down
+        target.rect.origin.x = (target.rect.minX / 250).rounded(up) * 250
+    }
+}
+
 private struct ScrollingScreen: View {
+    @State private var steps = 0
+    @State private var shown: [Int] = []
     @State private var offset = 0
     @State private var height = 0
     @State private var across = 0
@@ -731,6 +765,13 @@ private struct ScrollingScreen: View {
             .scrollTargetBehavior(.viewAligned)
             .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.x.rounded()) }) { _, new in across = new }
             Text(verbatim: "across \(across) top \(isTopVisible)")
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) { ForEach(0..<20) { Text(verbatim: "step \($0)").frame(width: 100, height: 40) } }.scrollTargetLayout()
+            }
+            .scrollTargetBehavior(Steps())
+            .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.9) { shown = $0 }
+            .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.x.rounded()) }) { _, new in steps = new }
+            Text(verbatim: "steps \(steps) from \(shown.first ?? -1)")
             Text(verbatim: "phase \(phase.rawValue) after \(phases)")
             Text("stars").accessibilityRepresentation { Text("three of five stars") }
             ScrollView {

@@ -117,6 +117,7 @@ public sealed class HarnessApp : TepWinUIApplication
             return;
         }
 
+        CustomerPage.Register();
         _window = OpenSessionWindow($"Tep harness: {scenario.Name}", sessionId, window =>
         {
             window.Renderer.NativeViewFactories["ConformanceHost"] = _ => new Border

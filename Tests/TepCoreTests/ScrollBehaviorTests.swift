@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+@testable import TepCore
+
+@Suite("Scroll behaviors") @MainActor
+struct ScrollBehaviorTests {
+    private func scrollViews(_ view: some TepCore.View) -> [WidgetProperties] {
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(view)
+        return backend.findWidgets { $0.descriptor.kind == .scrollView || $0.descriptor.kind == .list }.map(\.descriptor.properties)
+    }
+
+    @Test("scrollIndicators reaches scroll views and lists inside, for their own axis, and the nearest one counts")
+    func indicators() {
+        let hidden = scrollViews(TepCore.VStack {
+            TepCore.ScrollView { TepCore.Text("a") }
+            TepCore.ScrollView(.horizontal) { TepCore.Text("b") }
+            TepCore.ScrollView { TepCore.Text("c") }.scrollIndicators(.visible)
+            TepCore.List { TepCore.Text("d") }
+        }
+        .scrollIndicators(.never, axes: .vertical)).map { $0.scrollIndicatorsHidden == true }
+        #expect(hidden.filter { $0 }.count == 2 && hidden.count == 4)
+    }
+
+    @Test("The environment tells about scroll bars and bouncing")
+    func environment() {
+        struct Reader: TepCore.View {
+            @TepCore.Environment(\.verticalScrollIndicatorVisibility) var bar
+            @TepCore.Environment(\.horizontalScrollIndicatorVisibility) var otherBar
+            @TepCore.Environment(\.horizontalScrollBounceBehavior) var bounce
+            var body: some TepCore.View { TepCore.Text("\(bar) \(otherBar) \(bounce)") }
+        }
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Reader().scrollIndicators(.hidden, axes: .vertical).scrollBounceBehavior(.basedOnSize, axes: .horizontal))
+        #expect(backend.findFirst(kind: .text)?.descriptor.properties.text == "hidden automatic basedOnSize")
+    }
+
+    @Test("Paging and aligned behaviors stay with the host, also when erased; the start can have an anchor")
+    func hostBehaviors() {
+        struct Own: TepCore.ScrollTargetBehavior {
+            func updateTarget(_ target: inout TepCore.ScrollTarget, context: TargetContext) {}
+        }
+        func snap(_ behavior: some TepCore.ScrollTargetBehavior) -> String? {
+            scrollViews(TepCore.ScrollView { TepCore.Text("a") }.scrollTargetBehavior(behavior)).first?.scrollSnap
+        }
+        #expect(snap(TepCore.PagingScrollTargetBehavior()) == "paging")
+        #expect(snap(TepCore.AnyScrollTargetBehavior(TepCore.ViewAlignedScrollTargetBehavior())) == "aligned")
+        #expect(snap(Own()) == nil)
+        let anchored = scrollViews(TepCore.ScrollView { TepCore.Text("a") }.defaultScrollAnchor(.bottom, for: .initialOffset))
+        #expect(anchored.first?.scrollAnchor == .bottom)
+    }
+
+    @Test("A page is where most of it shows, and not beyond the end")
+    func paging() {
+        func page(_ y: CGFloat) -> CGFloat {
+            var target = TepCore.ScrollTarget(rect: CGRect(x: 0, y: y, width: 100, height: 200))
+            TepCore.PagingScrollTargetBehavior().updateTarget(&target, context: TepCore.ScrollTargetBehaviorContext(
+                originalTarget: target, velocity: .zero, contentSize: CGSize(width: 100, height: 700),
+                containerSize: CGSize(width: 100, height: 200), axes: .vertical, environment: TepCore.EnvironmentValues()
+            ))
+            return target.rect.minY
+        }
+        #expect([page(90), page(110), page(480)] == [0, 200, 400])
+        #expect(page(505) == 500)
+    }
+
+    @Test("How much of a row shows")
+    func shownPart() {
+        let size = CGSize(width: 100, height: 200)
+        func part(_ y: CGFloat, _ height: CGFloat = 100) -> Double {
+            _TargetVisibility.shownPart(of: CGRect(x: 0, y: y, width: 10, height: height), in: size, isHorizontal: false)
+        }
+        #expect([part(0), part(-50), part(150), part(200), part(-100), part(-100, 400)] == [1, 0.5, 0.5, 0, 0, 0.5])
+    }
+
+    @Test("Lazy stacks and grids take pinned views")
+    func pinned() {
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(TepCore.ScrollView {
+            TepCore.LazyVStack(alignment: .leading, spacing: 4, pinnedViews: [.sectionHeaders]) { TepCore.Text("a") }
+            TepCore.LazyVGrid(columns: [TepCore.GridItem()], pinnedViews: .sectionFooters) { TepCore.Text("b") }
+        })
+        #expect(backend.findWidgets { $0.descriptor.kind == .text }.count == 2)
+    }
+}

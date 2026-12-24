@@ -267,6 +267,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let detentHeights: [Double]?
     public let hidesSeparatorAbove: Bool?
     public let hidesSeparatorBelow: Bool?
+    public let separatorTintAbove: WireRGBA?
+    public let separatorTintBelow: WireRGBA?
+    public let listRowSpacing: Double?
     public let accessibilityTraits: [String]?
     public let accessibilitySortPriority: Double?
     public let layoutDirection: String?
@@ -490,7 +493,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.gradientEndY = p.gradientEnd?.y
         self.canvasCommands = p.canvasCommands
         self.imageDataBase64 = p.imageData?.base64EncodedString()
-        if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
+        switch p.imageSource {
+        case .named(let name): self.imageName = name
+        case .filePath(let path): self.imageName = path
+        default: self.imageName = nil
+        }
         self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
         self.imageContentMode = p.imageContentMode
         self.imagePointWidth = p.imagePointWidth
@@ -517,6 +524,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.detentHeights = p.presentationDetents.map { $0.compactMap(\.fixedHeight).sorted() }
         self.hidesSeparatorAbove = p.hidesSeparatorAbove
         self.hidesSeparatorBelow = p.hidesSeparatorBelow
+        self.separatorTintAbove = p.separatorTintAbove.map(WireRGBA.init)
+        self.separatorTintBelow = p.separatorTintBelow.map(WireRGBA.init)
+        self.listRowSpacing = p.listRowSpacing
         self.accessibilitySortPriority = p.accessibilitySortPriority
         self.layoutDirection = p.layoutDirection?.rawValue
         self.accessibilityTraits = p.accessibilityTraits.map { traits in

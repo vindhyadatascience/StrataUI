@@ -109,6 +109,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let lazyRows: [Int]?
     /// For `nativeHost`: the Swift type name of the `TepNativeViewRepresentable`.
     public let nativeViewType: String?
+    /// For `nativeHost`: what its C# factory gets to show.
+    public let nativeViewData: [String: String]?
     public let padding: WinUIInsetsPayload?
     public let paddingInsideBackground: Bool?
     /// The padding is inside the fixed-size frame (`.padding(8).frame(width: 220)`).
@@ -308,6 +310,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         }
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.nativeViewType = p.nativeViewType
+        self.nativeViewData = p.nativeViewData
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.paddingInsideBackground = p.paddingInsideBackground
         self.paddingInsideFrame = p.paddingInsideFrame

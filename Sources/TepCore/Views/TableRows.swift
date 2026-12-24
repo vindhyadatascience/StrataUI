@@ -162,3 +162,30 @@ public extension Table {
             sort: .comparators(sortOrder), customization: columnCustomization, columns: columns())
     }
 }
+
+/// A row with rows below it that show while it is expanded.
+public struct DisclosureTableRow<Label: TableRowContent, Content: TableRowContent>: TableRowContent
+    where Label.TableRowValue == Content.TableRowValue {
+    nonisolated(unsafe) let label: Label
+    nonisolated(unsafe) let content: () -> Content
+    let isExpanded: Binding<Bool>?
+
+    /// The table has no arrow to open the row with yet: without a binding, the rows below it always show.
+    nonisolated public init<Value: Identifiable>(
+        _ value: Value, isExpanded: Binding<Bool>? = nil, @TableRowBuilder<Value> content: @escaping () -> Content
+    ) where Label == TableRow<Value>, Value == Content.TableRowValue {
+        if isExpanded == nil { _hasNoEffectYet("DisclosureTableRow") }
+        self.label = TableRow(value)
+        self.content = content
+        self.isExpanded = isExpanded
+    }
+
+    public var _tableRowValues: [Label.TableRowValue] {
+        label._tableRowValues + (isExpanded?.wrappedValue ?? true ? content()._tableRowValues : [])
+    }
+}
+
+public struct EmptyTableRowContent<Value: Identifiable>: TableRowContent {
+    nonisolated public init() {}
+    public var _tableRowValues: [Value] { [] }
+}

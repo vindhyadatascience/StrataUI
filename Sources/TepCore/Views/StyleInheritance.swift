@@ -251,6 +251,8 @@ extension ModifierContext {
         move(\.listRowIsSelected)
         move(\.hidesSeparatorAbove)
         move(\.hidesSeparatorBelow)
+        move(\.separatorTintAbove)
+        move(\.separatorTintBelow)
         move(\.isClipped)
         move(\.zIndex)
         move(\.offsetX)

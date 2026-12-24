@@ -281,6 +281,12 @@ public enum GTK4StyleRenderer {
         if let color = properties.listRowBackground {
             blocks.append("row.tepui-list-row.\(cls)-row { background-color: \(cssColor(color, role: .background)); }")
         }
+        if let color = properties.separatorTintBelow {
+            blocks.append("list > row.tepui-list-row.\(cls)-row { border-bottom-color: \(cssColor(color, role: .background)); }")
+        }
+        if let color = properties.separatorTintAbove {
+            blocks.append("list > row.tepui-list-row.\(cls)-next { border-bottom-color: \(cssColor(color, role: .background)); }")
+        }
         if let insets = properties.listRowInsets {
             let sides = [insets.top, insets.trailing, insets.bottom, insets.leading].map { "\(Int(max(0, $0).rounded()))px" }
             blocks.append("list.tepui-list > row.tepui-list-row.\(cls)-row { padding: \(sides.joined(separator: " ")); }")
@@ -715,6 +721,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         "emblem-money-symbolic": ["emoji-objects-symbolic"],
         "emblem-ok-symbolic": ["object-select-symbolic"],
         "emblem-synchronizing-symbolic": ["view-refresh-symbolic"],
+        "emblem-system-symbolic": ["preferences-system-symbolic", "applications-system-symbolic"],
         "ferry-symbolic": ["emoji-travel-symbolic"],
         "flag-symbolic": ["emoji-flags-symbolic"],
         "format-indent-less-symbolic": ["pan-start-symbolic", "view-list-symbolic"],
@@ -899,6 +906,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-no-focus-effect:focus-visible, .tepui-no-focus-effect *:focus-visible,
     .tepui-no-focus-effect:focus-within, .tepui-no-focus-effect *:focus-within { outline-color: transparent; }
     .tepui-tab-badge { border-radius: 9999px; padding: 1px 7px; background-color: alpha(@window_fg_color, 0.14); }
+    scrolledwindow.tepui-no-bars > scrollbar { opacity: 0; }
     .tepui-alternating row.tepui-list-row:nth-child(even):not(:selected) { background-color: alpha(@window_fg_color, 0.05); }
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
     .tepui-table-row.tepui-alternate { background-color: alpha(@window_fg_color, 0.05); }
@@ -1127,6 +1135,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var navStackContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var navStackBackSignalIDs: [WidgetHandle: gulong] = [:]
     private var navStackHoistedToolbars: [WidgetHandle: Set<WidgetHandle>] = [:]
+    private var splitPaneNestedNavHandled: [WidgetHandle: (sidebar: Bool, detail: Bool)] = [:]
+    private var splitViewHoistedToolbars: [WidgetHandle: (sidebar: Set<WidgetHandle>, detail: Set<WidgetHandle>)] = [:]
     nonisolated(unsafe) private var sharedCSSProvider: UnsafeMutablePointer<GtkCssProvider>?
     private var widgetCSSRules: [WidgetHandle: String] = [:]
     private var appliedAdwaitaClasses: [WidgetHandle: Set<String>] = [:]
@@ -1360,8 +1370,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         navStackHeaderBars.removeValue(forKey: handle)
         navStackContentBoxes.removeValue(forKey: handle)
         navStackHoistedToolbars.removeValue(forKey: handle)
+        splitPaneNestedNavHandled.removeValue(forKey: handle)
+        splitViewHoistedToolbars.removeValue(forKey: handle)
         if let host = hoistedToolbarHost.removeValue(forKey: handle) {
             navStackHoistedToolbars[host]?.remove(handle)
+            splitViewHoistedToolbars[host]?.sidebar.remove(handle)
+            splitViewHoistedToolbars[host]?.detail.remove(handle)
         }
         toolbarTopBars.removeValue(forKey: handle)
         if let wt = toolbarWindowTitles.removeValue(forKey: handle) { tepui_unref_widget(wt) }
@@ -1691,12 +1705,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
             case .center: 2
             case .trailing, .listRowSeparatorTrailing: 3
             }
+            let hasExpandingContent = children.contains { childHandle in
+                guard let childDesc = liveWidgets[childHandle], childDesc.kind != .spacer else { return false }
+                return childDesc.properties.frame?.height == nil && expandsVertically(childHandle)
+            }
             var anyChildExpandsV = false
             for childHandle in children {
                 guard let childPtr = nativePointers[childHandle],
                       let childDesc = liveWidgets[childHandle] else { continue }
                 if childDesc.kind == .spacer {
-                    tepui_widget_set_expand(childPtr, 0, 1)
+                    // When a sibling already expands vertically (e.g., GeometryReader, ScrollView, List,
+                    // or flexible content), yield extra height to it instead of splitting 50/50 in GtkBox.
+                    tepui_widget_set_expand(childPtr, 0, hasExpandingContent ? 0 : 1)
                     anyChildExpandsV = true
                     if let minLen = childDesc.properties.minLength, minLen > 0 {
                         tepui_widget_set_size_request(childPtr, -1, Int32(minLen.rounded()))
@@ -1846,6 +1866,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
                 if !rows.isEmpty { shown.replaceSubrange(rows, with: [rowBox]) }
                 colorRows(children)
+                spaceRows(of: parent)
             }
             shown.withUnsafeBufferPointer { buf in
                 tepui_preferences_group_set_children(parentPtr, buf.baseAddress, Int32(buf.count))
@@ -1938,6 +1959,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             syncRowSeparators(in: parent)
             colorRows(children)
+            spaceRows(of: parent)
             spaceSections(of: parent)
             for child in children where liveWidgets[child]?.kind == .section { tepui_list_row_ignore(nativePointers[child]) }
             showListSelection(of: parent)
@@ -1979,15 +2001,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let sw = descriptor.properties.sidebarWidth, sw > 0 {
                 tepui_split_view_set_sidebar_width(parentPtr, sw)
             }
+            let splitOwnsWindowChrome = managesWindowChrome && rootContainsNavigationChrome()
+            let showWinButtons: Int32 = splitOwnsWindowChrome ? 1 : 0
             if descriptor.properties.columnVisibility == "detailOnly" && children.count == 1 {
                 let detail = childPtrs[0]
                 let detailTitle = resolvedNavigationTitle(for: children[0]) ?? ""
-                tepui_split_view_set_panes(parentPtr, nil, "", detail, detailTitle)
+                tepui_split_view_set_panes(parentPtr, nil, "", detail, detailTitle, showWinButtons)
                 tepui_split_view_set_collapsed(parentPtr, 1, 1)
-                let nestedHandled = configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: true)
-                if let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
-                    tepui_widget_set_visible(contentHB, nestedHandled ? 0 : 1)
-                }
+                let nestedHandled = configureSplitPaneNestedNavStackChrome(
+                    under: children[0], showStart: splitOwnsWindowChrome, showEnd: splitOwnsWindowChrome
+                )
+                splitPaneNestedNavHandled[parent] = (false, nestedHandled)
             } else if children.count >= 3, let middlePaned = tepui_split_view_middle_paned(parentPtr) {
                 let sidebar = childPtrs[0]
                 let middle = childPtrs[1]
@@ -2011,31 +2035,32 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }()
                 let sidebarTitle = resolvedNavigationTitle(for: children[0]) ?? ""
                 let detailTitle = resolvedNavigationTitle(for: children[2]) ?? resolvedNavigationTitle(for: children[1]) ?? ""
-                tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle, contentChild, detailTitle)
+                tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle, contentChild, detailTitle, showWinButtons)
                 tepui_split_view_set_collapsed(parentPtr, 0, 1)
-                _ = configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: false)
-                let nestedHandled = configureSplitPaneNestedNavStackChrome(under: children[2], showStart: false, showEnd: true)
-                if let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
-                    tepui_widget_set_visible(contentHB, nestedHandled ? 0 : 1)
-                }
+                let sidebarNested = configureSplitPaneNestedNavStackChrome(
+                    under: children[0], showStart: splitOwnsWindowChrome, showEnd: false
+                )
+                let detailNested = configureSplitPaneNestedNavStackChrome(
+                    under: children[2], showStart: false, showEnd: splitOwnsWindowChrome
+                )
+                splitPaneNestedNavHandled[parent] = (sidebarNested, detailNested)
             } else {
                 let sidebar = childPtrs.count > 0 ? childPtrs[0] : nil
                 let detail = childPtrs.count > 1 ? childPtrs[1] : nil
                 let sidebarTitle = children.count > 0 ? resolvedNavigationTitle(for: children[0]) : nil
                 let detailTitle = children.count > 1 ? resolvedNavigationTitle(for: children[1]) : nil
-                tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle ?? "", detail, detailTitle ?? "")
+                tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle ?? "", detail, detailTitle ?? "", showWinButtons)
                 tepui_split_view_set_collapsed(parentPtr, 0, 1)
-                if children.count > 0 {
-                    _ = configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: false)
-                }
-                if children.count > 1 {
-                    let nestedHandled = configureSplitPaneNestedNavStackChrome(under: children[1], showStart: false, showEnd: true)
-                    if let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
-                        tepui_widget_set_visible(contentHB, nestedHandled ? 0 : 1)
-                    }
-                }
+                let sidebarNested = children.count > 0
+                    ? configureSplitPaneNestedNavStackChrome(under: children[0], showStart: splitOwnsWindowChrome, showEnd: false)
+                    : false
+                let detailNested = children.count > 1
+                    ? configureSplitPaneNestedNavStackChrome(under: children[1], showStart: false, showEnd: splitOwnsWindowChrome)
+                    : false
+                splitPaneNestedNavHandled[parent] = (sidebarNested, detailNested)
             }
             hoistDescendantToolbars(under: parent)
+            updateSplitViewPaneHeaderVisibility(for: parent)
             if let sidebarRoot = children.first, descriptor.properties.columnVisibility != "detailOnly" {
                 applySidebarListStyleIfUnstyled(under: sidebarRoot)
             }
@@ -4298,11 +4323,29 @@ public final class GTK4AdwaitaBackend: TepBackend {
         )
     }
 
-    /// `.listRowBackground` and `.listRowInsets`: they are in the view's CSS, for the row's class.
+    /// What a row's view says of the row is in the view's CSS, for the row's class. The line above
+    /// is the lower border of the row before.
     private func colorRows(_ rows: [WidgetHandle]) {
-        for row in rows where liveWidgets[row]?.properties.listRowBackground != nil || liveWidgets[row]?.properties.listRowInsets != nil {
-            tepui_row_add_css_class(nativePointers[row], GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber) + "-row")
+        for (index, row) in rows.enumerated() {
+            guard let look = liveWidgets[row]?.properties else { continue }
+            let name = GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber)
+            if look.listRowBackground != nil || look.listRowInsets != nil || look.separatorTintBelow != nil {
+                tepui_row_add_css_class(nativePointers[row], name + "-row")
+            }
+            guard look.separatorTintAbove != nil else { continue }
+            let siblings = parentMap[row].flatMap { childMap[$0] } ?? rows
+            let place = rows.count == siblings.count ? index : siblings.firstIndex(of: row) ?? 0
+            if place > 0, liveWidgets[siblings[place - 1]]?.properties.separatorTintBelow == nil {
+                tepui_row_add_css_class(nativePointers[siblings[place - 1]], name + "-next")
+            }
         }
+    }
+
+    /// `.listRowSpacing`, between the rows of a list or of a section in one.
+    private func spaceRows(of parent: WidgetHandle) {
+        let spacing = Int32(liveWidgets[parent]?.properties.listRowSpacing ?? 0)
+        let rows = (childMap[parent] ?? []).filter { liveWidgets[$0]?.kind != .section }
+        for row in rows { tepui_row_set_spacing(nativePointers[row], row == rows.last ? 0 : spacing) }
     }
 
     /// Gives a bar or a sheet, which belongs to `owner`, the class that `view`'s CSS colors.
@@ -5215,6 +5258,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     : tepui_split_view_get_content_header_bar(splitPtr)
                 if let paneHB {
                     hoistedToolbarHost[handle] = host
+                    splitViewHoistedToolbars[host, default: (Set(), Set())] = {
+                        var current = splitViewHoistedToolbars[host] ?? (Set(), Set())
+                        if isSplitSidebar {
+                            current.sidebar.insert(handle)
+                        } else {
+                            current.detail.insert(handle)
+                        }
+                        return current
+                    }()
                     tepui_widget_set_visible(topBar, 0)
                     if hasLeading {
                         tepui_header_bar_pack_start(paneHB, leadingBox)
@@ -5229,6 +5281,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     if hasPrincipal {
                         tepui_header_bar_set_title_widget(paneHB, principalBox)
                     }
+                    updateSplitViewPaneHeaderVisibility(for: host)
                     return
                 }
             }
@@ -5238,6 +5291,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         // pack slots into its own AdwHeaderBar on its AdwToolbarView, showing its pane title if present.
         if let prevHost = hoistedToolbarHost.removeValue(forKey: handle) {
             navStackHoistedToolbars[prevHost]?.remove(handle)
+            splitViewHoistedToolbars[prevHost]?.sidebar.remove(handle)
+            splitViewHoistedToolbars[prevHost]?.detail.remove(handle)
         }
         let ownNavTitle = resolvedNavigationTitle(for: handle) ?? ""
         if hasLeading {
@@ -5251,12 +5306,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_detach_from_parent(trailingBox)
         }
         if hasPrincipal {
+            tepui_header_bar_set_show_title(topBar, 1)
             tepui_header_bar_set_title_widget(topBar, principalBox)
         } else if !ownNavTitle.isEmpty, let wt = toolbarWindowTitles[handle] {
+            tepui_header_bar_set_show_title(topBar, 1)
             tepui_window_title_set_title(wt, ownNavTitle)
             tepui_header_bar_set_title_widget(topBar, wt)
         } else {
             tepui_header_bar_set_title_widget(topBar, nil)
+            tepui_header_bar_set_show_title(topBar, 0)
         }
         tepui_widget_set_visible(topBar, (hasTop || !ownNavTitle.isEmpty) ? 1 : 0)
     }
@@ -5345,8 +5403,76 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 break
             }
         }
-        let showHeader = canGoBack || !title.isEmpty || hasHoistedTopItems || (managesWindowChrome && rootHandle == handle)
+        let hidesNavBar = below { $0.navigationBarHidden == true } != nil
+        let showHeader = !hidesNavBar && (canGoBack || !title.isEmpty || hasHoistedTopItems || (managesWindowChrome && rootHandle == handle))
         tepui_widget_set_visible(headerBar, showHeader ? 1 : 0)
+    }
+
+    private func paneHidesNavigationBar(under handle: WidgetHandle, depth: Int = 0) -> Bool {
+        guard depth < 64, let descriptor = liveWidgets[handle] else { return false }
+        if descriptor.properties.navigationBarHidden == true { return true }
+        switch descriptor.kind {
+        case .navigationStack, .navigationSplitView, .tabView:
+            return false
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+            if let base = childMap[handle]?.first {
+                return paneHidesNavigationBar(under: base, depth: depth + 1)
+            }
+            return false
+        default:
+            for child in childMap[handle] ?? [] {
+                if paneHidesNavigationBar(under: child, depth: depth + 1) {
+                    return true
+                }
+            }
+            return false
+        }
+    }
+
+    private func splitPaneHasHoistedTopItems(host: WidgetHandle, isSidebar: Bool) -> Bool {
+        let hoisted = splitViewHoistedToolbars[host]
+        let set = isSidebar ? (hoisted?.sidebar ?? []) : (hoisted?.detail ?? [])
+        for tb in set {
+            let l = toolbarLeadingBoxes[tb].map { tepui_box_child_count($0) > 0 } ?? false
+            let p = toolbarPrincipalBoxes[tb].map { tepui_box_child_count($0) > 0 } ?? false
+            let t = toolbarTrailingBoxes[tb].map { tepui_box_child_count($0) > 0 } ?? false
+            if l || p || t { return true }
+        }
+        return false
+    }
+
+    private func updateSplitViewPaneHeaderVisibility(for splitHandle: WidgetHandle) {
+        guard let splitPtr = nativePointers[splitHandle] else { return }
+        let splitOwnsWindowChrome = managesWindowChrome && rootContainsNavigationChrome()
+        let nested = splitPaneNestedNavHandled[splitHandle] ?? (false, false)
+        let kids = childMap[splitHandle] ?? []
+        let detailOnly = liveWidgets[splitHandle]?.properties.columnVisibility == "detailOnly" && kids.count == 1
+
+        if !detailOnly, let sidebarRoot = kids.first,
+           let sidebarHB = tepui_split_view_get_sidebar_header_bar(splitPtr) {
+            let title = resolvedNavigationTitle(for: sidebarRoot) ?? ""
+            let hiddenByMod = paneHidesNavigationBar(under: sidebarRoot)
+            let hasHoisted = splitPaneHasHoistedTopItems(host: splitHandle, isSidebar: true)
+            let show = !nested.sidebar && !hiddenByMod && (splitOwnsWindowChrome || !title.isEmpty || hasHoisted)
+            tepui_widget_set_visible(sidebarHB, show ? 1 : 0)
+        }
+
+        let detailRoot: WidgetHandle? = if detailOnly {
+            kids.first
+        } else if kids.count >= 3 {
+            kids[2]
+        } else if kids.count > 1 {
+            kids[1]
+        } else {
+            nil
+        }
+        if let detailRoot, let contentHB = tepui_split_view_get_content_header_bar(splitPtr) {
+            let title = resolvedNavigationTitle(for: detailRoot) ?? ""
+            let hiddenByMod = paneHidesNavigationBar(under: detailRoot)
+            let hasHoisted = splitPaneHasHoistedTopItems(host: splitHandle, isSidebar: false)
+            let show = !nested.detail && !hiddenByMod && (splitOwnsWindowChrome || !title.isEmpty || hasHoisted)
+            tepui_widget_set_visible(contentHB, show ? 1 : 0)
+        }
     }
 
     private func resolvedNavigationTitle(for handle: WidgetHandle, depth: Int = 0) -> String? {
@@ -5398,6 +5524,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     let detailTitle = kids.count > 1 ? resolvedNavigationTitle(for: kids[1]) : nil
                     tepui_split_view_update_titles(splitPtr, sidebarTitle ?? "", detailTitle ?? "")
                 }
+                updateSplitViewPaneHeaderVisibility(for: ancestor)
                 break
             }
             current = parentMap[ancestor]
@@ -6403,6 +6530,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         case .section:
             tepui_preferences_group_configure(ptr, props.title ?? "", props.subtitle ?? "")
+            spaceRows(of: handle)
         case .inspector:
             let showSidebar = props.isPresented == true && (childMap[handle]?.count ?? 0) >= 2
             let base = (childMap[handle]?.count ?? 0) > 0 ? nativePointers[childMap[handle]![0]] : nil
@@ -6570,6 +6698,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 tepui_scrolled_window_set_axes(ptr, 0, 1)
             }
+            tepui_scrolled_window_hide_bars(ptr, props.scrollIndicatorsHidden == true ? 1 : 0)
             tepui_scrolled_window_snap(ptr, props.scrollSnap == "paging" ? 1 : props.scrollSnap == "aligned" ? 2 : 0)
             tepui_scrolled_window_hold(ptr, props.scrollAnchor.map { Double($0.x) } ?? -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
         case .menu:
@@ -6591,6 +6720,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_widget_remove_css_class(ptr, "suggested-action")
             }
         case .list:
+            tepui_scrolled_window_hide_bars(ptr, props.scrollIndicatorsHidden == true ? 1 : 0)
             tepui_scrolled_window_hold(ptr, -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
             let listPtr = tepui_list_box_unwrap(ptr) ?? ptr
             setCSSClass("tepui-alternating", props.alternatesRows == true, on: ptr)
@@ -6608,6 +6738,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             tepui_list_box_set_selection_mode(ptr, listSelectionMode(handle))
+            spaceRows(of: handle)
             spaceSections(of: handle)
         case .form:
             if let box = tepui_form_get_box(ptr) { tepui_box_set_spacing(box, Int32(props.listSectionSpacing ?? 18)) }

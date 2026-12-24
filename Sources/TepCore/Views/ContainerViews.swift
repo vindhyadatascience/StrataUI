@@ -208,7 +208,7 @@ public struct ScrollView<Content: View>: _BuiltinView {
         }
         var props = WidgetProperties()
         props.scrollAxes = axes
-        if !showsIndicators { props.scrollIndicatorsHidden = true }
+        if !showsIndicators || environment.hidesScrollIndicators(along: axes) { props.scrollIndicatorsHidden = true }
         // For this scroll view, not for those inside it.
         props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
         props.scrollSnap = modifiers.scrollSnap ?? environment.inheritedStyles.scrollSnap
@@ -223,13 +223,19 @@ public struct ScrollView<Content: View>: _BuiltinView {
         let container = node.scrollContainer.flatMap { $0.isHorizontal == isHorizontal ? $0 : nil } ?? _ScrollContainer(isHorizontal: isHorizontal)
         node.scrollContainer = container
         let targets = environment.scrollTargets.forScrollView
-        environment.scrollTargets = _ScrollTargetsScope(forLayout: targets)
+        let visibility = environment.scrollTargets.visibilityForScrollView
+        environment.scrollTargets = _ScrollTargetsScope(forLayout: targets, visibilityForLayout: visibility)
+        for observer in visibility { observer.container = container }
+        if !visibility.isEmpty { container.use() }
         if let targets {
             targets.container = container
             container.use()
         }
         container.onFirstUse = { [weak node] in node?.markDirty() }
-        let sizeChanged: @MainActor (CGSize) -> Void = { [weak container] size in container?.size = size }
+        let sizeChanged: @MainActor (CGSize) -> Void = { [weak container] size in
+            container?.size = size
+            for observer in visibility { observer.schedule() }
+        }
         environment.scrollContainer = container
         environment.coordinateSpaces[_ScrollContainer.space] = container.source
         if container.isUsed { props.positionSources = (props.positionSources ?? []) + [container.source] }
@@ -397,6 +403,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
         var environment = environment
         environment.inheritedStyles.scrollAnchor = nil
+        if environment.hidesScrollIndicators(along: .vertical) { props.scrollIndicatorsHidden = true }
         modifiers.applying(to: &props, environment: environment)
 
         let entries: [_SelectionEntry]
@@ -630,6 +637,21 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.headerView = header
         self.footerView = footer
         self.isExpandedBinding = nil
+    }
+
+    /// The same section with other rows.
+    nonisolated func replacingContent<Rows: View>(_ makeRows: (Content) -> Rows) -> Section<Parent, Rows, Footer> {
+        Section<Parent, Rows, Footer>(
+            title: header, content: makeRows(content), headerView: headerView, footerView: footerView, isExpanded: isExpandedBinding
+        )
+    }
+
+    nonisolated private init(title: String?, content: Content, headerView: Parent?, footerView: Footer?, isExpanded: Binding<Bool>?) {
+        self.header = title
+        self.content = content
+        self.headerView = headerView
+        self.footerView = footerView
+        self.isExpandedBinding = isExpanded
     }
 
     func _reconcile(

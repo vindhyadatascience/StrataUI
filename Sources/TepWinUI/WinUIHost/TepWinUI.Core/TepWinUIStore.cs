@@ -60,6 +60,7 @@ public sealed record TepWinUIWidgetNode(
     TepLazyRows? LazyRows = null,
     double? MinLength = null,
     string? NativeViewType = null,
+    IReadOnlyDictionary<string, string>? NativeViewData = null,
     TepWinUIInsets? Padding = null,
     bool PaddingInsideBackground = false,
     bool PaddingInsideFrame = false,
@@ -198,6 +199,10 @@ public sealed record TepWinUIWidgetNode(
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
+
+    private static readonly IReadOnlyDictionary<string, string> NoData = new Dictionary<string, string>();
+
+    public IReadOnlyDictionary<string, string> SafeNativeViewData => NativeViewData ?? NoData;
 }
 
 /// <summary>
@@ -336,6 +341,9 @@ public sealed class TepWinUIStore
                     GetDouble(insets, "bottom") ?? 0)
                 : null;
         var padding = InsetsOf("padding");
+        var nativeViewData = el.TryGetProperty("nativeViewData", out var dataEl) && dataEl.ValueKind == JsonValueKind.Object
+            ? dataEl.EnumerateObject().ToDictionary(entry => entry.Name, entry => entry.Value.GetString() ?? string.Empty)
+            : null;
 
         IReadOnlyList<TepWinUIGradientStop>? gradientStops = null;
         if (el.TryGetProperty("gradientStops", out var stopsEl) && stopsEl.ValueKind == JsonValueKind.Array)
@@ -414,6 +422,7 @@ public sealed class TepWinUIStore
             LazyRows: TepLazyRows.Parse(el),
             MinLength: GetDouble(el, "minLength"),
             NativeViewType: GetString(el, "nativeViewType"),
+            NativeViewData: nativeViewData,
             Padding: padding,
             PaddingInsideBackground: GetBool(el, "paddingInsideBackground") ?? false,
             PaddingInsideFrame: GetBool(el, "paddingInsideFrame") ?? false,

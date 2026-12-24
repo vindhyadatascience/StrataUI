@@ -78,6 +78,8 @@ struct _RowWithBackground: _BuiltinView {
         modifiers.listRowInsets = EdgeInsets()
         modifiers.hidesSeparatorAbove = ownModifiers.hidesSeparatorAbove ?? modifiers.hidesSeparatorAbove
         modifiers.hidesSeparatorBelow = ownModifiers.hidesSeparatorBelow ?? modifiers.hidesSeparatorBelow
+        modifiers.separatorTintAbove = ownModifiers.separatorTintAbove ?? modifiers.separatorTintAbove
+        modifiers.separatorTintBelow = ownModifiers.separatorTintBelow ?? modifiers.separatorTintBelow
         let row = ZStack(alignment: .leading, sizedBy: "last") {
             background
             content.padding(insets).frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)

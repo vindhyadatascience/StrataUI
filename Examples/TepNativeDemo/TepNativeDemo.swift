@@ -549,7 +549,10 @@ public struct TepPresentationDemoView: View {
             Button("Show Options") { showOptions = true }
                 .sheet(isPresented: $showOptions) { TepPresentationOptions(title: "Fitted") }
             Button("Show Untitled") { showUntitled = true }
-                .sheet(isPresented: $showUntitled) { TepPresentationOptions(title: "") }
+                .sheet(isPresented: $showUntitled) {
+                    TepPresentationOptions(title: "")
+                        .safeAreaInset(edge: .bottom) { Text("Below the page") }
+                }
 
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
@@ -3147,6 +3150,52 @@ public struct TepScrollToDemoView: View {
             .onAppear { proxy.scrollTo("line-45", anchor: .top) }
         }
     }
+}
+
+/// A page of the app that is written in C# (`CustomerPage.cs` in the harness).
+private struct CustomerPage: TepNativeViewRepresentable {
+    let name: String
+    let save: @MainActor (String) -> Void
+
+    var nativeViewData: [String: String] { ["name": name] }
+    func nativeViewSent(_ message: String, context: TepNativeViewContext<Void>) { save(message) }
+
+    func makeNativeView(context: TepNativeViewContext<Void>) -> TepConformanceNativeHandle { TepConformanceNativeHandle() }
+    func updateNativeView(_ nativeView: TepConformanceNativeHandle, context: TepNativeViewContext<Void>) {}
+}
+
+/// A Swift screen around a page in C#: it gets data, keeps its own state, and answers.
+public struct TepNativePageDemoView: View {
+    private let customers = ["Ada", "Grace"]
+    @State private var index = 0
+    @State private var showsPage = true
+    @State private var saved = "Nothing saved"
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Button("Next customer") { index = (index + 1) % customers.count }
+                Button(showsPage ? "Close page" : "Open page") { showsPage.toggle() }
+                Text(saved)
+            }
+            if showsPage {
+                CustomerPage(name: customers[index]) { saved = "Saved for \(customers[index]): \($0)" }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_nativepage_session")
+public func tepui_demo_create_winui_nativepage_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepNativePageDemoView()
+        }
+    } ?? 0
 }
 
 @_cdecl("tepui_demo_create_winui_scrollto_session")

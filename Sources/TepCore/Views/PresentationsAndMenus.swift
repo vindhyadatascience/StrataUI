@@ -458,6 +458,8 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
         var badge: String?
         var hidesAbove: Bool?
         var hidesBelow: Bool?
+        var tintAbove: ColorValue?
+        var tintBelow: ColorValue?
 
         init() {}
 
@@ -469,6 +471,8 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
             badge = look.badgeText
             hidesAbove = look.hidesSeparatorAbove
             hidesBelow = look.hidesSeparatorBelow
+            tintAbove = look.separatorTintAbove
+            tintBelow = look.separatorTintBelow
         }
 
         func fill(_ props: inout WidgetProperties) {
@@ -477,6 +481,8 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
             if props.badgeText == nil { props.badgeText = badge }
             if props.hidesSeparatorAbove == nil { props.hidesSeparatorAbove = hidesAbove }
             if props.hidesSeparatorBelow == nil { props.hidesSeparatorBelow = hidesBelow }
+            if props.separatorTintAbove == nil { props.separatorTintAbove = tintAbove }
+            if props.separatorTintBelow == nil { props.separatorTintBelow = tintBelow }
         }
     }
 
