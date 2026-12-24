@@ -472,6 +472,15 @@ public sealed partial class TepWinUIRenderer
         return result;
     }
 
+    /// <summary>Whether a view has .fixedSize() along an axis, itself or around it without a frame.</summary>
+    private bool KeepsLength(ulong handle, bool horizontal, int depth = 0)
+    {
+        if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
+        if (horizontal ? node.FixedSizeHorizontal : node.FixedSizeVertical) return true;
+        return node.Kind == "group" && !(horizontal ? FramesWidth(node) : FramesHeight(node)) &&
+               node.SafeChildren.Count == 1 && KeepsLength(node.SafeChildren[0], horizontal, depth + 1);
+    }
+
     private bool ComputeGreedy(ulong handle, bool horizontal, int depth)
     {
         if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
@@ -671,6 +680,7 @@ public sealed partial class TepWinUIRenderer
                 TepStackLayoutPanel.SetFlexible(childEl, isSpacer || greedyAlongAxis);
                 TepStackLayoutPanel.SetIsSpacer(childEl, isSpacer);
                 TepStackLayoutPanel.SetMaxLength(childEl, greedyAlongAxis && !isSpacer ? LongestLength(childHandle, horizontalStack) : double.PositiveInfinity);
+                TepStackLayoutPanel.SetKeepsLength(childEl, KeepsLength(childHandle, horizontalStack));
                 TepStackLayoutPanel.SetFits(childEl, !isSpacer && Fits(childHandle, horizontalStack));
                 // A flexible child fills its share: a control's own default alignment (a Button's
                 // is Left) would otherwise keep it at its natural length inside that share.

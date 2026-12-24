@@ -3162,6 +3162,35 @@ public struct TepStackFramesDemoView: View {
     }
 }
 
+/// layout.fixed-size.stack: in a row that is too narrow, a view with .fixedSize() keeps its width.
+public struct TepFixedSizeDemoView: View {
+    public init() {}
+
+    private var buttons: some View {
+        HStack(spacing: 6) {
+            Menu { Button("One") {} } label: { Label("Bring in", systemImage: "square.and.arrow.down") }
+            Menu { Button("Two") {} } label: { Label("More", systemImage: "ellipsis.circle") }
+            Button {} label: { Label("Send", systemImage: "square.and.arrow.up") }
+        }
+        .labelStyle(.iconOnly)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityIdentifier("buttons")
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            buttons
+            HStack(spacing: 8) {
+                Text("A rather long title that gives way").lineLimit(1).accessibilityIdentifier("title")
+                Spacer(minLength: 8)
+                Group { buttons }.accessibilityIdentifier("row buttons")
+            }
+            .frame(width: 280)
+        }
+        .padding()
+    }
+}
+
 /// drawing.canvas-paint: gradients on outlines, around a point and in an ellipse, and holes.
 public struct TepPaintDemoView: View {
     public init() {}
@@ -3305,6 +3334,13 @@ public func tepui_demo_create_winui_paddedframes_session() -> UInt64 {
 public func tepui_demo_create_winui_stackframes_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepStackFramesDemoView() }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_fixedsize_session")
+public func tepui_demo_create_winui_fixedsize_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepFixedSizeDemoView() }
     } ?? 0
 }
 
