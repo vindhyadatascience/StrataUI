@@ -21,7 +21,7 @@ internal sealed class TepModifiedViewPanel : Grid
         view.Measure(available);
         var size = view.DesiredSize;
         foreach (var other in Children)
-            if (other != view) other.Measure(Offer(other, size));
+            if (other != view) Measure(other, size);
         return size;
     }
 
@@ -35,7 +35,7 @@ internal sealed class TepModifiedViewPanel : Grid
         foreach (var other in Children)
         {
             if (other == view) continue;
-            other.Measure(Offer(other, new Size(box.Width, box.Height)));
+            Measure(other, new Size(box.Width, box.Height));
             // One with a larger size of its own reaches past the view, on the sides that its alignment leaves.
             double width = Math.Max(box.Width, other.DesiredSize.Width), height = Math.Max(box.Height, other.DesiredSize.Height);
             var (x, y) = other is FrameworkElement fe ? (Fraction(fe.HorizontalAlignment), Fraction(fe.VerticalAlignment)) : (0.5, 0.5);
@@ -44,15 +44,33 @@ internal sealed class TepModifiedViewPanel : Grid
         return final;
     }
 
-    /// <summary>A fixed size is not cut off by a smaller offer.</summary>
-    private static Size Offer(UIElement other, Size size)
+    /// <summary>Offers the view's size, or the fixed sizes in the other if they need more: WinUI would cut them off.</summary>
+    private static void Measure(UIElement other, Size size)
     {
-        if (other is not FrameworkElement fe) return size;
-        double Longest(double offer, double length, double least, double margins) =>
-            Math.Max(offer, (double.IsNaN(length) ? least : Math.Max(length, least)) + margins);
-        return new Size(
-            Longest(size.Width, fe.Width, fe.MinWidth, fe.Margin.Left + fe.Margin.Right),
-            Longest(size.Height, fe.Height, fe.MinHeight, fe.Margin.Top + fe.Margin.Bottom));
+        other.Measure(size);
+        if (other.DesiredSize.Width < size.Width - 0.5 && other.DesiredSize.Height < size.Height - 0.5) return;
+        double width = Math.Max(size.Width, Fixed(other, horizontal: true)), height = Math.Max(size.Height, Fixed(other, horizontal: false));
+        if (width > size.Width || height > size.Height) other.Measure(new Size(width, height));
+    }
+
+    /// <summary>The length that the fixed frames in a view come to; texts and views that fill have none.</summary>
+    private static double Fixed(UIElement element, bool horizontal)
+    {
+        if (element is not FrameworkElement { Visibility: Visibility.Visible } fe) return 0;
+        var margins = horizontal ? fe.Margin.Left + fe.Margin.Right : fe.Margin.Top + fe.Margin.Bottom;
+        var length = horizontal ? fe.Width : fe.Height;
+        if (!double.IsNaN(length)) return length + margins;
+        double inner = fe switch
+        {
+            TepModifiedViewPanel { View: { } view } => Fixed(view, horizontal),
+            TepStackLayoutPanel stack when horizontal == (stack.Orientation == Orientation.Horizontal) =>
+                stack.Children.Sum(c => Fixed(c, horizontal)) + stack.Spacing * Math.Max(0, stack.Children.Count(c => c.Visibility == Visibility.Visible) - 1),
+            Panel panel => panel.Children.Select(c => Fixed(c, horizontal)).DefaultIfEmpty(0).Max(),
+            Border { Child: { } child } border => Fixed(child, horizontal) +
+                (horizontal ? border.Padding.Left + border.Padding.Right : border.Padding.Top + border.Padding.Bottom),
+            _ => 0,
+        };
+        return Math.Max(inner, horizontal ? fe.MinWidth : fe.MinHeight) + margins;
     }
 
     private static double Fraction(HorizontalAlignment alignment) => alignment switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 0.5 };
