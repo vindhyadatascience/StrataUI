@@ -28,6 +28,7 @@ namespace TepWinUI.Host;
 public abstract partial class TepWinUIApplication : Application, IXamlMetadataProvider
 {
     private static readonly Dictionary<string, TepWinUIWindow> AuxiliaryWindows = new();
+    private static readonly Dictionary<ulong, TepWinUIWindow> SessionWindows = new();
 
     // Created on first lookup, as XAML-generated apps do: a field initializer would run before the
     // Application base constructor and create a WinUI object before the Application exists.
@@ -140,7 +141,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
     /// Opens a window on a Swift session created by one of the Swift DLL's exported
     /// <c>tepui_*_create_winui_session</c> functions. The window owns the session: closing it
     /// disposes the bridge, which destroys the Swift session. Also wires Swift multi-window
-    /// (<c>Window</c>/<c>Settings</c>), <c>openURL</c>, and clipboard host commands automatically.
+    /// (<c>Window</c>/<c>Settings</c>), <c>openURL</c>, clipboard and file dialog host commands automatically.
     /// Call <see cref="Window.Activate"/> on the result to show it.
     /// </summary>
     /// <param name="beforeInitialSync">Runs after the window exists and before the first tree
@@ -162,9 +163,11 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         bridge.HostCommandReceived += HandleHostCommand;
         var window = new TepWinUIWindow(title, store, bridge);
         _mainWindow ??= window;
+        SessionWindows[sessionId] = window;
         window.Closed += (_, _) =>
         {
             bridge.Dispose();
+            SessionWindows.Remove(sessionId);
             if (_mainWindow == window) _mainWindow = null;
         };
         beforeInitialSync?.Invoke(window);
@@ -216,6 +219,13 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 var pkg = new DataPackage();
                 pkg.SetText(cmd.ClipboardText);
                 Clipboard.SetContent(pkg);
+                break;
+            }
+            case "chooseFiles" when cmd.Files is not null:
+            {
+                var owner = SessionWindows.GetValueOrDefault(cmd.SessionId ?? 0) ?? _mainWindow;
+                TepFileDialogs.Show(
+                    owner is null ? 0 : WinRT.Interop.WindowNative.GetWindowHandle(owner), cmd.Files, TepWinUINativeBridge.AnswerFiles);
                 break;
             }
         }

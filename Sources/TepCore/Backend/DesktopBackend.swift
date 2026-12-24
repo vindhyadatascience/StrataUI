@@ -177,6 +177,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var canGoBack: Bool?
         public var navigationDepth: Int?
         public var columnVisibility: String?
+        /// Set by `.toolbar(removing: .sidebarToggle)` in a sidebar.
+        public var removesSidebarToggle: Bool?
         public var sortColumnIndex: Int?
         public var sortAscending: Bool?
         public var gridColumnCount: Int?

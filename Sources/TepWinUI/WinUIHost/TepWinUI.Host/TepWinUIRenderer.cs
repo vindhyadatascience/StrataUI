@@ -68,6 +68,7 @@ public sealed partial class TepWinUIRenderer
         ApplyProperties(node, element);
         SyncDecoration(node, attached: false);
         PrepareInsertionTransition(node);
+        if (node.Kind == "divider") _dividers.Add(node.Handle);
     }
 
     private void OnNodeUpdated(TepWinUIWidgetNode node)
@@ -77,11 +78,19 @@ public sealed partial class TepWinUIRenderer
             ApplyProperties(node, ContentElementOf(node.Handle, element));
             SyncDecoration(node, attached: true);
         }
+        _dividersChanged |= node.Kind == "divider";
     }
 
     private void OnNodeDestroyed(ulong handle)
     {
-        if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView tabs) _adaptiveTabViews.Remove(tabs);
+        _dividers.Remove(handle);
+        if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView nav)
+        {
+            _adaptiveTabViews.Remove(nav);
+            _splitSidebars.Remove(nav);
+            _nativeSidebars.Remove(nav);
+            _foldedPanes.Remove(nav);
+        }
         _elements.Remove(handle);
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
@@ -90,6 +99,7 @@ public sealed partial class TepWinUIRenderer
 
     private void OnChildrenChanged(ulong parentHandle, IReadOnlyList<ulong> childHandles)
     {
+        _dividersChanged = true;
         if (!_elements.TryGetValue(parentHandle, out var parentEl) ||
             !_store.Nodes.TryGetValue(parentHandle, out var parentNode))
         {
@@ -252,6 +262,7 @@ public sealed partial class TepWinUIRenderer
     private void OnBatchApplied()
     {
         _greedyMemo.Clear();
+        SyncDividers();
         foreach (var node in _store.Nodes.Values)
         {
             if (node.Children is { Count: > 0 } children) ApplyChildAlignment(node, children);
@@ -275,6 +286,40 @@ public sealed partial class TepWinUIRenderer
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
+
+    private readonly HashSet<ulong> _dividers = new();
+    private readonly HashSet<ulong> _uprightDividers = new();
+    private bool _dividersChanged;
+
+    /// <summary>A Divider runs across the stack it is in: upright in a row, as in SwiftUI.</summary>
+    private void SyncDividers()
+    {
+        if (!_dividersChanged) return;
+        _dividersChanged = false;
+        _uprightDividers.Clear();
+        if (_dividers.Count == 0) return;
+        foreach (var node in _store.Nodes.Values)
+        {
+            if (node.Kind == "hStack") FindDividers(node);
+        }
+        foreach (var handle in _dividers)
+        {
+            if (!_store.Nodes.TryGetValue(handle, out var node) || !TryGetContentElement(handle, out var element) || element is not Border line) continue;
+            var upright = _uprightDividers.Contains(handle);
+            if (node.Width is null) line.Width = upright ? 1 : double.NaN;
+            if (node.Height is null) line.Height = upright ? double.NaN : 1;
+        }
+
+        void FindDividers(TepWinUIWidgetNode parent)
+        {
+            foreach (var handle in parent.SafeChildren)
+            {
+                if (!_store.Nodes.TryGetValue(handle, out var child)) continue;
+                if (child.Kind == "divider") _uprightDividers.Add(handle);
+                else if (child.Kind == "group" || IsPresentationKind(child.Kind)) FindDividers(child); // only wraps it
+            }
+        }
+    }
 
     // TabViews whose style adapts to width (.automatic / .sidebarAdaptable).
     private readonly HashSet<NavigationView> _adaptiveTabViews = new();
@@ -389,7 +434,7 @@ public sealed partial class TepWinUIRenderer
     // Views that take all offered width / height in SwiftUI, so they stretch instead of aligning.
     private static readonly HashSet<string> GreedyWidthKinds = new()
     {
-        "textField", "textEditor", "secureField", "searchBar", "slider", "divider", "scrollView",
+        "textField", "textEditor", "secureField", "searchBar", "slider", "scrollView",
         "list", "table", "form", "contentUnavailable", "canvas", "navigationSplitView", "navigationStack", "tabView",
         "toolbar", // its bar spans the column, as the toolbar it stands in for spans the window
         "hSplitView", "vSplitView", "lazyVGrid", "color", "shape",
@@ -427,6 +472,7 @@ public sealed partial class TepWinUIRenderer
         if (!horizontal && node.MeasuresIdealHeight) return false; // a Layout slot is its content's ideal height
         if ((horizontal ? node.Width : node.Height) is not null) return false; // explicit frame
         if (node.Kind == "progress") return horizontal && node.HasDoubleValue; // linear bar vs spinner
+        if (node.Kind == "divider") return horizontal != _uprightDividers.Contains(handle);
         // A horizontal ScrollView is as tall as its content, as in SwiftUI; only its scrolling axis fills.
         if (node.Kind == "scrollView" && node.ScrollAxes == "horizontal" && !horizontal) return false;
         if ((horizontal ? GreedyWidthKinds : GreedyHeightKinds).Contains(node.Kind)) return true;
@@ -1830,7 +1876,7 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case Canvas canvas:
-                    RenderWinUICanvas(canvas, node.CanvasCommandsJson);
+                    RenderWinUICanvas(canvas, node.CanvasCommandsJson, node.CanvasColors);
                     break;
 
                 case Border border:
@@ -2005,90 +2051,6 @@ public sealed partial class TepWinUIRenderer
         {
             return false;
         }
-    }
-
-    private static void RenderWinUICanvas(Canvas canvas, string? commandsJson)
-    {
-        canvas.Children.Clear();
-        if (string.IsNullOrWhiteSpace(commandsJson))
-        {
-            return;
-        }
-
-        using var doc = JsonDocument.Parse(commandsJson);
-        if (doc.RootElement.ValueKind != JsonValueKind.Array)
-        {
-            return;
-        }
-
-        foreach (var cmd in doc.RootElement.EnumerateArray())
-        {
-            if (cmd.TryGetProperty("drawText", out var drawTextEl))
-            {
-                var tb = new TextBlock
-                {
-                    Text = drawTextEl.TryGetProperty("text", out var t) ? t.GetString() ?? string.Empty : string.Empty,
-                    FontSize = drawTextEl.TryGetProperty("fontSize", out var fs) ? fs.GetDouble() : 14.0,
-                };
-                if (drawTextEl.TryGetProperty("at", out var pt))
-                {
-                    Canvas.SetLeft(tb, pt.TryGetProperty("x", out var x) ? x.GetDouble() : 0);
-                    Canvas.SetTop(tb, pt.TryGetProperty("y", out var y) ? y.GetDouble() : 0);
-                }
-                canvas.Children.Add(tb);
-            }
-            else if (cmd.TryGetProperty("fill", out var fillEl))
-            {
-                AddCanvasPathElements(canvas, fillEl, isStroke: false);
-            }
-            else if (cmd.TryGetProperty("stroke", out var strokeEl))
-            {
-                AddCanvasPathElements(canvas, strokeEl, isStroke: true);
-            }
-        }
-    }
-
-    private static void AddCanvasPathElements(Canvas canvas, JsonElement payload, bool isStroke)
-    {
-        var color = ParseColorObject(payload, "color");
-        var brush = new SolidColorBrush(color);
-        var lineWidth = payload.TryGetProperty("lineWidth", out var lw) ? lw.GetDouble() : 1.0;
-
-        if (!payload.TryGetProperty("path", out var pathArr) || pathArr.ValueKind != JsonValueKind.Array)
-        {
-            return;
-        }
-
-        if (TepCanvasGeometry.From(pathArr) is not { } geometry) return;
-        var shape = new Microsoft.UI.Xaml.Shapes.Path { Data = geometry };
-        if (isStroke)
-        {
-            shape.Stroke = brush;
-            shape.StrokeThickness = lineWidth;
-            if (payload.TryGetProperty("dash", out var dash) && dash.ValueKind == JsonValueKind.Array && lineWidth > 0)
-            {
-                // WinUI counts dashes in line widths.
-                var pattern = new DoubleCollection();
-                foreach (var length in dash.EnumerateArray()) pattern.Add(length.GetDouble() / lineWidth);
-                if (pattern.Count > 0) shape.StrokeDashArray = pattern;
-            }
-        }
-        else
-        {
-            shape.Fill = brush;
-        }
-        canvas.Children.Add(shape);
-    }
-
-    private static Color ParseColorObject(JsonElement parent, string propName)
-    {
-        if (!parent.TryGetProperty(propName, out var c) || c.ValueKind != JsonValueKind.Object)
-        {
-            return Color.FromArgb(255, 0, 0, 0);
-        }
-        byte ToByte(string k, double fallback) =>
-            (byte)Math.Clamp(Math.Round((c.TryGetProperty(k, out var v) ? v.GetDouble() : fallback) * 255.0), 0, 255);
-        return Color.FromArgb(ToByte("opacity", 1.0), ToByte("red", 0.0), ToByte("green", 0.0), ToByte("blue", 0.0));
     }
 
     private static void ApplyWebView(WebView2 webView, TepWinUIWidgetNode node)

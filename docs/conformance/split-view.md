@@ -14,7 +14,8 @@ and a `.toolbar` button; the detail column shows "Pick a category" or "Showing <
 | `split.rows` | Rows span the sidebar with leading content and no button chrome; only the selected row is highlighted. | harness `split` | harness `split` (`.flat` rows + `.accent` selection) | verified on device (flat leading rows + `secondaryContainer` highlight) |
 | `split.push` | A link in the detail column pushes onto the column, with a title row and Back button, without a `NavigationStack`. Back shows the detail with its state; a new selection in a leading column starts the detail over. | harness `split` | shared core; not checked on device | shared core; not checked on device |
 | `split.sidebar-native` | A sidebar of label rows is the platform's own navigation list, with the chosen row selected. | harness `sidebar` (`NavigationView.MenuItems`) | not checked | not checked |
-| `split.sidebar-footer` | Buttons in `.safeAreaInset(edge: .bottom)` on the sidebar's list stay at the bottom of the sidebar; each runs its action once and never takes the selection. | harness `sidebar` (`FooterMenuItems`, icons in the compact rail) | not checked | not checked |
+| `split.sidebar-footer` | Buttons in `.safeAreaInset(edge: .bottom)` on the sidebar's list, and buttons and menus in its toolbar, stay at the bottom of the sidebar; each runs its action once, or opens its menu, and never takes the selection. | harness `sidebar` (`FooterMenuItems`, icons in the compact rail) | not checked | not checked |
+| `split.sidebar-rail` | The platform's own button folds the sidebar, to its symbols where the platform has that, and it stays as the person left it when the window changes size. `.toolbar(removing: .sidebarToggle)` takes the button away. | harness `sidebar` | not checked | not checked |
 
 Entry points: `tepui_demo_create_winui_split_session`, `tepui_demo_create_winui_sidebar_session`, `tepui_demo_create_android_split_session`.
 

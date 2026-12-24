@@ -1221,9 +1221,8 @@ public extension View {
         return self
     }
 
-    nonisolated func toolbar(removing defaultItemKind: ToolbarDefaultItemKind?) -> Self {
-        _ = defaultItemKind
-        return self
+    nonisolated func toolbar(removing defaultItemKind: ToolbarDefaultItemKind?) -> ModifierView<Self> {
+        ModifierView(content: self) { if defaultItemKind == .sidebarToggle { $0.removesSidebarToggle = true } }
     }
 
     nonisolated func toolbarRole(_ role: ToolbarRole) -> Self {

@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 119 | 6 | 40 |
 | Linux | 94 | 45 | 26 |
-| Windows | 91 | 32 | 42 |
+| Windows | 92 | 32 | 41 |
 | Android | 142 | 13 | 10 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -28,7 +28,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `DocumentGroup` | Windows | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Android | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Windows | closing the window doesn't ask to save (strata-ogi) |
-| `DocumentGroup` | Windows | can't open or save, for lack of file dialogs (strata-33m) |
 | `ScenePhase` | Windows | always .active (strata-czz) |
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
 | `@FocusedValue` | all | a value is there even when its view has no focus (strata-y3n) |
@@ -37,7 +36,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
 | `Menu` | Windows | .buttonStyle(.borderedProminent) changes nothing for menus |
-| `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
 | `ShareLink` | Linux | does nothing (strata-as2) |
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
@@ -236,7 +234,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | untested | ✅ works |
 | `Menu` | ✅ works | 🟡 shown | 🟡 shown (gap) | ✅ works |
-| `.fileImporter / .fileExporter` | ✅ works | ✅ works | untested (gap) | ✅ works |
+| `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ShareLink` | 🟡 shown | untested (gap) | untested (gap) | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
 

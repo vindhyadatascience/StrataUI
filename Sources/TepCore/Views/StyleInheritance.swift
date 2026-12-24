@@ -270,6 +270,7 @@ extension ModifierContext {
         move(\.ignoresSafeArea)
         move(\.ignoresTopSafeArea)
         move(\.hidesWindowToolbar)
+        move(\.removesSidebarToggle)
         move(\.transitionName)
         move(\.transitionTiming)
         move(\.matchedGeometryID)

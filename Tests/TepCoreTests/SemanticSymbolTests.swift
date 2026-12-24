@@ -54,7 +54,8 @@ struct SemanticSymbolTests {
         for (name, base) in compounds {
             #expect(SemanticSymbol.lookup(name).fluentIconRegular != SemanticSymbol.lookup(base).fluentIconRegular, "\(name)")
         }
-        for name in ["safari", "testtube.2", "figure.child", "sparkle", "character.textbox"] {
+        for name in ["safari", "testtube.2", "figure.child", "sparkle", "character.textbox",
+                     "checkerboard.rectangle", "target", "text.bubble", "chevron.backward", "forward", "speedometer"] {
             #expect(SemanticSymbol.table[name]?.fluentIconSpec != nil, "\(name)")
         }
     }
