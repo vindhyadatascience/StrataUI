@@ -5840,6 +5840,28 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A font with digits of equal width is still that font")
+    func monospacedDigitsInFonts() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack(alignment: .leading) {
+            Text(verbatim: "words mostly 1").font(.body.monospacedDigit())
+            Text(verbatim: "words mostly 1").font(.body)
+            Text(verbatim: "words mostly 1").font(.body.monospaced())
+            VStack { Text(verbatim: "11111111"); Text(verbatim: "88888888") }.font(.body.monospacedDigit().weight(.bold))
+        })
+        await backend.withLiveTestWindow(width: 400, height: 300) {
+            for _ in 0..<10 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let widths = backend.liveWidgets.filter { $0.value.kind == .text }.keys.sorted { $0.rawValue < $1.rawValue }.map { backend.liveSize(of: $0).width }
+            #expect(widths.count == 5 && abs(widths[0] - widths[1]) < 4 && widths[2] > widths[1] + 8 && widths[3] == widths[4], "\(widths)")
+        }
+    }
+
     // Measured in SwiftUI on macOS 27.3.
     @Test("Padding is part of a least size around it, and outside of one within it")
     func paddingInLeastSize() async throws {

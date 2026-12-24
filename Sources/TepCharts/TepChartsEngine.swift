@@ -174,6 +174,18 @@ public struct TepChartMarkEntry: Equatable, Sendable {
     var lineStyle: TepCore.StrokeStyle?
     var hasLineStyle: Bool { lineStyle != nil || !dash.isEmpty || lineWidth != 2 }
     var hasCornerRadius = false
+    /// What `foregroundStyle(by:)`, `symbolSize(by:)` and `lineStyle(by:)` were given.
+    var foregroundKey: TepChartAxisValue?
+    var sizeKey: TepChartAxisValue?
+    var lineStyleGroup: String?
+    /// The plot of a function, until it is laid out. Then it is many entries.
+    var function: TepChartFunction?
+    var isSampled = false
+    /// Lines are drawn through the entries of one part.
+    var part: String?
+    var keepsOrder = false
+    /// What an axis has to show of the values.
+    var yLimit: ClosedRange<Double>?
     var stroke: TepCore.StrokeStyle { lineStyle ?? TepCore.StrokeStyle(lineWidth: max(1, lineWidth), dash: dash) }
 
     enum Stacking: Equatable, Sendable { case standard, unstacked, normalized, center }
@@ -246,6 +258,14 @@ public struct TepChartConfiguration: Equatable, Sendable {
     /// Axes of numbers begin at zero, unless the app says otherwise.
     public var xIncludesZero = true
     public var yIncludesZero = true
+    /// The axes along which the plot is longer than the chart, and how much of them shows. Nil is a third.
+    var scrollsX = false
+    var scrollsY = false
+    var xVisible: Double?
+    var yVisible: Double?
+    var xScale = TepChartAxisScale()
+    var yScale = TepChartAxisScale()
+    var styles = TepChartStyles()
 
     nonisolated public init() {}
 }
@@ -273,35 +293,11 @@ public enum TepChartRenderer {
     ) {
         let width = max(40.0, Double(size.width))
         let height = max(40.0, Double(size.height))
+        let entries = expanded(entries, configuration)
         guard !entries.isEmpty else { return }
-
-        // Build deterministic group -> color mapping
-        var groupOrder: [String] = []
-        var groupColors: [String: TepCore.Color] = configuration.foregroundStyleMapping
-        for e in entries {
-            if let g = e.foregroundGroup ?? e.series, !groupOrder.contains(g) {
-                groupOrder.append(g)
-                if groupColors[g] == nil {
-                    groupColors[g] = defaultPalette[(groupOrder.count - 1) % defaultPalette.count]
-                }
-            }
-        }
-
-        func colorFor(_ entry: TepChartMarkEntry, index: Int) -> TepCore.Color {
-            if let explicit = entry.color { return explicit }
-            if let g = entry.foregroundGroup ?? entry.series, let mapped = groupColors[g] {
-                return mapped
-            }
-            if entry.kind == .sector {
-                return defaultPalette[index % defaultPalette.count]
-            }
-            return defaultPalette[0]
-        }
-
-        let showLegend = configuration.showLegend ?? (groupOrder.count > 1)
-        let legendH: Double = showLegend && !groupOrder.isEmpty ? 22.0 : 0.0
-
-        let legendY = configuration.legendIsBelow ? height - 16.0 : 4.0
+        let colors = TepChartColors(entries, configuration)
+        let showLegend = colors.showsLegend(configuration)
+        let legendH: Double = showLegend && !colors.groups.isEmpty ? 22.0 : 0.0
 
         // SectorMark (Pie / Donut) rendering path
         let sectorEntries = entries.filter { $0.kind == .sector }
@@ -344,7 +340,7 @@ public enum TepChartRenderer {
                     path.closeSubpath()
                 }
 
-                var col = colorFor(entry, index: idx)
+                var col = colors.color(entry, idx)
                 if entry.opacity < 1.0 { col = col.opacity(entry.opacity) }
                 context.fill(path, with: .color(col))
                 if let annotation = entry.annotation {
@@ -355,18 +351,23 @@ public enum TepChartRenderer {
                 currentAngle += sweep
             }
 
-            if showLegend {
-                drawLegend(groupOrder: groupOrder, groupColors: groupColors, y: legendY, width: width, context: &context)
-            }
+            if showLegend { drawLegend(colors, configuration, size, into: &context) }
             return
         }
 
-        let entries = withSymbols(entries)
         let layout = layout(entries: entries, configuration: configuration, size: size)
-        drawPlot(layout, entries: entries, configuration: configuration, color: { colorFor($0, index: $1) }, into: &context)
-        if showLegend {
-            drawLegend(groupOrder: groupOrder, groupColors: groupColors, y: legendY, width: width, context: &context)
-        }
+        draw(.whole, of: layout, entries: entries, configuration: configuration, size: size, into: &context)
+    }
+
+    /// Draws a chart with axes, or a part of one that scrolls.
+    @MainActor
+    static func draw(
+        _ part: TepChartPart, of layout: TepChartLayout, entries: [TepChartMarkEntry], configuration: TepChartConfiguration, size: CGSize,
+        into context: inout TepCore.GraphicsContext
+    ) {
+        let colors = TepChartColors(entries, configuration)
+        drawPlot(layout, entries: configuration.styles.applied(to: entries), configuration: configuration, part: part, color: colors.color, into: &context)
+        if part.hasFixed, colors.showsLegend(configuration) { drawLegend(colors, configuration, size, into: &context) }
     }
 
     static func layout(entries: [TepChartMarkEntry], configuration: TepChartConfiguration, size: CGSize) -> TepChartLayout {
@@ -375,37 +376,73 @@ public enum TepChartRenderer {
         return TepChartLayout(entries: entries, configuration: configuration, size: size, legend: hasLegend ? 22 : 0)
     }
 
-    /// Gives every group of `symbol(by:)` its own shape.
-    private static func withSymbols(_ entries: [TepChartMarkEntry]) -> [TepChartMarkEntry] {
-        let shapes = ["circle", "square", "triangle", "diamond", "pentagon", "plus", "cross", "asterisk"]
-        var order: [String] = []
-        return entries.map { entry in
-            guard let group = entry.symbolGroup else { return entry }
-            if !order.contains(group) { order.append(group) }
-            var entry = entry
-            entry.symbol = shapes[order.firstIndex(of: group)! % shapes.count]
-            return entry
-        }
-    }
-
     @MainActor
     private static func drawLegend(
-        groupOrder: [String],
-        groupColors: [String: TepCore.Color],
-        y: Double,
-        width: Double,
-        context: inout TepCore.GraphicsContext
+        _ colors: TepChartColors, _ configuration: TepChartConfiguration, _ size: CGSize, into context: inout TepCore.GraphicsContext
     ) {
+        let width = max(40, Double(size.width)), y = configuration.legendIsBelow ? max(40, Double(size.height)) - 16 : 4
         var cursorX = 12.0
-        for g in groupOrder {
+        for g in colors.groups {
             if cursorX > width - 48 { break }
-            let col = groupColors[g] ?? defaultPalette[0]
+            let col = colors.byGroup[g] ?? defaultPalette[0]
             let swatch = LayoutRect(x: cursorX, y: y, width: 10.0, height: 10.0)
             context.fill(TepCore.Path(roundedRect: swatch, cornerRadius: 2.0), with: .color(col))
             TepChartAxisLayout.draw([_DrawnText(g)], at: CGPoint(x: cursorX + 14, y: y + 5), anchor: .leading, into: &context)
             cursorX += Double(g.count) * 6.5 + 26.0
         }
     }
+}
+
+/// The color of every group, in the order in which the app has them.
+struct TepChartColors {
+    private(set) var groups: [String] = []
+    private(set) var byGroup: [String: TepCore.Color]
+    private var numbers: [String: Double] = [:]
+
+    init(_ entries: [TepChartMarkEntry], _ configuration: TepChartConfiguration) {
+        byGroup = configuration.foregroundStyleMapping
+        let palette = TepChartRenderer.defaultPalette
+        for entry in entries {
+            guard let group = entry.foregroundGroup ?? entry.series, !groups.contains(group) else { continue }
+            groups.append(group)
+            if let key = entry.foregroundKey, let color = configuration.styles.color?.value(key) { byGroup[group] = color }
+            if let number = entry.foregroundKey?.numericValue { numbers[group] = number }
+            if byGroup[group] == nil, entry.foregroundKey?.numericValue == nil {
+                let colors = configuration.styles.colors.isEmpty ? palette : configuration.styles.colors
+                byGroup[group] = colors[(groups.count - numbers.count - 1) % colors.count]
+            }
+        }
+        // Numbers have a color by how large they are, and dates by how late.
+        if let low = numbers.values.min(), let high = numbers.values.max() {
+            let isDate = entries.contains { if case .date? = $0.foregroundKey { true } else { false } }
+            let from = isDate ? low : min(0, low), length = max(high, from) - from
+            for (group, number) in numbers where byGroup[group] == nil {
+                byGroup[group] = configuration.styles.color(at: length > 0 ? (number - from) / length : 1)
+            }
+            groups.sort { (numbers[$0] ?? -.infinity) < (numbers[$1] ?? -.infinity) }
+        }
+    }
+
+    func color(_ entry: TepChartMarkEntry, _ index: Int) -> TepCore.Color {
+        if let color = entry.color ?? (entry.foregroundGroup ?? entry.series).flatMap({ byGroup[$0] }) { return color }
+        let palette = TepChartRenderer.defaultPalette
+        return palette[entry.kind == .sector ? index % palette.count : 0]
+    }
+
+    func showsLegend(_ configuration: TepChartConfiguration) -> Bool { configuration.showLegend ?? (groups.count > 1) }
+}
+
+/// What of a chart to draw.
+enum TepChartPart {
+    case whole
+    /// What stays where it is while the rest scrolls: titles, legend, and the labels of the other axis.
+    case fixed
+    /// What scrolls, as far as it is in this part of the chart.
+    case scrolling(CGRect)
+
+    var hasFixed: Bool { if case .scrolling = self { false } else { true } }
+    var hasMarks: Bool { if case .fixed = self { false } else { true } }
+    var window: CGRect? { if case .scrolling(let window) = self { window } else { nil } }
 }
 
 /// Cross-platform pure-Swift Canvas-backed Chart view usable directly on any platform
