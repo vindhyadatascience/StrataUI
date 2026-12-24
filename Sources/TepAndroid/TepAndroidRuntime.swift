@@ -37,6 +37,12 @@ private final class TepAndroidOpenURLBridge: @unchecked Sendable {
 
 /// Manages live Android Compose sessions (each owning a `ComposeBackend` + `Reconciler`),
 /// enabling multiple Activities or incrementally embedded Compose screens inside existing Skip apps.
+/// Lays out and draws what a session shows: its number, the proposed width and height (below 0 if there is none),
+/// the scale, and where the size in pixels goes. Returns red, green, blue and alpha of each, to be freed with `free`.
+public typealias TepAndroidPictureDrawer = @convention(c) (
+    UInt64, Double, Double, Double, UnsafeMutablePointer<Int32>?, UnsafeMutablePointer<Int32>?
+) -> UnsafeMutablePointer<UInt8>?
+
 @MainActor
 public final class TepAndroidSessionRegistry {
     public static let shared = TepAndroidSessionRegistry()
@@ -53,6 +59,13 @@ public final class TepAndroidSessionRegistry {
     private var activeID: UInt64?
     var connectsToSystem = false
     var clipboardReader: (@convention(c) (Int32) -> UnsafeMutablePointer<CChar>?)?
+    var pictureDrawer: TepAndroidPictureDrawer? {
+        didSet {
+            _ViewPictures.draw = pictureDrawer == nil ? nil : { [weak self] in
+                self?.picture(of: $0, proposedSize: $1, scale: $2)
+            }
+        }
+    }
     private var restoredScene: String?
     var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
 
@@ -92,6 +105,7 @@ public final class TepAndroidSessionRegistry {
         backend.onFoldingFeatureChanged = { [weak reconciler] feature in
             reconciler?.setFoldingFeature(feature)
         }
+        if TepPlatformScreen.keepsOn { backend.keepScreenOn(true) }
         reconciler.mount(rootView())
         sessions[id] = Session(id: id, backend: backend, reconciler: reconciler)
         return id
@@ -126,6 +140,26 @@ public final class TepAndroidSessionRegistry {
             if TepAndroidOpenURLBridge.shared.open(url) { return true }
             return self?.send { $0.openURL(url) } ?? false
         }
+        TepPlatformHaptics.handler = { [weak self] event in
+            _ = self?.send { $0.vibrate(WireWidgetPayload.feedbackName(event)) }
+        }
+        if TepPlatformScreen.onKeepsOnChanged == nil {
+            TepPlatformScreen.onKeepsOnChanged = { [weak self] keepsOn in
+                guard let self else { return }
+                for session in sessions.values { session.backend.keepScreenOn(keepsOn) }
+                wakeHostsIfIdle()
+            }
+        }
+        #if !canImport(AppKit)
+        NSApplication.shared.onTerminate = { [weak self] in
+            let finish = { @MainActor in
+                guard let self else { return }
+                for session in self.sessions.values { session.backend.finish() }
+                self.wakeHostsIfIdle()
+            }
+            if TepAppTermination.canQuit(orLater: finish) { finish() }
+        }
+        #endif
         UIPasteboard.general.onWriteString = { [weak self] text in
             _ = self?.send { $0.copyText(text ?? "") }
         }
@@ -133,6 +167,24 @@ public final class TepAndroidSessionRegistry {
             UIPasteboard.general.onReadString = { [weak self] in self?.readClipboard(onlyCheck: false) }
             UIPasteboard.general.onCheckString = { [weak self] in self?.readClipboard(onlyCheck: true) != nil }
         }
+    }
+
+    /// Draws a view off screen: in a session of its own, which the host lays out and draws at once.
+    private func picture(of view: AnyView, proposedSize: ProposedViewSize, scale: Double) -> _ViewPicture? {
+        guard let pictureDrawer else { return nil }
+        let id = nextID
+        nextID += 1
+        let backend = ComposeBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(view)
+        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler)
+        defer { destroySession(id: id) }
+        var width: Int32 = 0, height: Int32 = 0
+        guard let pixels = pictureDrawer(
+            id, Double(proposedSize.width ?? -1), Double(proposedSize.height ?? -1), scale, &width, &height
+        ) else { return nil }
+        defer { free(pixels) }
+        return _ViewPicture(rgba: Data(bytes: pixels, count: Int(width) * Int(height) * 4), width: Int(width), height: Int(height))
     }
 
     private func readClipboard(onlyCheck: Bool) -> String? {
@@ -422,6 +474,11 @@ public func tepui_android_restore_scene(_ values: UnsafePointer<CChar>?) {
 @_cdecl("tepui_android_set_clipboard_reader")
 public func tepui_android_set_clipboard_reader(_ reader: (@convention(c) (Int32) -> UnsafeMutablePointer<CChar>?)?) {
     _ = TepUIThread.withUIThread { TepAndroidSessionRegistry.shared.clipboardReader = reader }
+}
+
+@_cdecl("tepui_android_set_picture_drawer")
+public func tepui_android_set_picture_drawer(_ drawer: TepAndroidPictureDrawer?) {
+    _ = TepUIThread.withUIThread { TepAndroidSessionRegistry.shared.pictureDrawer = drawer }
 }
 
 @_cdecl("tepui_android_destroy_session")

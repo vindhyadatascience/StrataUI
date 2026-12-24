@@ -117,6 +117,21 @@ struct SwiftUIDropInPass9Tests {
         #expect(circle?.descriptor.properties.strokeWidth == 3)
     }
 
+    @Test("A label makes an image one that screen readers read, unless the app hides it")
+    @MainActor
+    func labeledImages() {
+        let backend = MockBackend()
+        Reconciler(backend: backend).mount(VStack {
+            Image(decorative: "plain")
+            Image(decorative: "named").accessibilityLabel("A tree")
+            Image(decorative: "hidden").accessibilityLabel("A bush").accessibilityHidden(true)
+        })
+        let images = backend.findWidgets { $0.descriptor.kind == .image }
+            .sorted { $0.handle.rawValue < $1.handle.rawValue }
+            .map { $0.descriptor.properties.accessibilityHidden == true }
+        #expect(images == [true, false, true])
+    }
+
     @Test("View.lineSpacing, classic accessibility aliases, Image label/decorative, and Text(AttributedString)")
     @MainActor
     func textLineSpacingImageAccessibilityAndClassicAliases() {

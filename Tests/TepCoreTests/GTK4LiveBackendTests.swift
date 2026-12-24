@@ -6253,6 +6253,17 @@ struct GTK4LiveBackendTests {
             #expect(pixel(image, 45, 10)[3] == 0, "nothing is transparent")
             renderer.isOpaque = true
             #expect(try pixel(#require(renderer.cgImage), 45, 10) == [0, 0, 0, 255])
+            #expect(renderer.uiImage?.size == CGSize(width: 50, height: 10) && renderer.nsImage?.size == CGSize(width: 50, height: 10))
+            var drawn: CGImage?
+            renderer.render(rasterizationScale: 1) { size, draw in
+                guard size == CGSize(width: 50, height: 10), let context = CGContext(
+                    data: nil, width: 50, height: 10, bitsPerComponent: 8, bytesPerRow: 200,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                ) else { return }
+                draw(context)
+                drawn = context.makeImage()
+            }
+            #expect(try pixel(#require(drawn), 5, 5) == [255, 0, 0, 255])
 
             let filling = ImageRenderer(content: red)
             #expect(try #require(filling.cgImage).width == 10)

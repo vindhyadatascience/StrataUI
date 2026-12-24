@@ -337,6 +337,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         }
     }
 
+    static func feedbackName(_ event: TepHapticEvent) -> String {
+        switch event {
+        case .impact(let style, let intensity):
+            return (style == .heavy || style == .rigid) && intensity >= 0.5 ? "heavy" : "light"
+        case .notification(let kind): return kind == .success ? "confirm" : "reject"
+        case .selection, .alignment, .levelChange, .generic: return "tick"
+        }
+    }
+
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
         self.kind = descriptor.kind.rawValue
@@ -698,8 +707,19 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.text = sceneID
             self.payload = payload
-        case .setFullscreen(let enabled):
-            self.op = "setFullscreen"
+        case .haptic(let kind):
+            self.op = "haptic"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = kind
+        case .finish:
+            self.op = "finish"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+        case .setFullscreen(let enabled), .keepScreenOn(let enabled):
+            self.op = if case .keepScreenOn = mutation { "keepScreenOn" } else { "setFullscreen" }
             self.handle = nil
             self.widget = nil
             self.children = nil

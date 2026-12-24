@@ -34,7 +34,7 @@ struct Screens: View {
         case "menus": AppSceneView(GardenApp())
         case "paths": PathsScreen()
         case "tree": TreeScreen()
-        case "services": ServicesScreen()
+        case "system": SystemScreen()
         case "effects": EffectsScreen()
         case "styles": StylesScreen()
         case "drawing": DrawingScreen()
@@ -50,6 +50,7 @@ struct Screens: View {
         case "ratios": RatiosScreen()
         case "ownMotion": OwnMotionScreen()
         case "gestures": GesturesScreen()
+        case "services": ServicesScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -659,6 +660,45 @@ private struct StylesScreen: View {
             opened = url.absoluteString
             return .handled
         })
+    }
+}
+
+private struct SystemScreen: View {
+    @State private var picture: UIImage?
+    @State private var info = "no picture"
+    @State private var activity: (any NSObjectProtocol)?
+
+    var body: some View {
+        VStack {
+            Text(verbatim: info)
+            Button("Stay on") { UIApplication.shared.isIdleTimerDisabled = true }
+            Button("May go off") { UIApplication.shared.isIdleTimerDisabled = false }
+            Button("Vibrate") {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                info = "vibrated"
+            }
+            Button("Draw") {
+                let renderer = ImageRenderer(content: Drawing())
+                renderer.scale = 2
+                picture = renderer.pngData.flatMap { UIImage(data: $0) }
+                info = renderer.cgImage.map { "picture \($0.width) x \($0.height)" } ?? "nothing drawn"
+            }
+            Button("Quit") { NSApplication.shared.terminate(nil) }
+            if let picture { Image(uiImage: picture).accessibilityLabel("the picture") }
+        }
+    }
+
+    /// Red on the left, and on the right a part that is cyan once it knows its width.
+    private struct Drawing: View {
+        var body: some View {
+            HStack(spacing: 0) {
+                Color(red: 1, green: 0, blue: 0)
+                GeometryReader { proxy in
+                    Color(red: 0, green: proxy.size.width == 60 ? 1 : 0, blue: 1)
+                }
+            }
+            .frame(width: 120, height: 60)
+        }
     }
 }
 

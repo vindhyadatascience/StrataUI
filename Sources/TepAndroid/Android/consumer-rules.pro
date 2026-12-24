@@ -4,6 +4,7 @@
 -keep class dev.tepui.android.TepJniBridge {
     native <methods>;
     public static java.lang.String readClipboard(boolean);
+    public static byte[] drawPicture(long, double, double, double);
 }
 -keep class dev.tepui.android.TepJniBridge$Companion {
     native <methods>;

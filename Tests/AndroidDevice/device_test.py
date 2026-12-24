@@ -176,6 +176,11 @@ class Picture:
         check(what, found == [color for _, _, color in expected], found)
 
 
+def keeps_on():
+    """Whether the app's window keeps the screen on."""
+    return any("mHoldScreenWindow=" in line and f"{PACKAGE}/" in line for line in shell("dumpsys window").splitlines())
+
+
 def back():
     shell("input keyevent BACK")
 
@@ -891,6 +896,25 @@ def screens():
     tap("Do it")
     expect("an alert's field is typed into", "renamed new")
     expect("a box in an alert can be ticked", "never again")
+
+    show("system", "no picture")
+    check("the screen may go off", not keeps_on())
+    tap("Stay on")
+    time.sleep(0.5)
+    check("an app keeps the screen on", keeps_on())
+    tap("May go off")
+    time.sleep(0.5)
+    check("and lets it go off again", not keeps_on())
+    tap("Vibrate")
+    expect("an app can vibrate", "vibrated")
+    tap("Draw")
+    expect("ImageRenderer draws a view at its size and scale", "picture 240 x 120")
+    find("the picture")
+    Picture().shows("with views that depend on their size", "the picture", (0.25, 0.5, "red"), (0.75, 0.5, "cyan"))
+    tap("Quit")
+    time.sleep(1)
+    check("an app can quit", PACKAGE not in "".join(
+        line for line in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in line))
 
     show("gestures", "not dragged")
     left, top, right, bottom = bounds(find("tap here"))

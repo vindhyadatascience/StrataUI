@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.ClipOp
 import android.graphics.BlurMaskFilter
 import android.os.Build
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
@@ -241,6 +240,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.lang.ref.WeakReference
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
@@ -334,6 +334,16 @@ fun TepComposeHost(
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
+    }
+    val hostView = LocalView.current
+    val keepsScreenOn = store.keepsScreenOn
+    DisposableEffect(hostView, keepsScreenOn) {
+        hostView.keepScreenOn = keepsScreenOn
+        onDispose { hostView.keepScreenOn = false }
+    }
+    DisposableEffect(hostContext) {
+        hostContext.findActivity()?.let { TepPictures.activity = WeakReference(it) }
+        onDispose { }
     }
     val showFiles = rememberTepFileDialogs(store, bridge)
     DisposableEffect(store, hostContext) {
@@ -1424,9 +1434,10 @@ internal fun TepRenderNode(
         "spacer" -> Spacer(modifier = baseModifier.defaultMinSize(minWidth = 8.dp, minHeight = 8.dp))
         "color" -> {
             val colorBg = (node.fillColor ?: node.backgroundColor)?.resolve(colorScheme) ?: Color.Transparent
+            val least = if (LocalTepDrawsPicture.current) 0.dp else 16.dp
             Box(
                 modifier = baseModifier
-                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                    .defaultMinSize(minWidth = least, minHeight = least)
                     .background(colorBg),
             )
         }
@@ -1437,8 +1448,9 @@ internal fun TepRenderNode(
                 cornerRadiusDp = node.cornerRadiusDp,
                 defaultRoundedCornerDp = 8f,
             )
+            val least = if (LocalTepDrawsPicture.current) 0.dp else 16.dp
             var shapeMod = baseModifier
-                .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                .defaultMinSize(minWidth = least, minHeight = least)
                 .clip(shape)
             if (node.gradientStops.size >= 2) {
                 val colorStops = buildGradientColorStops(node.gradientStops, colorScheme)
@@ -6379,7 +6391,7 @@ private fun TepRowBadge(text: String, prominence: String?) {
  * Whether a view takes all the room that it is offered along an axis because of a color or a shape,
  * which have no size of their own. What is behind or in front of another view doesn't count.
  */
-private fun tepFills(handle: Long, store: TepStore, horizontal: Boolean, depth: Int = 0): Boolean {
+internal fun tepFills(handle: Long, store: TepStore, horizontal: Boolean, depth: Int = 0): Boolean {
     if (depth > 8) return false
     val node = store.nodes[handle] ?: return false
     if (node.aspectRatio != null) return false
@@ -6491,16 +6503,7 @@ private fun TepSensoryFeedback(handle: Long, request: String?) {
     LaunchedEffect(request) {
         if (performed == request) return@LaunchedEffect
         performed = request
-        val isRecent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-        view.performHapticFeedback(
-            when (request.substringBefore('#')) {
-                "confirm" -> if (isRecent) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK
-                "reject" -> if (isRecent) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
-                "tick" -> HapticFeedbackConstants.CLOCK_TICK
-                "heavy" -> HapticFeedbackConstants.LONG_PRESS
-                else -> HapticFeedbackConstants.CONTEXT_CLICK
-            },
-        )
+        view.tepVibrate(request.substringBefore('#'))
     }
 }
 

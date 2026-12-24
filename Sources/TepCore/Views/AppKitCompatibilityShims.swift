@@ -656,6 +656,11 @@ public final class NSApplication {
         _ = sender
         onTerminate?()
     }
+
+    /// What a delegate says later that answered `.terminateLater`.
+    public func reply(toApplicationShouldTerminate shouldTerminate: Bool) {
+        TepAppTermination.reply(shouldTerminate)
+    }
 }
 
 /// Lightweight cross-platform `NSPasteboard` shim synced with `InMemoryClipboard.shared`

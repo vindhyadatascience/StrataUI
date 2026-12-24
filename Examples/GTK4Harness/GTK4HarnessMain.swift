@@ -22,7 +22,7 @@ struct GTK4HarnessMain {
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
         "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-        "relaunch", "documents", "app-menus",
+        "relaunch", "documents", "quitting", "app-menus",
     ]
 
     static func main() {
@@ -128,6 +128,7 @@ struct GTK4HarnessMain {
         case "scenes": runScenes(runner)
         case "relaunch": runRelaunch(runner)
         case "documents": runDocuments(runner)
+        case "quitting": runQuitting(runner)
         case "app-menus": runAppMenus(runner)
         default:
             runner.check("harness.unknown", false, "Unknown scenario '\(name)'")
@@ -1172,6 +1173,43 @@ struct GTK4HarnessMain {
         host.run(app: DocumentApp())
         driver.cancel()
         r.check("documents.windows", steps == ["2 windows", "Cancel 0", "Don't Save 0", "Don't Save 1"], "\(steps)")
+    }
+
+    /// The app's delegate refuses to quit, then takes its time, and then agrees.
+    private static func runQuitting(_ r: ScenarioRunner) {
+        final class Delegate: NSObject, NSApplicationDelegate {
+            static var steps: [String] = []
+            static var answers: [NSApplication.TerminateReply] = [.terminateCancel, .terminateLater, .terminateLater]
+            func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+                Self.steps.append("asked")
+                return Self.answers.isEmpty ? .terminateNow : Self.answers.removeFirst()
+            }
+            func applicationWillTerminate(_ notification: Notification) { Self.steps.append("quits") }
+        }
+        struct QuittingApp: App {
+            @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
+            var body: some Scene { WindowGroup { Text("Stay") } }
+        }
+        let host = GTK4AppHost(applicationID: "dev.tepui.harness.quitting", title: "Quitting")
+        func pause() async { try? await Task.sleep(for: .milliseconds(300)) }
+        let driver = Task { @MainActor in
+            await pause()
+            UIApplication.shared.isIdleTimerDisabled = true
+            for reply in [nil, false, true] as [Bool?] {
+                NSApplication.shared.terminate(nil)
+                await pause()
+                Delegate.steps.append("\(host.backends.count) windows")
+                if let reply { NSApplication.shared.reply(toApplicationShouldTerminate: reply) }
+                await pause()
+            }
+            if !Task.isCancelled { Delegate.steps.append("still open") }
+        }
+        setenv("TEPUI_AUTO_EXIT_MS", "10000", 1)
+        defer { unsetenv("TEPUI_AUTO_EXIT_MS") }
+        host.run(app: QuittingApp())
+        driver.cancel()
+        UIApplication.shared.isIdleTimerDisabled = false
+        r.check("quitting.delegate", Delegate.steps == ["asked", "1 windows", "asked", "1 windows", "asked", "1 windows", "quits"], "\(Delegate.steps)")
     }
 
     /// The menu items that `Settings` and `SidebarCommands` add, in an app with a `NavigationView`.

@@ -7384,6 +7384,16 @@ static inline guint tepui_widget_add_geometry_observer(GtkWidget *w, tepui_size_
     return tepui_frame_observer_add(w, 1, fn, ctx);
 }
 
+/// Whether the session leaves the screen on for the app.
+static inline void tepui_app_keep_screen_on(void *app, GtkWidget *window, int keeps_on) {
+    static guint cookie = 0;
+    if (!app || !GTK_IS_APPLICATION(app)) return;
+    if (cookie) gtk_application_uninhibit(GTK_APPLICATION(app), cookie);
+    cookie = keeps_on && window
+        ? gtk_application_inhibit(GTK_APPLICATION(app), GTK_WINDOW(window), GTK_APPLICATION_INHIBIT_IDLE, "Keeps the screen on")
+        : 0;
+}
+
 /// Calls `fn` with the widget's origin in its window, now and whenever it moves.
 static inline guint tepui_widget_add_position_observer(GtkWidget *w, tepui_size_fn fn, void *ctx) {
     return tepui_frame_observer_add(w, 2, fn, ctx);

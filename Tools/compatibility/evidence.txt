@@ -664,7 +664,7 @@ gap winui .scrollTransition does nothing (strata-roi.17)
 [ImageRenderer]
 shared works BlendMode modifier and ImageRenderer
 gtk works test: ImageRenderer draws the view
-gap android the image is nil (strata-q94)
+android works device: ImageRenderer draws a view at its size and scale
 gap winui the image is nil (strata-q94)
 [.font / Font]
 shared works Text styles on a container reach its children
