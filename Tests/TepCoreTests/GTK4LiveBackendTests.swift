@@ -6095,30 +6095,36 @@ struct GTK4LiveBackendTests {
         let presence = Presence()
         reconciler.mount(VStack { OwnMotion(presence: presence) })
         await backend.withLiveTestWindow(width: 300, height: 200) {
-            /// Those of the transition, then of the effect.
-            @MainActor func colors(after seconds: Double) async -> [Int?] {
+            /// The colors of the transition, then of the effect. The clock stands still, but GTK lays out in its own time.
+            @MainActor func colors(after seconds: Double, until expected: [Int?]) async -> [Int?] {
                 time += seconds
-                for _ in 0..<8 {
+                var colors: [Int?] = []
+                for frame in 0..<120 where frame < 8 || colors != expected {
                     reconciler.animator.showFrame()
                     GTK4MainQueueBridge.iteratePendingMainLoopEvents()
                     reconciler.flushIfNeeded()
                     try? await Task.sleep(for: .milliseconds(17))
+                    colors = ["passing", "pushed"].flatMap { name -> [Int?] in
+                        guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else { return [nil] }
+                        return [0.1, 0.9].map { backend.liveColor(of: handle, x: $0, y: 0.5) }
+                    }
                 }
-                return ["passing", "pushed"].flatMap { name -> [Int?] in
-                    guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else { return [nil] }
-                    return [0.1, 0.9].map { backend.liveColor(of: handle, x: $0, y: 0.5) }
-                }
+                return colors
+            }
+            @MainActor func expect(_ expected: [Int?], after seconds: Double, _ comment: Comment? = nil) async {
+                let colors = await colors(after: seconds, until: expected)
+                #expect(colors == expected, comment)
             }
             let red = 0xFF0000, blue = 0x0000FF
-            #expect(await colors(after: 0) == [blue, blue, red, red])
+            await expect([blue, blue, red, red], after: 0)
             withAnimation(.linear(duration: 1)) { presence.shows.toggle() }
             reconciler.flushIfNeeded()
-            #expect(await colors(after: 0.5) == [red, blue, blue, red])
-            #expect(await colors(after: 1) == [red, red, blue, blue])
+            await expect([red, blue, blue, red], after: 0.5)
+            await expect([red, red, blue, blue], after: 1)
             withAnimation(.linear(duration: 1)) { presence.shows.toggle() }
             reconciler.flushIfNeeded()
-            #expect(await colors(after: 0.5) == [blue, red, blue, red], "on its way out")
-            #expect(await colors(after: 1) == [blue, blue, red, red])
+            await expect([blue, red, blue, red], after: 0.5, "on its way out")
+            await expect([blue, blue, red, red], after: 1)
         }
     }
 
