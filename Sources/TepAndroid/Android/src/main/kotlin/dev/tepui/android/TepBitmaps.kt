@@ -53,7 +53,7 @@ internal fun cachedNamedBitmap(context: Context, name: String): Bitmap? =
     when {
         name.isEmpty() -> null
         // A file can be written again.
-        name.startsWith("/") -> cached("file:$name:${File(name).lastModified()}") { BitmapFactory.decodeFile(name) }
+        name.startsWith("/") -> cached("file:$name:${File(name).lastModified()}") { decodeNamed(context, name) }
         else -> cached("name:$name") { decodeNamed(context, name) }
     }
 
