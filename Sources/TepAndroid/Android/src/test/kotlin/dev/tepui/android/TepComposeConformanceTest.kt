@@ -2863,4 +2863,26 @@ class TepComposeConformanceTest {
         composeRule.runOnIdle { send("update", "Lima") }
         composeRule.onNodeWithText("at Lima").assertIsDisplayed()
     }
+
+    @Test
+    fun cachedNamedBitmapUsesPluggableDecoderForFilePaths() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val tempFile = java.io.File.createTempFile("tepui-custom-vector", ".svg", context.cacheDir)
+        tempFile.writeText("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"/>")
+        TepImageDecoderRegistry.clear()
+        try {
+            var decodedBytesCount = 0
+            TepImageDecoderRegistry.registerByteDecoder { bytes ->
+                decodedBytesCount = bytes.size
+                android.graphics.Bitmap.createBitmap(12, 12, android.graphics.Bitmap.Config.ARGB_8888)
+            }
+            val bitmap = cachedNamedBitmap(context, tempFile.absolutePath)
+            assertNotNull("Expected cachedNamedBitmap to invoke pluggable decoder for non-raster file path", bitmap)
+            assertEquals(12, bitmap!!.width)
+            assertTrue("Expected byte decoder to receive file bytes", decodedBytesCount > 0)
+        } finally {
+            TepImageDecoderRegistry.clear()
+            tempFile.delete()
+        }
+    }
 }
