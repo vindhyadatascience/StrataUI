@@ -139,6 +139,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_pages_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_movingrows_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sliders_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -213,6 +216,7 @@ public static class Scenarios
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
         ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
+        ["movingrows"] = new Scenario("movingrows", tepui_demo_create_winui_movingrows_session, CheckMovingRowsAsync),
         ["pages"] = new Scenario("pages", tepui_demo_create_winui_pages_session, CheckPagesAsync),
         ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
@@ -1555,6 +1559,44 @@ public static class Scenarios
         await mouse.LeftAsync(down: false);
         await ctx.ExpectSoonAsync("Held ()[]", "controls.slider: one drag should have one beginning and one end");
         ctx.Expect(part.Value > 0.51 && part.Value < 1, $"controls.slider: the thumb should have followed the pointer (at {part.Value})");
+    }
+
+    /// <summary>TepMovingRowsDemoView, with the mouse: a click still chooses a row, and a drag moves it.</summary>
+    private static async Task CheckMovingRowsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "lists.move: the harness window is not in the foreground, so the mouse was not used"); return; }
+        var list = ctx.BoundsOf(ctx.TepElements().OfType<ScrollViewer>().First());
+        Windows.Foundation.Point At(string row, bool atEnd = false)
+        {
+            var text = ctx.BoundsOfText(row)!.Value;
+            return new(atEnd ? list.Right - 40 : text.Left + 6, text.Top + text.Height / 2);
+        }
+        async Task Drag(Windows.Foundation.Point from, Windows.Foundation.Point to)
+        {
+            await mouse.MoveAsync(from);
+            await mouse.LeftAsync(down: true);
+            await mouse.MoveAsync(new(from.X, from.Y + 6));
+            for (var i = 1; i <= 5; i++) await mouse.MoveAsync(new(from.X + (to.X - from.X) * i / 5, from.Y + (to.Y - from.Y) * i / 5));
+            await ctx.CaptureAsync("dragging");
+            await mouse.LeftAsync(down: false);
+            await Task.Delay(500);
+        }
+
+        await mouse.MoveAsync(At("Two"));
+        await mouse.LeftAsync(down: true);
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Chosen Two", "lists.move: a click should still choose a row that can be moved");
+        await Drag(At("One"), At("Three"));
+        await ctx.ExpectSoonAsync("Tasks Two Three One Four", "lists.move: a row dropped on one further down should take its place");
+        await Drag(At("Four", atEnd: true), At("Two", atEnd: true));
+        await ctx.ExpectSoonAsync("Tasks Four Two Three One", "lists.move: a row should be dragged by its empty end too");
+        await Drag(At("Blue"), At("Red"));
+        await ctx.ExpectSoonAsync("Notes Blue Red Green", "lists.move: rows without a selection should move too");
+        await Drag(At("Green", atEnd: true), At("Blue", atEnd: true));
+        await ctx.ExpectSoonAsync("Notes Green Blue Red", "lists.move: a plain row should be dragged by its empty end too");
+        ctx.ExpectText("Chosen Two");
     }
 
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>
