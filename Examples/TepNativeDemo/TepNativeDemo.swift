@@ -3042,8 +3042,8 @@ public struct TepOverlaySizesDemoView: View {
                         .overlay(alignment: .leading) { meter().fixedSize(horizontal: true, vertical: false).offset(x: -30) }
                     Text("Bottom")
                 }
+                .frame(width: 120, height: 240)
                 .padding(.leading, 30)
-                .frame(width: 150, height: 240)
                 // The same with a height that limits it.
                 HStack(spacing: 0) {
                     Color.red

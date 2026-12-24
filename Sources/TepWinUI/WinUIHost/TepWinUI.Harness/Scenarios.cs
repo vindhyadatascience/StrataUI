@@ -2980,14 +2980,15 @@ public static class Scenarios
         At("greedy", "what is over a view that fills", Box("over greedy"), greedy.Left, greedy.Top, greedy.Width, 30);
 
         // Nothing is cut off: the corners of what reaches past its view are drawn.
-        ctx.Expect(ctx.Root.XamlRoot is not null, "layout.overlay: no root");
+        var frame = (FrameworkElement)ctx.Root.XamlRoot.Content;
+        var origin = ctx.Root.TransformToVisual(frame).TransformPoint(default);
         var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
-        await bitmap.RenderAsync(ctx.Root);
+        await bitmap.RenderAsync(frame);
         var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
-        var scale = bitmap.PixelWidth / ctx.Root.ActualWidth;
+        var scale = bitmap.PixelWidth / frame.ActualWidth;
         bool IsColored(double x, double y)
         {
-            var i = ((int)(y * scale) * bitmap.PixelWidth + (int)(x * scale)) * 4;
+            var i = ((int)((origin.Y + y) * scale) * bitmap.PixelWidth + (int)((origin.X + x) * scale)) * 4;
             return i >= 0 && i + 3 < pixels.Length && pixels[i + 3] > 128 && pixels[i + 1] > pixels[i + 2] + 60; // green, not red
         }
         foreach (var id in new[] { "large", "large corner" })
