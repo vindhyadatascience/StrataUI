@@ -255,7 +255,7 @@ public sealed partial class TepWinUIRenderer
             if (TryGetContentElement(node.Handle, out var list) && list is ScrollViewer scroller)
             {
                 ApplyListStyle(node, ListRowsOf(scroller));
-                HoldScroll(scroller, null, node.ScrollAnchorY);
+                HoldScroll(scroller, null, node.ScrollAnchorY, null, node.ScrollSizeAnchorY);
             }
             StyleListRows(node, node.Handle, depth: 0);
         }

@@ -187,8 +187,7 @@ public sealed partial class TepWinUIRenderer
                 case "link":
                 {
                     var item = new MenuFlyoutItem { Text = MenuItemTitle(node), IsEnabled = !node.IsDisabled, Icon = MenuItemIcon(node, 0) };
-                    if (node.Kind == "link") item.Click += (_, _) => { if (Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri)) _ = Windows.System.Launcher.LaunchUriAsync(uri); };
-                    else item.Click += (_, _) => _events.SendClick(h);
+                    item.Click += (_, _) => _events.SendClick(h); // a link's goes to the view's openURL
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
                     if (node.ButtonRole == "destructive" && item.IsEnabled) item.Foreground = ThemeBrush("SystemFillColorCriticalBrush");
                     AddMenuItem(items, item, node);

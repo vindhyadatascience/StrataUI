@@ -109,6 +109,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_scrollanchors_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_nativepage_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sidebar_session();
@@ -200,6 +202,7 @@ public static class Scenarios
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
+        ["scrollanchors"] = new Scenario("scrollanchors", tepui_demo_create_winui_scrollanchors_session, CheckScrollAnchorsAsync),
         ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
@@ -683,6 +686,16 @@ public static class Scenarios
             ctx.ExpectText("Matches: 3");
             ctx.Expect(!ctx.HasText("Banana") && ctx.HasText("Apricot"), "search.filter: rows should be filtered to the query");
             await ctx.CaptureAsync("filtered");
+
+            // search.submit: what Return and the magnifying glass do, right after the typing.
+            ctx.Expect(!ctx.HasText("Searched for ap"), "search.submit: typing alone submits nothing");
+            input.Text = "gr";
+            var glass = VisualTreeDump.Walk(box!).OfType<Button>().FirstOrDefault(b => b.Name == "QueryButton");
+            ctx.Expect(glass is not null, "search.submit: the box has no magnifying glass to press");
+            if (glass is not null) await ctx.InvokeAsync(glass, "magnifying glass");
+            await Task.Delay(500);
+            ctx.ExpectText("Searched for gr");
+            ctx.ExpectText("Matches: 1");
         }
         else ctx.Expect(false, "search.filter: the box has no text input");
     }
@@ -2570,6 +2583,70 @@ public static class Scenarios
         }
     }
 
+    /// <summary>TepScrollAnchorsDemoView: the roles of .defaultScrollAnchor, and a page that keeps its place under another.</summary>
+    private static async Task CheckScrollAnchorsAsync(HarnessContext ctx)
+    {
+        ScrollViewer? Around(string label)
+        {
+            DependencyObject? at = ctx.TextBlockWith(label);
+            while (at is not null and not ScrollViewer) at = VisualTreeHelper.GetParent(at);
+            return at as ScrollViewer;
+        }
+        string Offset(ScrollViewer? s) => s is null ? "none" : FormattableString.Invariant($"{s.VerticalOffset:F0} of {s.ScrollableHeight:F0}");
+        static bool AtEnd(ScrollViewer? s) => s is { ScrollableHeight: > 100 } && Math.Abs(s.VerticalOffset - s.ScrollableHeight) < 2;
+
+        await Task.Delay(400);
+        var (chat, follow, start, middle, side) = (Around("Chat 0"), Around("Follow 0"), Around("Start 0"), Around("Middle 0"), Around("At the end"));
+        // scroll.roles: content that fits is at the end, in the middle, or on the trailing side.
+        if (chat is null || follow is null || start is null || middle is null || side is null)
+        {
+            ctx.Expect(false, "scroll.roles: a scroll view is missing");
+            return;
+        }
+        var gap = ctx.BoundsOf(chat).Bottom - ctx.BoundsOfText("Chat 1")!.Value.Bottom;
+        ctx.Expect(gap is > -1 and < 6, $"scroll.roles: short content should be at the bottom, not {gap:F0} above it");
+        var (box, one, two) = (ctx.BoundsOf(middle), ctx.BoundsOfText("Middle 0")!.Value, ctx.BoundsOfText("Middle 1")!.Value);
+        ctx.Expect(Math.Abs((one.Top + two.Bottom) / 2 - (box.Top + box.Bottom) / 2) < 3, $"scroll.roles: short content should be in the middle ({one.Top:F0} to {two.Bottom:F0} in {box.Top:F0} to {box.Bottom:F0})");
+        gap = ctx.BoundsOf(side).Right - ctx.BoundsOfText("At the end")!.Value.Right;
+        ctx.Expect(gap is > -1 and < 3, $"scroll.roles: narrow content should be on the trailing side, not {gap:F0} from it");
+        // Each starts where it says, whatever it does later.
+        ctx.Expect(follow.VerticalOffset < 1, $"scroll.roles: an anchor for size changes doesn't move the start ({Offset(follow)})");
+        ctx.Expect(AtEnd(start), $"scroll.roles: this one starts at the end ({Offset(start)})");
+        await ctx.CaptureAsync("start");
+
+        var was = start.VerticalOffset;
+        await ctx.InvokeButtonAsync("Add");
+        await Task.Delay(500);
+        ctx.Expect(AtEnd(chat), $"scroll.roles: content that outgrows the view should show its end ({Offset(chat)})");
+        ctx.Expect(follow.VerticalOffset < 1, $"scroll.roles: away from its anchor, it should stay ({Offset(follow)})");
+        ctx.Expect(Math.Abs(start.VerticalOffset - was) < 2, $"scroll.roles: held at the top, the end shouldn't be followed ({was:F0}, now {Offset(start)})");
+        follow.ChangeView(null, follow.ScrollableHeight, null, disableAnimation: true);
+        await Task.Delay(400);
+        await ctx.InvokeButtonAsync("Add");
+        await Task.Delay(500);
+        ctx.Expect(AtEnd(follow), $"scroll.roles: scrolled to its anchor, it should follow ({Offset(follow)})");
+
+        // scroll.kept: a page keeps its place while another is over it.
+        var list = Around("Row 0");
+        if (list is null) { ctx.Expect(false, "scroll.kept: the list is missing"); return; }
+        list.ChangeView(null, 700, null, disableAnimation: true);
+        start.ChangeView(null, 150, null, disableAnimation: true);
+        await Task.Delay(500);
+        var (listAt, startAt) = (list.VerticalOffset, start.VerticalOffset);
+        ctx.Expect(listAt > 600 && startAt is > 148 and < 152, $"scroll.kept: could not scroll ({Offset(list)}, {Offset(start)})");
+        var row = Enumerable.Range(0, 300).Select(i => $"Row {i}").First(r => ctx.BoundsOfText(r) is { } b && b.Top >= ctx.BoundsOf(list).Top);
+        await ctx.InvokeButtonAsync("Next page");
+        await Task.Delay(700);
+        ctx.ExpectText("The next page");
+        var back = ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Back" && b.Visibility == Visibility.Visible);
+        if (back is null) { ctx.Expect(false, "scroll.kept: the page has no Back button"); return; }
+        await ctx.InvokeAsync(back, "Back");
+        await Task.Delay(700);
+        ctx.Expect(Around(row) is { } listNow && Math.Abs(listNow.VerticalOffset - listAt) < 2, $"scroll.kept: the list was at {listAt:F0} ({row}), now {Offset(Around(row))}");
+        ctx.Expect(Around("Start 0") is { } startNow && Math.Abs(startNow.VerticalOffset - startAt) < 2, $"scroll.kept: the scroll view was at {startAt:F0}, now {Offset(Around("Start 0"))}");
+        await ctx.CaptureAsync("after");
+    }
+
     /// <summary>TepLongListsDemoView: a List scrolls, and long lists build only the rows near the viewport.</summary>
     private static async Task CheckScrollToAsync(HarnessContext ctx)
     {
@@ -2794,6 +2871,21 @@ public static class Scenarios
         await Task.Delay(300);
         ctx.Expect(ctx.TextBlockWith("Opened https://example.com/guide") is not null, "text.link: a press should reach openURL");
         ctx.Expect(linked.Inlines.Contains(link), "text.link: the link stays the same one when the view updates");
+
+        // link.open-url: so do a Link of its own and one in a menu.
+        var site = ctx.Find<HyperlinkButton>(b => VisualTreeDump.TextOf(b) == "The site");
+        ctx.Expect(site is { NavigateUri: null }, "link.open-url: the link is one the view opens");
+        if (site is not null) (FrameworkElementAutomationPeer.CreatePeerForElement(site).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+        await Task.Delay(300);
+        ctx.ExpectText("Opened https://example.com/site");
+        if (await ctx.ExpandAsync("Links"))
+        {
+            var shop = ctx.AllIncludingPopups().OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "The shop");
+            ctx.Expect(shop is not null, "link.open-url: the menu shows its link");
+            if (shop is not null) ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(shop)).Invoke();
+            await Task.Delay(400);
+            ctx.ExpectText("Opened https://example.com/shop");
+        }
 
         // text.symbol: a symbol is drawn in the line, from an icon font, and isn't read out.
         static string Spoken(TextBlock block) => FrameworkElementAutomationPeer.CreatePeerForElement(block).GetName();

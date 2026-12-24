@@ -9,6 +9,7 @@ Platform-neutral cases for `.searchable(text:prompt:)`, using `TepSearchDemoView
 | `search.field` | A search field shows the prompt "Search fruit" and takes the available width. | harness `search` | harness `search` (`GtkSearchEntry`) | verified on device |
 | `search.content-visible` | The modified view stays visible: "Matches: 5" and all five rows render below the field (strata-637.13: WinUI used to show only the field). | harness `search` | harness `search` (`Matches: 5` + list) | verified on device (`Matches: 5` + 5 fruit rows) |
 | `search.filter` | Typing "ap" updates the bound text: "Matches: 3", and only Apple, Apricot and Grape remain. | harness `search` | harness `search` (`ap` → `Matches: 3`, clear → `5`) | verified on device (typed `ap` → `Matches: 3`: Apple, Apricot, Grape) |
+| `search.submit` | Return in the field runs `.onSubmit(of: .search)` with the text as typed so far: "Searched for gr". | harness `search` | not checked | not checked |
 
 Entry points: `tepui_demo_create_winui_search_session`, `tepui_demo_create_android_search_session`.
 

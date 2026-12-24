@@ -773,6 +773,7 @@ public func tepui_demo_create_android_grid_session() -> UInt64 {
 /// Platform-neutral cases `search.*` in docs/conformance/search.md.
 public struct TepSearchDemoView: View {
     @State private var query = ""
+    @State private var submitted: String?
     private let fruits = ["Apple", "Apricot", "Banana", "Cherry", "Grape"]
 
     public init() {}
@@ -785,10 +786,12 @@ public struct TepSearchDemoView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Matches: \(matches.count)")
+                if let submitted { Text("Searched for \(submitted)") }
                 List(matches, id: \.self) { Text($0) }
             }
             .navigationTitle("Fruit")
             .searchable(text: $query, prompt: "Search fruit")
+            .onSubmit(of: .search) { submitted = query }
         }
     }
 }
@@ -2501,7 +2504,7 @@ public func tepui_demo_create_winui_layoutlabels_session() -> UInt64 {
     } ?? 0
 }
 
-/// Texts whose parts have their own styles, and a link (`text.runs`, `text.link`).
+/// Texts whose parts have their own styles, and links (`text.runs`, `text.link`, `link.open-url`).
 public struct TepStyledTextDemoView: View {
     @State private var opened = "nothing"
     @State private var isPlain = false
@@ -2517,6 +2520,10 @@ public struct TepStyledTextDemoView: View {
                 .frame(width: 260, alignment: .leading)
             Text("Read [the guide](https://example.com/guide) **first**.")
             Text("Opened \(opened)")
+            Link("The site", destination: URL(string: "https://example.com/site")!)
+            Menu("Links") {
+                Link("The shop", destination: URL(string: "https://example.com/shop")!)
+            }
             isPlain ? Text("Same words") : Text("Same ") + Text("words").bold()
             (Text(Image(systemName: "star.fill")).foregroundColor(.orange) + Text(" Marked, then ")
                 + Text(Image(systemName: "trash")).bold() + Text(" deleted"))
@@ -4025,6 +4032,53 @@ public struct TepScrollToDemoView: View {
             .onAppear { proxy.scrollTo("line-45", anchor: .top) }
         }
     }
+}
+
+/// Where scroll views start, stay and put content that fits, one by one (`scroll.roles`), and that a
+/// page is where it was scrolled to after another was shown over it (`scroll.kept`).
+public struct TepScrollAnchorsDemoView: View {
+    @State private var count = 2
+
+    public init() {}
+
+    private func lines(_ name: String, _ count: Int) -> some View {
+        VStack(alignment: .leading) { ForEach(0..<count, id: \.self) { Text("\(name) \($0)") } }
+    }
+
+    public var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Button("Add") { count += 30 }
+                    NavigationLink("Next page") { Text("The next page") }
+                }
+                HStack {
+                    ScrollView { lines("Chat", count) }
+                        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                        .defaultScrollAnchor(.bottom, for: .alignment)
+                    ScrollView { lines("Follow", count + 48) }
+                        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                    ScrollView { lines("Start", count + 48) }
+                        .defaultScrollAnchor(.bottom, for: .initialOffset)
+                        .defaultScrollAnchor(.top, for: .sizeChanges)
+                    ScrollView { lines("Middle", 2) }
+                        .defaultScrollAnchor(.center, for: .alignment)
+                    List(0..<300, id: \.self) { Text("Row \($0)") }
+                }
+                ScrollView(.horizontal) { Text("At the end") }
+                    .defaultScrollAnchor(.trailing, for: .alignment)
+            }
+            .padding(12)
+            .navigationTitle("First page")
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_scrollanchors_session")
+public func tepui_demo_create_winui_scrollanchors_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepScrollAnchorsDemoView() }
+    } ?? 0
 }
 
 /// A page of the app that is written in C# (`CustomerPage.cs` in the harness).
