@@ -29,6 +29,9 @@ Every case sits inside `VStack(alignment: .leading, spacing: 16) { ... }.padding
 | `layout.aspect-ratio.share` | `VStack { Color.green.aspectRatio(1, contentMode: .fit); Color.orange }.frame(width: 120, height: 200)` | The first view fits its half: 100×100. |
 | `layout.aspect-ratio.frame` | `Color.red.aspectRatio(1, contentMode: .fit).frame(width: 120, height: 60)` | 60×60, centered in the frame. |
 | `layout.aspect-ratio.scroll` | `ScrollView { Canvas { … }.aspectRatio(2, contentMode: .fit) }` | As wide as the ScrollView and half as high. |
+| `layout.overlay.fits` | `Canvas { … }.aspectRatio(1, contentMode: .fit).overlay(alignment: .leading) { Meter() }` | The view alone decides the size. A meter that takes all the height on offer is as tall as the view, also after the view gets smaller. |
+| `layout.overlay.larger` | `Color.red.frame(width: 40, height: 20).overlay { Color.green.frame(width: 60, height: 60) }` | The overlay is drawn whole, past the view's edges by its alignment, and moves nothing. |
+| `layout.overlay.text` | `Color.red.frame(width: 80, height: 60).overlay { Text("Several words here") }` | The text wraps at the view's width. A background behind a text is as large as the text. |
 
 Also implied by the cases above, and checked on WinUI:
 - A stack containing a `Spacer` takes all the length offered **along its axis only**. An HStack
@@ -50,6 +53,7 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.frame.alignment` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 | `layout.spacer.priority` | pass (`TepWinUI.Harness --scenario spacerpriority`) | not checked | not checked | not checked | not checked |
 | `layout.aspect-ratio.*` | pass (`TepWinUI.Harness --scenario aspectratio`) | pass (`GTK4LiveBackendTests`, `aspectRatios`) | pass (device, screen `ratios`) | not checked | not checked |
+| `layout.overlay.*` | pass (`TepWinUI.Harness --scenario overlaysizes`) | not checked | not checked | not checked | not checked |
 
 WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). GTK4 results come
 from `GTK4Harness --scenario spacer` and `--scenario layout` under `G_DEBUG=fatal-criticals xvfb-run`
