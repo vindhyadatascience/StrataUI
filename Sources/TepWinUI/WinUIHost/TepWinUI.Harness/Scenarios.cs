@@ -1428,6 +1428,15 @@ public static class Scenarios
                 && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(link) == "Our site",
             $"styles.link-label: the link should show and be named 'Our site' (named '{(link is null ? "no link" : Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(link))}')");
 
+        // styles.minimum-scale: a line gets smaller to fit its frame, no smaller than its limit, and one that fits stays.
+        (double Scale, double Width, bool Cut) Line(string text) => ctx.TextBlockWith(text) is { } line
+            ? (line.TransformToVisual(ctx.Root).TransformBounds(new Windows.Foundation.Rect(0, 0, 100, 1)).Width / 100, ctx.BoundsOf(line).Width, line.IsTextTrimmed)
+            : default;
+        var (shrunk, smallest, whole) = (Line("A bit too wide"), Line("Wide even at half its size"), Line("Fits"));
+        ctx.Expect(shrunk is { Scale: > 0.5 and < 1, Width: > 68 and < 70.7, Cut: false }, $"styles.minimum-scale: a line should shrink to its frame (was {shrunk})");
+        ctx.Expect(smallest is { Scale: 0.5, Width: < 70.7, Cut: true }, $"styles.minimum-scale: a line should stop at its limit and be cut (was {smallest})");
+        ctx.Expect(whole is { Scale: 1, Width: > 10 and < 50, Cut: false }, $"styles.minimum-scale: a line that fits should stay (was {whole})");
+
         // styles.field-height: a one-line field and a button in a row are one height.
         var field = ctx.TepElements().OfType<TextBox>().FirstOrDefault(t => t.PlaceholderText == "Rounded field");
         ctx.Expect(field is not null && Math.Abs(field.ActualHeight - 32) <= 0.7, $"styles.field-height: a field should be 32 high (was {field?.ActualHeight:F1})");

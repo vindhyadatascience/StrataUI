@@ -489,7 +489,7 @@ android works device: Markdown in a Text is shown
 android works device: a link in a Text goes through openURL
 android works device: Text + Text has the colors of both
 gap winui parts of a text all look the same, and links in it can't be pressed (strata-akh.23)
-gap winui .minimumScaleFactor changes nothing (strata-roi.9)
+winui works styles: styles.minimum-scale: a line should shrink to its frame
 [Label]
 shared works titleOnly and iconOnly show one part
 winui works unavailable: unavailable.custom: the label's symbol
