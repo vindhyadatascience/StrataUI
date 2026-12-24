@@ -1755,38 +1755,41 @@ internal fun TepRenderNode(
         "vStack" -> {
             if (node.kind == "vStack" && node.commandMenuRole == "bar") {
                 val parts = partitionCommandMenuHostChildren(node.children, store)
-                Column(modifier = baseModifier.fillMaxSize()) {
-                    if (parts.menus.isNotEmpty()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            tonalElevation = 1.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .unboundedWidthToContent().horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
+                    val showMenuBar = parts.menus.isNotEmpty() && maxWidth >= 600.dp && maxHeight >= 500.dp
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (showMenuBar) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                tonalElevation = 1.dp,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                parts.menus.forEach { menuHandle ->
-                                    TepCommandMenuBarItem(
-                                        handle = menuHandle,
-                                        store = store,
-                                        bridge = bridge,
-                                    )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .unboundedWidthToContent().horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    parts.menus.forEach { menuHandle ->
+                                        TepCommandMenuBarItem(
+                                            handle = menuHandle,
+                                            store = store,
+                                            bridge = bridge,
+                                        )
+                                    }
                                 }
                             }
+                            HorizontalDivider()
                         }
-                        HorizontalDivider()
-                    }
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        if (parts.content.size == 1) {
-                            TepRenderNode(parts.content[0], store, bridge)
-                        } else if (parts.content.isNotEmpty()) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                parts.content.forEachKeyed { TepRenderNode(it, store, bridge) }
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            if (parts.content.size == 1) {
+                                TepRenderNode(parts.content[0], store, bridge)
+                            } else if (parts.content.isNotEmpty()) {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    parts.content.forEachKeyed { TepRenderNode(it, store, bridge) }
+                                }
                             }
                         }
                     }
@@ -4013,6 +4016,181 @@ private fun TepTableNode(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TepWindowTabsHost(
+    handle: Long,
+    node: TepWidgetNode,
+    windowTabs: TepWindowTabs,
+    store: TepStore,
+    bridge: TepEventBridge,
+    modifier: Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val tabs = windowTabs.tabs
+    val selectedIndex = tabs.indexOfFirst { it.key == windowTabs.selected }
+    val hasSelection = selectedIndex >= 0
+    val keyShortcutModifier = Modifier.onPreviewKeyEvent { keyEvent ->
+        if (keyEvent.type != KeyEventType.KeyDown || node.isDisabled || !keyEvent.isCtrlPressed || keyEvent.isAltPressed || keyEvent.isMetaPressed) {
+            return@onPreviewKeyEvent false
+        }
+        when (keyEvent.key) {
+            Key.Tab -> {
+                if (tabs.size > 1) {
+                    val step = if (keyEvent.isShiftPressed) -1 else 1
+                    val current = if (hasSelection) selectedIndex else 0
+                    val next = (current + step + tabs.size) % tabs.size
+                    bridge.onTextChanged(handle, "select ${tabs[next].key}")
+                    true
+                } else {
+                    false
+                }
+            }
+            Key.F4 -> {
+                val active = tabs.getOrNull(selectedIndex)
+                if (active != null && active.isClosable) {
+                    bridge.onTextChanged(handle, "close ${active.key}")
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize().then(keyShortcutModifier)) {
+        if (tabs.isNotEmpty() || windowTabs.canAdd) {
+            Surface(
+                color = colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        tabs.forEach { tab ->
+                            val isSelected = tab.key == windowTabs.selected
+                            val tabContentColor = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant
+                            CompositionLocalProvider(LocalContentColor provides tabContentColor) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(44.dp)
+                                        .widthIn(min = 84.dp)
+                                        .drawBehind {
+                                            if (isSelected) {
+                                                val inset = 12.dp.toPx()
+                                                val barHeight = 3.dp.toPx()
+                                                val radius = 3.dp.toPx()
+                                                val barWidth = (size.width - inset * 2f).coerceAtLeast(0f)
+                                                if (barWidth > 0f) {
+                                                    drawRoundRect(
+                                                        color = colorScheme.primary,
+                                                        topLeft = Offset(inset, size.height - barHeight),
+                                                        size = Size(barWidth, barHeight),
+                                                        cornerRadius = CornerRadius(radius, radius),
+                                                    )
+                                                }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxHeight(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxHeight()
+                                                .selectable(
+                                                    selected = isSelected,
+                                                    enabled = !node.isDisabled,
+                                                    role = Role.Tab,
+                                                    onClick = {
+                                                        bridge.onTextChanged(handle, "select ${tab.key}")
+                                                    },
+                                                )
+                                                .padding(
+                                                    start = 16.dp,
+                                                    end = if (tab.isClosable) 4.dp else 16.dp,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = tab.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (tab.isClosable) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .padding(end = 6.dp)
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .semantics {
+                                                        role = Role.Button
+                                                        contentDescription = "Close ${tab.title}"
+                                                    }
+                                                    .clickable(enabled = !node.isDisabled) {
+                                                        bridge.onTextChanged(handle, "close ${tab.key}")
+                                                    },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (windowTabs.canAdd) {
+                            IconButton(
+                                onClick = { if (!node.isDisabled) bridge.onClick(handle) },
+                                enabled = !node.isDisabled,
+                                modifier = Modifier
+                                    .padding(start = 2.dp)
+                                    .size(36.dp)
+                                    .semantics { contentDescription = "New Tab" },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = colorScheme.outlineVariant)
+                }
+            }
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (node.children.size <= 1) {
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+                ) {
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun TepGroupNode(
@@ -4022,6 +4200,18 @@ private fun TepGroupNode(
     bridge: TepEventBridge,
     modifier: Modifier,
 ) {
+    val windowTabs = node.windowTabs
+    if (node.gestureKind == "windowTabs" && windowTabs != null) {
+        TepWindowTabsHost(
+            handle = handle,
+            node = node,
+            windowTabs = windowTabs,
+            store = store,
+            bridge = bridge,
+            modifier = modifier,
+        )
+        return
+    }
     if (!node.isDisabled && node.gestureKind == "refresh") {
         var isRefreshing by remember(handle) { mutableStateOf(false) }
         val refreshScope = rememberCoroutineScope()

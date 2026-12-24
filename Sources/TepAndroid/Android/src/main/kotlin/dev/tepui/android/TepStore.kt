@@ -34,6 +34,19 @@ data class TepTextRun(
     val imageName: String? = null,
 )
 
+data class TepWindowTab(
+    val key: String,
+    val title: String,
+    val isClosable: Boolean = true,
+)
+
+data class TepWindowTabs(
+    val tabs: List<TepWindowTab>,
+    val selected: String? = null,
+    val canAdd: Boolean = false,
+    val canMove: Boolean = false,
+)
+
 data class TepColor(
     val fallback: Color,
     val semantic: String? = null,
@@ -238,6 +251,7 @@ data class TepWidgetNode(
     val dragPayload: String? = null,
     val acceptsDrop: Boolean = false,
     val commandMenuRole: String? = null,
+    val windowTabs: TepWindowTabs? = null,
     val acceleratorKey: String? = null,
     val acceleratorModifiers: List<String> = emptyList(),
     val keyboardType: String? = null,
@@ -724,6 +738,7 @@ class TepStore {
             dragPayload = obj.optStringOrNull("dragPayload"),
             acceptsDrop = obj.optBoolean("acceptsDrop", false),
             commandMenuRole = obj.optStringOrNull("commandMenuRole"),
+            windowTabs = parseWindowTabs(obj.optJSONObject("windowTabs")),
             acceleratorKey = obj.optStringOrNull("acceleratorKey"),
             acceleratorModifiers = acceleratorModifiers,
             keyboardType = obj.optStringOrNull("keyboardType"),
@@ -824,6 +839,29 @@ class TepStore {
                 imageName = run.optStringOrNull("imageName"),
             )
         }
+    }
+
+    private fun parseWindowTabs(obj: JSONObject?): TepWindowTabs? {
+        if (obj == null) return null
+        val tabsArray = obj.optJSONArray("tabs")
+        val tabs = if (tabsArray != null) {
+            List(tabsArray.length()) { index ->
+                val item = tabsArray.getJSONObject(index)
+                TepWindowTab(
+                    key = item.getString("key"),
+                    title = item.getString("title"),
+                    isClosable = item.optBoolean("isClosable", true),
+                )
+            }
+        } else {
+            emptyList()
+        }
+        return TepWindowTabs(
+            tabs = tabs,
+            selected = obj.optStringOrNull("selected"),
+            canAdd = obj.optBoolean("canAdd", false),
+            canMove = obj.optBoolean("canMove", false),
+        )
     }
 
     private fun parseColor(obj: JSONObject?): TepColor? {
