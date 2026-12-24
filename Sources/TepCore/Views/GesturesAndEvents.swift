@@ -12,15 +12,18 @@ public struct KeyPressEvent: Equatable, Hashable, Sendable {
     public let key: KeyEquivalent
     public let characters: String
     public let modifiers: EventModifiers
+    public let phase: Phases
 
     nonisolated public init(
         key: KeyEquivalent,
         characters: String? = nil,
-        modifiers: EventModifiers = []
+        modifiers: EventModifiers = [],
+        phase: Phases = .down
     ) {
         self.key = key
         self.characters = characters ?? String(key.character)
         self.modifiers = modifiers
+        self.phase = phase
     }
 }
 
