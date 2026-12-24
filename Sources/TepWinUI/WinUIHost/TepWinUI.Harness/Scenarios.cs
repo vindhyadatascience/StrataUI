@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -7,6 +8,7 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using TepWinUI.Host;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace TepWinUI.Harness;
 
@@ -106,6 +108,8 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_files_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_clipboard_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -145,6 +149,7 @@ public static class Scenarios
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
+        ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
         ["files"] = new Scenario("files", tepui_demo_create_winui_files_session, CheckFilesAsync),
     };
 
@@ -2333,6 +2338,44 @@ public static class Scenarios
             ctx.Expect(ctx.HasText("Other page") && !ctx.HasText("Own") && ctx.HasText("First"), "toolbar.page: the page's item should go with its page");
             await ctx.InvokeButtonAsync("First");
             await Task.Delay(300);
+        }
+    }
+
+    private static async Task CheckClipboardAsync(HarnessContext ctx)
+    {
+        var before = await ReadClipboardAsync();
+        try
+        {
+            // clipboard.copy: in the first window, whose session is older than its host's connection.
+            await ctx.InvokeButtonAsync("Copy");
+            await Task.Delay(200);
+            ctx.Expect(await ReadClipboardAsync() == "From the app", "clipboard.copy: other programs should see the app's copy");
+
+            // clipboard.paste: what another program copied, not the app's own older copy.
+            using (var other = Process.Start(new ProcessStartInfo("clip.exe") { RedirectStandardInput = true, UseShellExecute = false })!)
+            {
+                await other.StandardInput.WriteAsync("From elsewhere");
+                other.StandardInput.Close();
+                await other.WaitForExitAsync();
+            }
+            await ctx.InvokeButtonAsync("Paste from environment");
+            await ctx.ExpectSoonAsync("Environment: From elsewhere", "clipboard.paste: the environment's clipboard should paste it");
+            await ctx.InvokeButtonAsync("Paste from pasteboard");
+            await ctx.ExpectSoonAsync("Pasteboard: From elsewhere", "clipboard.paste: the pasteboard should paste it");
+        }
+        finally
+        {
+            // The machine's owner may be using it.
+            var package = new DataPackage();
+            package.SetText(before ?? "");
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+        }
+
+        static async Task<string?> ReadClipboardAsync()
+        {
+            var content = Clipboard.GetContent();
+            return content.Contains(StandardDataFormats.Text) ? await content.GetTextAsync() : null;
         }
     }
 

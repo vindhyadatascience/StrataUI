@@ -57,7 +57,6 @@ public final class TepWinUISessionRegistry {
 
     @MainActor
     private final class WinUIBridgedClipboard: TepClipboard {
-        private var cached: String?
         private weak var registry: TepWinUISessionRegistry?
 
         init(registry: TepWinUISessionRegistry) {
@@ -65,19 +64,25 @@ public final class TepWinUISessionRegistry {
         }
 
         func setString(_ value: String) {
-            cached = value
             InMemoryClipboard.shared.setString(value)
             registry?.enqueueClipboardCopy(value)
         }
 
         func getString() -> String? {
-            cached ?? InMemoryClipboard.shared.getString()
+            registry.map(\.clipboardText) ?? InMemoryClipboard.shared.getString()
         }
     }
 
     private var nextID: UInt64 = 1
     private var sessions: [UInt64: Session] = [:]
     var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
+    var systemClipboardText: @MainActor () -> String? = {
+        #if os(Windows)
+        WindowsClipboard.text()
+        #else
+        InMemoryClipboard.shared.getString()
+        #endif
+    }
     private var auxiliarySessionByWindowID: [String: UInt64] = [:]
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
     private var hostCommandsEnabled: Bool = false
@@ -96,6 +101,7 @@ public final class TepWinUISessionRegistry {
         UIPasteboard.general.onWriteString = { [weak self] text in
             if let text { self?.enqueueClipboardCopy(text) }
         }
+        UIPasteboard.general.onReadString = { [weak self] in self?.clipboardText }
         TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
             guard let self else { return false }
             if let existingSessionID = self.auxiliarySessionByWindowID[request.id],
@@ -156,6 +162,12 @@ public final class TepWinUISessionRegistry {
         ))
     }
 
+    /// What pasting gives: a copy that the host hasn't made yet, or else what is on the system's clipboard.
+    private var clipboardText: String? {
+        guard hostCommandsEnabled else { return InMemoryClipboard.shared.getString() }
+        return pendingWindowCommands.last { $0.action == "copyClipboard" }?.clipboardText ?? systemClipboardText()
+    }
+
     public func popWindowCommandJSON() -> String? {
         guard !pendingWindowCommands.isEmpty else { return nil }
         let cmd = pendingWindowCommands.removeFirst()
@@ -176,10 +188,10 @@ public final class TepWinUISessionRegistry {
                 self?.enqueueOpenURL(url)
                 return .handled
             }
-            env.clipboard = WinUIBridgedClipboard(registry: self)
         }
+        env.clipboard = WinUIBridgedClipboard(registry: self)
+        // The first window's session comes before its host asks for commands.
         if env.fileDialogHandler == nil {
-            // The first window's session comes before its host asks for commands.
             fileDialogs = WinUIFileDialogs { [weak self] request in
                 guard let self, self.hostCommandsEnabled else { return false }
                 self.pendingWindowCommands.append(AuxiliaryWindowCommand(action: "chooseFiles", sessionID: id, files: request))

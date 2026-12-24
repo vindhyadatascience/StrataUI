@@ -2777,6 +2777,32 @@ public func tepui_demo_create_winui_longtitle_session() -> UInt64 {
     } ?? 0
 }
 
+/// Copies to and pastes from the system's clipboard.
+public struct TepClipboardDemoView: View {
+    @Environment(\.clipboard) private var clipboard
+    @State private var pasted = "Nothing pasted"
+
+    public init() {}
+
+    public var body: some View {
+        VStack {
+            Button("Copy") { clipboard.setString("From the app") }
+            Button("Paste from environment") { pasted = "Environment: " + (clipboard.getString() ?? "nothing") }
+            Button("Paste from pasteboard") { pasted = "Pasteboard: " + (UIPasteboard.general.string ?? "nothing") }
+            Text(pasted)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_clipboard_session")
+public func tepui_demo_create_winui_clipboard_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepClipboardDemoView()
+        }
+    } ?? 0
+}
+
 /// Opens and saves text files with the system's dialogs.
 public struct TepFilesDemoView: View {
     private struct Note: FileDocument {

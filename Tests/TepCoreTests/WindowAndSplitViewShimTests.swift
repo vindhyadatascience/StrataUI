@@ -587,11 +587,16 @@ struct WindowAndSplitViewShimTests {
     func winUIVersionViewportAndHostCommands() throws {
         TepPlatformWindowManager.shared.reset()
         TepPlatformWindowBridge.shared.reset()
+        let systemClipboardText = TepWinUISessionRegistry.shared.systemClipboardText
         defer {
             TepPlatformWindowManager.shared.reset()
             TepPlatformWindowBridge.shared.reset()
             TepPlatformURLOpener.handler = nil
+            TepWinUISessionRegistry.shared.systemClipboardText = systemClipboardText
+            UIPasteboard.general.onReadString = nil
         }
+        var systemText: String?
+        TepWinUISessionRegistry.shared.systemClipboardText = { systemText }
 
         struct ResponsiveView: View {
             @Environment(\.horizontalSizeClass) var hClass
@@ -640,8 +645,13 @@ struct WindowAndSplitViewShimTests {
         NSPasteboard.general.clearContents()
         #expect(NSPasteboard.general.setString("from-appkit", forType: .string))
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("from-appkit") == true)
-        #expect(NSPasteboard.general.string(forType: .string) == "from-appkit")
         #endif
+        // What another program copied since is what pasting gives, unless a copy is still on its way.
+        systemText = "from-elsewhere"
+        #expect(UIPasteboard.general.string == "from-elsewhere")
+        UIPasteboard.general.string = "newest"
+        #expect(UIPasteboard.general.string == "newest")
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("newest") == true)
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON() == nil)
     }
 
@@ -651,6 +661,7 @@ struct WindowAndSplitViewShimTests {
             TepPlatformWindowManager.shared.reset()
             TepPlatformWindowBridge.shared.reset()
             TepPlatformURLOpener.handler = nil
+            UIPasteboard.general.onReadString = nil
         }
         final class Asker { var dialogs: (any FileDialogHandler)? }
         struct AskingView: View {
