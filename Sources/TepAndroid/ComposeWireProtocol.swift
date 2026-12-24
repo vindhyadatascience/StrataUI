@@ -145,6 +145,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let textFieldStyle: String?
     public let listStyle: String?
     public let tabViewStyle: String?
+    public let pageDots: String?
     public let gestureKind: String?
     public let nativeViewType: String?
     public let nativeViewData: [String: String]?
@@ -397,6 +398,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.textFieldStyle = p.textFieldStyleName
         self.listStyle = p.listStyleName
         self.tabViewStyle = p.tabViewStyleName
+        self.pageDots = p.pageDots
         self.gestureKind = p.gestureKind
         self.nativeViewType = p.nativeViewType
         self.nativeViewData = p.nativeViewData

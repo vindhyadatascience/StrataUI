@@ -474,7 +474,8 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
     ) {
         var entries = _extractEntries(from: content)
         for index in entries.indices { entries[index].position = index }
-        let usesTabbedSelection = selection != nil || entries.contains(where: \.hasTabItem)
+        let isPages = (modifiers.tabViewStyleName.flatMap { $0 == "automatic" ? nil : $0 } ?? environment.defaultTabViewStyle) == "page"
+        let usesTabbedSelection = selection != nil || isPages || entries.contains(where: \.hasTabItem)
 
         guard usesTabbedSelection, !entries.isEmpty else {
             node.presentedChildren = nil
@@ -514,6 +515,11 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         let customization = environment.tabViewCustomization?.wrappedValue
         let shown = entries.filter { $0.traits.isVisible(in: isTabBar ? .tabBar : .sidebar, customization: customization) }
         if !shown.isEmpty { entries = shown }
+        if isPages {
+            // A single page has no dot unless the app says so.
+            if props.pageDots != "always", entries.count < 2 { props.pageDots = "never" }
+            if props.pageDots != "never" { props.pageDots = environment.pageDotsHaveBackground ? "background" : "always" }
+        }
 
         // Unmanaged tab index storage when `selection:` is nil
         let internalIndexBacking: StateBacking<Int>

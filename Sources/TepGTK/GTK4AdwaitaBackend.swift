@@ -6796,6 +6796,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .textEditor:
             let tv = textEditorViews[handle] ?? tepui_text_editor_get_view(ptr) ?? ptr
             textEditorViews[handle] = tv
+            tepui_text_editor_set_frame(ptr, props.textFieldStyleName == "plain" ? 0 : 1)
             let desired = props.text ?? ""
             let current: String = {
                 guard let dup = tepui_text_view_dup_text(tv) else { return "" }

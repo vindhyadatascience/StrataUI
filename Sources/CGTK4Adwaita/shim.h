@@ -6963,6 +6963,10 @@ static inline void tepui_swipe_actions_configure(
 }
 
 // 7. TextEditor -> Framed GtkScrolledWindow + word-wrapping padded GtkTextView
+static inline void tepui_text_editor_set_frame(GtkWidget *w, int has_frame) {
+    if (w && GTK_IS_SCROLLED_WINDOW(w)) gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(w), has_frame != 0);
+}
+
 static inline GtkWidget *tepui_text_editor_new(void) {
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(sw), TRUE);

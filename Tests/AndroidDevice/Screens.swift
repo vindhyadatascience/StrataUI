@@ -30,6 +30,7 @@ struct Screens: View {
         case "tips": TipsScreen()
         case "map": MapScreen()
         case "chat": ChatScreen()
+        case "control-styles": ControlStylesScreen()
         case "columns": ColumnsScreen()
         case "menus": AppSceneView(GardenApp())
         case "paths": PathsScreen()
@@ -890,6 +891,26 @@ private struct EffectsScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { Color.white.ignoresSafeArea().accessibilityElement().accessibilityLabel("everywhere") }
+    }
+}
+
+private struct ControlStylesScreen: View {
+    @State private var log = "nothing"
+    @State private var note = "a plain note"
+    var body: some View {
+        VStack {
+            Text("did \(log)")
+            ControlGroup("Edit") {
+                Button("Cut") { log = "cut" }
+                Button("Copy") { log = "copy" }
+            }
+            .controlGroupStyle(.menu)
+            TextEditor(text: $note).textEditorStyle(.plain).frame(height: 90)
+            TabView { Text("first card"); Text("second card") }
+                .tabViewStyle(.page(indexDisplayMode: .never)).frame(height: 120)
+            ArrangementView { Text("primary") } secondary: { Text("secondary") }
+                .arrangementViewStyle(.split.axes(.horizontal)).frame(height: 60)
+        }
     }
 }
 

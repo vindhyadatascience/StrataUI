@@ -286,7 +286,10 @@ public extension View {
     }
 
     func tabViewStyle<S: TabViewStyle>(_ style: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.tabViewStyleName = style.tabViewStyleName }
+        ModifierView(content: self) {
+            $0.tabViewStyleName = style.tabViewStyleName
+            $0.pageDots = (style as? PageTabViewStyle)?.indexDisplayMode.rawValue
+        }
     }
 
     /// Sets the default `TabViewStyle` used by descendant `TabView`s whose style is `.automatic`.

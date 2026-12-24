@@ -2408,6 +2408,26 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun pagesShowTheirDotsUnlessTheAppHidesThem() {
+        fun tabs(dots: String) =
+            """{ "kind": "tabView", "tabViewStyle": "page", "options": ["", ""], "selectedIndex": 0, "pageDots": "$dots" }"""
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "One" } }""",
+            """{ "op": "create", "handle": 2, "widget": ${tabs("never")} }""",
+            """{ "op": "setChildren", "handle": 2, "children": [1] }""",
+            """{ "op": "setRoot", "handle": 2 }""",
+        )
+        composeRule.onNodeWithText("One").assertExists()
+        composeRule.onNodeWithContentDescription("Page 2").assertDoesNotExist()
+        for (dots in listOf("always", "background")) {
+            composeRule.runOnIdle {
+                store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 2, "widget": ${tabs(dots)} } ] }""")
+            }
+            composeRule.onNodeWithContentDescription("Page 2").assertExists()
+        }
+    }
+
+    @Test
     fun screenReadersGetTheActions() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Row", "accessibilityActions": ["named:Delete", "default", "adjustable", "escape", "scroll"] } }""",

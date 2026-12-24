@@ -593,6 +593,19 @@ def screens():
     shell(f"input swipe 900 {y} 150 {y} 200")
     expect("pages of a TabView can be swiped", "page 1")
 
+    show("control-styles", "did nothing")
+    tap("Edit")
+    tap("Copy")
+    expect("a control group can be a menu", "did copy")
+    expect("a plain text editor shows its text", "a plain note")
+    check("pages without dots have none", find("Page 2", seconds=2) is None, "a dot")
+    left, top, right, bottom = bounds(find("first card"))
+    y = (top + bottom) // 2
+    shell(f"input swipe 900 {y} 150 {y} 200")
+    expect("pages without a selection can be swiped", "second card")
+    first, second = bounds(find("primary")), bounds(find("secondary"))
+    check("an arrangement puts its views next to each other", first[2] <= second[0] and first[1] == second[1], f"{first} {second}")
+
     show("styles", "opened nothing")
     expect("Markdown in a Text is shown", r"Hi \*Ann\*, read this now")
     tap("the whole text is a link")

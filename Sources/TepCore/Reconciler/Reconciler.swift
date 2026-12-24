@@ -800,6 +800,10 @@ public final class Reconciler {
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadTextSelection = node.lastDescriptor?.properties.textSelection != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
+        // As when an `AnyLayout` turns a row into a column. The views inside stay.
+        let changesKind = node.lastDescriptor.map { $0.kind != descriptor.kind } ?? false
+        if changesKind { releaseWidget(of: node) }
+        defer { if changesKind { propagateChildAttachmentUpward(from: node) } }
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
             handle = existingHandle
@@ -1139,6 +1143,7 @@ public struct ModifierContext {
         public var listStyleName: String?
         var alternatesRows: Bool?
         public var tabViewStyleName: String?
+        public var pageDots: String?
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?
@@ -1284,6 +1289,7 @@ public struct ModifierContext {
             if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
             if let listStyleName { properties.listStyleName = listStyleName }
             if let alternatesRows { properties.alternatesRows = alternatesRows }
+            if let pageDots { properties.pageDots = pageDots }
             if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
             if let searchText { properties.searchText = searchText }
             if let searchPrompt { properties.searchPrompt = searchPrompt }

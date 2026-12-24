@@ -334,6 +334,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var pickerStyleName: String?
         public var listStyleName: String?
         public var tabViewStyleName: String?
+        /// Whether a dot for each page shows, where `tabViewStyleName` is "page": "never", "always" or
+        /// "background", on a background of their own.
+        public var pageDots: String?
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?

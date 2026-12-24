@@ -1199,13 +1199,24 @@ internal fun TepRenderNode(
             val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
             val tabMod = Modifier.tepMultilineTabTraversal(enabled = true)
             var tfv by rememberSyncedTextFieldValue(handle, node.text.orEmpty(), node.textSelection)
-            OutlinedTextField(
+            val onChange: (TextFieldValue) -> Unit = { next ->
+                val last = tfv
+                tfv = next
+                bridge.tellTextChanges(handle, node, last, next)
+            }
+            if (node.textFieldStyle == "plain") BasicTextField(
                 value = tfv,
-                onValueChange = { next ->
-                    val last = tfv
-                    tfv = next
-                    bridge.tellTextChanges(handle, node, last, next)
-                },
+                onValueChange = onChange,
+                enabled = !node.isDisabled,
+                minLines = 3,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = node.foregroundColor?.resolve(colorScheme) ?: colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(node.tintColor?.resolve(colorScheme) ?: colorScheme.primary),
+                modifier = baseModifier.fillMaxWidth().then(focusMod).then(tabMod),
+            ) else OutlinedTextField(
+                value = tfv,
+                onValueChange = onChange,
                 enabled = !node.isDisabled,
                 minLines = 3,
                 modifier = baseModifier.fillMaxWidth().then(focusMod).then(tabMod),
@@ -2753,7 +2764,12 @@ internal fun TepRenderNode(
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
-                        Row {
+                        val behindDots = if (node.pageDots == "background") {
+                            Modifier.padding(4.dp).background(colorScheme.surfaceContainerHighest, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                        if (node.pageDots != "never") Row(behindDots) {
                             node.options.forEachIndexed { idx, tabTitle ->
                                 Box(
                                     modifier = Modifier
