@@ -5925,6 +5925,44 @@ struct GTK4LiveBackendTests {
         #expect(backdrops?["background"] == backdrops?["text"] && backdrops?["overlay"] == backdrops?["text"])
     }
 
+    /// The colors are the ones that Apple's SwiftUI draws at these places.
+    @Test("Gradients fill and outline shapes, and shapes may leave their frame")
+    func shapePaints() throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1), colors = [red, blue]
+        /// Red, blue and opacity at places of a view of 100 x 60.
+        func look(_ view: some View, _ places: (Int, Int)...) throws -> [[Int]] {
+            let image = try #require(ImageRenderer(content: view.frame(width: 100, height: 60)).cgImage)
+            #expect(image.width == 100 && image.height == 60)
+            return places.map { place in
+                let at = (place.1 * image.width + place.0) * 4
+                return [Int(image.rgbaData[at]), Int(image.rgbaData[at + 2]), Int(image.rgbaData[at + 3])]
+            }
+        }
+        func isNear(_ a: [[Int]], _ b: [[Int]]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { zip($0, $1).allSatisfy { abs($0 - $1) <= 6 } } }
+        func check() throws {
+            let half = try look(AngularGradient(colors: colors, center: .center, startAngle: .zero, endAngle: .degrees(180)), (90, 32), (50, 55), (10, 28), (46, 5), (54, 5))
+            #expect(isNear(half, [[253, 2, 255], [128, 128, 255], [0, 255, 255], [0, 255, 255], [255, 0, 255]]), "\(half)")
+            let ellipse = try look(EllipticalGradient(colors: colors), (50, 30), (75, 30), (50, 45), (99, 59))
+            #expect(isNear(ellipse, [[253, 2, 255], [128, 128, 255], [128, 128, 255], [0, 255, 255]]), "\(ellipse)")
+            let across = LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+            let line = try look(Rectangle().stroke(across, lineWidth: 10), (2, 30), (50, 3), (97, 30), (50, 30))
+            #expect(isNear(line, [[250, 5, 255], [127, 128, 255], [6, 249, 255], [0, 0, 0]]), "\(line)")
+            let ring = try look(Circle().stroke(AngularGradient(colors: colors, center: .center), lineWidth: 10), (75, 32), (50, 55), (75, 27), (50, 30))
+            #expect(isNear([ring[0], ring[1], ring[2]], [[251, 4, 255], [191, 64, 255], [5, 250, 255]]) && ring[3][2] == 0, "\(ring)")
+            let hole = Path { $0.addRect(CGRect(x: 0, y: 0, width: 100, height: 60)); $0.addRect(CGRect(x: 40, y: 20, width: 20, height: 20)) }
+            #expect(try look(hole.fill(red, style: FillStyle(eoFill: true)), (10, 10), (50, 30)) == [[255, 0, 255], [0, 0, 0]])
+            #expect(try look(Rectangle().inset(by: 10).fill(red), (5, 30), (12, 30)) == [[0, 0, 0], [255, 0, 255]])
+            let moved = HStack(spacing: 0) { Rectangle().offset(x: 20).fill(red).frame(width: 40); Color.clear }
+            let places = try look(moved, (10, 30), (30, 30), (55, 30), (65, 30))
+            #expect(places == [[0, 0, 0], [255, 0, 255], [255, 0, 255], [0, 0, 0]], "\(places)")
+            let inner = ConcentricRectangle().fill(red).containerShape(RoundedRectangle(cornerRadius: 30))
+            #expect(try look(inner, (5, 5), (12, 12)) == [[0, 0, 0], [255, 0, 255]])
+        }
+        try check()
+    }
+
     @Test("ImageRenderer draws the view, at its size and scale")
     func drawsOffScreen() async throws {
         let backend = GTK4AdwaitaBackend()

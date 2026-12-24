@@ -134,6 +134,8 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
     public let gradientStops: [GradientStop]?
     public let gradientStart: UnitPoint?
     public let gradientEnd: UnitPoint?
+    var paint: _ShapePaint?
+    var strokePaint: _ShapePaint?
     var dash: [Double] = []
     var ends: StrokeEnds?
 
@@ -166,6 +168,8 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             gradientStart: linear?.startPoint,
             gradientEnd: linear?.endPoint
         )
+        if linear == nil { view.paint = (content as? any _PaintingStyle)?.paint }
+        view.strokePaint = strokePaint
         view.dash = dash
         view.ends = ends
         return view
@@ -177,11 +181,13 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        if shape.isDrawn(in: modifiers.frame) || !dash.isEmpty {
+        let fillPaint = paint ?? gradientStops.map {
+            _ShapePaint(kind: .linear, stops: $0, start: gradientStart ?? .top, end: gradientEnd ?? .bottom)
+        }
+        if !(shape is Path), shape.isDrawn(in: modifiers.frame) || paint != nil || strokePaint != nil || !dash.isEmpty {
             _ShapeDrawing(
-                path: { shape.path(in: $0) }, fill: fillColor, stops: gradientStops ?? [],
-                start: gradientStart ?? .top, end: gradientEnd ?? .bottom,
-                stroke: strokeColor, lineWidth: lineWidth, dash: dash, ends: ends
+                path: { shape.outline(in: $0, environment) }, fill: fillColor, paint: fillPaint,
+                stroke: strokeColor, strokePaint: strokePaint, lineWidth: lineWidth, dash: dash, ends: ends
             )
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -191,10 +197,14 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         props.cornerRadius = shape.shapeCornerRadius
         if let path = shape as? Path {
             var commands: [CanvasDrawCommand] = []
-            if let fillColor {
-                commands.append(.fill(path: path.elements, color: fillColor))
+            let box = path.boundingRect
+            if fillColor != nil || fillPaint != nil {
+                commands += CanvasDrawCommand.painting(path.elements, with: fillPaint?.placed(in: box) ?? .color(fillColor ?? .primary))
             }
-            commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: lineWidth, dash: dash, ends: ends))
+            commands += CanvasDrawCommand.painting(
+                path.elements, with: strokePaint?.placed(in: box) ?? .color(strokeColor),
+                stroke: CanvasStroke(lineWidth: lineWidth, dash: dash, ends: ends)
+            )
             props.canvasCommands = commands
             modifiers.applying(to: &props, environment: environment)
             _ = reconciler.upsertWidget(
@@ -222,24 +232,20 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
 }
 
 public extension Shape {
-    nonisolated func inset(by amount: CGFloat) -> Self {
-        _ = amount
-        return self
-    }
-
     /// The outline alone, in the primary color.
     func stroke(lineWidth: CGFloat = 1) -> StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
 
     func stroke(style: StrokeStyle) -> StrokedShapeView<Self> { stroke(Color.primary, style: style) }
 
     func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1) -> StrokedShapeView<Self> {
-        StrokedShapeView(shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(lineWidth))
+        stroke(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
     func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle) -> StrokedShapeView<Self> {
         var view = StrokedShapeView(
             shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(style.lineWidth)
         )
+        view.strokePaint = (content as? any _PaintingStyle)?.paint
         view.dash = style.dash
         view.ends = StrokeEnds(style)
         return view
@@ -247,7 +253,7 @@ public extension Shape {
 
     func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> {
         _ = antialiased
-        return StrokedShapeView(shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(lineWidth))
+        return stroke(content, lineWidth: lineWidth)
     }
 
     func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> {

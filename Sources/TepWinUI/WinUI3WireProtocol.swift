@@ -477,6 +477,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         switch command {
         case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): [color]
         case .fillLinearGradient(_, let stops, _, _), .fillRadialGradient(_, let stops, _, _, _): stops.map(\.color)
+        case .paint(_, let paint, _, _): paint.stops.map(\.color)
         default: []
         }
     }

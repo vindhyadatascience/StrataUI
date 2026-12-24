@@ -7441,20 +7441,25 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 traceCairoPath(elements, cr: cr)
                 let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
                 tepui_cairo_set_rgba(cr, r, g, b, a)
-                tepui_cairo_set_line_width(cr, lineWidth)
-                tepui_cairo_set_line_ends(
-                    cr, ends?.cap == .round ? 1 : ends?.cap == .square ? 2 : 0, ends?.join == .round ? 1 : ends?.join == .bevel ? 2 : 0,
-                    ends?.miterLimit ?? 10)
-                if dash.isEmpty {
-                    tepui_cairo_set_dash(cr, nil, 0, 0)
+                strokeCairoPath(CanvasStroke(lineWidth: lineWidth, dash: dash, ends: ends), cr: cr)
+            case .paint(let elements, let paint, let stroke, let eoFill):
+                traceCairoPath(elements, cr: cr)
+                let colors = paint.stops.map { resolvedCanvasRGBA($0.color, widget: widgetPtr) }
+                if paint.kind == .color, case let (r, g, b, a)? = colors.first {
+                    tepui_cairo_set_rgba(cr, r, g, b, a)
                 } else {
-                    dash.withUnsafeBufferPointer { dBuf in
-                        tepui_cairo_set_dash(cr, dBuf.baseAddress, Int32(dBuf.count), ends?.dashPhase ?? 0)
-                    }
+                    let kind: Int32 = paint.kind == .linear ? 1 : paint.kind == .radial ? 2 : 3
+                    tepui_cairo_set_gradient(
+                        cr, kind, paint.start.x, paint.start.y, paint.end.x, paint.end.y, paint.radius, paint.yScale, paint.angle,
+                        paint.stops.map(\.location), colors.map(\.0), colors.map(\.1), colors.map(\.2), colors.map(\.3), Int32(colors.count)
+                    )
                 }
-                tepui_cairo_stroke(cr)
-                if !dash.isEmpty {
-                    tepui_cairo_set_dash(cr, nil, 0, 0)
+                if let stroke {
+                    strokeCairoPath(stroke, cr: cr)
+                } else {
+                    tepui_cairo_set_even_odd(cr, eoFill == true ? 1 : 0)
+                    tepui_cairo_fill(cr)
+                    tepui_cairo_set_even_odd(cr, 0)
                 }
             case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold):
                 let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
@@ -7540,6 +7545,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
         }
+    }
+
+    private func strokeCairoPath(_ stroke: CanvasStroke, cr: OpaquePointer) {
+        let ends = stroke.ends
+        tepui_cairo_set_line_width(cr, stroke.lineWidth)
+        tepui_cairo_set_line_ends(
+            cr, ends?.cap == .round ? 1 : ends?.cap == .square ? 2 : 0, ends?.join == .round ? 1 : ends?.join == .bevel ? 2 : 0,
+            ends?.miterLimit ?? 10)
+        tepui_cairo_set_dash(cr, stroke.dash, Int32(stroke.dash.count), stroke.dash.isEmpty ? 0 : ends?.dashPhase ?? 0)
+        tepui_cairo_stroke(cr)
+        tepui_cairo_set_dash(cr, nil, 0, 0)
     }
 
     private func traceCairoPath(_ elements: [Path.Element], cr: OpaquePointer) {

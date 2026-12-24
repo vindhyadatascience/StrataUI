@@ -554,6 +554,8 @@ public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case drawImage(name: String, at: LayoutPoint, size: LayoutSize? = nil, anchor: LayoutPoint? = nil)
     case fillLinearGradient(path: [Path.Element], stops: [GradientStop], start: LayoutPoint, end: LayoutPoint)
     case fillRadialGradient(path: [Path.Element], stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
+    /// Fills the path, or with a stroke draws its outline. Made by `painting`.
+    case paint(path: [Path.Element], paint: CanvasPaint, stroke: CanvasStroke?, eoFill: Bool? = nil)
 }
 
 public struct FillStyle: Equatable, Hashable, Sendable {
@@ -702,15 +704,26 @@ public struct GraphicsContext: Sendable {
             case color(ColorValue)
             case linearGradient(stops: [GradientStop], start: LayoutPoint, end: LayoutPoint)
             case radialGradient(stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
+            case paint(CanvasPaint)
         }
 
         public let kind: Kind
+
+        nonisolated var paint: CanvasPaint {
+            switch kind {
+            case .color(let color): .color(color)
+            case .linearGradient(let stops, let start, let end): .linear(stops, from: start, to: end)
+            case .radialGradient(let stops, let center, let from, let to): .radial(stops, center: center, from: from, to: to)
+            case .paint(let paint): paint
+            }
+        }
 
         public var color: ColorValue {
             switch kind {
             case .color(let c): return c
             case .linearGradient(let stops, _, _): return stops.first?.color ?? .primary
             case .radialGradient(let stops, _, _, _): return stops.first?.color ?? .primary
+            case .paint(let paint): return paint.color(at: 0)
             }
         }
 
@@ -736,6 +749,14 @@ public struct GraphicsContext: Sendable {
                 start: LayoutPoint(x: Double(startPoint.x), y: Double(startPoint.y)),
                 end: LayoutPoint(x: Double(endPoint.x), y: Double(endPoint.y))
             ))
+        }
+
+        nonisolated public static var foreground: Shading { Shading(color: .primary) }
+
+        nonisolated public static func conicGradient(_ gradient: Gradient, center: CGPoint, angle: Angle = .zero) -> Shading {
+            Shading(kind: .paint(.angular(
+                gradient.stops, center: LayoutPoint(x: Double(center.x), y: Double(center.y)), from: angle, to: angle + .degrees(360)
+            )))
         }
 
         nonisolated public static func radialGradient(
@@ -802,25 +823,8 @@ public struct GraphicsContext: Sendable {
     nonisolated public init() {}
 
     public func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
-        _ = style
-        switch shading.kind {
-        case .color(var color):
-            color.opacity *= opacity
-            _storage.draw(.fill(path: path.elements, color: color), in: _state)
-        case .linearGradient(let stops, let start, let end):
-            let scaled = stops.map { s -> GradientStop in
-                var c = s.color
-                c.opacity *= opacity
-                return GradientStop(color: c, location: s.location)
-            }
-            _storage.draw(.fillLinearGradient(path: path.elements, stops: scaled, start: start, end: end), in: _state)
-        case .radialGradient(let stops, let center, let sr, let er):
-            let scaled = stops.map { s -> GradientStop in
-                var c = s.color
-                c.opacity *= opacity
-                return GradientStop(color: c, location: s.location)
-            }
-            _storage.draw(.fillRadialGradient(path: path.elements, stops: scaled, center: center, startRadius: sr, endRadius: er), in: _state)
+        for command in CanvasDrawCommand.painting(path.elements, with: shading.paint.opacity(opacity), eoFill: style.isEOFilled) {
+            _storage.draw(command, in: _state)
         }
     }
 
@@ -829,15 +833,10 @@ public struct GraphicsContext: Sendable {
     }
 
     public func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
-        var color = shading.color
-        color.opacity *= opacity
-        _storage.draw(.stroke(
-            path: path.elements,
-            color: color,
-            lineWidth: style.lineWidth,
-            dash: style.dash,
-            ends: StrokeEnds(style)
-        ), in: _state)
+        let stroke = CanvasStroke(lineWidth: style.lineWidth, dash: style.dash, ends: StrokeEnds(style))
+        for command in CanvasDrawCommand.painting(path.elements, with: shading.paint.opacity(opacity), stroke: stroke) {
+            _storage.draw(command, in: _state)
+        }
     }
 
     public func resolve(_ image: Image) -> ResolvedImage {

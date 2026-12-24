@@ -5229,6 +5229,66 @@ static inline void tepui_cairo_fill_radial_grad(
     cairo_pattern_destroy(pat);
 }
 
+static inline void tepui_gradient_color(
+    cairo_t *cr, double at, const double *offsets, const double *r, const double *g, const double *b, const double *a, int count
+) {
+    int i = 0;
+    while (i < count - 1 && at > offsets[i + 1]) i++;
+    if (i >= count - 1 || at <= offsets[0]) {
+        int only = at <= offsets[0] ? 0 : count - 1;
+        cairo_set_source_rgba(cr, r[only], g[only], b[only], a[only]);
+        return;
+    }
+    double span = offsets[i + 1] - offsets[i], t = span > 0 ? (at - offsets[i]) / span : 1;
+    cairo_set_source_rgba(cr, r[i] + (r[i + 1] - r[i]) * t, g[i] + (g[i + 1] - g[i]) * t, b[i] + (b[i + 1] - b[i]) * t, a[i] + (a[i + 1] - a[i]) * t);
+}
+
+/// Makes a gradient what the next fill or stroke draws with. Keeps the path. Kinds: 1 linear from
+/// (x0, y0) to (x1, y1), 2 radial around (x0, y0), 3 angular around it from `angle`.
+static inline void tepui_cairo_set_gradient(
+    cairo_t *cr, int kind, double x0, double y0, double x1, double y1, double radius, double y_scale, double angle,
+    const double *offsets, const double *r, const double *g, const double *b, const double *a, int count
+) {
+    if (!cr || count <= 0) return;
+    if (kind == 3) {
+        // Cairo has no angular gradients: one wedge for each degree, as a picture to draw with.
+        cairo_path_t *path = cairo_copy_path(cr);
+        double left, top, right, bottom;
+        cairo_clip_extents(cr, &left, &top, &right, &bottom);
+        double reach = fabs(left) + fabs(top) + fabs(right) + fabs(bottom) + fabs(x0) + fabs(y0) + 1;
+        cairo_push_group(cr);
+        cairo_set_antialias(cr, CAIRO_ANTIALIAS_NONE);
+        for (int i = 0; i < 360; i++) {
+            double from = angle + i * G_PI / 180, to = angle + (i + 1) * G_PI / 180;
+            tepui_gradient_color(cr, (i + 0.5) / 360, offsets, r, g, b, a, count);
+            cairo_new_path(cr);
+            cairo_move_to(cr, x0, y0);
+            cairo_line_to(cr, x0 + cos(from) * reach, y0 + sin(from) * reach);
+            cairo_line_to(cr, x0 + cos(to) * reach, y0 + sin(to) * reach);
+            cairo_close_path(cr);
+            cairo_fill(cr);
+        }
+        cairo_pop_group_to_source(cr);
+        cairo_new_path(cr);
+        cairo_append_path(cr, path);
+        cairo_path_destroy(path);
+        return;
+    }
+    cairo_pattern_t *pat = kind == 1 ? cairo_pattern_create_linear(x0, y0, x1, y1) : cairo_pattern_create_radial(x0, y0, 0, x0, y0, radius);
+    if (kind == 2 && y_scale > 0 && y_scale != 1) {
+        cairo_matrix_t matrix;
+        cairo_matrix_init(&matrix, 1, 0, 0, 1 / y_scale, 0, y0 - y0 / y_scale);
+        cairo_pattern_set_matrix(pat, &matrix);
+    }
+    for (int i = 0; i < count; i++) cairo_pattern_add_color_stop_rgba(pat, offsets[i], r[i], g[i], b[i], a[i]);
+    cairo_set_source(cr, pat);
+    cairo_pattern_destroy(pat);
+}
+
+static inline void tepui_cairo_set_even_odd(cairo_t *cr, int even_odd) {
+    if (cr) cairo_set_fill_rule(cr, even_odd ? CAIRO_FILL_RULE_EVEN_ODD : CAIRO_FILL_RULE_WINDING);
+}
+
 static inline cairo_surface_t *tepui_cairo_surface_from_pixbuf(GdkPixbuf *pixbuf) {
     if (!pixbuf) return NULL;
     int width = gdk_pixbuf_get_width(pixbuf);
@@ -7355,8 +7415,8 @@ static inline void tepui_clip_box_set_ignores_child_min(GtkWidget *w, gboolean i
     if (ignore) {
         // GTK4 delegates measure/allocate to GtkBoxLayout when a layout manager is present;
         // clearing it lets TepuiClipBox's measure/size_allocate enforce zero child-minimum propagation.
+        // What is larger than its place shows outside of it, as in SwiftUI.
         gtk_widget_set_layout_manager(w, NULL);
-        gtk_widget_set_overflow(w, GTK_OVERFLOW_HIDDEN);
     } else {
         gtk_widget_set_layout_manager(w, gtk_box_layout_new(GTK_ORIENTATION_VERTICAL));
         gtk_widget_set_overflow(w, GTK_OVERFLOW_VISIBLE);

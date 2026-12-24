@@ -864,6 +864,18 @@ private struct DrawingScreen: View {
                 red.clipShape(Triangle()).swatch("cut")
             }
             HStack {
+                Rectangle().stroke(LinearGradient(colors: [red, blue], startPoint: .leading, endPoint: .trailing), lineWidth: 8).swatch("lineRing")
+                Rectangle().stroke(AngularGradient(colors: [red, blue], center: .center), lineWidth: 8).swatch("sweepRing")
+                EllipticalGradient(colors: [red, blue]).swatch("elliptical")
+                AngularGradient(colors: [red, blue], center: .center, startAngle: .zero, endAngle: .degrees(180)).swatch("halfSweep")
+            }
+            HStack {
+                Rectangle().inset(by: 10).fill(red).swatch("inset")
+                Path { $0.addRect(CGRect(x: 0, y: 0, width: 60, height: 40)); $0.addRect(CGRect(x: 20, y: 10, width: 20, height: 20)) }
+                    .fill(red, style: FillStyle(eoFill: true)).swatch("hole")
+                Rectangle().size(width: 20, height: 40).offset(x: 60).fill(blue).swatch("beside")
+            }
+            HStack {
                 red.mask(alignment: .leading) { Rectangle().frame(width: 30, height: 40) }.swatch("mask")
                 red.colorInvert().swatch("inverted")
                 ZStack { Color(red: 0, green: 1, blue: 1); Color(red: 1, green: 0, blue: 1).blendMode(.multiply) }.swatch("blended")

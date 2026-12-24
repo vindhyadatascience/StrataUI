@@ -190,37 +190,25 @@ public protocol InsettableShape: Shape {
 }
 
 extension Rectangle: InsettableShape {
-    nonisolated public func inset(by amount: CGFloat) -> Rectangle {
-        _ = amount
-        return self
-    }
+    nonisolated public func inset(by amount: CGFloat) -> _InsetShape<Rectangle> { _InsetShape(shape: self, amount: amount) }
 }
 
 extension RoundedRectangle: InsettableShape {
-    nonisolated public func inset(by amount: CGFloat) -> RoundedRectangle {
-        RoundedRectangle(cornerRadius: max(0, CGFloat(cornerRadius) - amount))
+    nonisolated public func inset(by amount: CGFloat) -> _InsetShape<RoundedRectangle> {
+        _InsetShape(shape: withRadius(insetBy: amount), amount: amount)
     }
 }
 
 extension Circle: InsettableShape {
-    nonisolated public func inset(by amount: CGFloat) -> Circle {
-        _ = amount
-        return self
-    }
+    nonisolated public func inset(by amount: CGFloat) -> _InsetShape<Circle> { _InsetShape(shape: self, amount: amount) }
 }
 
 extension Capsule: InsettableShape {
-    nonisolated public func inset(by amount: CGFloat) -> Capsule {
-        _ = amount
-        return self
-    }
+    nonisolated public func inset(by amount: CGFloat) -> _InsetShape<Capsule> { _InsetShape(shape: self, amount: amount) }
 }
 
 extension Ellipse: InsettableShape {
-    nonisolated public func inset(by amount: CGFloat) -> Ellipse {
-        _ = amount
-        return self
-    }
+    nonisolated public func inset(by amount: CGFloat) -> _InsetShape<Ellipse> { _InsetShape(shape: self, amount: amount) }
 }
 
 extension ContainerRelativeShape: InsettableShape {
@@ -1353,7 +1341,7 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         if shape.isDrawn(in: modifiers.frame) {
-            _ShapeDrawing(path: { shape.path(in: $0) }, fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
+            _ShapeDrawing(path: { shape.outline(in: $0, environment) }, fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
                 .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
@@ -3033,8 +3021,8 @@ public struct UnevenRoundedRectangle: Shape, InsettableShape, _BuiltinView, Equa
         self.style = style
     }
 
-    nonisolated public func inset(by amount: CGFloat) -> UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
+    nonisolated public func inset(by amount: CGFloat) -> _InsetShape<UnevenRoundedRectangle> {
+        _InsetShape(shape: UnevenRoundedRectangle(
             cornerRadii: RectangleCornerRadii(
                 topLeading: max(0, cornerRadii.topLeading - amount),
                 bottomLeading: max(0, cornerRadii.bottomLeading - amount),
@@ -3042,7 +3030,7 @@ public struct UnevenRoundedRectangle: Shape, InsettableShape, _BuiltinView, Equa
                 topTrailing: max(0, cornerRadii.topTrailing - amount)
             ),
             style: style
-        )
+        ), amount: amount)
     }
 
     nonisolated public func path(in rect: CGRect) -> Path {
@@ -3152,62 +3140,7 @@ public struct AngularGradient: _BuiltinView, ShapeStyle, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let w = modifiers.frame?.width ?? modifiers.frame?.idealWidth ?? 200
-        let h = modifiers.frame?.height ?? modifiers.frame?.idealHeight ?? 200
-        let cx = w * center.x
-        let cy = h * center.y
-        let radius = hypot(max(cx, w - cx), max(cy, h - cy)) + 2.0
-        let stops = gradient.stops.isEmpty
-            ? [GradientStop(color: ColorValue.primary, location: 0), GradientStop(color: ColorValue.primary, location: 1)]
-            : gradient.stops
-        let slices = 48
-        let startRad = startAngle.radians
-        let sweepRad = endAngle.radians - startAngle.radians
-        var cmds: [CanvasDrawCommand] = []
-        cmds.reserveCapacity(slices)
-        for i in 0..<slices {
-            let t0 = Double(i) / Double(slices)
-            let t1 = Double(i + 1) / Double(slices)
-            let mid = (t0 + t1) * 0.5
-            let color = Self.interpolateColor(stops: stops, at: mid)
-            let a0 = startRad + sweepRad * t0
-            let a1 = startRad + sweepRad * t1 + 0.01
-            var path = Path()
-            path.move(to: LayoutPoint(x: cx, y: cy))
-            path.addLine(to: LayoutPoint(x: cx + cos(a0) * radius, y: cy + sin(a0) * radius))
-            path.addLine(to: LayoutPoint(x: cx + cos(a1) * radius, y: cy + sin(a1) * radius))
-            path.closeSubpath()
-            cmds.append(.fill(path: path.elements, color: color))
-        }
-        var props = WidgetProperties()
-        props.gradientStops = stops
-        props.gradientStart = center
-        props.canvasCommands = cmds
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .canvas, properties: props)
-        )
-    }
-
-    nonisolated private static func interpolateColor(stops: [GradientStop], at t: Double) -> ColorValue {
-        guard let first = stops.first else { return .primary }
-        guard stops.count > 1 else { return first.color }
-        let clamped = max(0.0, min(1.0, t))
-        for i in 0..<(stops.count - 1) {
-            let a = stops[i]
-            let b = stops[i + 1]
-            if clamped <= b.location || i == stops.count - 2 {
-                let span = max(0.0001, b.location - a.location)
-                let f = max(0.0, min(1.0, (clamped - a.location) / span))
-                let r = a.color.red + (b.color.red - a.color.red) * f
-                let g = a.color.green + (b.color.green - a.color.green) * f
-                let bl = a.color.blue + (b.color.blue - a.color.blue) * f
-                let al = a.color.opacity + (b.color.opacity - a.color.opacity) * f
-                return ColorValue(semantic: .custom, red: r, green: g, blue: bl, opacity: al)
-            }
-        }
-        return stops.last?.color ?? first.color
+        Rectangle().fill(self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 }
 
