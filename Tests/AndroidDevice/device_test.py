@@ -892,6 +892,34 @@ def screens():
     expect("an alert's field is typed into", "renamed new")
     expect("a box in an alert can be ticked", "never again")
 
+    show("gestures", "not dragged")
+    left, top, right, bottom = bounds(find("tap here"))
+    x, y = (left + right) // 2, (top + bottom) // 2
+    shell(f"input tap {x} {y}")
+    expect("one tap is one, after a time for another", "tapped once")
+    for _ in range(6):  # Each `input` takes its own time to start, so two can be too far apart, or overlap.
+        shell(f"input tap {x} {y} & sleep 0.15; input tap {x} {y}; wait")
+        if find("tapped twice", seconds=1) is not None:
+            break
+    expect("two taps are two", "tapped twice")
+    tap("None")
+    tap("Fir")
+    expect("a picker offers what is in its sections", "Fir")
+    left, top, right, bottom = bounds(find("drag here"))
+    x, y = (left + right) // 2, top + 400
+    if int(shell("getprop ro.build.version.sdk")) >= 30:
+        shell(f"input motionevent DOWN {x} {y}")
+        expect("a long press before a drag is told of", "held")
+        for step in range(1, 7):
+            shell(f"input motionevent MOVE {x} {y - 50 * step}")
+        shell(f"input motionevent UP {x} {y - 300}")
+        expect("a drag after a long press moves the view, not the page", "dragged up")
+        check("and the page stays", bounds(find("drag here"))[1] == top, top)
+    before = bounds(find("below 0"))[1]
+    shell(f"input swipe {x} {y} {x} {y - 300} 300")
+    after = bounds(find("below 0"))[1]
+    check("a quick drag scrolls the page", after < before - 150, (before, after))
+
     if is_emulator():
         shell("settings put global animator_duration_scale 1")
     show("ownMotion", "own motion")

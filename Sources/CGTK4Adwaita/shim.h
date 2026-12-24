@@ -4962,40 +4962,84 @@ static inline void tepui_attach_scroll_wheel_controller(GtkWidget *w, tepui_scro
     g_object_set_data(G_OBJECT(w), "tepui-scroll-wheel-ctrl", ctrl);
 }
 
-typedef void (*tepui_zoom_fn)(void *ctx, int phase, double scale);
+/* Two fingers that pinch and turn, together: `rotation` is in degrees, clockwise. */
+typedef void (*tepui_zoom_fn)(void *ctx, int phase, double scale, double rotation, double startX, double startY);
 
 typedef struct {
     tepui_zoom_fn fn;
     void *ctx;
+    GtkGesture *zoom;
+    GtkGesture *rotate;
+    double startX;
+    double startY;
+    gboolean isActive;
+    double scale;
+    double rotation;
 } tepui_zoom_closure;
+
+static inline void tepui_zoom_report(tepui_zoom_closure *c, int phase) {
+    if (!c->fn) return;
+    GtkGesture *zoom = g_object_ref(c->zoom);
+    c->fn(c->ctx, phase, c->scale, c->rotation, c->startX, c->startY);
+    g_object_unref(zoom);
+}
+
+static inline void tepui_zoom_changed(tepui_zoom_closure *c, GtkGesture *g) {
+    if (!c->isActive) {
+        c->isActive = TRUE;
+        c->scale = 1;
+        c->rotation = 0;
+        if (!gtk_gesture_is_active(g) || !gtk_gesture_get_bounding_box_center(g, &c->startX, &c->startY)) c->startX = c->startY = 0;
+    }
+}
 
 static inline void tepui_on_zoom_scale_changed(GtkGestureZoom *g, double scale, gpointer user_data) {
     tepui_zoom_closure *c = (tepui_zoom_closure *)user_data;
-    if (c && c->fn) {
-        g_object_ref(g);
-        c->fn(c->ctx, 0, scale);
-        g_object_unref(g);
-    }
+    tepui_zoom_changed(c, GTK_GESTURE(g));
+    c->scale = scale;
+    tepui_zoom_report(c, 0);
+}
+
+static inline void tepui_on_angle_changed(GtkGestureRotate *g, double angle, double delta, gpointer user_data) {
+    (void)angle;
+    tepui_zoom_closure *c = (tepui_zoom_closure *)user_data;
+    tepui_zoom_changed(c, GTK_GESTURE(g));
+    double degrees = delta * 180 / G_PI;
+    /* From 0 to 360, or below 0: a small turn back is one too, and a whole turn goes on. */
+    while (degrees - c->rotation > 180) degrees -= 360;
+    while (degrees - c->rotation < -180) degrees += 360;
+    c->rotation = degrees;
+    tepui_zoom_report(c, 0);
 }
 
 static inline void tepui_on_zoom_end(GtkGesture *g, GdkEventSequence *seq, gpointer user_data) {
     (void)seq;
+    (void)g;
     tepui_zoom_closure *c = (tepui_zoom_closure *)user_data;
-    if (c && c->fn) {
-        g_object_ref(g);
-        double scale = gtk_gesture_zoom_get_scale_delta(GTK_GESTURE_ZOOM(g));
-        c->fn(c->ctx, 1, scale);
-        g_object_unref(g);
-    }
+    if (!c->isActive) return;
+    c->isActive = FALSE;
+    tepui_zoom_report(c, 1);
+}
+
+/* For tests: two fingers that have turned this far. */
+static inline void tepui_simulate_rotation(GtkWidget *w, double radians) {
+    tepui_zoom_closure *c = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(w), "tepui-zoom-closure");
+    if (c) g_signal_emit_by_name(c->rotate, "angle-changed", radians, radians);
+}
+
+static inline void tepui_simulate_rotation_end(GtkWidget *w) {
+    tepui_zoom_closure *c = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(w), "tepui-zoom-closure");
+    if (c) g_signal_emit_by_name(c->rotate, "end", NULL);
 }
 
 static inline void tepui_detach_zoom_gesture(GtkWidget *w) {
     if (!w) return;
-    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-zoom-ctrl");
-    if (existing) {
-        gtk_widget_remove_controller(w, existing);
-        g_object_set_data(G_OBJECT(w), "tepui-zoom-ctrl", NULL);
-    }
+    tepui_zoom_closure *c = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(w), "tepui-zoom-closure");
+    if (!c) return;
+    c->fn = NULL;
+    gtk_widget_remove_controller(w, GTK_EVENT_CONTROLLER(c->rotate));
+    gtk_widget_remove_controller(w, GTK_EVENT_CONTROLLER(c->zoom));
+    g_object_set_data(G_OBJECT(w), "tepui-zoom-closure", NULL);
 }
 
 static inline void tepui_attach_zoom_gesture(GtkWidget *w, tepui_zoom_fn fn, void *ctx) {
@@ -5004,29 +5048,26 @@ static inline void tepui_attach_zoom_gesture(GtkWidget *w, tepui_zoom_fn fn, voi
         tepui_detach_zoom_gesture(w);
         return;
     }
-    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-zoom-ctrl");
-    if (existing) {
-        tepui_zoom_closure *ec = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(existing), "tepui-zoom-closure");
-        if (ec) {
-            ec->fn = fn;
-            ec->ctx = ctx;
-            return;
-        }
-        tepui_detach_zoom_gesture(w);
-    }
-    GtkGesture *gesture = gtk_gesture_zoom_new();
-    tepui_zoom_closure *c = (tepui_zoom_closure *)malloc(sizeof(tepui_zoom_closure));
-    if (!c) {
-        g_object_unref(gesture);
+    tepui_zoom_closure *c = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(w), "tepui-zoom-closure");
+    if (c) {
+        c->fn = fn;
+        c->ctx = ctx;
         return;
     }
+    c = g_new0(tepui_zoom_closure, 1);
     c->fn = fn;
     c->ctx = ctx;
-    g_object_set_data_full(G_OBJECT(gesture), "tepui-zoom-closure", c, free);
-    g_signal_connect(G_OBJECT(gesture), "scale-changed", G_CALLBACK(tepui_on_zoom_scale_changed), c);
-    g_signal_connect(G_OBJECT(gesture), "end", G_CALLBACK(tepui_on_zoom_end), c);
-    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
-    g_object_set_data(G_OBJECT(w), "tepui-zoom-ctrl", gesture);
+    c->scale = 1;
+    c->zoom = gtk_gesture_zoom_new();
+    c->rotate = gtk_gesture_rotate_new();
+    g_signal_connect(c->zoom, "scale-changed", G_CALLBACK(tepui_on_zoom_scale_changed), c);
+    g_signal_connect(c->rotate, "angle-changed", G_CALLBACK(tepui_on_angle_changed), c);
+    g_signal_connect(c->zoom, "end", G_CALLBACK(tepui_on_zoom_end), c);
+    g_signal_connect(c->rotate, "end", G_CALLBACK(tepui_on_zoom_end), c);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(c->zoom));
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(c->rotate));
+    gtk_gesture_group(c->zoom, c->rotate);
+    g_object_set_data_full(G_OBJECT(w), "tepui-zoom-closure", c, g_free);
 }
 
 typedef gboolean (*tepui_key_fn)(void *ctx, guint keyval, guint state);

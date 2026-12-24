@@ -782,6 +782,8 @@ shared works A drag begins at its minimum distance
 gtk works gestures.drag
 gtk works gestures.magnification
 android works test: dragsAreInDpAndZeroDistanceBeginsAtTouchDown
+shared works Pinching and turning at once gives both values
+android works device: a drag after a long press moves the view, not the page
 [.onHover]
 shared works onTapGesture, onLongPressGesture, onHover
 gtk works test: GTK4: only continuous hover hears

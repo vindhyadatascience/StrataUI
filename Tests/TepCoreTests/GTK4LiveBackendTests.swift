@@ -6084,6 +6084,26 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Two fingers that turn give an angle, also beyond half a turn")
+    func rotationGesture() throws {
+        final class Log: @unchecked Sendable { var values: [String] = [] }
+        let session = GTK4HarnessSession(title: "Rotation", width: 200, height: 200)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        let log = Log()
+        session.mountAndPresent(Color.red.gesture(
+            RotateGesture().onChanged { log.values.append("\(Int($0.rotation.degrees.rounded()))") }
+                .onEnded { log.values.append("end \(Int($0.rotation.degrees.rounded()))") }
+        ))
+        session.pump(ticks: 10)
+        let host = try #require(session.backend.liveWidgets.first { $0.value.properties.gestureKind == "magnification" }?.key)
+        session.backend.emitNativeRotation(for: host, [0.5 * .pi, 0.9 * .pi, -0.9 * .pi])
+        #expect(log.values == ["90", "162", "198", "end 198"])
+        log.values = []
+        session.backend.emitNativeRotation(for: host, [-0.25 * .pi])
+        #expect(log.values == ["-45", "end -45"], "from the start again")
+    }
+
     @Test("A transition and a geometry effect of an app's own move their views")
     func ownMotion() async throws {
         let backend = GTK4AdwaitaBackend()

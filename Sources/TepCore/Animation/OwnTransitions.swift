@@ -488,20 +488,6 @@ public struct AnimatableValues<each Value: VectorArithmetic>: VectorArithmetic {
 
 // MARK: - Gestures
 
-/// A gesture of any type with this value.
-public struct AnyGesture<Value>: Gesture {
-    nonisolated(unsafe) let base: any Gesture
-    nonisolated public init<T: Gesture>(_ gesture: T) where T.Value == Value { base = gesture }
-}
-
-extension AnyGesture: _GestureDispatchable {
-    var _parts: [any _GestureDispatchable] { [base as? any _GestureDispatchable].compactMap { $0 } }
-    var _wireGestureKind: String { _parts.first?._wireGestureKind ?? "drag" }
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
-        _parts.first?._dispatchGestureEvent(event, origin: origin)
-    }
-}
-
 public struct GestureInputKinds: OptionSet, Sendable {
     public let rawValue: Int8
     nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }

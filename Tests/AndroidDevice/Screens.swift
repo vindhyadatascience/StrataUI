@@ -49,6 +49,7 @@ struct Screens: View {
         case "barsAndTabs": BarsAndTabsScreen()
         case "ratios": RatiosScreen()
         case "ownMotion": OwnMotionScreen()
+        case "gestures": GesturesScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -658,6 +659,42 @@ private struct StylesScreen: View {
             opened = url.absoluteString
             return .handled
         })
+    }
+}
+
+private struct GesturesScreen: View {
+    @State private var drag = "not dragged"
+    @State private var taps = "not tapped"
+    @State private var choice = "none"
+    @GestureState private var isPressing = false
+
+    var body: some View {
+        VStack {
+            Text(verbatim: drag)
+            Text(verbatim: taps)
+            Text("tap here").frame(width: 200, height: 60).background(Color.gray.opacity(0.3)).gesture(
+                TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { value in
+                    if case .first = value { taps = "tapped twice" } else { taps = "tapped once" }
+                }
+            )
+            Picker("Tree", selection: $choice) {
+                Text("None").tag("none")
+                Section("Tall") { Text("Fir").tag("fir") }
+            }
+            ScrollView {
+                VStack {
+                    Text(isPressing ? "held" : "drag here").frame(maxWidth: .infinity, minHeight: 300).background(Color.gray.opacity(0.3)).gesture(
+                        LongPressGesture().sequenced(before: DragGesture())
+                            .updating($isPressing) { value, state, _ in if case .second = value { state = true } }
+                            .onEnded { value in
+                                guard case .second(true, let drag?) = value else { return }
+                                self.drag = drag.translation.height < -50 ? "dragged up" : "dragged a little"
+                            }
+                    )
+                    ForEach(0..<30) { Text(verbatim: "below \($0)") }
+                }
+            }
+        }
     }
 }
 

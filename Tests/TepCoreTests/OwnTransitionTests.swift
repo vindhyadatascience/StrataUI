@@ -265,15 +265,6 @@ struct OwnTransitionTests {
         #expect(same.value.1 == 4)
     }
 
-    @Test("AnyGesture does what the gesture in it does")
-    func anyGesture() {
-        var width: CGFloat = 0
-        let gesture = AnyGesture(DragGesture(minimumDistance: 7).onEnded { width = $0.translation.width })
-        #expect(gesture._wireGestureKind == "drag" && gesture._threshold == 7)
-        gesture._dispatchGestureEvent(GestureEvent(kind: .drag, phase: .ended, startX: 1, startY: 0, x: 5, y: 0), origin: { _ in .zero })
-        #expect(width == 4)
-    }
-
     @Test("A schedule of an app's own dates, the periodic one and that of the minutes give the date before now")
     func schedules() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000_030)

@@ -1735,10 +1735,22 @@ public struct GestureMask: OptionSet, Equatable, Hashable, Sendable {
 }
 
 public protocol Gesture<Value> {
-    associatedtype Value
+    associatedtype Body: Gesture
+    associatedtype Value = Body.Value
+    /// For a gesture of the app's own: the one it is made of.
+    @MainActor var body: Body { get }
+}
+
+public extension Gesture where Body == Never {
+    @MainActor var body: Never { fatalError("This gesture has no body") }
+}
+
+extension Never: Gesture {
+    public typealias Value = Never
 }
 
 public struct DragGesture: Gesture, Sendable {
+    public typealias Body = Never
     public struct Value: Equatable, Sendable {
         public var time: Date
         public var location: CGPoint
@@ -1777,11 +1789,13 @@ public struct DragGesture: Gesture, Sendable {
 
 public struct TapGesture: Gesture, Sendable {
     public typealias Value = Void
+    public typealias Body = Never
     public var count: Int
     nonisolated public init(count: Int = 1) { self.count = count }
 }
 
 public struct MagnifyGesture: Gesture, Sendable {
+    public typealias Body = Never
     public struct Value: Equatable, Sendable {
         public var time: Date
         public var magnification: CGFloat
@@ -1813,6 +1827,7 @@ public struct MagnifyGesture: Gesture, Sendable {
 
 public struct GestureCallbackWrapper<Base: Gesture>: Gesture {
     public typealias Value = Base.Value
+    public typealias Body = Never
     public let base: Base
     public let onChangedHandler: (@MainActor (Base.Value) -> Void)?
     public let onEndedHandler: (@MainActor (Base.Value) -> Void)?

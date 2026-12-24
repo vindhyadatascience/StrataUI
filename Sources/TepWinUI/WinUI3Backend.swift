@@ -358,6 +358,9 @@ public final class WinUI3Backend: TepBackend {
         }
     }
 
+    /// A manipulation begins with the first movement.
+    public var reportsTouchDown: Bool { false }
+
     public func descriptor(for handle: WidgetHandle) -> WidgetDescriptor? {
         liveWidgets[handle]
     }
