@@ -126,10 +126,7 @@ extension DocumentGroup: _SceneContentProvider, _PrimaryWindowScene, _SceneTitle
     }
 
     func _collectScenes(into collected: inout _CollectedScenes) {
-        if collected.primaryView == nil || !collected.primaryIsWindowGroup {
-            collected.primaryView = makeRoot()
-            collected.primaryIsWindowGroup = true
-        }
+        collected.offer(rank: 2, title: title) { makeRoot() }
         var items: [_DocumentMenuItems.Item] = [("Open...", "o", .command, { $0.onOpen?() })]
         if isEditable {
             items.insert(("New", "n", .command, { $0.onNew?() }), at: 0)

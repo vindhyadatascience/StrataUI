@@ -145,6 +145,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let textFieldStyle: String?
     public let listStyle: String?
     public let tabViewStyle: String?
+    public let pageDots: String?
     public let gestureKind: String?
     public let nativeViewType: String?
     public let nativeViewData: [String: String]?
@@ -254,6 +255,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let dragPayload: String?
     public let acceptsDrop: Bool?
     public let commandMenuRole: String?
+    public let windowTabs: WindowTabsDescriptor?
     public let acceleratorKey: String?
     public let acceleratorModifiers: [String]?
     public let keyboardType: String?
@@ -396,6 +398,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.textFieldStyle = p.textFieldStyleName
         self.listStyle = p.listStyleName
         self.tabViewStyle = p.tabViewStyleName
+        self.pageDots = p.pageDots
         self.gestureKind = p.gestureKind
         self.nativeViewType = p.nativeViewType
         self.nativeViewData = p.nativeViewData
@@ -521,6 +524,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.dragPayload = p.dragPayload
         self.acceptsDrop = p.acceptsDrop
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
+        self.windowTabs = p.windowTabs
         self.acceleratorKey = p.keyboardShortcut?.key
         self.acceleratorModifiers = p.keyboardShortcut.map {
             Self.androidAcceleratorModifiers(from: $0.modifiers)

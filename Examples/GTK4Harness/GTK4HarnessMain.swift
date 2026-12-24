@@ -22,7 +22,7 @@ struct GTK4HarnessMain {
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
         "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-        "relaunch", "documents", "quitting", "window-tabs", "app-menus",
+        "relaunch", "documents", "quitting", "window-tabs", "windows", "app-menus",
     ]
 
     static func main() {
@@ -130,6 +130,7 @@ struct GTK4HarnessMain {
         case "documents": runDocuments(runner)
         case "quitting": runQuitting(runner)
         case "window-tabs": runWindowTabs(runner)
+        case "windows": runWindows(runner)
         case "app-menus": runAppMenus(runner)
         default:
             runner.check("harness.unknown", false, "Unknown scenario '\(name)'")
@@ -1200,6 +1201,82 @@ struct GTK4HarnessMain {
         driver.cancel()
         r.check("window-tabs.fills-window", tabs?.tabs.count == 4 && left == 0 && size.width > 650 && size.height > 200,
                 "\(tabs?.tabs.count ?? 0) tabs, left \(left as Any), size \(size)")
+    }
+
+    /// An app that starts with a welcome window, which opens others in its place and closes.
+    private static func runWindows(_ r: ScenarioRunner) {
+        struct Actions {
+            var open: OpenWindowAction, push: PushWindowAction, dismiss: DismissWindowAction
+        }
+        @MainActor final class Shared { static var actions: Actions? }
+        struct Welcome: View {
+            @Environment(\.openWindow) private var openWindow
+            @Environment(\.pushWindow) private var pushWindow
+            @Environment(\.dismissWindow) private var dismissWindow
+            var body: some View {
+                Text("Welcome").onAppear { Shared.actions = Actions(open: openWindow, push: pushWindow, dismiss: dismissWindow) }
+            }
+        }
+        struct WindowsApp: App {
+            var body: some Scene {
+                WindowGroup("Project", id: "project", for: Int.self) { number in
+                    Text("Project \(number.wrappedValue ?? 0)")
+                        .frame(minWidth: 200, minHeight: 100)
+                        .windowDismissBehavior(.disabled).windowMinimizeBehavior(.disabled).windowResizeBehavior(.disabled)
+                }
+                .defaultSize(width: 420, height: 300)
+                .windowBackgroundDragBehavior(.enabled)
+                Window("Welcome", id: "welcome") { Welcome() }
+                    .defaultLaunchBehavior(.presented)
+                    .defaultWindowPlacement { content, context in
+                        let size = content.sizeThatFits(.unspecified)
+                        return WindowPlacement(width: max(size.width, 340), height: context.defaultDisplay.bounds.height / 4)
+                    }
+                UtilityWindow("Tools", id: "tools") { Text("Tools") }.defaultLaunchBehavior(.presented)
+            }
+        }
+        let host = GTK4AppHost(applicationID: "dev.tepui.harness.windows", title: "Welcome")
+        func pause() async { try? await Task.sleep(for: .milliseconds(400)) }
+        let driver = Task { @MainActor in
+            await pause()
+            // The welcome window is one of two that are presented, and the first by its place.
+            let start = host.windowStates
+            r.check("windows.start", start.keys.sorted() == ["", "tools"] && start["tools"]?.isAboveMain == true, "\(start)")
+            r.check("windows.placement", abs((start[""]?.width ?? 0) - 340) <= 12 && (100..<500).contains(start[""]?.height ?? 0), "\(start[""] as Any)")
+            r.check("windows.allowed", start[""]?.canClose != false && start[""]?.canMinimize != false && start[""]?.canResize == true, "\(start)")
+            guard let actions = Shared.actions else { return r.check("windows.actions", false, "no welcome window") }
+
+            actions.push(id: "project", value: 1)
+            await pause()
+            var now = host.windowStates
+            let project = now["project 1"]
+            r.check("windows.push", project?.isVisible == true && now[""]?.isVisible == false, "\(now)")
+            r.check("windows.limits", project?.canClose != true && project?.canMinimize == false && project?.canResize == false, "\(project as Any)")
+            // Without what is around the window, where it could be resized.
+            r.check("windows.fixed-size", abs((project?.width ?? 0) - 420) <= 12 && abs((project?.height ?? 0) - 300) <= 12, "\(project as Any)")
+            host.pressClose("project 1")
+            await pause()
+            r.check("windows.cannot-close", host.windowStates["project 1"] != nil, "a person closed it")
+            actions.dismiss(id: "project", value: 1)
+            await pause()
+            now = host.windowStates
+            r.check("windows.push-returns", now["project 1"] == nil && now[""]?.isVisible == true, "\(now)")
+
+            actions.open(value: 2)
+            actions.open(value: 2)
+            actions.dismiss(id: "welcome")
+            await pause()
+            now = host.windowStates
+            r.check("windows.goes-on", now["project 2"]?.isVisible == true && now[""]?.isVisible == false, "\(now)")
+            // The tools don't keep the app.
+            actions.dismiss(id: "project")
+        }
+        setenv("TEPUI_AUTO_EXIT_MS", "8000", 1)
+        defer { unsetenv("TEPUI_AUTO_EXIT_MS") }
+        let started = Date()
+        host.run(app: WindowsApp())
+        driver.cancel()
+        r.check("windows.quits", Date().timeIntervalSince(started) < 7, "the app went on without a window")
     }
 
     /// The app's delegate refuses to quit, then takes its time, and then agrees.

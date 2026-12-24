@@ -1068,6 +1068,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
+    /// The names that GTK has for each widget's actions.
+    private var accessibilityActionNames: [WidgetHandle: [String]] = [:]
     private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var toldSelections: [WidgetHandle: UInt64] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
@@ -1316,6 +1319,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         selectionHandlers.removeValue(forKey: handle)
         focusHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
+        accessibilityHandlers.removeValue(forKey: handle)
+        accessibilityActionNames.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
         textSelectionHandlers.removeValue(forKey: handle)
         toldSelections.removeValue(forKey: handle)
@@ -2520,6 +2525,60 @@ public final class GTK4AdwaitaBackend: TepBackend {
         } else {
             tepui_detach_focus_controller(ptr)
         }
+        #endif
+    }
+
+    public func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {
+        accessibilityHandlers[handle] = handler
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        syncAccessibilityActions(of: handle)
+        #endif
+    }
+
+    /// The actions that a screen reader lists for the view: their names, and what to call for each.
+    func listedAccessibilityActions(of handle: WidgetHandle) -> [(name: String, index: Int, flag: Bool)] {
+        var listed: [(name: String, index: Int, flag: Bool)] = []
+        for (index, action) in (liveWidgets[handle]?.properties.accessibilityActions ?? []).enumerated() {
+            switch action.kind {
+            case .default: listed.append(("Activate", index, false))
+            case .escape: listed.append(("Dismiss", index, false))
+            case .named: listed.append((action.name, index, false))
+            case .adjustable: listed += [("Increase", index, true), ("Decrease", index, false)]
+            case .scroll: listed += [("Scroll forward", index, true), ("Scroll back", index, false)]
+            case .magicTap, .focus: break
+            }
+        }
+        return listed
+    }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    private func syncAccessibilityActions(of handle: WidgetHandle) {
+        guard isLiveDisplayActive, let ptr = nativePointers[handle], let ctx = callbackContexts[handle] else { return }
+        let names = listedAccessibilityActions(of: handle).map(\.name)
+        guard names != accessibilityActionNames[handle] ?? [] else { return }
+        accessibilityActionNames[handle] = names
+        let copies = names.map { strdup($0) }
+        defer { copies.forEach { free($0) } }
+        tepui_accessible_set_actions(ptr, copies.map { UnsafePointer($0) }, Int32(names.count), { raw, place in
+            guard let raw else { return }
+            let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated {
+                guard let backend = box.backend else { return }
+                let actions = backend.listedAccessibilityActions(of: box.handle)
+                guard actions.indices.contains(Int(place)) else { return }
+                backend.accessibilityHandlers[box.handle]?(actions[Int(place)].index, actions[Int(place)].flag)
+            }
+        }, Unmanaged.passUnretained(ctx).toOpaque())
+    }
+    #endif
+
+    /// Runs an action as a screen reader does, and says whether there is one of that name.
+    @discardableResult
+    public func performLiveAccessibilityAction(_ name: String, for handle: WidgetHandle) -> Bool {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        return tepui_accessible_perform_action(nativePointers[handle], name) != 0
+        #else
+        return false
         #endif
     }
 
@@ -6737,6 +6796,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .textEditor:
             let tv = textEditorViews[handle] ?? tepui_text_editor_get_view(ptr) ?? ptr
             textEditorViews[handle] = tv
+            tepui_text_editor_set_frame(ptr, props.textFieldStyleName == "plain" ? 0 : 1)
             let desired = props.text ?? ""
             let current: String = {
                 guard let dup = tepui_text_view_dup_text(tv) else { return "" }

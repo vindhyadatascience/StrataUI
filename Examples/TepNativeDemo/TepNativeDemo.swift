@@ -3095,6 +3095,34 @@ public struct TepOverlaySizesDemoView: View {
     }
 }
 
+/// layout.frame.padding: padding inside a frame takes its room from the frame.
+public struct TepPaddedFramesDemoView: View {
+    @State private var count = 0
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(spacing: 0) { Color.red.accessibilityIdentifier("in stack") }
+                    .padding(.leading, 30).frame(width: 150, height: 60)
+                ZStack { Color.red.accessibilityIdentifier("in layers") }
+                    .padding(10).frame(width: 100, height: 60)
+                Color.red.accessibilityIdentifier("color").padding(10).frame(width: 100, height: 60)
+                Text("End")
+            }
+            HStack(alignment: .top, spacing: 10) {
+                HStack(spacing: 0) { Color.red.accessibilityIdentifier("in row") }
+                    .padding(10).frame(width: 100, height: 60).background(Color.gray)
+                VStack(alignment: .leading, spacing: 0) { Text("Wide enough") }
+                    .padding(20).frame(minWidth: 200, minHeight: 80).background(Color.gray)
+                Button("Add \(count)") { count += 1 }.padding(10).frame(width: 120, height: 60)
+                Text("End 2")
+            }
+        }
+        .padding()
+    }
+}
+
 /// drawing.canvas-paint: gradients on outlines, around a point and in an ellipse, and holes.
 public struct TepPaintDemoView: View {
     public init() {}
@@ -3224,6 +3252,13 @@ public func tepui_demo_create_winui_windowtabs_session() -> UInt64 {
 public func tepui_demo_create_winui_overlaysizes_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepOverlaySizesDemoView() }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_paddedframes_session")
+public func tepui_demo_create_winui_paddedframes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepPaddedFramesDemoView() }
     } ?? 0
 }
 

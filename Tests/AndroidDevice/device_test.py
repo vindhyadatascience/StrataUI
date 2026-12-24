@@ -176,6 +176,13 @@ class Picture:
         check(what, found == [color for _, _, color in expected], found)
 
 
+def window_dp():
+    """The width and height of the screen in dp."""
+    size = [int(n) for n in re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1]]
+    density = int(re.findall(r"\d+", shell("wm density"))[-1])
+    return [n * 160 / density for n in size]
+
+
 def keeps_on():
     """Whether the app's window keeps the screen on."""
     if int(shell("getprop ro.build.version.sdk")) >= 30:
@@ -438,17 +445,35 @@ def screens():
 
     show("menus", "garden")
     check("a NavigationView shows its first view on a phone", find("the second column", seconds=1) is None)
-    tap("Garden")
-    tap("Water")
-    expect("a CommandMenu's button acts", "garden watered")
-    tap("File")
-    tap("Plant")
-    expect("a CommandGroup's button acts", "garden watered planted")
+    if min(window_dp()) < 500 or window_dp()[0] < 600:
+        check("a small window has no menu bar", find("Garden", seconds=1) is None)
+        if int(shell("getprop ro.build.version.sdk")) >= 31:
+            shell("input keycombination CTRL_LEFT W")
+            expect("the shortcut of a CommandMenu's button acts without it", "garden watered")
+    else:
+        tap("Garden")
+        tap("Water")
+        expect("a CommandMenu's button acts", "garden watered")
+        tap("File")
+        tap("Plant")
+        expect("a CommandGroup's button acts", "garden watered planted")
+    tap("Freeze")
+    expect("an AlertScene is shown", "Frost")
+    tap("Cover")
+    expect("its button acts", "garden.* covered")
+    tap("Open bed")
+    expect("openWindow shows the window for a value", "bed 4")
+    tap("bed 4")
+    expect("which can change it", "bed 5")
+    back()
     tap("Open almanac")
     expect("openWindow shows a Window", "moon phases")
     back()
     tap("Open settings")
     expect("openSettings shows Settings", "watering times")
+    back()
+    tap("Preferences")
+    expect("a SettingsLink shows Settings", "watering times")
     back()
     tap("Beds")
     expect("a link in a NavigationView pushes", "four beds")
@@ -567,6 +592,19 @@ def screens():
     y = (top + bottom) // 2
     shell(f"input swipe 900 {y} 150 {y} 200")
     expect("pages of a TabView can be swiped", "page 1")
+
+    show("control-styles", "did nothing")
+    tap("Edit")
+    tap("Copy")
+    expect("a control group can be a menu", "did copy")
+    expect("a plain text editor shows its text", "a plain note")
+    check("pages without dots have none", find("Page 2", seconds=2) is None, "a dot")
+    left, top, right, bottom = bounds(find("first card"))
+    y = (top + bottom) // 2
+    shell(f"input swipe 900 {y} 150 {y} 200")
+    expect("pages without a selection can be swiped", "second card")
+    first, second = bounds(find("primary")), bounds(find("secondary"))
+    check("an arrangement puts its views next to each other", first[2] <= second[0] and first[1] == second[1], f"{first} {second}")
 
     show("styles", "opened nothing")
     expect("Markdown in a Text is shown", r"Hi \*Ann\*, read this now")

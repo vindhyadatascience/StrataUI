@@ -1446,6 +1446,63 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveAccessibilityHidden(for: hiddenKids[1]) == true)
     }
 
+    @Test("Live GTK4 widgets have the actions that a view offers to screen readers")
+    func liveAccessibilityActions() throws {
+        struct Mail: View {
+            @State private var log = ""
+            @State private var canArchive = true
+            var body: some View {
+                Text("mail\(log)")
+                    .accessibilityActions {
+                        Button("Reply") { log += " replied" }
+                        if canArchive { Button("Archive") { log += " archived"; canArchive = false } }
+                    }
+                    .accessibilityAction { log += " opened" }
+                    .accessibilityAdjustableAction { log += $0 == .increment ? " up" : " down" }
+                    .accessibilityScrollAction { log += $0 == .bottom ? " on" : " back" }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Mail())
+        let text = try #require(backend.currentRoot)
+        for name in ["Reply", "Archive", "Activate", "Increase", "Decrease", "Scroll forward", "Scroll back"] {
+            #expect(backend.performLiveAccessibilityAction(name, for: text), "\(name)")
+        }
+        #expect(backend.descriptor(for: text)?.properties.text == "mail replied archived opened up down on back")
+        #expect(!backend.performLiveAccessibilityAction("Archive", for: text))
+        #expect(backend.performLiveAccessibilityAction("Reply", for: text))
+        reconciler.unmount()
+    }
+
+    @Test("Live GTK4 arrangements split the longer side")
+    func liveArrangements() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ArrangementView { Color.red } secondary: { Color.blue })
+        let root = try #require(backend.currentRoot)
+        // The size comes with the first frames.
+        @MainActor func colors(_ places: (Double, Double)...) async -> [String] {
+            for _ in 0..<10 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            return places.map { x, y in
+                backend.liveColor(of: root, x: x, y: y).map { $0 >> 16 > $0 & 0xFF ? "red" : $0 & 0xFF > $0 >> 16 ? "blue" : "none" } ?? "none"
+            }
+        }
+        await backend.withLiveTestWindow(width: 300, height: 150) {
+            #expect(await colors((0.2, 0.2), (0.2, 0.8), (0.8, 0.2), (0.8, 0.8)) == ["red", "red", "blue", "blue"])
+        }
+        await backend.withLiveTestWindow(width: 150, height: 300) {
+            #expect(await colors((0.2, 0.2), (0.8, 0.2), (0.2, 0.8), (0.8, 0.8)) == ["red", "red", "blue", "blue"])
+        }
+        reconciler.unmount()
+    }
+
     @Test("Live GTK4 controls: segmented/inline Picker, GtkPicture Image, TextEditor, Stepper, DisclosureGroup, SplitView, and List selection")
     func liveGTK4ControlsPickerStylesPictureTextEditorStepperDisclosureSplitAndList() {
         let png1x1 = Data([

@@ -3,6 +3,7 @@ package dev.tepui.android
 import androidx.compose.runtime.key
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
@@ -180,6 +181,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.customActions
@@ -350,6 +354,48 @@ fun TepComposeHost(
         store.onHostCommand = { if (it is TepHostCommand.RequestFiles) showFiles(it.request) else it.run(hostContext) }
         onDispose { store.onHostCommand = null }
     }
+    val onKey: (KeyEvent) -> Boolean = key@{ keyEvent ->
+        if (keyEvent.type != KeyEventType.KeyDown) return@key false
+        val wireKey = normalizeComposeKeyToWire(keyEvent.key)
+        if (wireKey != null) {
+            val matched = matchShortcutNode(
+                store = store,
+                keyName = wireKey,
+                ctrlOrMeta = keyEvent.isCtrlPressed || keyEvent.isMetaPressed,
+                shift = keyEvent.isShiftPressed,
+                alt = keyEvent.isAltPressed,
+                isTextInputFocused = textInputFocused.value,
+            )
+            if (matched != null) {
+                val targetNode = store.nodes[matched]
+                if (targetNode?.kind == "toggle") {
+                    bridge.onBoolChanged(matched, !targetNode.isOn)
+                } else {
+                    bridge.onClick(matched)
+                }
+                return@key true
+            }
+        }
+        if (keyEvent.key == Key.Escape) {
+            val modal = findDismissableModalHandle(store)
+            if (modal != null) {
+                bridge.onClick(modal)
+                return@key true
+            }
+            val nav = findPoppableNavigationStackHandle(store)
+            if (nav != null) {
+                bridge.onClick(nav)
+                return@key true
+            }
+        }
+        false
+    }
+    // While nothing in here has the focus, Compose gets no keys: these are the ones nobody took.
+    DisposableEffect(hostView, store, bridge) {
+        val listener = View.OnUnhandledKeyEventListener { _, event -> onKey(KeyEvent(event)) }
+        hostView.addOnUnhandledKeyEventListener(listener)
+        onDispose { hostView.removeOnUnhandledKeyEventListener(listener) }
+    }
     val root = store.rootHandle
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val (horizontalRegular, verticalRegular) = resolveWindowSizeClasses(maxWidth.value, maxHeight.value)
@@ -376,42 +422,7 @@ fun TepComposeHost(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding()
-                    .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        val wireKey = normalizeComposeKeyToWire(keyEvent.key)
-                        if (wireKey != null) {
-                            val matched = matchShortcutNode(
-                                store = store,
-                                keyName = wireKey,
-                                ctrlOrMeta = keyEvent.isCtrlPressed || keyEvent.isMetaPressed,
-                                shift = keyEvent.isShiftPressed,
-                                alt = keyEvent.isAltPressed,
-                                isTextInputFocused = textInputFocused.value,
-                            )
-                            if (matched != null) {
-                                val targetNode = store.nodes[matched]
-                                if (targetNode?.kind == "toggle") {
-                                    bridge.onBoolChanged(matched, !targetNode.isOn)
-                                } else {
-                                    bridge.onClick(matched)
-                                }
-                                return@onPreviewKeyEvent true
-                            }
-                        }
-                        if (keyEvent.key == Key.Escape) {
-                            val modal = findDismissableModalHandle(store)
-                            if (modal != null) {
-                                bridge.onClick(modal)
-                                return@onPreviewKeyEvent true
-                            }
-                            val nav = findPoppableNavigationStackHandle(store)
-                            if (nav != null) {
-                                bridge.onClick(nav)
-                                return@onPreviewKeyEvent true
-                            }
-                        }
-                        false
-                    },
+                    .onPreviewKeyEvent(onKey),
             ) {
                 if (root != null) {
                     // The surface clips, so what ignores the safe area has to be able to leave it in there.
@@ -1188,13 +1199,24 @@ internal fun TepRenderNode(
             val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
             val tabMod = Modifier.tepMultilineTabTraversal(enabled = true)
             var tfv by rememberSyncedTextFieldValue(handle, node.text.orEmpty(), node.textSelection)
-            OutlinedTextField(
+            val onChange: (TextFieldValue) -> Unit = { next ->
+                val last = tfv
+                tfv = next
+                bridge.tellTextChanges(handle, node, last, next)
+            }
+            if (node.textFieldStyle == "plain") BasicTextField(
                 value = tfv,
-                onValueChange = { next ->
-                    val last = tfv
-                    tfv = next
-                    bridge.tellTextChanges(handle, node, last, next)
-                },
+                onValueChange = onChange,
+                enabled = !node.isDisabled,
+                minLines = 3,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = node.foregroundColor?.resolve(colorScheme) ?: colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(node.tintColor?.resolve(colorScheme) ?: colorScheme.primary),
+                modifier = baseModifier.fillMaxWidth().then(focusMod).then(tabMod),
+            ) else OutlinedTextField(
+                value = tfv,
+                onValueChange = onChange,
                 enabled = !node.isDisabled,
                 minLines = 3,
                 modifier = baseModifier.fillMaxWidth().then(focusMod).then(tabMod),
@@ -1755,38 +1777,41 @@ internal fun TepRenderNode(
         "vStack" -> {
             if (node.kind == "vStack" && node.commandMenuRole == "bar") {
                 val parts = partitionCommandMenuHostChildren(node.children, store)
-                Column(modifier = baseModifier.fillMaxSize()) {
-                    if (parts.menus.isNotEmpty()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            tonalElevation = 1.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .unboundedWidthToContent().horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
+                    val showMenuBar = parts.menus.isNotEmpty() && maxWidth >= 600.dp && maxHeight >= 500.dp
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (showMenuBar) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                tonalElevation = 1.dp,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                parts.menus.forEach { menuHandle ->
-                                    TepCommandMenuBarItem(
-                                        handle = menuHandle,
-                                        store = store,
-                                        bridge = bridge,
-                                    )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .unboundedWidthToContent().horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    parts.menus.forEach { menuHandle ->
+                                        TepCommandMenuBarItem(
+                                            handle = menuHandle,
+                                            store = store,
+                                            bridge = bridge,
+                                        )
+                                    }
                                 }
                             }
+                            HorizontalDivider()
                         }
-                        HorizontalDivider()
-                    }
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        if (parts.content.size == 1) {
-                            TepRenderNode(parts.content[0], store, bridge)
-                        } else if (parts.content.isNotEmpty()) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                parts.content.forEachKeyed { TepRenderNode(it, store, bridge) }
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            if (parts.content.size == 1) {
+                                TepRenderNode(parts.content[0], store, bridge)
+                            } else if (parts.content.isNotEmpty()) {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    parts.content.forEachKeyed { TepRenderNode(it, store, bridge) }
+                                }
                             }
                         }
                     }
@@ -2739,7 +2764,12 @@ internal fun TepRenderNode(
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
-                        Row {
+                        val behindDots = if (node.pageDots == "background") {
+                            Modifier.padding(4.dp).background(colorScheme.surfaceContainerHighest, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                        if (node.pageDots != "never") Row(behindDots) {
                             node.options.forEachIndexed { idx, tabTitle ->
                                 Box(
                                     modifier = Modifier
@@ -4013,6 +4043,181 @@ private fun TepTableNode(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TepWindowTabsHost(
+    handle: Long,
+    node: TepWidgetNode,
+    windowTabs: TepWindowTabs,
+    store: TepStore,
+    bridge: TepEventBridge,
+    modifier: Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val tabs = windowTabs.tabs
+    val selectedIndex = tabs.indexOfFirst { it.key == windowTabs.selected }
+    val hasSelection = selectedIndex >= 0
+    val keyShortcutModifier = Modifier.onPreviewKeyEvent { keyEvent ->
+        if (keyEvent.type != KeyEventType.KeyDown || node.isDisabled || !keyEvent.isCtrlPressed || keyEvent.isAltPressed || keyEvent.isMetaPressed) {
+            return@onPreviewKeyEvent false
+        }
+        when (keyEvent.key) {
+            Key.Tab -> {
+                if (tabs.size > 1) {
+                    val step = if (keyEvent.isShiftPressed) -1 else 1
+                    val current = if (hasSelection) selectedIndex else 0
+                    val next = (current + step + tabs.size) % tabs.size
+                    bridge.onTextChanged(handle, "select ${tabs[next].key}")
+                    true
+                } else {
+                    false
+                }
+            }
+            Key.F4 -> {
+                val active = tabs.getOrNull(selectedIndex)
+                if (active != null && active.isClosable) {
+                    bridge.onTextChanged(handle, "close ${active.key}")
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize().then(keyShortcutModifier)) {
+        if (tabs.isNotEmpty() || windowTabs.canAdd) {
+            Surface(
+                color = colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        tabs.forEach { tab ->
+                            val isSelected = tab.key == windowTabs.selected
+                            val tabContentColor = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant
+                            CompositionLocalProvider(LocalContentColor provides tabContentColor) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(44.dp)
+                                        .widthIn(min = 84.dp)
+                                        .drawBehind {
+                                            if (isSelected) {
+                                                val inset = 12.dp.toPx()
+                                                val barHeight = 3.dp.toPx()
+                                                val radius = 3.dp.toPx()
+                                                val barWidth = (size.width - inset * 2f).coerceAtLeast(0f)
+                                                if (barWidth > 0f) {
+                                                    drawRoundRect(
+                                                        color = colorScheme.primary,
+                                                        topLeft = Offset(inset, size.height - barHeight),
+                                                        size = Size(barWidth, barHeight),
+                                                        cornerRadius = CornerRadius(radius, radius),
+                                                    )
+                                                }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxHeight(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxHeight()
+                                                .selectable(
+                                                    selected = isSelected,
+                                                    enabled = !node.isDisabled,
+                                                    role = Role.Tab,
+                                                    onClick = {
+                                                        bridge.onTextChanged(handle, "select ${tab.key}")
+                                                    },
+                                                )
+                                                .padding(
+                                                    start = 16.dp,
+                                                    end = if (tab.isClosable) 4.dp else 16.dp,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = tab.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (tab.isClosable) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .padding(end = 6.dp)
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .semantics {
+                                                        role = Role.Button
+                                                        contentDescription = "Close ${tab.title}"
+                                                    }
+                                                    .clickable(enabled = !node.isDisabled) {
+                                                        bridge.onTextChanged(handle, "close ${tab.key}")
+                                                    },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (windowTabs.canAdd) {
+                            IconButton(
+                                onClick = { if (!node.isDisabled) bridge.onClick(handle) },
+                                enabled = !node.isDisabled,
+                                modifier = Modifier
+                                    .padding(start = 2.dp)
+                                    .size(36.dp)
+                                    .semantics { contentDescription = "New Tab" },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = colorScheme.outlineVariant)
+                }
+            }
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (node.children.size <= 1) {
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+                ) {
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun TepGroupNode(
@@ -4022,6 +4227,18 @@ private fun TepGroupNode(
     bridge: TepEventBridge,
     modifier: Modifier,
 ) {
+    val windowTabs = node.windowTabs
+    if (node.gestureKind == "windowTabs" && windowTabs != null) {
+        TepWindowTabsHost(
+            handle = handle,
+            node = node,
+            windowTabs = windowTabs,
+            store = store,
+            bridge = bridge,
+            modifier = modifier,
+        )
+        return
+    }
     if (!node.isDisabled && node.gestureKind == "refresh") {
         var isRefreshing by remember(handle) { mutableStateOf(false) }
         val refreshScope = rememberCoroutineScope()
@@ -4890,6 +5107,12 @@ private fun Modifier.applyTepWidgetModifiers(
                     // Without a value it would read the made-up range as "50 percent".
                     if (accessibilityValue == null) stateDescription = ""
                     setProgress { target -> onAccessibilityAction(adjustable, target > 0.5f); true }
+                }
+                val scroll = accessibilityActions.indexOf("scroll")
+                if (scroll >= 0) {
+                    // In the middle, so that both ways are offered.
+                    verticalScrollAxisRange = ScrollAxisRange({ 0.5f }, { 1f })
+                    scrollBy { _, y -> onAccessibilityAction(scroll, y > 0f); true }
                 }
                 accessibilityValue?.let { stateDescription = it }
                 accessibilityIdentifier?.let { testTag = it }

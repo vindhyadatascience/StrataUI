@@ -80,10 +80,15 @@ public struct TextEditor: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: TextEditorStyleConfiguration()) {
+            return
+        }
         var props = WidgetProperties()
         props.text = text.wrappedValue
         props.textSelection = _selectionLink(selection, text: text)
         modifiers.applying(to: &props, environment: environment)
+        // The style of text fields isn't for editors.
+        props.textFieldStyleName = environment.textEditorStyleName
         let binding = text
         _ = reconciler.upsertWidget(
             on: node,

@@ -49,7 +49,16 @@ public sealed partial class TepWinUIRenderer
     private static bool WantsFrameWrapper(TepWinUIWidgetNode node, UIElement content) =>
         (node.Width is not null || node.Height is not null) &&
         content is TextBlock or RichTextBlock or Image or IconElement ||
+        HasPaddingInFrame(node) ||
         content is ProgressRing && (IsRoomy(node.Width) || IsRoomy(node.Height) || IsRoomy(node.MinWidth) || IsRoomy(node.MinHeight));
+
+    /// <summary>
+    /// Padding that came before a frame takes its room from the frame. As a Margin it would add to it.
+    /// Not around a background that came before the padding: the wrapper would draw that under the padding too.
+    /// </summary>
+    private static bool HasPaddingInFrame(TepWinUIWidgetNode node) =>
+        node is { PaddingInsideFrame: true, Padding: { } padding } && ToThickness(padding) != default &&
+        (node.PaddingInsideBackground || !WantsDecoration(node));
 
     /// <summary>One line that gets smaller to fit, in a <see cref="TepShrinkHost"/> inside its wrapper.</summary>
     private static bool WantsShrinking(TepWinUIWidgetNode node, UIElement content) =>
