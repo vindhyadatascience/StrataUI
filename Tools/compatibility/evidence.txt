@@ -456,7 +456,6 @@ winui shown layout: Menu should render as a DropDownButton
 android works test: menuExtractsLabelChildrenAndCustomLabelSubmenu
 shared works Menus follow button styles, and menuStyle
 android works device: a menu without a border opens and acts
-gap winui .buttonStyle(.borderedProminent) changes nothing for menus
 [.fileImporter / .fileExporter]
 shared works .fileImporter and .fileExporter invoke
 shared works An importer can take several files

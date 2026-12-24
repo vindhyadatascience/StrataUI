@@ -1756,6 +1756,25 @@ public static class Scenarios
 
         ctx.Expect(hugging?.Content is FontIcon { FontSize: 16 }, "symbols.size: a symbol with no font should be 16, to go with body text");
 
+        // styles.menu-prominent: a prominent Menu is filled with the accent color, as a prominent button is, and keeps its arrow.
+        var mainMenu = ctx.Find<DropDownButton>(b => VisualTreeDump.TextOf(b) == "Main");
+        ctx.Expect(mainMenu is not null, "styles.menu-prominent: the menu is missing");
+        if (mainMenu is not null)
+        {
+            static Windows.UI.Color? ColorOf(object? brush) => (brush as SolidColorBrush)?.Color;
+            var twin = new Button { Content = "Main", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+            var row = (Panel)VisualTreeHelper.GetParent(mainMenu);
+            row.Children.Add(twin);
+            row.UpdateLayout();
+            var (fill, label) = (ColorOf(twin.Background), ColorOf(twin.Foreground));
+            row.Children.Remove(twin);
+            ctx.Expect(fill is not null && ColorOf(mainMenu.Background) == fill, $"styles.menu-prominent: it should be filled with {fill} (was {ColorOf(mainMenu.Background)})");
+            ctx.Expect(label is not null && ColorOf(mainMenu.Foreground) == label, $"styles.menu-prominent: its label should be {label} (was {ColorOf(mainMenu.Foreground)})");
+            var arrow = VisualTreeDump.Walk(mainMenu).OfType<FrameworkElement>().FirstOrDefault(e => e.Name is "ChevronIcon");
+            ctx.Expect(arrow is { ActualWidth: > 0 }, "styles.menu-prominent: the arrow is missing");
+            ctx.Expect(mainMenu.Resources.TryGetValue("ButtonBackgroundPointerOver", out var over) && over is SolidColorBrush hovered && hovered.Color.A > 0 && (hovered.Color, hovered.Opacity) != (fill, 1.0), "styles.menu-prominent: it should stay filled, a little fainter, under the pointer");
+        }
+
         // styles.link-label: a link shows its own label, not its address, and is named by it.
         var link = ctx.TepElements().OfType<HyperlinkButton>().FirstOrDefault();
         ctx.Expect(link is { Content: UIElement } && ctx.TextBlockWith("Our site") is not null

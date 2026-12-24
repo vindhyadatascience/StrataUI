@@ -1569,6 +1569,8 @@ public struct TepStylesDemoView: View {
                     Button {} label: { Text("Low").font(.caption) }
                         .frame(height: 24)
                         .accessibilityLabel("Low")
+                    Menu("Main") { Button("One") {} }
+                        .buttonStyle(.borderedProminent)
                     Link(destination: URL(string: "https://example.com/site")!) {
                         HStack(spacing: 4) {
                             Image(systemName: "globe")

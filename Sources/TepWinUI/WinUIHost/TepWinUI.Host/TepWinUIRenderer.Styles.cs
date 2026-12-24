@@ -148,6 +148,32 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    /// <summary>
+    /// A Menu's button style. AccentButtonStyle has a push button's template, without the arrow, so a
+    /// prominent one keeps its own and takes the accent colors, in each of its states.
+    /// </summary>
+    private void ApplyMenuButtonStyle(DropDownButton button, TepWinUIWidgetNode node)
+    {
+        var plain = node.FluentButtonStyle == PlainButtonStyleKey;
+        var prominent = node.FluentButtonStyle == "AccentButtonStyle";
+        Brush? Normal(string part, bool isFilled) =>
+            prominent ? ThemeBrush("AccentButton" + part) : plain && isFilled ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : null;
+        SetOptional(button, Control.BackgroundProperty, Normal("Background", true));
+        SetOptional(button, Control.BorderBrushProperty, Normal("BorderBrush", true));
+        if (node.ForegroundHex is null) SetOptional(button, Control.ForegroundProperty, Normal("Foreground", false));
+        foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
+        {
+            foreach (var part in new[] { "Background", "BorderBrush", "Foreground" }) Set("Button" + part + state, "AccentButton" + part + state);
+            Set("DropDownButtonForegroundSecondary" + state, "AccentButtonForeground" + state); // the arrow
+        }
+
+        void Set(string key, string accent)
+        {
+            if (prominent && ThemeBrush(accent) is { } brush) button.Resources[key] = brush;
+            else button.Resources.Remove(key);
+        }
+    }
+
     // ---- List styles ------------------------------------------------------------------------
 
     /// <summary>

@@ -1692,11 +1692,7 @@ public sealed partial class TepWinUIRenderer
 
                 case DropDownButton menuBtn:
                     SetMenuIndicatorHidden(menuBtn, node.MenuIndicatorHidden);
-                    if (node.FluentButtonStyle == PlainButtonStyleKey)
-                    {
-                        SetOptional(menuBtn, Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-                        SetOptional(menuBtn, Control.BorderBrushProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-                    }
+                    ApplyMenuButtonStyle(menuBtn, node);
                     if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
                     {
                         menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view
