@@ -1628,13 +1628,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
             childPtrs.withUnsafeBufferPointer { ptrBuf in
                 hCodes.withUnsafeBufferPointer { hBuf in
                     vCodes.withUnsafeBufferPointer { vBuf in
-                        if isCustomLayoutZStack {
+                        let sizedBy = descriptor.properties.stackSizedBy
+                        if isCustomLayoutZStack || (sizedBy == "last" && children.count > 1) {
                             tepui_overlay_set_children_unmeasured(
                                 parentPtr,
                                 ptrBuf.baseAddress,
                                 hBuf.baseAddress,
                                 vBuf.baseAddress,
-                                Int32(ptrBuf.count)
+                                Int32(ptrBuf.count),
+                                isCustomLayoutZStack ? 0 : 1
                             )
                         } else {
                             tepui_overlay_clear_and_set(
@@ -1642,7 +1644,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                                 ptrBuf.baseAddress,
                                 Int32(ptrBuf.count),
                                 hBuf.baseAddress,
-                                vBuf.baseAddress
+                                vBuf.baseAddress,
+                                sizedBy == "first" ? 1 : 0
                             )
                         }
                     }
@@ -7311,6 +7314,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             if finiteW > 0 || finiteH > 0 {
                 tepui_widget_set_size_request(ptr, finiteW, finiteH)
+            }
+            if descriptor.kind == .group, props.gestureKind == nil, props.windowTabs == nil {
+                let width = frame.width.map { $0.isFinite ? Int32($0.rounded()) : 0 } ?? 0
+                let height = frame.height.map { $0.isFinite ? Int32($0.rounded()) : 0 } ?? 0
+                tepui_fixed_frame_set(ptr, max(width, 0), max(height, 0))
+                // Else GTK has it expand as what is in it does.
+                if width > 0 { gtk_widget_set_hexpand(ptr, 0) }
+                if height > 0 { gtk_widget_set_vexpand(ptr, 0) }
             }
             let expandH = frame.maxWidth == .infinity && props.fixedSizeHorizontal != true
             let expandV = frame.maxHeight == .infinity && props.fixedSizeVertical != true

@@ -164,7 +164,7 @@ class Picture:
         red, green, blue = self.color(name, across, down)
         for color, matches in {
             "red": red > 200 and green < 60 and blue < 60, "blue": red < 60 and green < 60 and blue > 200,
-            "cyan": red < 60 and green > 200 and blue > 200, "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
+            "green": red < 60 and green > 200 and blue < 60, "cyan": red < 60 and green > 200 and blue > 200, "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
         }.items():
             if matches:
                 return color
@@ -928,6 +928,23 @@ def screens():
     expect("a row with onMove is dragged to another place", "rows Bee Cat Ape")
     tap("Bee")
     expect("a tap still selects a row that can be dragged", "chosen Bee")
+
+    show("layoutCases", "layout cases")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("padding inside a frame takes its room from it", "padding", (0.1, 0.5, "blue"), (0.25, 0.5, "red"), (0.97, 0.5, "red"))
+    picture.shows(
+        "a stack is placed in its frame as one block", "stack",
+        (0.2, 0.25, "blue"), (0.4, 0.25, "red"), (0.6, 0.25, "blue"), (0.6, 0.75, "green"), (0.8, 0.75, "blue"))
+    picture.shows("text gives way to a view of a fixed size", "fixed", (0.5, 0.1, "blue"), (0.98, 0.5, "green"))
+    check("and wraps in what is left", bounds(find("Several long words that give way"))[2] <= bounds(find("These stay whole"))[0] + 2)
+    picture.shows(
+        "an overlay is as tall as the view", "meter",
+        (0.05, 0.2, "blue"), (0.05, 0.3, "green"), (0.05, 0.7, "green"), (0.05, 0.8, "blue"), (0.5, 0.5, "red"))
+    picture.shows(
+        "a larger overlay is drawn whole", "larger", (0.1, 0.5, "blue"), (0.25, 0.25, "green"), (0.75, 0.75, "green"), (0.9, 0.5, "blue"))
+    (left, _, right, _), (x1, _, x2, _) = bounds(find("Several words here")), picture.places["meter"]  # as wide
+    check("text in an overlay wraps at the view's width", right - left <= x2 - x1, (right - left, x2 - x1))
 
     show("motion", "motion waiting")
     places = Picture().places

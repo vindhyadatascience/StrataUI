@@ -940,6 +940,94 @@ static inline void tepui_ratio_box_set_ratio(GtkWidget *box, double ratio) {
     gtk_widget_queue_resize(box);
 }
 
+// GTK takes the size of a frame for the least. A box around one view with a frame has exactly that size: the view
+// gets no more room than that, and what is larger shows outside of it.
+static inline void tepui_fixed_frame_sizes(GtkWidget *w, int *width, int *height) {
+    *width = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-fixed-width"));
+    *height = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-fixed-height"));
+}
+
+static inline void tepui_fixed_frame_measure(
+    GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
+) {
+    int width = 0, height = 0;
+    tepui_fixed_frame_sizes(w, &width, &height);
+    gboolean across = orientation == GTK_ORIENTATION_HORIZONTAL;
+    int own = across ? width : height, other = across ? height : width;
+    // GTK itself makes it as large as the frame, with the padding in it.
+    *minimum = 0;
+    *natural = 0;
+    if (minimum_baseline) *minimum_baseline = -1;
+    if (natural_baseline) *natural_baseline = -1;
+    if (own > 0) return;
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        if (!gtk_widget_should_layout(child)) continue;
+        int offered = for_size, least = 0, low = 0, high = 0;
+        if (other > 0) {
+            GtkBorder padding = { 0, 0, 0, 0 };
+            G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+            gtk_style_context_get_padding(gtk_widget_get_style_context(w), &padding);
+            G_GNUC_END_IGNORE_DEPRECATIONS
+            offered = MAX(other - (across ? padding.top + padding.bottom : padding.left + padding.right), 0);
+        }
+        if (offered >= 0) {
+            gtk_widget_measure(child, across ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, -1, &least, NULL, NULL, NULL);
+            offered = MAX(offered, least);
+        }
+        gtk_widget_measure(child, orientation, offered, &low, &high, NULL, NULL);
+        *minimum = MAX(*minimum, low);
+        *natural = MAX(*natural, high);
+    }
+}
+
+static inline int tepui_fixed_frame_place(GtkAlign align, int room, int length) {
+    switch (align) {
+    case GTK_ALIGN_START: return 0;
+    case GTK_ALIGN_END: return room - length;
+    default: return (room - length) / 2;
+    }
+}
+
+static inline void tepui_fixed_frame_allocate(GtkWidget *w, int width, int height, int baseline) {
+    (void)baseline;
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        if (!gtk_widget_should_layout(child)) continue;
+        int least_width = 0, least_height = 0, wanted_height = 0;
+        gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &least_width, NULL, NULL, NULL);
+        int own_width = MAX(width, least_width);
+        gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, own_width, &least_height, &wanted_height, NULL, NULL);
+        // As in GTK's box, a view that doesn't expand has the height it wants.
+        gboolean fills = gtk_widget_compute_expand(child, GTK_ORIENTATION_VERTICAL);
+        int own_height = MAX(fills ? height : MIN(height, wanted_height), least_height);
+        GtkAllocation frame = {
+            tepui_fixed_frame_place(gtk_widget_get_halign(child), width, own_width),
+            fills || own_height > height ? tepui_fixed_frame_place(gtk_widget_get_valign(child), height, own_height) : 0, own_width, own_height
+        };
+        gtk_widget_size_allocate(child, &frame, -1);
+    }
+}
+
+static inline GtkSizeRequestMode tepui_fixed_frame_mode(GtkWidget *w) {
+    (void)w;
+    return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+/// 0 for a width or height that isn't fixed. Only for plain vertical boxes.
+static inline void tepui_fixed_frame_set(GtkWidget *w, int width, int height) {
+    int old_width = 0, old_height = 0;
+    tepui_fixed_frame_sizes(w, &old_width, &old_height);
+    if (old_width == width && old_height == height) return;
+    g_object_set_data(G_OBJECT(w), "tepui-fixed-width", GINT_TO_POINTER(width));
+    g_object_set_data(G_OBJECT(w), "tepui-fixed-height", GINT_TO_POINTER(height));
+    gboolean had = old_width > 0 || old_height > 0, has = width > 0 || height > 0;
+    if (has && !had) {
+        gtk_widget_set_layout_manager(w, gtk_custom_layout_new(tepui_fixed_frame_mode, tepui_fixed_frame_measure, tepui_fixed_frame_allocate));
+    } else if (had && !has) {
+        gtk_widget_set_layout_manager(w, gtk_box_layout_new(GTK_ORIENTATION_VERTICAL));
+    }
+    gtk_widget_queue_resize(w);
+}
+
 // GTK's boxes can't have negative spacing, nor offer a view of a fixed ratio its share of the room,
 // so a stack whose views overlap or have a ratio has a layout of its own.
 // (Its orientation is kept apart, as a box asks its box layout for it.)
@@ -2875,7 +2963,7 @@ static inline gboolean tepui_widget_get_visible(GtkWidget *w) {
 /// Removes the overlays that are not in `children`, and puts the rest in order after the main child.
 static inline void tepui_overlay_sync(
     GtkWidget *overlay, GtkWidget *const *children, int from, int count,
-    const int *halign_codes, const int *valign_codes, gboolean measured
+    const int *halign_codes, const int *valign_codes, int first_measured, int last_measured
 ) {
     GtkWidget *main_child = gtk_overlay_get_child(GTK_OVERLAY(overlay));
     GHashTable *kept = tepui_widget_set_new(children + from, count > from ? count - from : 0);
@@ -2897,7 +2985,7 @@ static inline void tepui_overlay_sync(
             tepui_detach_from_parent(children[i]);
             gtk_overlay_add_overlay(GTK_OVERLAY(overlay), children[i]);
         }
-        gtk_overlay_set_measure_overlay(GTK_OVERLAY(overlay), children[i], measured);
+        gtk_overlay_set_measure_overlay(GTK_OVERLAY(overlay), children[i], i >= first_measured && i <= last_measured);
         tepui_widget_place_after(overlay, children[i], previous);
         previous = children[i];
     }
@@ -2934,7 +3022,8 @@ static inline void tepui_overlay_clear_and_set(
     GtkWidget *const *children,
     int count,
     const int *halign_codes,
-    const int *valign_codes
+    const int *valign_codes,
+    gboolean first_decides
 ) {
     if (!overlay) return;
     GtkWidget *first = count > 0 && children ? children[0] : NULL;
@@ -2950,27 +3039,29 @@ static inline void tepui_overlay_clear_and_set(
     }
     if (first && halign_codes) gtk_widget_set_halign(first, tepui_align_from_code(halign_codes[0]));
     if (first && valign_codes) gtk_widget_set_valign(first, tepui_align_from_code(valign_codes[0]));
-    tepui_overlay_sync(overlay, children, 1, children ? count : 0, halign_codes, valign_codes, TRUE);
+    tepui_overlay_sync(overlay, children, 1, children ? count : 0, halign_codes, valign_codes, 0, first_decides ? 0 : count);
     tepui_focus_restore(kept);
 }
 
+/// None of the children decides the size, or only the last one.
 static inline void tepui_overlay_set_children_unmeasured(
     GtkWidget *overlay,
     GtkWidget *const *children,
     const int *halign_codes,
     const int *valign_codes,
-    int count
+    int count,
+    gboolean last_decides
 ) {
     if (!overlay) return;
     GtkWidget *main_child = gtk_overlay_get_child(GTK_OVERLAY(overlay));
     if (!main_child || g_object_get_data(G_OBJECT(main_child), "tepui-overlay-anchor") == NULL) {
         gtk_overlay_set_child(GTK_OVERLAY(overlay), NULL);
         GtkWidget *anchor = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-        gtk_widget_set_hexpand(anchor, TRUE);
+        if (!last_decides) gtk_widget_set_hexpand(anchor, TRUE);
         g_object_set_data(G_OBJECT(anchor), "tepui-overlay-anchor", GINT_TO_POINTER(1));
         gtk_overlay_set_child(GTK_OVERLAY(overlay), anchor);
     }
-    tepui_overlay_sync(overlay, children, 0, children ? count : 0, halign_codes, valign_codes, FALSE);
+    tepui_overlay_sync(overlay, children, 0, children ? count : 0, halign_codes, valign_codes, last_decides ? count - 1 : count, count);
 }
 
 static inline int tepui_overlay_child_count(GtkWidget *overlay) {

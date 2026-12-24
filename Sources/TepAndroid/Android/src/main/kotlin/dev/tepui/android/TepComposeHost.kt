@@ -1908,6 +1908,13 @@ internal fun TepRenderNode(
                     store.nodes[id]?.kind != "spacer" && (tepFills(id, store, horizontal = true) || takesWidth(id))
                 }
                 val sectionEnds = tepSectionEnds(node, store)
+                // Beside a view that keeps its width, the longest text gets what is left and wraps.
+                val givesWay = if (sharesWidth && node.children.any { store.nodes[it]?.fixedSizeHorizontal == true }) {
+                    node.children.filter { id -> store.nodes[id]?.let { it.widthDp == null && !it.fixedSizeHorizontal } == true }
+                        .maxByOrNull { textLength(it, store) }?.takeIf { textLength(it, store) > 0 }
+                } else {
+                    null
+                }
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) {
                     node.children.forEachIndexedKeyed { idx, child ->
                         val childNode = store.nodes[child]
@@ -1949,7 +1956,7 @@ internal fun TepRenderNode(
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            sharesWidth && isFlexibleBeforeSpacer -> {
+                            child == givesWay || sharesWidth && isFlexibleBeforeSpacer -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
@@ -7297,5 +7304,15 @@ private fun TepListRowBody(
             modifier = Modifier.padding(horizontal = 16.dp),
             color = separatorTint ?: MaterialTheme.colorScheme.outlineVariant,
         )
+    }
+}
+
+/** How much text there is in a view that can wrap it. */
+private fun textLength(id: Long, store: TepStore): Int {
+    val node = store.nodes[id] ?: return 0
+    return when (node.kind) {
+        "text" -> if (node.fixedSizeHorizontal) 0 else node.text?.length ?: 0
+        "group", "vStack", "hStack", "zStack" -> node.children.maxOfOrNull { textLength(it, store) } ?: 0
+        else -> 0
     }
 }

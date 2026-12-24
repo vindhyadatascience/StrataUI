@@ -173,3 +173,29 @@ struct ReorderScreen: View {
         .padding()
     }
 }
+
+/// The cases of docs/conformance/layout.md that are about frames, fixed sizes and overlays.
+struct LayoutCasesScreen: View {
+    private let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("layout cases")
+            VStack(spacing: 0) { red }.padding(.leading, 30).frame(width: 150, height: 40).background(blue.accessibilityLabel("padding"))
+            VStack(alignment: .leading, spacing: 0) { red.frame(width: 40, height: 20); green.frame(width: 80, height: 20) }
+                .frame(width: 200, height: 40).background(blue.accessibilityLabel("stack"))
+            HStack(spacing: 0) {
+                Text("Several long words that give way").background(red)
+                Text("These stay whole").fixedSize(horizontal: true, vertical: false).background(green)
+            }
+            .frame(width: 180).background(blue.accessibilityLabel("fixed"))
+            red.aspectRatio(1, contentMode: .fit).overlay(alignment: .leading) { GeometryReader { _ in green }.frame(width: 10) }
+                .frame(width: 80, height: 160).background(blue.accessibilityLabel("meter"))
+            red.frame(width: 40, height: 20).overlay { green.frame(width: 60, height: 60) }
+                .frame(width: 100, height: 100).background(blue.accessibilityLabel("larger"))
+            red.frame(width: 80, height: 60).overlay { Text("Several words here") }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.white)
+    }
+}
