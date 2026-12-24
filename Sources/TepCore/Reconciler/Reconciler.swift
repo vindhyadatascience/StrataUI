@@ -1224,7 +1224,10 @@ public struct ModifierContext {
             if let toolbarPlacement { properties.toolbarPlacement = toolbarPlacement }
             if let frame { properties.frame = frame }
             let resolvedFont = font ?? environment.font
-            if let resolvedFont { properties.font = resolvedFont }
+            if let resolvedFont {
+                properties.font = resolvedFont
+                if resolvedFont.hasMonospacedDigits { properties.isMonospacedDigit = true }
+            }
             let resolvedTint = tintColor ?? environment.tintColor
             func applyActiveTint(_ color: ColorValue) -> ColorValue {
                 guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
