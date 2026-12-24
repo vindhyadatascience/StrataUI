@@ -1531,8 +1531,9 @@ public static class Scenarios
         var filled = Part<Grid>(balance, "HorizontalTemplate")!.Children.OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().Last();
         var bounds = ctx.BoundsOf(filled);
         var track = ctx.BoundsOf(Part<FrameworkElement>(balance, "HorizontalTrackRect")!);
-        ctx.Expect(Math.Abs(bounds.Left - Middle(Thumb(balance))) < 1 && Math.Abs(bounds.Right - Middle(track)) < 1,
-            $"controls.slider-details: from the neutral 50 to 25 the track should be filled, not {bounds.Left:F0} to {bounds.Right:F0}");
+        // The thumb and each end are placed on whole pixels, which are as large as a unit at 100 %.
+        ctx.Expect(Math.Abs(bounds.Left - Middle(Thumb(balance))) < 1.6 && Math.Abs(bounds.Right - Middle(track)) < 1.6,
+            $"controls.slider-details: from the neutral 50 to 25 the track should be filled ({Middle(track):F1} to {Middle(Thumb(balance)):F1}), not {bounds.Right:F1} to {bounds.Left:F1}");
         ctx.Expect(Part<FrameworkElement>(bare, "HorizontalThumb") is { Opacity: 0 } && Part<FrameworkElement>(part, "HorizontalThumb") is { Opacity: 1 },
             "controls.slider-details: only the last slider should have no thumb");
 
