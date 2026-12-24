@@ -3008,6 +3008,50 @@ public func tepui_demo_create_winui_paint_session() -> UInt64 {
     } ?? 0
 }
 
+/// scenes.window-tabs: documents as tabs in the window's title bar.
+public struct TepWindowTabsDemoView: View {
+    @State private var notes = ["Alpha", "Beta", "Gamma"]
+    @State private var selected = "Alpha"
+    @State private var hasTabs = true
+    public init() {}
+
+    public var body: some View {
+        let page = VStack(alignment: .leading, spacing: 12) {
+            Text("Shows \(selected)")
+            Text("Order \(notes.joined(separator: " "))")
+            Button("Tabs") { hasTabs.toggle() }
+        }
+        .padding()
+        if hasTabs {
+            page.windowTabs(
+                // A pinned tab, and one that the app won't choose.
+                (notes + ["Locked"]).map { WindowTab(id: $0, title: $0, isClosable: $0 != "Alpha") },
+                selection: Binding(get: { selected }, set: { if $0 != "Locked" { selected = $0 } }),
+                add: { notes.append("Note \(notes.count + 1)"); selected = notes.last! },
+                close: { note in
+                    notes.removeAll { $0 == note }
+                    if selected == note { selected = notes.last! }
+                },
+                move: { note, index in
+                    notes.removeAll { $0 == note }
+                    notes.insert(note, at: min(index, notes.count))
+                }
+            )
+        } else {
+            page
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_windowtabs_session")
+public func tepui_demo_create_winui_windowtabs_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepWindowTabsDemoView()
+        }
+    } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_aspectratio_session")
 public func tepui_demo_create_winui_aspectratio_session() -> UInt64 {
     TepUIThread.withUIThread {

@@ -122,6 +122,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_paint_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_windowtabs_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
@@ -168,6 +170,7 @@ public static class Scenarios
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
+        ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
@@ -2621,6 +2624,96 @@ public static class Scenarios
         await Check("ellipse", (80, 30, "red"), (80, 2, "blue"), (4, 30, "blue"), (118, 30, "mixed"), (80, 16, "mixed"));
         await Check("hole", (10, 10, "red"), (40, 30, "none"), (70, 50, "red"));
         await ctx.CaptureAsync("paint");
+    }
+
+    /// <summary>TepWindowTabsDemoView: a TabView in the title bar, whose tabs the app has.</summary>
+    private static async Task CheckWindowTabsAsync(HarnessContext ctx)
+    {
+        DependencyObject top = ctx.Root;
+        while (VisualTreeHelper.GetParent(top) is { } parent) top = parent;
+        TabView? Strip() => VisualTreeDump.Walk(top).OfType<TabView>().FirstOrDefault();
+        if (Strip() is not { } strip) { ctx.Expect(false, "scenes.window-tabs: the window has no TabView"); return; }
+        string Titles() => string.Join(" ", strip.TabItems.OfType<TabViewItem>().Select(i => i.Header));
+        string? Chosen() => (strip.SelectedItem as TabViewItem)?.Header as string;
+        void Is(string what, string? actual, string expected) => ctx.Expect(actual == expected, $"scenes.window-tabs: {what} should be {expected}, not {actual}");
+        void Shows(string text) => ctx.Expect(ctx.TextBlockWith(text) is not null, $"scenes.window-tabs: the content should say {text}");
+        TabViewItem Tab(string title) => strip.TabItems.OfType<TabViewItem>().First(i => (string)i.Header == title);
+
+        var window = strip.XamlRoot.Size;
+        var place = strip.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, strip.ActualWidth, strip.ActualHeight));
+        ctx.Expect(place.Top == 0 && place.Height == 40 && Math.Abs(place.Width + place.Left - window.Width) < 2, $"scenes.window-tabs: the strip should fill the title bar, not {place}");
+        Is("the tabs", Titles(), "Alpha Beta Gamma Locked");
+        Is("the chosen tab", Chosen(), "Alpha");
+        ctx.Expect(!Tab("Alpha").IsClosable && Tab("Beta").IsClosable, "scenes.window-tabs: only Alpha can't be closed");
+        await ctx.CaptureAsync("windowtabs");
+
+        strip.SelectedItem = Tab("Beta");
+        await Task.Delay(300);
+        Shows("Shows Beta");
+
+        // The app may refuse, and then the strip must not name something that isn't shown.
+        strip.SelectedItem = Tab("Locked");
+        await Task.Delay(2600);
+        Is("the tab after a refusal", Chosen(), "Beta");
+
+        // As a drag does it: out of the strip and in again.
+        var beta = Tab("Beta");
+        strip.TabItems.Remove(beta);
+        strip.TabItems.Insert(0, beta);
+        strip.SelectedItem = beta;
+        await Task.Delay(400);
+        Shows("Order Beta Alpha Gamma");
+        Is("the order", Titles(), "Beta Alpha Gamma Locked");
+        Is("the dragged tab", Chosen(), "Beta");
+        ctx.Expect(ReferenceEquals(beta, Tab("Beta")), "scenes.window-tabs: a tab that stays should keep its element");
+
+        async Task PressAsync(FrameworkElement within, string name)
+        {
+            if (VisualTreeDump.Walk(within).OfType<Button>().FirstOrDefault(b => b.Name == name) is { } button) await ctx.InvokeAsync(button, name);
+            else ctx.Expect(false, $"scenes.window-tabs: no {name}");
+            await Task.Delay(300);
+        }
+        await PressAsync(beta, "CloseButton");
+        Is("the tabs after closing one", Titles(), "Alpha Gamma Locked");
+        Is("the tab after closing the chosen one", Chosen(), "Gamma");
+        await PressAsync(strip, "AddButton");
+        Is("the tabs after adding one", Titles(), "Alpha Gamma Note 3 Locked");
+        Shows("Shows Note 3");
+
+        async Task ToggleTabsAsync()
+        {
+            await ctx.InvokeAsync(VisualTreeDump.Walk(top).OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Tabs"), "Tabs");
+            await Task.Delay(300);
+        }
+        await ToggleTabsAsync();
+        ctx.Expect(Strip() is null, "scenes.window-tabs: without them the title bar should have no strip");
+        await ToggleTabsAsync();
+        ctx.Expect(Strip() is not null, "scenes.window-tabs: they should come back");
+
+        // An app may answer a wish by closing the window, and then nothing may touch the strip again.
+        var store = new TepWinUIStore();
+        var other = new TepWinUIWindow("Second", store, new SentMessages());
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": false, "canMove": false, "selected": "a",
+                    "tabs": [ { "key": "a", "title": "One", "isClosable": true }, { "key": "b", "title": "Two", "isClosable": true } ] } } },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        other.Activate();
+        await Task.Delay(500);
+        DependencyObject second = other.Content;
+        while (VisualTreeHelper.GetParent(second) is { } above) second = above;
+        if (VisualTreeDump.Walk(second).OfType<TabView>().FirstOrDefault() is not { } left)
+        {
+            ctx.Expect(false, "scenes.window-tabs: a second window should have its own tabs");
+            other.Close();
+            return;
+        }
+        left.SelectedIndex = 1;
+        await Task.Delay(300);
+        other.Close();
+        await Task.Delay(2500);
+        ctx.Expect(left.SelectedIndex == 1, "scenes.window-tabs: a closed window's strip should be left alone");
     }
 
     private static async Task CheckCanvasAsync(HarnessContext ctx)
