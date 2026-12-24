@@ -959,4 +959,56 @@ struct WindowAndSplitViewShimTests {
         #expect(androidDiff.contains("Zoom 225%"))
         #expect(ImportFromDevicesCommands().asCommandDescriptors().isEmpty)
     }
+
+    @Test("AppSceneView refreshes scene command menus when an offered FocusedValue changes")
+    func appSceneCommandsRefreshWhenFocusedValueChanges() throws {
+        struct DocumentCommands: Commands {
+            @FocusedValue(\.testCanSaveDocument) var canSave: Bool?
+            var body: some Commands {
+                CommandGroup(replacing: .newItem) {
+                    Button("Save Document") {}
+                        .disabled(canSave != true)
+                }
+            }
+        }
+        struct EditorView: View {
+            @State var dirty = false
+            var body: some View {
+                Button("Make Dirty") { dirty = true }
+                    .focusedSceneValue(\.testCanSaveDocument, dirty)
+            }
+        }
+        struct TestApp: App {
+            var body: some Scene {
+                WindowGroup { EditorView() }
+                    .commands { DocumentCommands() }
+            }
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        defer { withExtendedLifetime(reconciler) {} }
+        reconciler.mount(AppSceneView(TestApp()))
+
+        func saveButtonDisabled() throws -> Bool {
+            let handle = try #require(buttonHandle(titled: "Save Document", in: backend))
+            return backend.widgets[handle]?.descriptor.properties.isDisabled == true
+        }
+
+        #expect(try saveButtonDisabled() == true)
+        backend.tap(try #require(buttonHandle(titled: "Make Dirty", in: backend)))
+        reconciler.flushIfNeeded()
+        #expect(try saveButtonDisabled() == false)
+    }
+}
+
+private struct TestDocumentSaveKey: FocusedValueKey {
+    typealias Value = Bool
+}
+
+private extension FocusedValues {
+    var testCanSaveDocument: Bool? {
+        get { self[TestDocumentSaveKey.self] }
+        set { self[TestDocumentSaveKey.self] = newValue }
+    }
 }
