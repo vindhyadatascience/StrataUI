@@ -627,7 +627,7 @@ internal fun TepRenderNode(
     val roomAlignment = LocalTepRoom.current?.takeIf { handle in it.children }?.alignment
     var baseModifier = Modifier.applyTepWidgetModifiers(
         roomAlignment = roomAlignment,
-        node = node,
+        node = if (roomAlignment != null) tepWithFrameInside(node, store) else node,
         colorScheme = colorScheme,
         skipBoxShadow = usesTextGlyphShadow,
         skipOffset = skipOffset,
@@ -7343,4 +7343,20 @@ private fun textLength(id: Long, store: TepStore): Int {
         "group", "vStack", "hStack", "zStack" -> node.children.maxOfOrNull { textLength(it, store) } ?: 0
         else -> 0
     }
+}
+
+/**
+ * A group that measures a view with a fixed frame is as large as that also where there is less room, or it would
+ * report the room.
+ */
+private fun tepWithFrameInside(node: TepWidgetNode, store: TepStore): TepWidgetNode {
+    if (node.kind != "group" || node.gestureKind != "geometry" || node.fillMaxWidth || node.fillMaxHeight ||
+        node.widthDp != null || node.heightDp != null || node.padding != null
+    ) return node
+    var inside = node
+    while (inside.kind == "group" && inside.widthDp == null && inside.heightDp == null) {
+        inside = inside.children.singleOrNull()?.let { store.nodes[it] } ?: return node
+        if (inside.padding != null && !inside.paddingInsideFrame) return node
+    }
+    return if (inside.widthDp == null && inside.heightDp == null) node else node.copy(widthDp = inside.widthDp, heightDp = inside.heightDp)
 }

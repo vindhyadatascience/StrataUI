@@ -176,11 +176,16 @@ struct ReorderScreen: View {
 
 /// The cases of docs/conformance/layout.md that are about frames, fixed sizes and overlays.
 struct LayoutCasesScreen: View {
+    @State private var measured = CGSize.zero
     private let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
 
     var body: some View {
         VStack(spacing: 4) {
             Text("layout cases")
+            red.frame(width: 40, height: 10).background(alignment: .topLeading) {
+                green.frame(width: 80, height: 10).onGeometryChange(for: CGSize.self, of: { $0.size }) { measured = $0 }
+            }
+            Text(verbatim: "measured \(Int(measured.width)) by \(Int(measured.height))")
             VStack(spacing: 0) { red }.padding(.leading, 30).frame(width: 150, height: 40).background(blue.accessibilityLabel("padding"))
             VStack(alignment: .leading, spacing: 0) { red.frame(width: 40, height: 20); green.frame(width: 80, height: 20) }
                 .frame(width: 200, height: 40).background(blue.accessibilityLabel("stack"))

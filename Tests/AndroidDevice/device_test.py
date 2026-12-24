@@ -942,6 +942,7 @@ def screens():
     expect("a tap still selects a row that can be dragged", "chosen Bee")
 
     show("layoutCases", "layout cases")
+    expect("a view larger than its room is measured whole", "measured 80 by 10")
     time.sleep(1)
     picture = Picture()
     picture.shows("padding inside a frame takes its room from it", "padding", (0.1, 0.5, "blue"), (0.25, 0.5, "red"), (0.97, 0.5, "red"))
