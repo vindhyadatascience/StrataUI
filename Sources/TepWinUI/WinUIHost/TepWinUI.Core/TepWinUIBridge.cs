@@ -29,6 +29,8 @@ public interface ITepWinUIEventSink
     void SendLongPress(ulong handle) { }
     void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
+    void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) { }
+    void SendScrollWheel(ulong handle, double deltaX, double deltaY, double x, double y) { }
     void SendMagnification(ulong handle, string phase, double scale) { }
     void SendSizeChanged(ulong handle, double width, double height) { }
     void SendRowsNeeded(ulong handle, int first, int end) { }
@@ -359,6 +361,12 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <summary>Drag gesture update/end fired on a DragGesture host.</summary>
     public void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) =>
         Dispatch(new { type = "drag", handle, textValue = phase, startX, startY, x, y });
+
+    public void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) =>
+        Dispatch(new { type = "drag", handle, textValue = phase, startX, startY, x, y, button, pointerKind });
+
+    public void SendScrollWheel(ulong handle, double deltaX, double deltaY, double x, double y) =>
+        Dispatch(new { type = "scrollWheel", handle, deltaX, deltaY, x, y });
 
     /// <summary>Pinch/scale magnification gesture update/end fired on a MagnificationGesture host.</summary>
     public void SendMagnification(ulong handle, string phase, double scale) =>

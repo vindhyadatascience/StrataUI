@@ -1260,6 +1260,8 @@ public sealed partial class TepWinUIRenderer
                     };
                     return dragHost;
                 }
+                if (node.GestureKind == "secondaryDrag") return CreateSecondaryDragHost(handle);
+                if (node.GestureKind == "scrollWheel") return CreateScrollWheelHost(handle);
                 if (node.GestureKind == "magnification")
                 {
                     var zoomHost = new Grid
@@ -1737,6 +1739,7 @@ public sealed partial class TepWinUIRenderer
                         if (scroller.VerticalScrollBarVisibility == ScrollBarVisibility.Auto)
                             scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
                     }
+                    if (node.ScrollDisabled) DisableScrolling(scroller);
                     break;
 
                 case NavigationView navView when node.Kind == "tabView":
