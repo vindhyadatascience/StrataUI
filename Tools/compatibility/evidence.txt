@@ -704,7 +704,7 @@ shared shown Gradients, Shape.stroke, border, shadow
 android works device: a border lies at the edge
 [.shadow]
 gtk shown decor.shadow
-winui works decor: decor.shadow: three views have .shadow
+winui works decor: decor.shadow: four views have .shadow
 android works device: a shadow is outside of its view, where it was moved to
 [.buttonStyle / ButtonStyle]
 shared works A custom ButtonStyle draws the button
