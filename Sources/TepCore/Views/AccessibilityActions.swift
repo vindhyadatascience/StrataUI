@@ -61,11 +61,8 @@ public extension View {
         _accessibilityActions(accessibilityEntries(in: content()))
     }
 
-    internal func _accessibilityActions(_ entries: [AccessibilityActionEntry], _ name: StaticString = #function) -> ModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet(name)
-        #endif
-        return ModifierView(content: self) {
+    internal func _accessibilityActions(_ entries: [AccessibilityActionEntry]) -> ModifierView<Self> {
+        ModifierView(content: self) {
             guard !entries.isEmpty else { return }
             $0.accessibilityActions = entries + ($0.accessibilityActions ?? [])
         }

@@ -28,6 +28,7 @@ public interface ITepWinUIEventSink
     void SendDrop(ulong handle, IReadOnlyList<string> items) { }
     void SendHoverChanged(ulong handle, bool isHovered) { }
     void SendLongPress(ulong handle) { }
+    void SendAccessibilityAction(ulong handle, int index, bool flag) { }
     void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) { }
@@ -141,6 +142,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint tepui_winui_set_viewport_size(ulong sessionId, double width, double height);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_set_scene_phase(ulong sessionId, int phase);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_destroy_session(ulong sessionId);
@@ -294,6 +298,18 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         }
     }
 
+    /// <summary>
+    /// Tells Swift's <c>@Environment(\.scenePhase)</c> whether the app is in front, and the app's
+    /// delegates and lifecycle notifications along with it.
+    /// </summary>
+    public void SetScenePhase(TepScenePhase phase)
+    {
+        if (_disposed) return;
+        VerifyThread();
+        if (ConsumeOwnedUtf8(tepui_winui_set_scene_phase(_sessionId, (int)phase)) is { } diffJson) _store.ApplyMutationBatchJson(diffJson);
+        DrainHostCommands();
+    }
+
     /// <summary>Enables Swift multi-window, openURL, and clipboard host commands.</summary>
     public void EnableMultiWindow()
     {
@@ -373,6 +389,10 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <summary>Long-press gesture fired on a .onLongPressGesture host.</summary>
     public void SendLongPress(ulong handle) =>
         Dispatch(new { type = "longPress", handle });
+
+    /// <summary>A screen reader ran the action at this place in the view's list. The flag is for stepping up or forward.</summary>
+    public void SendAccessibilityAction(ulong handle, int index, bool flag) =>
+        Dispatch(new { type = "accessibilityAction", handle, intValue = index, boolValue = flag });
 
     /// <summary>Hardware key press event fired on a .onKeyPress host.</summary>
     public void SendKeyPress(ulong handle, string key, int modifiers = 0) =>

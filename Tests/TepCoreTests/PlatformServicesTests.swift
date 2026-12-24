@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import TepAndroid
 @testable import TepCore
+@testable import TepWinUI
 
 @Suite("What an app asks of the system", .serialized)
 @MainActor
@@ -103,6 +104,121 @@ struct PlatformServicesTests {
     }
 
     #if !canImport(AppKit)
+    private final class Quitting: NSObject, NSApplicationDelegate {
+        var answer = NSApplication.TerminateReply.terminateCancel
+        var asked = 0
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply { asked += 1; return answer }
+    }
+
+    @Test("A sound is a file of the app, one of the system's, or nothing")
+    func sounds() throws {
+        let play = TepPlatformSounds.play, stop = TepPlatformSounds.stop
+        defer { (TepPlatformSounds.play, TepPlatformSounds.stop) = (play, stop) }
+        final class Log { var played: [TepSound] = [], stopped: [TepSound] = [] }
+        let log = Log()
+        TepPlatformSounds.play = nil
+        #expect(try !#require(NSSound(named: "Tink")).play(), "there is no host to play it")
+        TepPlatformSounds.play = { log.played.append($0); return true }
+        TepPlatformSounds.stop = { log.stopped.append($0) }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("Bell.wav")
+        #expect(NSSound(contentsOf: file, byReference: true) == nil, "the file isn't there yet")
+        try Data([0]).write(to: file)
+        let own = try #require(NSSound(contentsOf: file, byReference: true)), tink = try #require(NSSound(named: "Tink"))
+        #expect(own.play() && tink.play() && tink.stop())
+        #expect(log.played == [.file(file), .system("Tink")] && log.stopped == [.system("Tink")])
+        #expect(NSSound(named: "No such sound") == nil)
+    }
+
+    #if os(Windows)
+    @Test("Windows has a sound of its own for each of the Mac's")
+    func soundsOfWindows() throws {
+        #expect(Set(WindowsSounds.files.keys) == NSSound.systemNames)
+        #expect(Set(WindowsSounds.files.values).count == NSSound.systemNames.count, "they can be told apart")
+        for name in NSSound.systemNames {
+            let path = try #require(WindowsSounds.path(for: .system(name)))
+            #expect(FileManager.default.fileExists(atPath: path), "\(name): \(path)")
+        }
+        #expect(WindowsSounds.path(for: .file(URL(fileURLWithPath: "C:/a.mp3"))) == nil)
+    }
+    #endif
+
+    @Test("On Windows the app's delegate is asked about the last window, and about quitting")
+    func quittingOnWindows() throws {
+        let registry = TepWinUISessionRegistry()
+        let terminate = NSApplication.shared.onTerminate, hook = TepPlatformScreen.onKeepsOnChanged
+        TepPlatformScreen.onKeepsOnChanged = nil
+        registry.installApplicationHooks()
+        let delegate = Quitting(), previous = NSApplication.shared.delegate
+        NSApplication.shared.delegate = delegate
+        final class Count: @unchecked Sendable { var value = 0 }
+        let quits = Count(), backgrounds = Count(), backgroundsAtQuit = Count()
+        let observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+            quits.value += 1
+            backgroundsAtQuit.value = backgrounds.value
+        }
+        let background = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in backgrounds.value += 1 }
+        defer {
+            NSApplication.shared.delegate = previous
+            NSApplication.shared.onTerminate = terminate
+            TepPlatformScreen.onKeepsOnChanged = hook
+            NotificationCenter.default.removeObserver(observer)
+            NotificationCenter.default.removeObserver(background)
+        }
+        func closing() -> [UInt64] {
+            var found: [UInt64] = []
+            while let command = registry.popWindowCommandJSON() {
+                let fields = try? JSONSerialization.jsonObject(with: Data(command.utf8)) as? [String: Any]
+                if fields?["action"] as? String == "close", let id = fields?["sessionID"] as? UInt64 { found.append(id) }
+            }
+            return found
+        }
+        let first = registry.createSession { Text("x") }, second = registry.createSession { Text("y") }
+        #expect(registry.canClose(sessionID: second) && delegate.asked == 0) // another window is left
+        NSApplication.shared.terminate(nil)
+        #expect(delegate.asked == 1 && closing().isEmpty)
+        delegate.answer = .terminateNow
+        NSApplication.shared.terminate(nil)
+        #expect(closing() == [second, first])
+
+        registry.destroySession(id: second)
+        #expect(quits.value == 0)
+        delegate.answer = .terminateCancel
+        #expect(!registry.canClose(sessionID: first) && closing().isEmpty)
+        delegate.answer = .terminateLater
+        #expect(!registry.canClose(sessionID: first))
+        NSApplication.shared.reply(toApplicationShouldTerminate: false)
+        #expect(closing().isEmpty)
+        #expect(!registry.canClose(sessionID: first))
+        NSApplication.shared.reply(toApplicationShouldTerminate: true)
+        #expect(closing() == [first])
+        _ = registry.setScenePhaseJSON(sessionID: first, phase: .active)
+        registry.destroySession(id: first)
+        #expect(delegate.asked == 5 && quits.value == 1)
+        #expect(backgroundsAtQuit.value == 1, "the views may save what they hold first")
+    }
+
+    @Test("On Windows the screen stays on for as long as the app asks")
+    func screenOnWindows() {
+        let registry = TepWinUISessionRegistry()
+        let hook = TepPlatformScreen.onKeepsOnChanged, terminate = NSApplication.shared.onTerminate
+        TepPlatformScreen.onKeepsOnChanged = nil
+        defer {
+            TepPlatformScreen.onKeepsOnChanged = hook
+            NSApplication.shared.onTerminate = terminate
+        }
+        var told: [Bool] = []
+        registry.keepScreenOn = { told.append($0) }
+        registry.installApplicationHooks()
+        UIApplication.shared.isIdleTimerDisabled = true
+        UIApplication.shared.isIdleTimerDisabled = true
+        UIApplication.shared.isIdleTimerDisabled = false
+        #expect(told == [true, false])
+    }
+
     @Test("The app's delegate decides whether the app quits, now or later")
     func quits() {
         final class Delegate: NSApplicationDelegate {

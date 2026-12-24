@@ -60,7 +60,7 @@ shared works The phase reaches views
 gtk shown test: The scene phase is that of all windows together
 android works test: theScenePhaseFollowsTheActivity
 android works device: scenePhase was reported
-gap winui always .active (strata-czz)
+winui works scenephase: scenes.phase
 
 [@State]
 shared works @State persists across parent updates

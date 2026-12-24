@@ -201,6 +201,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let fontSize: Double?
     public let fluentFontWeight: String?
     public let fluentFontFamily: String?
+    public let isMonospacedDigit: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
     public let minimumScaleFactor: Double?
@@ -249,6 +250,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityIdentifier: String?
     public let accessibilityValue: String?
     public let accessibilityHidden: Bool?
+    /// "default", "adjustable", "named:Delete" …, in the order of `accessibilityActions`.
+    public let accessibilityActions: [String]?
     public let allowsHitTesting: Bool?
     public let columnTitles: [String]?
     public let gridColumnSpecs: [String]?
@@ -273,6 +276,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let tabGlyphs: [String]?
     public let tabFluentIcons: [String]?
     public let tabViewStyle: String?
+    public let pageDots: String?
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let alertTitle: String?
@@ -377,6 +381,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
             self.fluentFontWeight = p.font.map { WinUI3StyleRenderer.fluentFontWeight(for: $0.fontWeight) }
         }
         self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
+        self.isMonospacedDigit = p.isMonospacedDigit
         self.isItalic = p.isItalic
         self.lineLimit = p.lineLimit
         self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
@@ -428,6 +433,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.accessibilityValue = p.accessibilityValue
         self.accessibilityHidden = p.accessibilityHidden
+        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named ? "named:\($0.name)" : $0.kind.rawValue }
         self.allowsHitTesting = p.allowsHitTesting
         self.columnTitles = p.columnTitles
         self.gridColumnSpecs = p.gridColumnSpecs
@@ -447,6 +453,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.tabGlyphs = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentGlyph }
         self.tabFluentIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentIconSpec ?? "" }
         self.tabViewStyle = p.tabViewStyleName
+        self.pageDots = p.pageDots
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.alertTitle = p.alertTitle
@@ -602,6 +609,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case sizeChanged
         /// Rows of a lazily built `ForEach` came near the viewport (`intValue` ..< `endValue`).
         case rowsNeeded
+        /// A screen reader ran an action (`intValue` = its place in `accessibilityActions`, `boolValue` = its flag).
+        case accessibilityAction
     }
 
     public let type: EventType

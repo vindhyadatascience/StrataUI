@@ -114,6 +114,7 @@ public final class WinUI3Backend: TepBackend {
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
 
@@ -153,6 +154,7 @@ public final class WinUI3Backend: TepBackend {
         rowsNeededHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
+        accessibilityHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
@@ -223,6 +225,10 @@ public final class WinUI3Backend: TepBackend {
 
     public func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
         longPressHandlers[handle] = action
+    }
+
+    public func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {
+        accessibilityHandlers[handle] = handler
     }
 
     public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
@@ -321,6 +327,8 @@ public final class WinUI3Backend: TepBackend {
             if let first = event.intValue, let end = event.endValue, first >= 0, first < end {
                 rowsNeededHandlers[handle]?(first..<end)
             }
+        case .accessibilityAction:
+            if let index = event.intValue { accessibilityHandlers[handle]?(index, event.boolValue ?? false) }
         case .longPress:
             if let handler = longPressHandlers[handle] {
                 handler()
