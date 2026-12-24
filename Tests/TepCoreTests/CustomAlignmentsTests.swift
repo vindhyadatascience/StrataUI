@@ -107,12 +107,12 @@ struct CustomAlignmentsTests {
             Text(verbatim: "base").overlay(alignment: place) { Text(verbatim: "on it") },
             [CGSize(width: 300, height: 50), CGSize(width: 30, height: 20)])
         // Thirds of 300 and 30, and bottoms of 50 and 20.
-        #expect(Set(moved) == [.zero, CGSize(width: 90, height: 30)])
+        #expect(moved.contains(.zero) && moved.contains(CGSize(width: 90, height: 30)) && moved.allSatisfy { $0 == .zero || $0 == CGSize(width: 90, height: 30) })
         // One that is larger goes to the left and up.
         let larger = try moves(
             Text(verbatim: "base").overlay(alignment: place) { Text(verbatim: "on it") },
             [CGSize(width: 30, height: 20), CGSize(width: 300, height: 50)])
-        #expect(Set(larger) == [.zero, CGSize(width: -90, height: -30)])
+        #expect(larger.contains(.zero) && larger.contains(CGSize(width: -90, height: -30)) && larger.allSatisfy { $0 == .zero || $0 == CGSize(width: -90, height: -30) })
     }
 
     @Test("A guide of an overlay's own view, by its size, moves it")
