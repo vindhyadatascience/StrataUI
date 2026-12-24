@@ -1,0 +1,216 @@
+import Foundation
+import Testing
+@testable import TepCore
+#if canImport(Observation)
+import Observation
+#endif
+
+/// Counts how often the bodies of these tests run.
+@MainActor private var bodies: [String: Int] = [:]
+@MainActor private func ran(_ name: String) { bodies[name, default: 0] += 1 }
+
+@Observable private final class Model { var name = "a" }
+private final class OldModel: TepCore.ObservableObject { @TepCore.Published var name = "a" }
+
+private struct Leaf: View {
+    let name: String
+    var note: String?
+    var body: some View { ran(name); return Text(verbatim: name + (note ?? "")) }
+}
+
+private struct Keeper: View {
+    @State private var count = 0
+    var body: some View { ran("keeper"); return Button("count \(count)") { count += 1 } }
+}
+
+private struct EnvironmentLeaf: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View { ran("environment"); return Text(verbatim: "\(scheme)") }
+}
+
+private struct WidthLeaf: View {
+    @Environment(\.viewportSize) private var size
+    var body: some View { ran("width"); return Text(verbatim: "wide \(Int(size.width))") }
+}
+
+private struct ModelLeaf: View {
+    let model: Model
+    var body: some View { ran("model"); return Text(verbatim: "model \(model.name)") }
+}
+
+private struct OldModelLeaf: View {
+    @ObservedObject var model: OldModel
+    var body: some View { ran("old"); return Text(verbatim: "old \(model.name)") }
+}
+
+private struct BindingLeaf: View {
+    @Binding var value: Int
+    var body: some View { ran("binding"); return Text(verbatim: "bound \(value)") }
+}
+
+private struct ClosureLeaf: View {
+    let text: () -> String
+    var body: some View { Text(verbatim: text()) }
+}
+
+private struct ByID: View, Equatable {
+    let id: Int
+    let text: () -> String
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    var body: some View { ran("byID"); return Text(verbatim: text()) }
+}
+
+private struct Parent<Content: View>: View {
+    @State var value = 0
+    @ViewBuilder let content: (Int, Binding<Int>) -> Content
+    var body: some View {
+        VStack {
+            Button("next") { value += 1 }
+            content(value, $value)
+        }
+    }
+}
+
+@Suite("Views that didn't change", .serialized) @MainActor
+struct UnchangedViewsTests {
+    private func mounted(_ view: some View) -> (backend: MockBackend, reconciler: Reconciler) {
+        bodies = [:]
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(view)
+        return (backend, reconciler)
+    }
+
+    private func texts(_ backend: MockBackend) -> [String] {
+        backend.findWidgets { $0.descriptor.kind == .text }.compactMap { $0.descriptor.properties.text }
+    }
+
+    private func press(_ title: String, _ test: (backend: MockBackend, reconciler: Reconciler)) throws {
+        let button = try #require(test.backend.findWidgets { $0.descriptor.properties.title == title }.first)
+        test.backend.tap(button.handle)
+        test.reconciler.flushIfNeeded()
+    }
+
+    @Test("A view with the same values is not evaluated again, and one with others is")
+    func values() throws {
+        let test = mounted(Parent { value, _ in
+            Leaf(name: "same")
+            Leaf(name: "a long name that doesn't fit into a small string", note: "x")
+            Leaf(name: "changed", note: "\(value)")
+            Keeper()
+            Leaf(name: "padded").padding(4)
+        })
+        try press("next", test)
+        #expect(bodies == ["same": 1, "a long name that doesn't fit into a small string": 1, "changed": 2, "keeper": 1, "padded": 1])
+        #expect(texts(test.backend).contains("changed1"))
+        try press("count 0", test)
+        #expect(bodies["keeper"] == 2)
+        try press("next", test)
+        #expect(bodies["keeper"] == 2 && test.backend.findWidgets { $0.descriptor.properties.title == "count 1" }.count == 1)
+    }
+
+    @Test("Other modifiers or another environment around a view evaluate it")
+    func surroundings() throws {
+        let test = mounted(Parent { value, _ in
+            Leaf(name: "faded").opacity(value == 0 ? 1 : 0.5)
+            EnvironmentLeaf().environment(\.colorScheme, value == 0 ? .light : .dark)
+            EnvironmentLeaf().environment(\.colorScheme, .dark)
+        })
+        try press("next", test)
+        #expect(bodies == ["faded": 2, "environment": 3])
+        #expect(texts(test.backend) == ["faded", "dark", "dark"])
+        #expect(test.backend.findWidgets { $0.descriptor.properties.opacity == 0.5 }.count == 1)
+        test.reconciler.setColorScheme(.dark)
+        #expect(texts(test.backend) == ["faded", "dark", "dark"])
+    }
+
+    @Test("Models, bindings and closures still bring their changes")
+    func changes() throws {
+        let model = Model(), old = OldModel()
+        let test = mounted(Parent { value, binding in
+            ModelLeaf(model: model)
+            OldModelLeaf(model: old)
+            BindingLeaf(value: binding)
+            ClosureLeaf { "closure \(value)" }
+            ClosureLeaf { "through \(binding.wrappedValue)" }
+        })
+        try press("next", test)
+        #expect(bodies == ["model": 1, "old": 1, "binding": 2])
+        #expect(texts(test.backend) == ["model a", "old a", "bound 1", "closure 1", "through 1"])
+        model.name = "b"
+        old.name = "b"
+        test.reconciler.flushIfNeeded()
+        #expect(texts(test.backend).prefix(2) == ["model b", "old b"])
+    }
+
+    @Test("equatable() asks only ==")
+    func equatable() throws {
+        let test = mounted(Parent { value, _ in
+            ByID(id: 1) { "one \(value)" }.equatable()
+            ByID(id: value) { "two \(value)" }.equatable()
+        })
+        try press("next", test)
+        #expect(bodies == ["byID": 3])
+        #expect(texts(test.backend) == ["one 0", "two 1"])
+    }
+
+    @Test("A new size of a GeometryReader evaluates only what reads it")
+    func sizes() throws {
+        let test = mounted(GeometryReader { proxy in
+            VStack {
+                Text(verbatim: "\(Int(proxy.size.width))")
+                Leaf(name: "rows")
+                VStack { WidthLeaf() }
+                HoldsWidth()
+            }
+        })
+        test.backend.reportsLaidOutSizes = true
+        let reader = try #require(test.backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }.first)
+        for width in [300, 400, 500] {
+            test.backend.layOut(reader.handle, size: CGSize(width: width, height: 200))
+            test.reconciler.flushIfNeeded()
+            #expect(texts(test.backend) == ["\(width)", "rows", "wide \(width)", "wide \(width)"])
+        }
+        // The first size takes the place of the window's.
+        #expect(bodies["rows", default: 0] <= 2 && bodies["holder", default: 0] <= 2, "\(bodies)")
+    }
+
+    private struct HoldsWidth: View {
+        var body: some View { ran("holder"); return WidthLeaf() }
+    }
+
+    @Test("Rows show what is selected")
+    func selection() {
+        struct Rows: View {
+            @State var selected: Int? = 1
+            var body: some View {
+                Button("two") { selected = 2 }
+                List(selection: $selected) { ForEach(1..<4, id: \.self) { Leaf(name: "row \($0)") } }
+            }
+        }
+        let test = mounted(Rows())
+        #expect(throws: Never.self) { try press("two", test) }
+        #expect(test.backend.findWidgets { $0.descriptor.properties.listRowIsSelected == true }.compactMap { $0.descriptor.properties.text } == ["row 2"])
+    }
+
+    @Test("Values are compared by their fields")
+    func comparisons() {
+        struct Plain { var a: Int8 = 1; var b = 2.0; var c: String? = "a string that is stored elsewhere" }
+        struct Holder { var plain = Plain(); weak var object: Model?; }
+        enum Choice { case one, two(String) }
+        let object = Model(), number = 3
+        #expect(SameInputs.areSame(Plain(), Plain()) && !SameInputs.areSame(Plain(), Plain(b: 3)))
+        #expect(!SameInputs.areSame(Holder(object: object), Holder(object: object)))
+        #expect(!SameInputs.areSame(Choice.one, .two("a")))
+        #expect(SameInputs.areSame(object, object) && !SameInputs.areSame(object, Model()))
+        #expect(SameInputs.areSame(Optional(object), object) && !SameInputs.areSame(Optional(object), nil))
+        let pair = (1 as Int8, "a", object), other = (1 as Int8, "b", object)
+        #expect(SameInputs.areSame(pair, pair) && !SameInputs.areSame(pair, other))
+        #expect(SameInputs.areSame(anything: [1, 2], [1, 2]) && !SameInputs.areSame(anything: [1, 2], ["1"]))
+        struct Action { let run: () -> Void }
+        struct Getter { let get: () -> Int }
+        let action = Action { _ = object.name }, getter = Getter { number + object.name.count }
+        #expect(SameInputs.areSame(action, action) && !SameInputs.areSame(getter, getter))
+        #expect(SameInputs.areSame(EnvironmentValues().inheritedStyles, EnvironmentValues().inheritedStyles))
+    }
+}

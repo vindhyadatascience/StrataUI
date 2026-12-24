@@ -185,8 +185,7 @@ private struct DefaultTabViewStyleKey: EnvironmentKey {
 }
 
 public struct EnvironmentValues {
-    private var storage: [ObjectIdentifier: Any] = [:]
-    private var typedObjects: [ObjectIdentifier: AnyObject] = [:]
+    private var storage = _EnvironmentStorage()
     public var dismiss: DismissAction = DismissAction()
     public var openWindow: OpenWindowAction = OpenWindowAction()
     public var openURL: OpenURLAction = OpenURLAction()
@@ -195,6 +194,8 @@ public struct EnvironmentValues {
     var windowSize: WindowSize? = nil
     var ownViewportWidth: CGFloat? = nil
     var ownViewportHeight: CGFloat? = nil
+    /// The size of the `GeometryReader` this is in.
+    var container: ContainerSize? = nil
     /// The leading column of a `NavigationSplitView` this is in, for its links.
     var leadingColumn: _LeadingColumn? = nil
     /// The same for its `List`, but not for lists in that list's rows.
@@ -204,6 +205,8 @@ public struct EnvironmentValues {
     /// Set by a `List(selection:)` for its rows: a `NavigationLink(value:)` inside one selects
     /// its value (returns true when the value's type matches the selection) instead of pushing.
     var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil
+    /// Another one whenever the list was evaluated, as its rows ask it what is selected.
+    var listEvaluation: UInt64 = 0
     /// Where the row with an id is in the enclosing `List(selection:)`, if its id can be selected.
     var listRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
     /// The same for the tags of rows, in a `List` with a `Set` selection.
@@ -267,24 +270,24 @@ public struct EnvironmentValues {
     public subscript<K: EnvironmentKey>(key: K.Type) -> K.Value {
         get {
             // Unwrapped first: "nothing there" cast to an optional Value would be nil, not the default.
-            guard let stored = storage[ObjectIdentifier(key)] else { return K.defaultValue }
+            guard let stored = storage.values[ObjectIdentifier(key)] else { return K.defaultValue }
             return (stored as? K.Value) ?? K.defaultValue
         }
         set {
-            storage[ObjectIdentifier(key)] = newValue
+            storage.values[ObjectIdentifier(key)] = newValue
         }
     }
 
     public subscript<T: AnyObject>(objectType: T.Type) -> T? {
         get {
-            typedObjects[ObjectIdentifier(objectType)] as? T
+            storage.objects[ObjectIdentifier(objectType)] as? T
         }
         set {
             let key = ObjectIdentifier(objectType)
             if let newValue {
-                typedObjects[key] = newValue
+                storage.objects[key] = newValue
             } else {
-                typedObjects.removeValue(forKey: key)
+                storage.objects.removeValue(forKey: key)
             }
         }
     }

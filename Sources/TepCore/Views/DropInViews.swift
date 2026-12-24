@@ -1492,11 +1492,20 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         let reportsPosition = source.isUsed
         showWidget()
         var childEnv = environment
-        if width > 1 && (laidOut != nil || modifiers.frame?.width != nil) {
-            childEnv.viewportWidth = CGFloat(width)
-        }
-        if height > 1 && (laidOut != nil || modifiers.frame?.height != nil) {
-            childEnv.viewportHeight = CGFloat(height)
+        let size = node.containerSize ?? ContainerSize()
+        node.containerSize = size
+        // A side that it doesn't know is that of what it is in.
+        let knowsWidth = width > 1 && (laidOut != nil || modifiers.frame?.width != nil)
+        let knowsHeight = height > 1 && (laidOut != nil || modifiers.frame?.height != nil)
+        let (oldWidth, oldHeight) = (size.width, size.height)
+        size.width = knowsWidth ? CGFloat(width) : environment.ownViewportWidth ?? environment.container?.readWidth
+        size.height = knowsHeight ? CGFloat(height) : environment.ownViewportHeight ?? environment.container?.readHeight
+        childEnv.container = size
+        childEnv.ownViewportWidth = nil
+        childEnv.ownViewportHeight = nil
+        let evaluation = reconciler.evaluationCount
+        defer {
+            if size.width != oldWidth || size.height != oldHeight { reconciler.containerSizeChanged(in: node, since: evaluation) }
         }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(

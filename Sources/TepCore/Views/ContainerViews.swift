@@ -518,6 +518,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             }
             rowEnvironment.rowMenu = { menu.row($0, selection: selection, isEditing: isEditing) }
         }
+        rowEnvironment.listEvaluation = rowEnvironment.listRowIndex == nil ? 0 : reconciler.evaluationCount
 
         _ = reconciler.upsertWidget(
             on: node,
