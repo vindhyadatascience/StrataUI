@@ -793,6 +793,8 @@ private struct DrawingScreen: View {
                     context.draw(Image(filePath: halves), in: CGRect(origin: .zero, size: size))
                 }
                 .swatch("stretched")
+                Text("\(Image(filePath: halves))\(Image(filePath: halves))").swatch("inText")
+                Text(Image(systemName: "circle.fill")).font(.system(size: 30)).foregroundColor(blue).swatch("symbolText")
                 Canvas { context, size in context.draw(Image(filePath: halves), at: CGPoint(x: size.width / 2, y: size.height / 2)) }
                     .swatch("centered")
             }

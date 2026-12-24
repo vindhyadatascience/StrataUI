@@ -48,6 +48,8 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let tracking: Double?
     public let baselineOffset: Double?
     public let link: String?
+    public let materialIcon: String?
+    public let imageName: String?
 
     public init(_ run: TextRun) {
         text = run.text
@@ -63,6 +65,11 @@ public struct WireTextRun: Codable, Equatable, Sendable {
         tracking = run.tracking
         baselineOffset = run.baselineOffset
         link = run.link
+        switch run.image {
+        case .systemSymbol(let name): (materialIcon, imageName) = (SemanticSymbol.lookup(name).materialIconName, nil)
+        case .named(let name), .filePath(let name): (materialIcon, imageName) = (nil, name)
+        case .url, .data, nil: (materialIcon, imageName) = (nil, nil)
+        }
     }
 }
 

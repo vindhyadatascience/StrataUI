@@ -4576,6 +4576,41 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A text has images and symbols between its words, in their colors")
+    func imagesInText() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ppm")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "P3 40 20 255 \(String(repeating: "255 0 0 ", count: 800))".write(to: file, atomically: true, encoding: .utf8)
+        let image = TepCore.Image(filePath: file.path), symbol = TepCore.Image(systemName: "stop.fill")
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            Text("\(image)\(image)").accessibilityIdentifier("images")
+            Text(symbol).font(.system(size: 40)).foregroundColor(Color(red: 0, green: 0, blue: 1)).accessibilityIdentifier("symbol")
+            Text("\(image) word").accessibilityIdentifier("both")
+            Text(verbatim: " word").accessibilityIdentifier("word")
+        })
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            @MainActor func handle(_ name: String) -> WidgetHandle? {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }?.key
+            }
+            guard let images = handle("images"), let symbol = handle("symbol"), let both = handle("both"), let word = handle("word") else {
+                Issue.record("a text is missing")
+                return
+            }
+            #expect(backend.liveSize(of: images).width == 80)
+            #expect(backend.liveColor(of: images, x: 0.1, y: 0.5) == 0xFF0000 && backend.liveColor(of: images, x: 0.9, y: 0.5) == 0xFF0000)
+            #expect(backend.liveColor(of: symbol, x: 0.5, y: 0.6) == 0x0000FF)
+            #expect(backend.liveSize(of: both).width - backend.liveSize(of: word).width == 40)
+        }
+    }
+
     @Test("A canvas stretches images into a rectangle, centers them at a point, and keeps the moves of a copy apart")
     func canvasImages() async throws {
         let backend = GTK4AdwaitaBackend()

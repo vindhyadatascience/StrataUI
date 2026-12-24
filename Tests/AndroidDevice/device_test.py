@@ -709,6 +709,9 @@ def screens():
     picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
     picture.shows("a canvas stretches an image, and a copy of its context moves alone", "stretched", (0.05, 0.1, "red"), (0.45, 0.9, "red"), (0.55, 0.1, "blue"), (0.95, 0.9, "blue"))
     picture.shows("an image in a canvas has its own size around its point", "centered", (0.4, 0.5, "red"), (0.6, 0.5, "blue"), (0.25, 0.5, "white"), (0.5, 0.15, "white"))
+    at = lambda points: 0.5 + points / 60  # from the middle of its 60 points, and the image has 20 pixels as 20 points
+    picture.shows("a text has images", "inText", (at(-15), 0.5, "red"), (at(-5), 0.5, "blue"), (at(5), 0.5, "red"), (at(15), 0.5, "blue"))
+    picture.shows("a symbol in a text has its color", "symbolText", (0.5, 0.5, "blue"), (0.35, 0.5, "blue"), (0.65, 0.5, "blue"))
     picture.shows("clipShape cuts to a circle", "clip", (0.5, 0.5, "red"), (0.1, 0.5, "white"), (0.2, 0.05, "white"))
     picture.shows("clipShape cuts to an app's own shape", "cut", (0.5, 0.6, "red"), (0.1, 0.2, "white"), (0.9, 0.2, "white"))
     picture.shows("a mask cuts a view", "mask", (0.25, 0.5, "red"), (0.75, 0.5, "white"))

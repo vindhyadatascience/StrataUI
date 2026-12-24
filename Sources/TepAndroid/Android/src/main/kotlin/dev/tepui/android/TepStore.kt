@@ -29,6 +29,9 @@ data class TepTextRun(
     val trackingSp: Float? = null,
     val baselineOffsetSp: Float? = null,
     val link: String? = null,
+    /** What is shown in place of the text. */
+    val materialIcon: String? = null,
+    val imageName: String? = null,
 )
 
 data class TepColor(
@@ -794,6 +797,8 @@ class TepStore {
                 trackingSp = number("tracking"),
                 baselineOffsetSp = number("baselineOffset"),
                 link = run.optStringOrNull("link"),
+                materialIcon = run.optStringOrNull("materialIcon"),
+                imageName = run.optStringOrNull("imageName"),
             )
         }
     }

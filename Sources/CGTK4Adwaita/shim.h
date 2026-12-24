@@ -241,6 +241,89 @@ static inline void tepui_label_set_letter_spacing(GtkWidget *w, double tracking_
     }
 }
 
+/// An image in a text. Pango leaves room for it, and the label's pango context draws it.
+typedef struct {
+    GtkWidget *label;
+    GdkPaintable *paintable;
+    gboolean has_color;
+    GdkRGBA color;
+} tepui_text_image;
+
+static inline gpointer tepui_text_image_copy(gconstpointer data) {
+    tepui_text_image *copy = g_new(tepui_text_image, 1);
+    *copy = *(const tepui_text_image *)data;
+    g_object_ref(copy->paintable);
+    return copy;
+}
+
+static inline void tepui_text_image_free(gpointer data) {
+    g_object_unref(((tepui_text_image *)data)->paintable);
+    g_free(data);
+}
+
+static inline void tepui_text_image_draw(cairo_t *cr, PangoAttrShape *shape, gboolean do_path, gpointer unused) {
+    (void)unused;
+    tepui_text_image *image = shape->data;
+    if (do_path || !image) return;
+    double width = shape->ink_rect.width / (double)PANGO_SCALE, height = shape->ink_rect.height / (double)PANGO_SCALE;
+    GtkSnapshot *snapshot = gtk_snapshot_new();
+    if (GTK_IS_SYMBOLIC_PAINTABLE(image->paintable)) {
+        GdkRGBA color = image->color;
+        if (!image->has_color) gtk_widget_get_color(image->label, &color);
+        gtk_symbolic_paintable_snapshot_symbolic(GTK_SYMBOLIC_PAINTABLE(image->paintable), snapshot, width, height, &color, 1);
+    } else {
+        gdk_paintable_snapshot(image->paintable, snapshot, width, height);
+    }
+    GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
+    if (!node) return;
+    cairo_save(cr);
+    double x, y;
+    cairo_get_current_point(cr, &x, &y);
+    cairo_translate(cr, x + shape->ink_rect.x / (double)PANGO_SCALE, y + shape->ink_rect.y / (double)PANGO_SCALE);
+    gsk_render_node_draw(node, cr);
+    cairo_restore(cr);
+    gsk_render_node_unref(node);
+}
+
+/// Shows an icon, or the image in `file`, in place of the bytes from `start` to `end` of the label's
+/// text. An icon is `size` points large, or as large as the text around it if that is 0. `rgba` has
+/// four numbers, or is NULL for the color of the label. Comes after the label's other attributes.
+static inline gboolean tepui_label_add_image(GtkWidget *w, int start, int end, const char *icon, const char *file, double size, const double *rgba) {
+    if (!w || !GTK_IS_LABEL(w)) return FALSE;
+    PangoContext *context = gtk_widget_get_pango_context(w);
+    if (size <= 0) {
+        const PangoFontDescription *font = pango_context_get_font_description(context);
+        size = pango_font_description_get_size(font) / (double)PANGO_SCALE;
+        if (!pango_font_description_get_size_is_absolute(font)) size *= pango_cairo_context_get_resolution(context) > 0 ? pango_cairo_context_get_resolution(context) / 72 : 96.0 / 72;
+    }
+    tepui_text_image image = { .label = w, .has_color = rgba != NULL };
+    double width = size * 1.15, height = width, below = size * 0.2;
+    if (rgba) image.color = (GdkRGBA){ (float)rgba[0], (float)rgba[1], (float)rgba[2], (float)rgba[3] };
+    if (file) {
+        GdkTexture *texture = gdk_texture_new_from_filename(file, NULL);
+        if (!texture) return FALSE;
+        image.paintable = GDK_PAINTABLE(texture);
+        width = gdk_texture_get_width(texture);
+        height = gdk_texture_get_height(texture);
+        below = 0;
+    } else {
+        GtkIconTheme *theme = gtk_icon_theme_get_for_display(gtk_widget_get_display(w));
+        image.paintable = GDK_PAINTABLE(gtk_icon_theme_lookup_icon(theme, icon, NULL, (int)(width + 0.5), gtk_widget_get_scale_factor(w), gtk_widget_get_direction(w), GTK_ICON_LOOKUP_FORCE_SYMBOLIC));
+    }
+    PangoRectangle box = { 0, (int)((below - height) * PANGO_SCALE), (int)(width * PANGO_SCALE), (int)(height * PANGO_SCALE) };
+    PangoAttribute *attr = pango_attr_shape_new_with_data(&box, &box, tepui_text_image_copy(&image), tepui_text_image_copy, tepui_text_image_free);
+    g_object_unref(image.paintable);
+    attr->start_index = start;
+    attr->end_index = end;
+    PangoAttrList *attrs = gtk_label_get_attributes(GTK_LABEL(w));
+    attrs = attrs ? pango_attr_list_copy(attrs) : pango_attr_list_new();
+    pango_attr_list_insert(attrs, attr);
+    pango_cairo_context_set_shape_renderer(context, tepui_text_image_draw, NULL, NULL);
+    gtk_label_set_attributes(GTK_LABEL(w), attrs);
+    pango_attr_list_unref(attrs);
+    return TRUE;
+}
+
 static inline const char *tepui_label_get_text(GtkWidget *w) {
     const char *txt = gtk_label_get_text(GTK_LABEL(w));
     return txt ? txt : "";

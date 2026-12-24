@@ -196,6 +196,10 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
@@ -725,6 +729,7 @@ internal fun TepRenderNode(
             val textBody: @Composable (Modifier) -> Unit = { mod ->
                 val label: @Composable () -> Unit = { Text(
                     text = shownText,
+                    inlineContent = tepTextImages(node, baseSize, typography),
                     modifier = mod,
                     color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
                     fontSize = resolvedFontSize.scaledBy(textScale),
@@ -6373,7 +6378,11 @@ private fun tepAnnotatedText(
 ): AnnotatedString {
     if (node.textRuns.isEmpty()) return AnnotatedString(node.text.orEmpty())
     return buildAnnotatedString {
-        for (run in node.textRuns) {
+        node.textRuns.forEachIndexed { index, run ->
+            if (run.materialIcon != null || run.imageName != null) {
+                appendInlineContent("image$index", "\uFFFD")
+                return@forEachIndexed
+            }
             val textStyle = run.fontTextStyle?.let { resolveMaterialTypography(it, typography) }
             val sizeSp = textStyle?.fontSize?.takeIf { it.isSp }?.value ?: run.fontSizeSp
             val lines = listOfNotNull(
@@ -6399,6 +6408,38 @@ private fun tepAnnotatedText(
             }
         }
     }
+}
+
+/** The images in a text, by the names that tepAnnotatedText gives them. */
+@Composable
+private fun tepTextImages(node: TepWidgetNode, baseSizeSp: Float, typography: Typography): Map<String, InlineTextContent> {
+    if (node.textRuns.none { it.materialIcon != null || it.imageName != null }) return emptyMap()
+    val context = LocalContext.current
+    val images = HashMap<String, InlineTextContent>()
+    node.textRuns.forEachIndexed { index, run ->
+        val sizeSp = run.fontTextStyle?.let { resolveMaterialTypography(it, typography)?.fontSize }?.takeIf { it.isSp }?.value
+            ?: run.fontSizeSp ?: baseSizeSp
+        val size = (sizeSp / baseSizeSp * 1.2f).em
+        if (run.materialIcon != null) {
+            images["image$index"] = InlineTextContent(Placeholder(size, size, PlaceholderVerticalAlign.TextCenter)) {
+                Icon(
+                    resolveMaterialIcon(run.materialIcon),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    tint = run.foreground?.resolve(MaterialTheme.colorScheme) ?: node.foregroundColor?.resolve(MaterialTheme.colorScheme) ?: LocalContentColor.current,
+                )
+            }
+        } else if (run.imageName != null) {
+            val bitmap = remember(run.imageName) { cachedNamedBitmap(context, run.imageName) } ?: return@forEachIndexed
+            // In its own size, as SwiftUI has it.
+            val width = (bitmap.width / baseSizeSp).em
+            val height = (bitmap.height / baseSizeSp).em
+            images["image$index"] = InlineTextContent(Placeholder(width, height, PlaceholderVerticalAlign.AboveBaseline)) {
+                Image(bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+    return images
 }
 
 private fun tepTextScale(result: TextLayoutResult, current: Float, minimum: Float, measurer: TextMeasurer): Float {

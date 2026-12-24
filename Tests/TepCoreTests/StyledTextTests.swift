@@ -158,4 +158,20 @@ struct StyledTextTests {
         }
     }
     #endif
+
+    @Test("An image in a text is a part of its own, also next to the same one")
+    @MainActor
+    func images() {
+        let star = TepCore.Image(systemName: "star"), backend = MockBackend()
+        Reconciler(backend: backend).mount(TepCore.VStack {
+            TepCore.Text("\(star)\(star) Rated")
+            TepCore.Text(star)
+            TepCore.Text(verbatim: "a ") + TepCore.Text(star).foregroundColor(.red)
+        })
+        let runs = backend.findWidgets { $0.descriptor.kind == .text }.compactMap(\.descriptor.properties.textRuns)
+        #expect(Set(runs.map { $0.map(\.image) }) == [
+            [.systemSymbol("star"), .systemSymbol("star"), nil], [.systemSymbol("star")], [nil, .systemSymbol("star")],
+        ])
+        #expect(runs.contains { $0.last?.image != nil && $0.last?.foregroundColor == TepCore.Color.red.value })
+    }
 }

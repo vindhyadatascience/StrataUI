@@ -95,10 +95,14 @@ public struct Text: Sendable {
 
     nonisolated public init(_ image: Image) {
         switch image.source {
-        case .systemSymbol(let name), .named(let name):
-            self.content = name.isEmpty ? "" : "•"
-        case .filePath, .url, .data:
+        case .systemSymbol(""), .named(""), .filePath(""), .url, .data:
             self.content = ""
+        case .systemSymbol, .named, .filePath:
+            // For who doesn't draw it.
+            self.content = "•"
+            var piece = TextPiece(text: "•")
+            piece.style.image = image.source
+            self.source = .pieces([piece])
         }
     }
 }
@@ -138,8 +142,9 @@ extension Text: _BuiltinView {
         drawn.backgroundColor = style.backgroundColor
         drawn.baselineOffset = style.baselineOffset
         drawn.link = style.link
-        if pieces.count > 1 || drawn.needsRun {
+        if pieces.count > 1 || drawn.needsRun || style.image != nil {
             props.textRuns = pieces.map { TextRun(TextPiece(text: $0.text, style: $0.style.filled(from: drawn))) }
+            if let image = style.image { props.textRuns?[0].image = image }
         }
         var linkPressed: (@MainActor (String) -> Void)?
         if props.textRuns?.contains(where: { $0.link != nil }) == true {

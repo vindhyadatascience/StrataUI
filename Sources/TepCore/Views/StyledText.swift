@@ -15,6 +15,8 @@ struct TextStyle: Hashable, Sendable {
     var tracking: Double?
     var baselineOffset: Double?
     var link: String?
+    /// Shown in place of the text.
+    var image: ImageSource?
 
     /// This style, and `outer` where it says nothing.
     func filled(from outer: TextStyle) -> TextStyle {
@@ -74,7 +76,7 @@ struct TextPiece: Hashable, Sendable {
     static func merged(_ pieces: [TextPiece]) -> [TextPiece] {
         pieces.reduce(into: []) { result, piece in
             if piece.text.isEmpty { return }
-            if let last = result.last, last.style == piece.style {
+            if let last = result.last, last.style == piece.style, piece.style.image == nil {
                 result[result.count - 1].text += piece.text
             } else {
                 result.append(piece)
@@ -99,6 +101,8 @@ public struct TextRun: Equatable, Hashable, Sendable {
     public var tracking: Double?
     public var baselineOffset: Double?
     public var link: String?
+    /// A symbol, or an image of the app by its name or path, that is shown in place of `text`.
+    public var image: ImageSource?
 
     init(_ piece: TextPiece) {
         let style = piece.style
@@ -117,6 +121,7 @@ public struct TextRun: Equatable, Hashable, Sendable {
         tracking = style.tracking
         baselineOffset = style.baselineOffset
         link = style.link
+        image = style.image
     }
 }
 

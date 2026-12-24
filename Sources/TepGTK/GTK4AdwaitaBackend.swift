@@ -5918,6 +5918,29 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }.joined()
     }
 
+    /// Puts the images of a text where its runs have a stand-in for them.
+    private func addImages(of runs: [TextRun], to ptr: UnsafeMutablePointer<GtkWidget>) {
+        var start: Int32 = 0
+        for run in runs {
+            let end = start + Int32(run.text.utf8.count)
+            defer { start = end }
+            let size = run.pointSize.map { $0 * textZoomScale } ?? 0
+            var color: [Double]?
+            if let own = run.foregroundColor {
+                let (hex, alpha) = pangoColor(own, role: .foreground, in: ptr)
+                if let value = hex.flatMap({ Int($0.dropFirst(), radix: 16) }) {
+                    color = [Double(value >> 16) / 255, Double(value >> 8 & 255) / 255, Double(value & 255) / 255, alpha]
+                }
+            }
+            switch run.image {
+            case .systemSymbol(let name): _ = tepui_label_add_image(ptr, start, end, Self.freedesktopIconName(for: name), nil, size, color)
+            case .named(let name): _ = tepui_label_add_image(ptr, start, end, nil, Self.resolveNamedImagePath(name), size, nil)
+            case .filePath(let path): _ = tepui_label_add_image(ptr, start, end, nil, path, size, nil)
+            case .url, .data, nil: break
+            }
+        }
+    }
+
     /// For tests: presses a link in a text, as the user would.
     public func livePressLink(_ link: String, in handle: WidgetHandle) {
         if let ptr = nativePointers[handle] { tepui_label_activate_link(ptr, link) }
@@ -6148,6 +6171,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_label_set_text(ptr, displayText)
             }
             tepui_label_set_letter_spacing(ptr, props.tracking ?? 0)
+            if let runs = props.textRuns, runs.contains(where: { $0.image != nil }) { addImages(of: runs, to: ptr) }
             let isShortTrackedLabel = (props.tracking.map { abs($0) > 0.001 } ?? false)
                 && props.lineLimit == nil
                 && !displayText.contains("\n")
