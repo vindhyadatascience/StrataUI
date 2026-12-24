@@ -418,7 +418,12 @@ only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipK
 
 The `Charts` stand-in draws bars, lines, areas, points, rules, rectangles and sectors, with stacks, axis marks, scales,
 legends, annotations, overlays and `ChartProxy`. Labels and annotations show the texts in their views, but no images or
-views of your own. Selection (`chartXSelection`), scrolling charts, 3D charts and plots of functions are missing.
+views of your own. 3D charts and plots of functions are missing.
+
+Charts scroll with `chartScrollableAxes`, `chartXVisibleDomain`, `chartScrollPosition` and `.valueAligned` stops, and select
+with `chartXSelection`, `chartYSelection` and `chartAngleSelection`. On Linux and Windows a value is selected by pointing at
+it, a range by dragging, and a click takes the range back. On Android hold a finger on the chart, then move it; a chart with
+both a value and a range selects the range. `chartGesture` puts a gesture of your own in place of these.
 
 The `CoreLocation` stand-in is for models that hold a `CLLocation` or a `CLLocationCoordinate2D`. Its `CLLocationManager`
 always says that access was denied, so the app does what it does when someone says no. To get real locations, use

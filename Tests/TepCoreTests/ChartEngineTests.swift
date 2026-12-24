@@ -184,4 +184,110 @@ struct ChartEngineTests {
             _ = texts(values.map { TepChartMarkEntry(kind: .line, x: .categorical("A"), y: .numeric($0)) })
         }
     }
+
+    // MARK: Scrolling and selection. The numbers are those of Apple's charts for the same marks.
+
+    private func numbers(_ count: Int) -> [TepChartMarkEntry] {
+        (0..<count).map { TepChartMarkEntry(kind: .line, x: .numeric(Double($0)), y: .numeric(Double($0))) }
+    }
+
+    @Test("A chart that scrolls shows a third of its axis, or as much as the app says")
+    func scrollingLengths() {
+        let entries = numbers(41)
+        let still = layout(entries) { $0.xVisible = 10 }
+        #expect(still.plot == still.viewport)
+        let third = layout(entries) { $0.scrollsX = true }
+        #expect(abs(third.plot.width - third.viewport.width * 3) < 0.01 && third.plot.height == third.viewport.height)
+        let quarter = layout(entries) { $0.scrollsX = true; $0.xVisible = 10 }
+        #expect(abs(quarter.plot.width - quarter.viewport.width * 4) < 0.01)
+        #expect(quarter.xAxis.marks[0].marks.count > still.xAxis.marks[0].marks.count * 2)
+        let names = (0..<40).map { bar(.categorical("n\($0)"), .numeric(1)) }
+        let five = layout(names) { $0.scrollsX = true; $0.xVisible = 5 }
+        #expect(abs(five.plot.width - five.viewport.width * 8) < 0.01)
+        let all = layout(entries) { $0.scrollsX = true; $0.xVisible = 1000 }
+        #expect(all.plot.width == all.viewport.width)
+        let up = layout(entries) { $0.scrollsY = true; $0.yVisible = 10 }
+        #expect(abs(up.plot.height - up.viewport.height * 4) < 0.01 && up.plot.width == up.viewport.width)
+    }
+
+    @Test("Of a chart that scrolls, titles and the other axis stay, and a piece has only what shows in it")
+    func scrollingParts() {
+        let entries = (0..<40).map { bar(.categorical("n\($0)"), .numeric(50)) }
+        var configuration = TepChartConfiguration()
+        (configuration.scrollsX, configuration.xVisible, configuration.xAxisLabel) = (true, 5, "Title")
+        let layout = TepChartRenderer.layout(entries: entries, configuration: configuration, size: size)
+        func drawn(_ part: TepChartPart) -> (texts: [String], shapes: Int) {
+            var context = TepCore.GraphicsContext()
+            TepChartRenderer.draw(part, of: layout, entries: entries, configuration: configuration, size: size, into: &context)
+            let texts: [String] = context.commands.compactMap { if case .drawText(let text, _, _, _, _, _) = $0 { text } else { nil } }
+            return (texts, context.commands.count { if case .fill = $0 { true } else { false } })
+        }
+        let fixed = drawn(.fixed)
+        #expect(fixed.texts.contains("Title") && fixed.texts.contains("50"))
+        #expect(!fixed.texts.contains("n0") && fixed.shapes == 0)
+        let page = layout.viewport.width
+        let second = drawn(.scrolling(CGRect(x: layout.plot.minX + page, y: 0, width: page, height: 300)))
+        #expect(second.texts.contains("n7") && !second.texts.contains("n30") && !second.texts.contains("50") && !second.texts.contains("Title"))
+        #expect((5...7).contains(second.shapes), "\(second.shapes)")
+    }
+
+    #if !((os(macOS) || os(iOS)) && canImport(Charts))
+    private final class Picked { var x: Double?; var whole: Int?; var name: String?; var range: ClosedRange<Double>?; var angle: Double?; var names: ClosedRange<String>? }
+
+    @Test("Selection goes on beyond the ends, rounds whole numbers, and adds up sectors from the top")
+    func selection() {
+        let picked = Picked()
+        func binding<V>(_ path: ReferenceWritableKeyPath<Picked, V>) -> Binding<V> { Binding(get: { picked[keyPath: path] }, set: { picked[keyPath: path] = $0 }) }
+        var all = ChartSelection()
+        all.xValue = [ChartSelection.value(binding(\.x)), ChartSelection.value(binding(\.whole)), ChartSelection.value(binding(\.name))]
+        all.xRange = [ChartSelection.range(binding(\.range)), ChartSelection.range(binding(\.names))]
+        all.angle = [ChartSelection.value(binding(\.angle))]
+        func proxy(_ entries: [TepChartMarkEntry]) -> ChartProxy { ChartProxy(layout(entries), entries, in: CGRect(origin: .zero, size: size), select: all) }
+
+        let line = proxy(numbers(11)), one = line.plotSize.width / 10
+        line.selectXValue(at: one * 2.5)
+        #expect(abs((picked.x ?? 0) - 2.5) < 0.001 && picked.whole == 3 && picked.name == nil)
+        line.selectXValue(at: one * 0.4)
+        #expect(picked.whole == 0)
+        line.selectXValue(at: -one)
+        #expect(picked.whole == -1)
+        line.selectXRange(from: one * 9, to: one * 3)
+        #expect(picked.range.map { abs($0.lowerBound - 3) < 0.001 && abs($0.upperBound - 9) < 0.001 } == true)
+        #expect(line.xDomain(dataType: Double.self) == [0, 10])
+
+        let bars = proxy((0..<4).map { bar(.categorical("n\($0)"), .numeric(1)) })
+        bars.selectXValue(at: bars.plotSize.width * 0.3)
+        #expect(picked.name == "n1")
+        bars.selectXValue(at: bars.plotSize.width + 40)
+        #expect(picked.name == "n3")
+        bars.selectXRange(from: 0, to: 100)
+        #expect(picked.names == nil && picked.range == nil)
+        #expect(bars.positionRange(forX: "n1").map { abs($0.lowerBound - bars.plotSize.width / 4) < 0.01 } == true)
+
+        let pie = proxy([1, 2, 3].map { TepChartMarkEntry(kind: .sector, angle: $0) })
+        pie.selectAngleValue(at: .degrees(90))
+        #expect(picked.angle == 1.5)
+        let middle = CGPoint(x: pie.plotSize.width / 2, y: pie.plotSize.height / 2)
+        #expect(abs(pie.angle(at: CGPoint(x: middle.x + 50, y: middle.y)).degrees - 90) < 0.001)
+        #expect(abs(pie.angle(at: CGPoint(x: middle.x - 50, y: middle.y)).degrees - 270) < 0.001)
+    }
+
+    @Test("Scrolling stops at round values, after a long way at major ones")
+    func scrollStops() {
+        var scale = TepChartScale(values: [.numeric(0), .numeric(100)], fixed: nil, order: nil, includesZero: true, rounds: false)
+        (scale.start, scale.end) = (0, 1000)
+        let stops = ValueAlignedChartScrollTargetBehavior(unit: 5, majorAlignment: .unit(20))
+        #expect(stops.stop(83, from: 60, page: 200, foot: 0, on: scale, stops.x) == 100)
+        #expect(stops.stop(283, from: 60, page: 200, foot: 0, on: scale, stops.x) == 200)
+        let always = ValueAlignedChartScrollTargetBehavior(unit: 5, limitBehavior: .always)
+        #expect(always.stop(900, from: 100, page: 200, foot: 0, on: scale, always.x) == 300)
+
+        let calendar = Calendar.current, new = calendar.date(from: DateComponents(year: 2025, month: 3, day: 1))!
+        var dates = TepChartScale(values: [.date(new), .date(new + 86400 * 10)], fixed: nil, order: nil, includesZero: false, rounds: false)
+        (dates.start, dates.end) = (0, 1000)
+        let days = ValueAlignedChartScrollTargetBehavior(matching: DateComponents(hour: 0))
+        #expect(abs(days.stop(280, from: 200, page: 300, foot: 0, on: dates, days.x) - 300) < 0.01)
+        #expect(abs(days.stop(130, from: 200, page: 300, foot: 0, on: dates, days.x) - 100) < 0.01)
+    }
+    #endif
 }

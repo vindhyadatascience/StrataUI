@@ -2162,6 +2162,17 @@ static inline int tepui_widget_tap_count(GtkWidget *w) {
     return count > 1 ? count : 1;
 }
 
+static inline void tepui_on_gesture_pressed(GtkGestureClick *gesture, int n_press, double x, double y, gpointer user_data) {
+    (void)n_press; (void)user_data;
+    double *start = (double *)g_object_get_data(G_OBJECT(gesture), "tepui-tap-start");
+    if (!start) {
+        start = g_new0(double, 2);
+        g_object_set_data_full(G_OBJECT(gesture), "tepui-tap-start", start, g_free);
+    }
+    start[0] = x;
+    start[1] = y;
+}
+
 static inline void tepui_on_gesture_released(
     GtkGestureClick *gesture,
     int n_press,
@@ -2170,7 +2181,10 @@ static inline void tepui_on_gesture_released(
     gpointer user_data
 ) {
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture));
-    if (!w || n_press % tepui_widget_tap_count(w) != 0) return;
+    if (!w || n_press < 1 || n_press % tepui_widget_tap_count(w) != 0) return;
+    // As in TepCore's own recognition, a drag isn't a tap.
+    double *start = (double *)g_object_get_data(G_OBJECT(gesture), "tepui-tap-start");
+    if (start && hypot(x - start[0], y - start[1]) > 10) return;
     tepui_widget_set_event_point(w, x, y);
     tepui_first_gesture_recognized(GTK_GESTURE(gesture));
     tepui_void_closure *c = (tepui_void_closure *)user_data;
@@ -2221,6 +2235,7 @@ static inline void tepui_connect_tap_gesture(GtkWidget *w, tepui_void_fn fn, voi
         G_CALLBACK(tepui_on_gesture_released),
         c
     );
+    g_signal_connect(G_OBJECT(gesture), "pressed", G_CALLBACK(tepui_on_gesture_pressed), NULL);
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
     g_object_set_data(G_OBJECT(w), "tepui-tap-gesture", gesture);
 }
@@ -8539,7 +8554,8 @@ static inline gboolean tepui_on_scroll_tick(GtkWidget *w, GdkFrameClock *clock, 
     GtkWidget *target = w;
     GtkWidget *scroller = gtk_widget_get_ancestor(w, GTK_TYPE_SCROLLED_WINDOW);
     if (scroller == w) scroller = NULL;
-    if (!scroller) return G_SOURCE_REMOVE;
+    // Two in one frame would add up, and the last one is what the app wants.
+    if (!scroller || g_object_get_data(G_OBJECT(scroller), "tepui-scroll-latest") != r) return G_SOURCE_REMOVE;
     graphene_rect_t bounds;
     gboolean placed = gtk_widget_compute_bounds(w, scroller, &bounds) && bounds.size.height > 0;
     int y = placed ? (int)bounds.origin.y : G_MININT;
@@ -8576,6 +8592,7 @@ static inline void tepui_scroll_into_view(GtkWidget *w, gboolean anchored, doubl
     if (r->scroller) {
         g_object_ref(r->scroller);
         tepui_scroll_pending_add(r->scroller, 1);
+        g_object_set_data(G_OBJECT(r->scroller), "tepui-scroll-latest", r);
     }
     gtk_widget_add_tick_callback(w, tepui_on_scroll_tick, r, tepui_scroll_request_free);
 }

@@ -869,6 +869,28 @@ def screens():
     adb("shell", "input", "tap", str(int(left + (right - left) * 0.65)), str((top + bottom) // 2))
     check("a tap on a chart's overlay finds the value there", find("picked Pear", seconds=5) is not None, seen_on_screen("picked"))
 
+    show("chartTouch", "place 20")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("a chart starts scrolled to where the app wants it", "scrolling", (0.2, 0.6, "red"), (0.8, 0.6, "blue"))
+    left, top, right, bottom = picture.places["scrolling"]
+    y, width = (top + bottom) // 2, right - left
+    shell(f"input swipe {right - width // 5} {y} {left + width // 5} {y} 900")
+    check("a chart tells how far it is scrolled, and stops at round values", find("place (25|30)", seconds=8) is not None, seen_on_screen("place"))
+    tap("Go to 5")
+    time.sleep(1.5)
+    Picture(picture.places).shows("a chart scrolls to a value", "scrolling", (0.2, 0.6, "blue"), (0.8, 0.6, "red"))
+    left, top, right, bottom = picture.places["values"]
+    x, y = left + (right - left) // 2, (top + bottom) // 2
+    shell(f"input swipe {x} {y} {x} {y} 1000")
+    expect("holding a chart selects a value until the finger is gone", "value 5 and gone")
+    left, top, right, bottom = picture.places["ranges"]
+    y, width = (top + bottom) // 2, right - left
+    shell(f"input draganddrop {left + width // 4} {y} {left + width * 3 // 4} {y} 1200")
+    expect("holding and dragging selects a range", "range [23] to [78]")
+    shell(f"input tap {left + width // 2} {y}")
+    expect("a tap takes the range back", "range nothing")
+
     show("motion", "motion waiting")
     places = Picture().places
     left, top, right, bottom = bounds(find("Go"))

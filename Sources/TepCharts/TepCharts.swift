@@ -804,10 +804,16 @@ public struct AxisMarks: ChartAxisContent, Sendable {
 
 /// Turns places in a chart's plot into values, and values into places.
 public struct ChartProxy: Sendable {
+    /// Of the whole plot, also of what isn't scrolled to.
     public let plotSize: CGSize
     public let plotFrame: Anchor<CGRect>?
-    private let x: TepChartScale
-    private let y: TepChartScale
+    /// The part of the chart in which the plot shows.
+    public let plotContainerFrame: Anchor<CGRect>?
+    let x: TepChartScale
+    let y: TepChartScale
+    /// The sum of the sectors.
+    private var total = 0.0
+    nonisolated(unsafe) private var selection = ChartSelection()
 
     nonisolated public init(
         plotSize: CGSize = CGSize(width: 300, height: 200),
@@ -816,6 +822,7 @@ public struct ChartProxy: Sendable {
     ) {
         self.plotSize = plotSize
         plotFrame = Anchor<CGRect>._make(frame: CGRect(origin: .zero, size: plotSize), source: .bounds)
+        plotContainerFrame = plotFrame
         var x = TepChartScale(values: [], fixed: xDomain ?? 0...1, order: nil, includesZero: false, rounds: false), y = x
         (x.start, x.end) = (0, plotSize.width)
         y.domain = yDomain ?? 0...1
@@ -823,11 +830,16 @@ public struct ChartProxy: Sendable {
         (self.x, self.y) = (x, y)
     }
 
-    /// For a chart whose own frame on the screen is `frame`.
-    nonisolated init(_ layout: TepChartLayout, in frame: CGRect) {
+    /// For a chart whose own frame on the screen is `frame`, and whose plot is scrolled by `scrolled`.
+    nonisolated init(
+        _ layout: TepChartLayout, _ entries: [TepChartMarkEntry] = [], in frame: CGRect, scrolled: CGPoint = .zero, select: ChartSelection = ChartSelection()
+    ) {
         let plot = layout.plot
         plotSize = plot.size
-        plotFrame = Anchor<CGRect>._make(frame: plot.offsetBy(dx: frame.minX, dy: frame.minY), source: .bounds)
+        plotFrame = Anchor<CGRect>._make(frame: plot.offsetBy(dx: frame.minX - scrolled.x, dy: frame.minY - scrolled.y), source: .bounds)
+        plotContainerFrame = Anchor<CGRect>._make(frame: layout.viewport.offsetBy(dx: frame.minX, dy: frame.minY), source: .bounds)
+        total = entries.reduce(0) { $0 + ($1.kind == .sector ? max(0, $1.angle ?? 0) : 0) }
+        selection = select
         var x = layout.x, y = layout.y
         (x.start, x.end) = (x.start - plot.minX, x.end - plot.minX)
         (y.start, y.end) = (y.start - plot.minY, y.end - plot.minY)
@@ -857,19 +869,82 @@ public struct ChartProxy: Sendable {
         guard let x = position(forX: value.x), let y = position(forY: value.y) else { return nil }
         return CGPoint(x: x, y: y)
     }
+
+    /// What a category has for itself. A number has no width.
+    nonisolated public func positionRange<P: Plottable>(forX value: P) -> ClosedRange<CGFloat>? { Self.range(x, value) }
+    nonisolated public func positionRange<P: Plottable>(forY value: P) -> ClosedRange<CGFloat>? { Self.range(y, value) }
+
+    nonisolated public func positionRange<X: Plottable, Y: Plottable>(for value: (x: X, y: Y)) -> CGRect? {
+        guard let x = positionRange(forX: value.x), let y = positionRange(forY: value.y) else { return nil }
+        return CGRect(x: x.lowerBound, y: y.lowerBound, width: x.upperBound - x.lowerBound, height: y.upperBound - y.lowerBound)
+    }
+
+    nonisolated private static func range<P: Plottable>(_ scale: TepChartScale, _ value: P) -> ClosedRange<CGFloat>? {
+        guard let place = scale.place(value.tepChartAxisValue) else { return nil }
+        let half = scale.isCategorical ? scale.band / 2 : 0
+        return CGFloat(place - half)...CGFloat(place + half)
+    }
+
+    /// The ends of an axis of numbers or dates, or all categories.
+    nonisolated public func xDomain<P: Plottable>(dataType: P.Type) -> [P] { Self.domain(x) }
+    nonisolated public func yDomain<P: Plottable>(dataType: P.Type) -> [P] { Self.domain(y) }
+
+    nonisolated private static func domain<P: Plottable>(_ scale: TepChartScale) -> [P] {
+        if scale.isCategorical { return scale.categories.compactMap { TepChartAxisValue.categorical($0).converted(to: P.self) } }
+        return [scale.domain.lowerBound, scale.domain.upperBound].compactMap { number in
+            (scale.isDate ? TepChartAxisValue.date(Date(timeIntervalSince1970: number)) : .numeric(number)).converted(to: P.self)
+        }
+    }
+
+    /// Clockwise from the top.
+    nonisolated public func angle(at position: CGPoint) -> Angle {
+        let turn = atan2(Double(position.x - plotSize.width / 2), Double(plotSize.height / 2 - position.y))
+        return .radians(turn < 0 ? turn + 2 * .pi : turn)
+    }
+
+    nonisolated public func value<P: Plottable>(atAngle angle: Angle, as type: P.Type = P.self) -> P? { value(atAngle: angle).converted(to: type) }
+    nonisolated private func value(atAngle angle: Angle) -> TepChartAxisValue { .numeric(angle.degrees / 360 * total) }
+
+    // These set what the app gave to `chartXSelection` and the others.
+
+    nonisolated public func selectXValue(at xPosition: CGFloat) { Self.select(x, xPosition, selection.xValue) }
+    nonisolated public func selectYValue(at yPosition: CGFloat) { Self.select(y, yPosition, selection.yValue) }
+    nonisolated public func selectAngleValue(at angle: Angle) { for select in selection.angle { select(value(atAngle: angle)) } }
+
+    nonisolated public func selectXRange(from: CGFloat, to: CGFloat) {
+        for select in selection.xRange { select(Self.ends(x, from, to)) }
+    }
+
+    nonisolated public func selectYRange(from: CGFloat, to: CGFloat) {
+        for select in selection.yRange { select(Self.ends(y, from, to)) }
+    }
+
+    nonisolated private static func select(_ scale: TepChartScale, _ place: CGFloat, _ selections: [(TepChartAxisValue?) -> Void]) {
+        // Beyond the last category is still the last.
+        let place = scale.isCategorical ? min(Double(place), max(scale.start, scale.end)) : Double(place)
+        guard let value = scale.value(at: place) else { return }
+        for select in selections { select(value) }
+    }
+
+    nonisolated private static func ends(_ scale: TepChartScale, _ from: CGFloat, _ to: CGFloat) -> (TepChartAxisValue, TepChartAxisValue)? {
+        guard let one = scale.value(at: Double(from)), let two = scale.value(at: Double(to)) else { return nil }
+        return (one, two)
+    }
 }
 
 /// What the modifiers around a chart say, from the outside in. Those on the chart itself come after them.
-private struct ChartEdits {
+struct ChartEdits {
     var edits: [(inout TepChartConfiguration) -> Void] = []
     var overlays: [ChartLayer] = []
+    var selection = ChartSelection()
+    var scrolling = ChartScrolling()
 }
 
 private struct ChartEditsKey: EnvironmentKey {
     static var defaultValue: ChartEdits { ChartEdits() }
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
     var chartEdits: ChartEdits {
         get { self[ChartEditsKey.self] }
         set { self[ChartEditsKey.self] = newValue }
@@ -888,6 +963,8 @@ public struct Chart<Content: ChartContent>: View {
     public var configuration: TepChartConfiguration
     private var own = ChartEdits()
     @Environment(\.chartEdits) private var outer
+    /// How far the plot is scrolled, where an overlay has to know.
+    @State private var scrolled = CGPoint.zero
 
     public init(@ChartContentBuilder content: () -> Content) {
         self.entries = content()._tepChartEntries
@@ -920,18 +997,37 @@ public struct Chart<Content: ChartContent>: View {
     public var body: some View {
         var configuration = configuration
         for edit in outer.edits + own.edits { edit(&configuration) }
-        let layers = outer.overlays + own.overlays
+        let layers = outer.overlays + own.overlays, selection = outer.selection
+        // A pie has no axes to scroll along.
+        let scrolls = (configuration.scrollsX || configuration.scrollsY) && !entries.isEmpty && !entries.contains { $0.kind == .sector }
         let canvas = TepChartCanvasView(entries: entries, configuration: configuration)
         return Group {
-            if layers.isEmpty {
+            if layers.isEmpty, selection.isEmpty, !scrolls {
                 canvas
             } else {
                 GeometryReader { geometry in
                     let layout = TepChartRenderer.layout(entries: entries, configuration: configuration, size: geometry.size)
-                    let proxy = ChartProxy(layout, in: geometry.frame(in: .global))
-                    ZStack {
+                    let proxy = ChartProxy(
+                        layout, entries, in: geometry.frame(in: .global), scrolled: scrolls ? scrolled : .zero, select: selection)
+                    ZStack(alignment: .topLeading) {
                         Self.layers(layers.filter(\.isBehind), proxy, geometry.size)
-                        canvas
+                        if scrolls {
+                            TepCore.Canvas { context, size in
+                                TepChartRenderer.draw(.fixed, of: layout, entries: entries, configuration: configuration, size: size, into: &context)
+                            }
+                            ChartScrollArea(
+                                entries: entries, configuration: configuration, layout: layout, size: geometry.size,
+                                scrolling: outer.scrolling, selection: selection,
+                                moved: layers.isEmpty ? nil : { place in if place != scrolled { scrolled = place } }
+                            )
+                        } else {
+                            canvas
+                            if !selection.isEmpty {
+                                ChartSelectionArea(proxy: proxy, selection: selection)
+                                    .frame(width: layout.plot.width, height: layout.plot.height)
+                                    .padding(.leading, layout.plot.minX).padding(.top, layout.plot.minY)
+                            }
+                        }
                         Self.layers(layers.filter { !$0.isBehind }, proxy, geometry.size)
                     }
                 }
