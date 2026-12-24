@@ -172,11 +172,12 @@ struct ClockTextTests {
             try await Task.sleep(for: .milliseconds(20))
             reconciler.flushIfNeeded()
         }
-        while progress() != 0, Date() < end.addingTimeInterval(20) {
+        let done = ["0:00", "0:00", "0:00", "0:00 to go", "Left: 0:00", "still"]
+        while progress() != 0 || texts() != done, Date() < end.addingTimeInterval(20) {
             try await Task.sleep(for: .milliseconds(20))
             reconciler.flushIfNeeded()
         }
-        #expect(texts() == ["0:00", "0:00", "0:00", "0:00 to go", "Left: 0:00", "still"])
+        #expect(texts() == done)
         #expect(progress() == 0)
         let run = try #require(backend.findWidgets { $0.descriptor.properties.text == "0:00 to go" }.first?.descriptor.properties.textRuns)
         #expect(run.map(\.text) == ["0:00", " to go"] && run[0].isItalic == true)

@@ -3857,6 +3857,8 @@ struct GTK4LiveBackendTests {
                 chooser = tepui_gtk_open_file_chooser()
             }
             let dialog = try #require(chooser, "no dialog opened")
+            // GTK's path bar removes its buttons twice if a file is chosen while the first folder still loads.
+            pump(60)
             prepare(dialog)
             pump(60)
             tepui_gtk_file_chooser_answer(dialog, accepts ? 1 : 0)
