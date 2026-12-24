@@ -768,6 +768,13 @@ def screens():
     check("a link is as large as its label", credit is not None and bounds(credit)[3] - bounds(credit)[1] < 30 * dp)
 
     show("files", "folder none")
+    tap("Pick either")
+    time.sleep(3)
+    check("an importer of files and folders asks for a file", "documentsui" in shell("dumpsys window | grep mCurrentFocus"))
+    shell("input keyevent 4")
+    if find("either cancelled", seconds=3) is None:
+        shell("input keyevent 4")  # the first closed a drawer
+    expect("and it can be cancelled", "either cancelled")
     if int(shell("getprop ro.build.version.sdk")) >= 30:
         # The dialog says other things before. The scorecard can't name this check: it wants its
         # checks from every version that CI runs.

@@ -945,15 +945,14 @@ public final class GTK4FileDialogHandler: FileDialogHandler {
     }
 
     public func present(_ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void) {
-        let types = request.allowedContentTypes
         let kind: TepuiFileDialogKind = if request.mode == .save {
             TEPUI_FILES_SAVE
-        } else if types.first == .folder || types.first == .directory {
+        } else if request.asksForFolders {
             TEPUI_FILES_FOLDER
         } else {
             request.allowsMultipleSelection ? TEPUI_FILES_OPEN_MULTIPLE : TEPUI_FILES_OPEN
         }
-        let filter = request.typeFilter
+        let filter = (request.asksForFolders ? request : request.forFiles).typeFilter
         // The folder that the last dialog of this name was left in comes before the one the app asks for.
         let key = request.customizationID.map { "TepUI.fileDialogFolder." + $0 }
         let folder = key.flatMap { UserDefaults.standard.string(forKey: $0) } ?? request.directory?.path

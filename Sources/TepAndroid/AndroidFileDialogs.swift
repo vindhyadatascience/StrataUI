@@ -50,15 +50,9 @@ final class AndroidFileDialogs: FileDialogHandler {
 
     func present(_ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void) {
         guard request.mode == .open else { return completion(.failure(CocoaError(.fileWriteUnknown))) }
-        let types = request.allowedContentTypes
-        if types.contains(where: { $0.conforms(to: .directory) }) {
-            // The system has one dialog for folders and another for files.
-            guard types.allSatisfy({ $0.conforms(to: .directory) }) else {
-                return completion(.failure(Self.failure("Android can't show files and folders in one dialog.")))
-            }
-            return ask(completion) { WireFileRequest(id: $0, kind: .folder) }
-        }
-        let filter = request.typeFilter
+        // The system has one dialog for folders and another for files.
+        if request.asksForFolders { return ask(completion) { WireFileRequest(id: $0, kind: .folder) } }
+        let filter = request.forFiles.typeFilter
         if request.picksPhotos {
             return ask(completion) {
                 WireFileRequest(id: $0, kind: .photos, mimeTypes: filter.mimeTypes, allowsMultiple: request.allowsMultipleSelection)
