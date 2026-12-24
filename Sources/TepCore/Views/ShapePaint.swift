@@ -92,8 +92,7 @@ public struct CanvasStroke: Equatable, Hashable, Sendable, Codable {
 }
 
 extension CanvasDrawCommand {
-    /// Commands that all hosts know where there are any. The Windows host doesn't draw `paint` yet
-    /// (strata-9r6d.14) and gets the nearest that it has.
+    /// The oldest command that says it: `paint` only where there is no other.
     nonisolated static func painting(_ path: [Path.Element], with paint: CanvasPaint, stroke: CanvasStroke? = nil, eoFill: Bool = false) -> [CanvasDrawCommand] {
         if let stroke {
             if paint.kind == .color { return [.stroke(path: path, color: paint.color(at: 0), lineWidth: stroke.lineWidth, dash: stroke.dash, ends: stroke.ends)] }
@@ -106,32 +105,8 @@ extension CanvasDrawCommand {
             default: break
             }
         }
-        #if os(Windows)
-        if let stroke {
-            return [.stroke(path: path, color: paint.color(at: 0.5), lineWidth: stroke.lineWidth, dash: stroke.dash, ends: stroke.ends)]
-        }
-        if paint.kind == .angular, path.count == 1, case .rect(let rect) = path[0] { return wedges(of: paint, over: rect) }
-        if paint.kind == .radial {
-            return [.fillRadialGradient(path: path, stops: paint.stops, center: paint.start, startRadius: 0, endRadius: paint.radius)]
-        }
-        return painting(path, with: paint.kind == .angular ? .color(paint.color(at: 0.5)) : paint)
-        #else
         return [.paint(path: path, paint: paint, stroke: stroke, eoFill: eoFill ? true : nil)]
-        #endif
     }
-
-    #if os(Windows)
-    private nonisolated static func wedges(of paint: CanvasPaint, over rect: LayoutRect) -> [CanvasDrawCommand] {
-        let center = paint.start, reach = rect.size.width + rect.size.height + abs(center.x) + abs(center.y), count = 48
-        return (0..<count).map { index in
-            let from = paint.angle + Double(index) / Double(count) * 2 * .pi, to = from + 2 * .pi / Double(count) + 0.01
-            return .fill(path: [
-                .move(to: center), .line(to: LayoutPoint(x: center.x + cos(from) * reach, y: center.y + sin(from) * reach)),
-                .line(to: LayoutPoint(x: center.x + cos(to) * reach, y: center.y + sin(to) * reach)), .closeSubpath,
-            ], color: paint.color(at: (Double(index) + 0.5) / Double(count)))
-        }
-    }
-    #endif
 }
 
 /// A style's gradient, which gets its place from the frame of what it paints.

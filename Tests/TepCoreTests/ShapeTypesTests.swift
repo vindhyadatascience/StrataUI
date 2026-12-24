@@ -75,14 +75,12 @@ struct ShapeTypesTests {
         }
         let colors = [TepCore.Color.red, .blue]
         let across = LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
-        #if !os(Windows)
         #expect(paint(Circle().stroke(across, lineWidth: 4))! == (.linear, true))
         #expect(paint(Circle().trim(from: 0, to: 0.5).stroke(AngularGradient(colors: colors, center: .center), lineWidth: 4))! == (.angular, true))
         #expect(paint(Circle().fill(AngularGradient(colors: colors, center: .center)))! == (.angular, false))
         #expect(paint(Capsule().fill(AnyShapeStyle(EllipticalGradient(colors: colors))))! == (.radial, false))
         #expect(paint(EllipticalGradient(colors: colors))! == (.radial, false))
         #expect(paint(Rectangle().fill(style: FillStyle(eoFill: true)))! == (.color, false))
-        #endif
         #expect(commands(Rectangle().offset(x: 20).fill(across)).first == .translate(x: 0, y: 0), "its canvas is as large as its outline")
     }
 }

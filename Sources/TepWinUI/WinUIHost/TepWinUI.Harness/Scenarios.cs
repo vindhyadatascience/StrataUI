@@ -118,6 +118,8 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_paint_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
@@ -162,6 +164,7 @@ public static class Scenarios
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
+        ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
@@ -2510,6 +2513,34 @@ public static class Scenarios
             await ctx.InvokeButtonAsync("First");
             await Task.Delay(300);
         }
+    }
+
+    /// <summary>TepPaintDemoView: each drawing is looked at in a few places.</summary>
+    private static async Task CheckPaintAsync(HarnessContext ctx)
+    {
+        await Task.Delay(400);
+        async Task Check(string drawing, params (int X, int Y, string Color)[] places)
+        {
+            var view = ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == drawing);
+            if (view is null) { ctx.Expect(false, $"drawing.canvas-paint: no {drawing}"); return; }
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(view);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            foreach (var (x, y, expected) in places)
+            {
+                var i = ((int)(y * bitmap.PixelHeight / view.ActualHeight) * bitmap.PixelWidth + (int)(x * bitmap.PixelWidth / view.ActualWidth)) * 4;
+                var (b, g, r, a) = i + 3 < pixels.Length ? (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) : ((byte)0, (byte)0, (byte)0, (byte)0);
+                var color = a < 128 ? "none" : r > 170 && g > 150 && b < 120 ? "yellow" : r > 170 && b < 120 ? "red" : b > 170 && r < 120 ? "blue" : g > 120 && r < 120 ? "green" : "mixed";
+                ctx.Expect(color == expected, $"drawing.canvas-paint: {drawing} at {x},{y} should be {expected}, not {color} ({r},{g},{b},{a})");
+            }
+        }
+        await Check("linear outline", (10, 50, "red"), (90, 50, "blue"), (50, 10, "mixed"), (50, 50, "none"));
+        // Close to where the colors meet, so a picture in the wrong place shows.
+        await Check("angular outline", (90, 54, "red"), (90, 46, "yellow"), (46, 90, "blue"), (54, 90, "red"), (10, 46, "green"), (10, 54, "blue"), (50, 30, "none"));
+        await Check("angular fill", (75, 54, "red"), (75, 46, "yellow"), (46, 75, "blue"), (25, 46, "green"), (3, 3, "none"));
+        await Check("ellipse", (80, 30, "red"), (80, 2, "blue"), (4, 30, "blue"), (118, 30, "mixed"), (80, 16, "mixed"));
+        await Check("hole", (10, 10, "red"), (40, 30, "none"), (70, 50, "red"));
+        await ctx.CaptureAsync("paint");
     }
 
     private static async Task CheckCanvasAsync(HarnessContext ctx)

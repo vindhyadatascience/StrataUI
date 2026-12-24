@@ -2912,6 +2912,49 @@ public struct TepAspectRatioDemoView: View {
     }
 }
 
+/// drawing.canvas-paint: gradients on outlines, around a point and in an ellipse, and holes.
+public struct TepPaintDemoView: View {
+    public init() {}
+
+    private let quarters = AngularGradient(stops: [
+        .init(color: .red, location: 0), .init(color: .red, location: 0.25), .init(color: .blue, location: 0.25), .init(color: .blue, location: 0.5),
+        .init(color: .green, location: 0.5), .init(color: .green, location: 0.75), .init(color: .yellow, location: 0.75), .init(color: .yellow, location: 1),
+    ], center: .center, startAngle: .degrees(0), endAngle: .degrees(360))
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Circle().inset(by: 10).stroke(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing), lineWidth: 12)
+                    .frame(width: 100, height: 100).accessibilityIdentifier("linear outline")
+                Rectangle().inset(by: 10).stroke(quarters, lineWidth: 12)
+                    .frame(width: 100, height: 100).accessibilityIdentifier("angular outline")
+                Circle().fill(quarters)
+                    .frame(width: 100, height: 100).accessibilityIdentifier("angular fill")
+            }
+            HStack(spacing: 12) {
+                Rectangle().fill(EllipticalGradient(colors: [.red, .blue]))
+                    .frame(width: 160, height: 60).accessibilityIdentifier("ellipse")
+                Path { path in
+                    path.addRect(CGRect(x: 0, y: 0, width: 80, height: 60))
+                    path.addRect(CGRect(x: 20, y: 20, width: 40, height: 20))
+                }
+                .fill(Color.red, style: FillStyle(eoFill: true))
+                .frame(width: 80, height: 60).accessibilityIdentifier("hole")
+            }
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_paint_session")
+public func tepui_demo_create_winui_paint_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepPaintDemoView()
+        }
+    } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_aspectratio_session")
 public func tepui_demo_create_winui_aspectratio_session() -> UInt64 {
     TepUIThread.withUIThread {
