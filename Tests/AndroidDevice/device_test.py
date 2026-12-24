@@ -905,6 +905,8 @@ def screens():
     expect("scopes are under the search field", "Favorites")
     tap("Favorites")
     expect("a scope can be chosen", "in favorites")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()  # The keyboard covers the tab bar.
     tap("Other")
     expect("another tab shows", "other page")
     check("with the same accessory", find("now playing") is not None)
