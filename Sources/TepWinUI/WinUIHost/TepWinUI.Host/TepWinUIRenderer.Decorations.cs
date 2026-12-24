@@ -23,7 +23,8 @@ public sealed partial class TepWinUIRenderer
 
     /// <summary>The element that renders the node's own content (inside any decoration wrapper).</summary>
     private UIElement ContentElementOf(ulong handle, UIElement element) =>
-        _decorations.TryGetValue(handle, out var d) ? d.Content : element;
+        _decorations.TryGetValue(handle, out var d) ? d.Content
+            : _ratioBoxes.TryGetValue(handle, out var box) ? box.Child! : element;
 
     /// <summary>Looks up the element that holds a node's content (its children), skipping any wrapper.</summary>
     private bool TryGetContentElement(ulong handle, out UIElement element)
@@ -63,6 +64,7 @@ public sealed partial class TepWinUIRenderer
     private void SyncDecoration(TepWinUIWidgetNode node, bool attached)
     {
         if (!_elements.TryGetValue(node.Handle, out var element)) return;
+        if (_ratioBoxes.TryGetValue(node.Handle, out var box)) element = box.Child!;
         var hasWrapper = _decorations.TryGetValue(node.Handle, out var decoration);
         var content = hasWrapper ? decoration!.Content : element;
 
@@ -71,8 +73,7 @@ public sealed partial class TepWinUIRenderer
             var wrapper = new Border();
             decoration = new Decoration(wrapper, content);
             _decorations[node.Handle] = decoration;
-            _elements[node.Handle] = wrapper;
-            if (attached) ReattachToParent(node.Handle, content);
+            Rewrap(node.Handle, content, wrapper, attached);
             wrapper.Child = content;
             hasWrapper = true;
         }
@@ -113,6 +114,18 @@ public sealed partial class TepWinUIRenderer
             radius.Value = double.NaN; // its own corners again, at any size
             element.ClearValue(corners);
         }
+    }
+
+    /// <summary>Puts a new wrapper where the element was: in its aspect-ratio box, or in the parent.</summary>
+    private void Rewrap(ulong handle, UIElement element, UIElement wrapper, bool attached)
+    {
+        if (_ratioBoxes.TryGetValue(handle, out var box))
+        {
+            box.Child = wrapper;
+            return;
+        }
+        _elements[handle] = wrapper;
+        if (attached) ReattachToParent(handle, element);
     }
 
     /// <summary>Swaps a newly wrapped element for its wrapper in the parent (or as the root).</summary>

@@ -24,6 +24,10 @@ Every case sits inside `VStack(alignment: .leading, spacing: 16) { ... }.padding
 | `layout.spacer.push-footer` | `VStack { Text("Top"); Spacer(); Text("Footer") }.frame(height: 160)` | "Footer" sits at the bottom of the 160pt box, so its bottom is 160pt below the top of "Top". |
 | `layout.frame.center` | `Text("Framed center").padding(8).frame(width: 220, height: 60)` | The frame is 220×60 with the padding inside it, and the text is centered in it. |
 | `layout.frame.alignment` | `Text("Framed leading").frame(width: 220, height: 40, alignment: .leading)` | The text starts at the frame's leading edge and is centered vertically. |
+| `layout.aspect-ratio.spacer` | `VStack { Canvas { … }.aspectRatio(1, contentMode: .fit); Spacer() }.frame(width: 120, height: 200)` | The canvas is 120×120 and the Spacer has the rest. The same in an HStack, and around a GeometryReader or a container of such a view. |
+| `layout.aspect-ratio.share` | `VStack { Color.green.aspectRatio(1, contentMode: .fit); Color.orange }.frame(width: 120, height: 200)` | The first view fits its half: 100×100. |
+| `layout.aspect-ratio.frame` | `Color.red.aspectRatio(1, contentMode: .fit).frame(width: 120, height: 60)` | 60×60, centered in the frame. |
+| `layout.aspect-ratio.scroll` | `ScrollView { Canvas { … }.aspectRatio(2, contentMode: .fit) }` | As wide as the ScrollView and half as high. |
 
 Also implied by the cases above, and checked on WinUI:
 - A stack containing a `Spacer` takes all the length offered **along its axis only**. An HStack
@@ -43,6 +47,7 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.spacer.push-footer` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 | `layout.frame.center` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 | `layout.frame.alignment` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.aspect-ratio.*` | pass (`TepWinUI.Harness --scenario aspectratio`) | not checked | not checked | not checked | not checked |
 
 WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). GTK4 results come
 from `GTK4Harness --scenario spacer` and `--scenario layout` under `G_DEBUG=fatal-criticals xvfb-run`

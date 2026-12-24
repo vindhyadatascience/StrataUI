@@ -13,6 +13,8 @@ namespace TepWinUI.Host;
 /// <item>Flexible children (<c>Spacer()</c>, views that take all offered space along the axis
 /// such as a TextField in an HStack, or <c>.frame(maxWidth: .infinity)</c>) split what is left
 /// equally, each at least its <see cref="GetMinLength"/>.</item>
+/// <item>A fitting child (one with an <c>.aspectRatio</c>) is offered an equal share too, but
+/// takes only its fitted size and comes first: Spacers have what it leaves.</item>
 /// <item>A stack with a flexible child takes the whole length it is offered; otherwise it hugs
 /// its content. When the offered length is unbounded (e.g. inside a ScrollView) flexible
 /// children get their natural (or minimum) length.</item>
@@ -41,6 +43,22 @@ public sealed class TepStackLayoutPanel : Panel
     /// <summary>Smallest length a flexible child gets along the axis (<c>Spacer(minLength:)</c>).</summary>
     public static double GetMinLength(UIElement element) => (double)element.GetValue(MinLengthProperty);
     public static void SetMinLength(UIElement element, double value) => element.SetValue(MinLengthProperty, value);
+
+    public static readonly DependencyProperty FitsProperty = DependencyProperty.RegisterAttached(
+        "Fits", typeof(bool), typeof(TepStackLayoutPanel),
+        new PropertyMetadata(false, OnChildLayoutPropertyChanged));
+
+    public static readonly DependencyProperty IsSpacerProperty = DependencyProperty.RegisterAttached(
+        "IsSpacer", typeof(bool), typeof(TepStackLayoutPanel),
+        new PropertyMetadata(false, OnChildLayoutPropertyChanged));
+
+    /// <summary>Whether the child's length follows from what it is offered, without taking it all.</summary>
+    public static bool GetFits(UIElement element) => (bool)element.GetValue(FitsProperty);
+    public static void SetFits(UIElement element, bool value) => element.SetValue(FitsProperty, value);
+
+    /// <summary>Whether a flexible child is a <c>Spacer</c>, which takes only what fitting children leave.</summary>
+    public static bool GetIsSpacer(UIElement element) => (bool)element.GetValue(IsSpacerProperty);
+    public static void SetIsSpacer(UIElement element, bool value) => element.SetValue(IsSpacerProperty, value);
 
     private static void OnChildLayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -84,7 +102,7 @@ public sealed class TepStackLayoutPanel : Panel
         set { if (_spacing != value) { _spacing = value; InvalidateMeasure(); } }
     }
 
-    // Main-axis length each fixed child was given in the last measure (less than its desired
+    // Main-axis length each fixed or fitting child was given in the last measure (less than its desired
     // length when the stack is over-full).
     private readonly Dictionary<UIElement, double> _fixedLengths = new();
 
@@ -105,11 +123,12 @@ public sealed class TepStackLayoutPanel : Panel
 
         double fixedMain = 0, cross = 0;
         var flexible = new List<UIElement>();
+        var fitting = new List<UIElement>();
         foreach (var child in children)
         {
-            if (GetFlexible(child))
+            if (GetFlexible(child) || GetFits(child))
             {
-                flexible.Add(child);
+                (GetFlexible(child) ? flexible : fitting).Add(child);
                 continue;
             }
             child.Measure(MakeSize(double.PositiveInfinity, crossAvailable));
@@ -121,7 +140,7 @@ public sealed class TepStackLayoutPanel : Panel
         _fixedLengths.Clear();
         foreach (var child in children)
         {
-            if (!GetFlexible(child)) _fixedLengths[child] = Main(child.DesiredSize);
+            if (!GetFlexible(child) && !GetFits(child)) _fixedLengths[child] = Main(child.DesiredSize);
         }
 
         // Over-full: offer the fixed children only what is left after spacing and the flexible
@@ -148,6 +167,19 @@ public sealed class TepStackLayoutPanel : Panel
                 fixedMain += length;
                 cross = Math.Max(cross, Cross(child.DesiredSize));
             }
+        }
+
+        // Each fitting child is offered as much as every other view that wants more, Spacers aside.
+        var filling = flexible.Count(c => !GetIsSpacer(c));
+        for (var i = 0; i < fitting.Count; i++)
+        {
+            var child = fitting[i];
+            var offer = Math.Max(0, mainAvailable - fixedMain - spacingTotal - minimums) / (fitting.Count - i + filling);
+            child.Measure(MakeSize(offer, crossAvailable));
+            var length = Math.Min(Main(child.DesiredSize), offer);
+            _fixedLengths[child] = length;
+            fixedMain += length;
+            cross = Math.Max(cross, Cross(child.DesiredSize));
         }
 
         double flexibleMain = 0;
