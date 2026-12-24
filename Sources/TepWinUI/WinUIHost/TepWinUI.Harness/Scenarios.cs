@@ -136,6 +136,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_scenephase_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_pages_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_fixedsize_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -206,6 +209,7 @@ public static class Scenarios
         ["paddedframes"] = new Scenario("paddedframes", tepui_demo_create_winui_paddedframes_session, CheckPaddedFramesAsync),
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
+        ["pages"] = new Scenario("pages", tepui_demo_create_winui_pages_session, CheckPagesAsync),
         ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
@@ -1490,6 +1494,42 @@ public static class Scenarios
         {
             if (e is UIElement u) yield return u;
         }
+    }
+
+    /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>
+    private static async Task CheckPagesAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        PipsPager? Dots(string page)
+        {
+            DependencyObject? at = ctx.TextBlockWith(page);
+            while (at is not null and not TepPageHost) at = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(at);
+            return at is TepPageHost host ? ((Border)host.Children[1]).Child as PipsPager : null;
+        }
+        static bool Shows(FrameworkElement? element) => element is { Parent: Border { Visibility: Visibility.Visible } };
+        static bool HasBackground(FrameworkElement? element) => element is { Parent: Border { Background: not null } };
+
+        var dots = Dots("Page one");
+        ctx.Expect(Shows(dots) && dots!.NumberOfPages == 3 && dots.SelectedPageIndex == 0, "styles.page-dots: three pages should have three dots, with the first chosen");
+        ctx.Expect(HasBackground(dots), "styles.page-dots: .indexViewStyle(.page(backgroundDisplayMode: .always)) should put a background behind the dots");
+        ctx.Expect(ctx.TextBlockWith("Page two") is null, "styles.page-dots: only the chosen page should show");
+        var bare = Dots("Bare two");
+        ctx.Expect(bare is not null && !Shows(bare), "styles.page-dots: with .never there should be no dots");
+        if (dots is null) return;
+
+        dots.SelectedPageIndex = 1; // as a press on the second dot does
+        await ctx.ExpectSoonAsync("On page 1", "styles.page-dots: a dot should choose its page");
+        ctx.Expect(ctx.TextBlockWith("Page two") is not null && ctx.TextBlockWith("Page one") is null, "styles.page-dots: the page of the dot should show");
+        await ctx.InvokeButtonAsync("Last page");
+        await ctx.ExpectSoonAsync("On page 2", "styles.page-dots: the app should choose a page too");
+        ctx.Expect(dots.SelectedPageIndex == 2 && ReferenceEquals(Dots("Page three"), dots), "styles.page-dots: the dots should follow the app");
+        await ctx.InvokeButtonAsync("Other bare page");
+        await ctx.ExpectSoonAsync("Bare one", "styles.page-dots: a page without dots should change too");
+
+        TextBox? Editor(string text) => ctx.Find<TextBox>(b => b.Text == text);
+        ctx.Expect(Editor("A plain note") is { AcceptsReturn: true, BorderThickness: { Left: 0, Bottom: 0 } }, "styles.text-editor: a plain editor should have no border");
+        ctx.Expect(Editor("A framed note") is { AcceptsReturn: true, BorderThickness: { Left: > 0 } }, "styles.text-editor: any other editor keeps its box");
+        await ctx.CaptureAsync("end");
     }
 
     private static async Task CheckStylesAsync(HarnessContext ctx)

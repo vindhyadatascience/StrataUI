@@ -232,9 +232,6 @@ extension EnvironmentValues {
 
 extension View {
     nonisolated public func textEditorStyle(_ style: some TextEditorStyle) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         let name = (style as? any _NamedStyle)?.styleName
         return transformEnvironment(\.textEditorStyleName) { $0 = name == "automatic" ? nil : name }
             .controlStyle(style) { (style, configuration: TextEditorStyleConfiguration) in style.makeBody(configuration: configuration) }
@@ -270,7 +267,7 @@ extension IndexViewStyle where Self == PageIndexViewStyle {
 
 extension View {
     nonisolated public func indexViewStyle<S: IndexViewStyle>(_ style: S) -> some View {
-        #if !os(Android)
+        #if !os(Android) && !os(Windows)
         _hasNoEffectYet()
         #endif
         let hasBackground = style._hasBackground

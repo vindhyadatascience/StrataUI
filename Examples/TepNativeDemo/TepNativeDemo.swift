@@ -3417,6 +3417,55 @@ public func tepui_demo_create_winui_spokenactions_session() -> UInt64 {
     }
 }
 
+/// Pages with and without dots, and a plain text editor.
+public struct TepPagesDemoView: View {
+    @State private var page = 0
+    @State private var bare = 1
+    @State private var note = "A plain note"
+    @State private var framed = "A framed note"
+
+    public init() {}
+
+    private func filled(_ text: String, _ color: Color) -> some View {
+        Text(text).frame(maxWidth: .infinity, maxHeight: .infinity).background(color.opacity(0.2))
+    }
+
+    public var body: some View {
+        VStack(spacing: 12) {
+            TabView(selection: $page) {
+                filled("Page one", .red).tag(0)
+                filled("Page two", .green).tag(1)
+                filled("Page three", .blue).tag(2)
+            }
+            .tabViewStyle(.page)
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
+            TabView(selection: $bare) {
+                filled("Bare one", .orange).tag(0)
+                filled("Bare two", .purple).tag(1)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            HStack {
+                Text("On page \(page)")
+                Button("Last page") { page = 2 }
+                Button("Other bare page") { bare = 1 - bare }
+            }
+            HStack {
+                TextEditor(text: $note).textEditorStyle(.plain)
+                TextEditor(text: $framed)
+            }
+            .frame(height: 70)
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pages_session")
+public func tepui_demo_create_winui_pages_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepPagesDemoView() }
+    } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_scenephase_session")
 public func tepui_demo_create_winui_scenephase_session() -> UInt64 {
     MainActor.assumeIsolated {

@@ -181,6 +181,11 @@ public sealed partial class TepWinUIRenderer
                 _changedMenus.Add(parentNode.Handle); // SyncMenus
                 break;
 
+            case TepPageHost pages:
+                if (childElements.FirstOrDefault() is { } shownPage && !ReferenceEquals(pages.Page, shownPage)) DetachFromParent(shownPage);
+                pages.Page = childElements.FirstOrDefault();
+                break;
+
             case Panel panel:
             {
                 var desired = new List<UIElement>(childElements.Count + 1);
@@ -1268,6 +1273,12 @@ public sealed partial class TepWinUIRenderer
                 // Title row, then the screen; a screen that takes all the space fills the rest.
                 return new TepStackLayoutPanel { Orientation = Orientation.Vertical };
 
+            case "tabView" when node.TabViewStyle == "page":
+                return new TepPageHost(page =>
+                {
+                    if (!_isApplyingProperties) _events.SendSelectionChanged(handle, page);
+                });
+
             case "tabView":
             {
                 var nav = new NavigationView
@@ -1844,10 +1855,14 @@ public sealed partial class TepWinUIRenderer
                     if (node.ScrollDisabled) DisableScrolling(scroller);
                     break;
 
+                case TepPageHost pages:
+                    pages.Update(node.Options?.Count ?? 0, node.SelectedIndex, node.PageDots, ThemeBrush("ControlFillColorSecondaryBrush"));
+                    break;
+
                 case NavigationView navView when node.Kind == "tabView":
                 {
                     var tabStyle = node.TabViewStyle ?? "automatic";
-                    if (tabStyle is "tabBarOnly" or "page")
+                    if (tabStyle == "tabBarOnly")
                     {
                         _adaptiveTabViews.Remove(navView);
                         navView.PaneDisplayMode = NavigationViewPaneDisplayMode.Top;
