@@ -124,6 +124,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_fixedsize_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_stackframes_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -185,6 +188,7 @@ public static class Scenarios
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
         ["paddedframes"] = new Scenario("paddedframes", tepui_demo_create_winui_paddedframes_session, CheckPaddedFramesAsync),
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
+        ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
         ["moved"] = new Scenario("moved", tepui_demo_create_winui_moved_session, CheckMovedAsync),
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
@@ -2972,6 +2976,21 @@ public static class Scenarios
         // 390 is left of the 650 for the last one.
         At("widest short", 415, 70, 40, 20);
         At("widest long", 415, 90, 80, 20);
+    }
+
+    /// <summary>TepFixedSizeDemoView: layout.fixed-size.stack.</summary>
+    private static async Task CheckFixedSizeAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("fixedsize");
+        // The same three buttons, first with all the room they want and then in the narrow row.
+        var all = ctx.TepElements().OfType<Button>().Where(b => b.ActualWidth > 0).Select(b => ctx.BoundsOf(b)).OrderBy(b => b.Top).ThenBy(b => b.Left).ToList();
+        ctx.Expect(all.Count == 6, $"layout.fixed-size.stack: there should be 6 buttons, not {all.Count}");
+        if (all.Count == 6)
+        {
+            for (var i = 0; i < 3; i++)
+                ctx.Expect(Math.Abs(all[i].Width - all[i + 3].Width) <= 1, $"layout.fixed-size.stack: button {i + 1} should keep its width of {all[i].Width:F0} in the narrow row, not {all[i + 3].Width:F0}");
+            ctx.Expect(Math.Abs(all[5].Right - all[0].Left - 280) <= 1.5, $"layout.fixed-size.stack: the last button should end at the row's end, 280, not {all[5].Right - all[0].Left:F0}");
+        }
     }
 
     /// <summary>TepMovedDemoView: styles.background.moves.</summary>

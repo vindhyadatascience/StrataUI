@@ -21,7 +21,8 @@ namespace TepWinUI.Host;
 /// children get their natural (or minimum) length.</item>
 /// </list>
 /// When the fixed children don't fit, they are offered less, least flexible first (as SwiftUI
-/// does), so text wraps or truncates instead of pushing its neighbours out of the stack.
+/// does), so text wraps or truncates instead of pushing its neighbours out of the stack. A child
+/// with <c>.fixedSize()</c> keeps its natural length (<see cref="GetKeepsLength"/>).
 /// Across the axis every child gets the stack's full width (VStack) or height (HStack) and
 /// positions itself with its own HorizontalAlignment/VerticalAlignment, which the renderer sets
 /// from the stack's alignment. A child that fills the axis up to a maximum size also sits at the
@@ -70,6 +71,14 @@ public sealed class TepStackLayoutPanel : Panel
     /// <summary>The most a flexible child takes along the axis, if a view in it has a maximum: Spacers get the rest.</summary>
     public static double GetMaxLength(UIElement element) => (double)element.GetValue(MaxLengthProperty);
     public static void SetMaxLength(UIElement element, double value) => element.SetValue(MaxLengthProperty, value);
+
+    public static readonly DependencyProperty KeepsLengthProperty = DependencyProperty.RegisterAttached(
+        "KeepsLength", typeof(bool), typeof(TepStackLayoutPanel),
+        new PropertyMetadata(false, OnChildLayoutPropertyChanged));
+
+    /// <summary>Whether the child is as long as it wants to be even where the stack is too short (<c>.fixedSize()</c>).</summary>
+    public static bool GetKeepsLength(UIElement element) => (bool)element.GetValue(KeepsLengthProperty);
+    public static void SetKeepsLength(UIElement element, bool value) => element.SetValue(KeepsLengthProperty, value);
 
     private static void OnChildLayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -171,10 +180,11 @@ public sealed class TepStackLayoutPanel : Panel
         var minimums = flexible.Sum(GetMinLength);
         if (bounded && fixedMain > mainAvailable - spacingTotal - minimums)
         {
-            var remaining = Math.Max(0, mainAvailable - spacingTotal - minimums);
-            var pending = _fixedLengths.OrderBy(kv => kv.Value).Select(kv => kv.Key).ToList();
-            fixedMain = 0;
-            cross = 0;
+            var kept = _fixedLengths.Keys.Where(GetKeepsLength).ToList();
+            fixedMain = kept.Sum(c => _fixedLengths[c]);
+            cross = kept.Select(c => Cross(c.DesiredSize)).DefaultIfEmpty(0).Max();
+            var remaining = Math.Max(0, mainAvailable - spacingTotal - minimums - fixedMain);
+            var pending = _fixedLengths.Where(kv => !GetKeepsLength(kv.Key)).OrderBy(kv => kv.Value).Select(kv => kv.Key).ToList();
             for (var i = 0; i < pending.Count; i++)
             {
                 var child = pending[i];
