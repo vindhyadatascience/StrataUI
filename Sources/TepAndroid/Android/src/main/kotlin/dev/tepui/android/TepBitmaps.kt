@@ -89,6 +89,16 @@ private fun decode(base64: String): Bitmap? = runCatching {
 
 internal fun decodeNamed(context: Context, name: String): Bitmap? {
     TepImageDecoderRegistry.decodeNamed(context, name)?.let { return it }
+    val normalizedPath = if (name.startsWith("file://")) name.removePrefix("file://") else name
+    if (normalizedPath.startsWith("/")) {
+        val file = java.io.File(normalizedPath)
+        if (file.isFile) {
+            runCatching {
+                val bytes = file.readBytes()
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: TepImageDecoderRegistry.decodeBytes(bytes)
+            }.getOrNull()?.let { return it }
+        }
+    }
     for (path in listOf("$name.png", "$name.jpg", "$name.webp", "Assets/$name.png", name)) {
         runCatching { context.assets.open(path).use(BitmapFactory::decodeStream) }.getOrNull()?.let { return it }
     }
