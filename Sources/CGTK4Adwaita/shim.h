@@ -5851,8 +5851,12 @@ static inline GtkWidget *tepui_preferences_group_new(void) {
 
 static inline void tepui_preferences_group_configure(GtkWidget *grp, const char *title, const char *description) {
     if (!grp || !ADW_IS_PREFERENCES_GROUP(grp)) return;
-    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(grp), title ? title : "");
-    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(grp), description ? description : "");
+    gchar *escTitle = title ? g_markup_escape_text(title, -1) : NULL;
+    gchar *escDesc = description ? g_markup_escape_text(description, -1) : NULL;
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(grp), escTitle ? escTitle : "");
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(grp), escDesc ? escDesc : "");
+    g_free(escTitle);
+    g_free(escDesc);
 }
 
 static inline void tepui_preferences_group_free_tracked(gpointer data) {
@@ -7157,9 +7161,66 @@ static inline void tepui_clip_box_snapshot(GtkWidget *w, GtkSnapshot *snapshot) 
     base->snapshot(w, snapshot);
 }
 
+static inline void tepui_clip_box_measure(
+    GtkWidget *w,
+    GtkOrientation orientation,
+    int for_size,
+    int *minimum,
+    int *natural,
+    int *minimum_baseline,
+    int *natural_baseline
+) {
+    if (g_object_get_data(G_OBJECT(w), "tepui-ignore-child-min")) {
+        *minimum = 0;
+        *natural = 0;
+        if (minimum_baseline) *minimum_baseline = -1;
+        if (natural_baseline) *natural_baseline = -1;
+        return;
+    }
+    GtkWidgetClass *base = GTK_WIDGET_CLASS(g_type_class_peek(GTK_TYPE_BOX));
+    base->measure(w, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
+}
+
+static inline void tepui_clip_box_size_allocate(GtkWidget *w, int width, int height, int baseline) {
+    if (!g_object_get_data(G_OBJECT(w), "tepui-ignore-child-min")) {
+        GtkWidgetClass *base = GTK_WIDGET_CLASS(g_type_class_peek(GTK_TYPE_BOX));
+        base->size_allocate(w, width, height, baseline);
+        return;
+    }
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        if (!gtk_widget_should_layout(child)) continue;
+        int minW = 0, natW = 0, minH = 0, natH = 0;
+        gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &minW, &natW, NULL, NULL);
+        int allocW = width > minW ? width : minW;
+        gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, allocW, &minH, &natH, NULL, NULL);
+        int allocH = height > minH ? height : minH;
+        gtk_widget_allocate(child, allocW, allocH, -1, NULL);
+    }
+}
+
+static inline void tepui_clip_box_set_ignores_child_min(GtkWidget *w, gboolean ignore) {
+    if (!w) return;
+    gboolean wasIgnored = g_object_get_data(G_OBJECT(w), "tepui-ignore-child-min") != NULL;
+    if (wasIgnored == (ignore ? TRUE : FALSE)) return;
+    g_object_set_data(G_OBJECT(w), "tepui-ignore-child-min", GINT_TO_POINTER(ignore ? 1 : 0));
+    if (ignore) {
+        // GTK4 delegates measure/allocate to GtkBoxLayout when a layout manager is present;
+        // clearing it lets TepuiClipBox's measure/size_allocate enforce zero child-minimum propagation.
+        gtk_widget_set_layout_manager(w, NULL);
+        gtk_widget_set_overflow(w, GTK_OVERFLOW_HIDDEN);
+    } else {
+        gtk_widget_set_layout_manager(w, gtk_box_layout_new(GTK_ORIENTATION_VERTICAL));
+        gtk_widget_set_overflow(w, GTK_OVERFLOW_VISIBLE);
+    }
+    gtk_widget_queue_resize(w);
+}
+
 static inline void tepui_clip_box_class_init(gpointer klass, gpointer data) {
     (void)data;
-    GTK_WIDGET_CLASS(klass)->snapshot = tepui_clip_box_snapshot;
+    GtkWidgetClass *wc = GTK_WIDGET_CLASS(klass);
+    wc->snapshot = tepui_clip_box_snapshot;
+    wc->measure = tepui_clip_box_measure;
+    wc->size_allocate = tepui_clip_box_size_allocate;
 }
 
 static inline GtkWidget *tepui_clip_box_new(void) {

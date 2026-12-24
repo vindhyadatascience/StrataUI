@@ -1493,6 +1493,7 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         let proxy = GeometryProxy(size: CGSize(width: width, height: height), source: source)
         var props = WidgetProperties()
         props.gestureKind = "geometry"
+        props.ignoresChildMinSize = true
         modifiers.applying(to: &props, environment: environment)
         var frame = props.frame ?? FrameConstraints(alignment: .topLeading)
         if frame.width == nil && frame.maxWidth == nil { frame.maxWidth = .infinity }

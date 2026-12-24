@@ -1281,6 +1281,14 @@ public extension View {
         _ = (activityType, element, update)
         return self
     }
+
+    func onContinueUserActivity(
+        _ activityType: String,
+        perform action: @escaping @MainActor (NSUserActivity) -> Void
+    ) -> Self {
+        _ = (activityType, action)
+        return self
+    }
     #else
     func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (TepUserActivity) -> Void) -> Self {
         _ = (activityType, isActive, update)
@@ -1293,6 +1301,14 @@ public extension View {
         _ update: @escaping (P, TepUserActivity) -> Void
     ) -> Self {
         _ = (activityType, element, update)
+        return self
+    }
+
+    func onContinueUserActivity(
+        _ activityType: String,
+        perform action: @escaping @MainActor (TepUserActivity) -> Void
+    ) -> Self {
+        _ = (activityType, action)
         return self
     }
     #endif

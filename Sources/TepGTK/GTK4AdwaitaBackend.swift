@@ -2087,7 +2087,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func containsTopLevelNavigationChrome(handle: WidgetHandle, depth: Int) -> Bool {
-        guard depth < 40, let kind = liveWidgets[handle]?.kind else { return false }
+        guard depth < 96, let kind = liveWidgets[handle]?.kind else { return false }
         switch kind {
         case .navigationStack, .navigationSplitView:
             return true
@@ -4160,7 +4160,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func expandsHorizontally(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
-        guard depth < 12, let desc = liveWidgets[handle] else { return false }
+        guard depth < 96, let desc = liveWidgets[handle] else { return false }
         if desc.properties.fixedSizeHorizontal == true { return false }
         if desc.properties.frame?.maxWidth == .infinity { return true }
         if desc.properties.frame?.width != nil { return false }
@@ -4204,7 +4204,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     /// Whether a `Spacer` in this column takes the height that is left.
     private func pushesApart(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
-        guard depth < 12, let desc = liveWidgets[handle], desc.properties.fixedSizeVertical != true, desc.properties.frame?.height == nil else { return false }
+        guard depth < 96, let desc = liveWidgets[handle], desc.properties.fixedSizeVertical != true, desc.properties.frame?.height == nil else { return false }
         let children = childMap[handle] ?? []
         return switch desc.kind {
         case .vStack: children.contains { liveWidgets[$0]?.kind == .spacer || pushesApart($0, depth: depth + 1) }
@@ -4214,7 +4214,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func expandsVertically(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
-        guard depth < 12, let desc = liveWidgets[handle] else { return false }
+        guard depth < 96, let desc = liveWidgets[handle] else { return false }
         if desc.properties.fixedSizeVertical == true { return false }
         if desc.properties.frame?.maxHeight == .infinity { return true }
         if desc.properties.frame?.height != nil { return false }
@@ -6763,6 +6763,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_geometry_clamp_set_max_width(ptr, clampW)
                 if let innerBox = tepui_geometry_clamp_get_box(ptr) {
                     gtk_widget_set_vexpand(innerBox, (expandV || inheritV) ? 1 : 0)
+                    tepui_clip_box_set_ignores_child_min(innerBox, props.ignoresChildMinSize == true ? 1 : 0)
                 }
             }
             if expandH || inheritH {

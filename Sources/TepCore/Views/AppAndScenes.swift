@@ -431,6 +431,7 @@ public enum CommandGroupPlacement: String, Equatable, Hashable, Sendable {
     case sidebar
     case windowSize
     case windowList
+    case windowArrangement
     case help
 
     /// The standard menu a group's commands appear in.
@@ -443,7 +444,7 @@ public enum CommandGroupPlacement: String, Equatable, Hashable, Sendable {
             return "Edit"
         case .toolbar, .sidebar:
             return "View"
-        case .windowSize, .windowList:
+        case .windowSize, .windowList, .windowArrangement:
             return "Window"
         case .help:
             return "Help"

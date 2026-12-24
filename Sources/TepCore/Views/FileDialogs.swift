@@ -8,11 +8,32 @@ import Foundation
 #if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
 /// Cross-platform `FileWrapper` compatibility type for non-Apple SwiftUI `FileDocument` implementations.
 public final class FileWrapper: @unchecked Sendable {
+    public struct ReadingOptions: OptionSet, Sendable {
+        public let rawValue: UInt
+        nonisolated public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let immediate = ReadingOptions(rawValue: 1 << 0)
+        public static let withoutMapping = ReadingOptions(rawValue: 1 << 1)
+    }
+
     public let regularFileContents: Data?
+    public let sourceURL: URL?
     public var preferredFilename: String?
 
     nonisolated public init(regularFileWithContents contents: Data) {
         self.regularFileContents = contents
+        self.sourceURL = nil
+    }
+
+    nonisolated public init(url: URL, options: ReadingOptions = []) throws {
+        _ = options
+        self.sourceURL = url
+        self.preferredFilename = url.lastPathComponent
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue {
+            self.regularFileContents = try Data(contentsOf: url)
+        } else {
+            self.regularFileContents = nil
+        }
     }
 }
 #endif

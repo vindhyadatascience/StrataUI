@@ -6240,12 +6240,12 @@ private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =
     tepFills(handle, store, horizontal = true) && tepFills(handle, store, horizontal = false)
 
 private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {
-    if (depth > 8) return false
+    if (depth > 96) return false
     val node = store.nodes[handle] ?: return false
     if (node.widthDp != null || node.fixedSizeHorizontal) return false
     if (node.fillMaxWidth) return true
     return when (node.kind) {
-        "textField", "secureField", "slider", "gauge" -> true
+        "textField", "secureField", "slider", "gauge", "navigationSplitView", "navigationStack", "tabView" -> true
         "progress" -> node.progressViewStyle == "linear" || (node.progressViewStyle != "circular" && node.hasDoubleValue)
         "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
             node.children.firstOrNull()?.let { containsHorizontalExpandingChild(it, store, depth + 1) } ?: false
@@ -6258,7 +6258,7 @@ private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, dept
 }
 
 private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {
-    if (depth > 8) return false
+    if (depth > 96) return false
     val node = store.nodes[handle] ?: return false
     if (node.heightDp != null || node.fixedSizeVertical) return false
     if (node.fillMaxHeight) return true
