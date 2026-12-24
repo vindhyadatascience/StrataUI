@@ -141,6 +141,12 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.RadialGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.SweepGradientShader
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
@@ -2119,7 +2125,7 @@ internal fun TepRenderNode(
                         VerticalDivider()
                         Surface(
                             color = colorScheme.surfaceContainerLow,
-                            modifier = Modifier.width(280.dp).fillMaxHeight(),
+                            modifier = Modifier.width(store.nodes[panel]?.sidebarWidthDp?.takeIf { it > 0f }?.dp ?: 280.dp).fillMaxHeight(),
                         ) {
                             Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
                                 TepRenderNode(panel, store, bridge)
@@ -2940,7 +2946,9 @@ internal fun TepRenderNode(
             val baseChild = node.children.getOrNull(0)
             val actionChildren = filterAlertActionChildren(node, store)
             val cancelActions = actionChildren.filter { store.nodes[it]?.buttonRole == "cancel" }
-            val primaryActions = actionChildren.filter { store.nodes[it]?.buttonRole != "cancel" }
+            val primaryActions = actionChildren.filter { store.nodes[it]?.let { child -> child.kind == "button" && child.buttonRole != "cancel" } == true }
+            // Fields and toggles go below the message, not between the buttons.
+            val controls = actionChildren.filter { store.nodes[it]?.kind != "button" }
             Box(modifier = baseModifier) {
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
@@ -2950,7 +2958,17 @@ internal fun TepRenderNode(
                         onDismissRequest = { bridge.onClick(handle) },
                         modifier = Modifier.tepImmediateEsc(handle, bridge),
                         title = { Text(node.alertTitle.orEmpty()) },
-                        text = node.alertMessage?.let { { Text(it) } },
+                        icon = node.materialIcon?.let { symbol -> { Icon(resolveMaterialIcon(symbol), contentDescription = null) } },
+                        text = if (node.alertMessage != null || controls.isNotEmpty()) {
+                            {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    node.alertMessage?.let { Text(it) }
+                                    controls.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         confirmButton = {
                             if (primaryActions.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4058,7 +4076,9 @@ private fun TepGroupNode(
         // A group without a frame is only as large as its child, which is in the room around both.
         val outerRoom = LocalTepRoom.current?.takeIf { handle in it.children }
         val room = when {
-            node.children.size != 1 || node.gestureKind == "geometry" -> null
+            node.children.size != 1 -> null
+            // What is larger than a GeometryReader sticks out at its bottom right.
+            node.gestureKind == "geometry" -> TepRoom(node.children, Alignment.TopStart)
             node.widthDp != null || node.heightDp != null ->
                 TepRoom(node.children, resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment))
             else -> outerRoom?.let { TepRoom(node.children, it.alignment) }
@@ -5352,6 +5372,18 @@ private fun TepCanvasNode(
                 }
                 continue
             }
+            val painting = cmd.optJSONObject("paint")
+            if (painting != null) {
+                val brush = canvasBrush(painting.optJSONObject("paint") ?: continue, scale, colorScheme)
+                val path = buildComposeCanvasPath(painting.optJSONArray("path") ?: continue, scale)
+                if (painting.optBoolean("eoFill")) {
+                    path.fillType = PathFillType.EvenOdd
+                    if (Build.VERSION.SDK_INT < 31) path.addNothing()
+                }
+                val stroke = painting.optJSONObject("stroke")
+                drawPath(path = path, brush = brush, style = if (stroke != null) canvasStroke(stroke, scale) else Fill)
+                continue
+            }
             val fillObj = cmd.optJSONObject("fill")
             val strokeObj = cmd.optJSONObject("stroke")
             val payload = fillObj ?: strokeObj ?: continue
@@ -5361,37 +5393,7 @@ private fun TepCanvasNode(
             val pathArr = payload.optJSONArray("path") ?: continue
             val path = buildComposeCanvasPath(pathArr, scale)
             if (isStroke) {
-                val dashArr = payload.optJSONArray("dash")
-                val ends = payload.optJSONObject("ends")
-                val dashEffect = if (dashArr != null && dashArr.length() >= 1) {
-                    // An odd number of lengths is used twice, as Android wants pairs of dash and gap.
-                    val count = dashArr.length()
-                    val intervals = FloatArray(if (count % 2 == 0) count else count * 2) { idx ->
-                        (dashArr.optDouble(idx % count, 4.0).toFloat() * scale).coerceAtLeast(0.01f)
-                    }
-                    PathEffect.dashPathEffect(intervals, (ends?.optDouble("dashPhase", 0.0) ?: 0.0).toFloat() * scale)
-                } else {
-                    null
-                }
-                drawPath(
-                    path = path,
-                    color = color,
-                    style = Stroke(
-                        width = lineWidth,
-                        miter = ends?.optDouble("miterLimit", 10.0)?.toFloat() ?: 10f,
-                        cap = when (ends?.optString("cap")) {
-                            "round" -> StrokeCap.Round
-                            "square" -> StrokeCap.Square
-                            else -> StrokeCap.Butt
-                        },
-                        join = when (ends?.optString("join")) {
-                            "round" -> StrokeJoin.Round
-                            "bevel" -> StrokeJoin.Bevel
-                            else -> StrokeJoin.Miter
-                        },
-                        pathEffect = dashEffect,
-                    ),
-                )
+                drawPath(path = path, color = color, style = canvasStroke(payload, scale))
             } else {
                 drawPath(path = path, color = color)
             }
@@ -5400,6 +5402,73 @@ private fun TepCanvasNode(
             drawContext.canvas.restore()
             saveDepth -= 1
         }
+    }
+}
+
+/** Android 9 fills a rectangle that is in another whatever the fill type, unless there is more in the path: a line without an area. */
+private fun Path.addNothing() {
+    val corner = getBounds().topLeft
+    moveTo(corner.x, corner.y)
+    lineTo(corner.x + 1f, corner.y)
+    close()
+}
+
+private fun canvasStroke(stroke: JSONObject, scale: Float): Stroke {
+    val dashArr = stroke.optJSONArray("dash")
+    val ends = stroke.optJSONObject("ends")
+    val dashEffect = if (dashArr != null && dashArr.length() >= 1) {
+        // An odd number of lengths is used twice, as Android wants pairs of dash and gap.
+        val count = dashArr.length()
+        val intervals = FloatArray(if (count % 2 == 0) count else count * 2) { idx ->
+            (dashArr.optDouble(idx % count, 4.0).toFloat() * scale).coerceAtLeast(0.01f)
+        }
+        PathEffect.dashPathEffect(intervals, (ends?.optDouble("dashPhase", 0.0) ?: 0.0).toFloat() * scale)
+    } else {
+        null
+    }
+    return Stroke(
+        width = stroke.optDouble("lineWidth", 1.0).toFloat() * scale,
+        miter = ends?.optDouble("miterLimit", 10.0)?.toFloat() ?: 10f,
+        cap = when (ends?.optString("cap")) {
+            "round" -> StrokeCap.Round
+            "square" -> StrokeCap.Square
+            else -> StrokeCap.Butt
+        },
+        join = when (ends?.optString("join")) {
+            "round" -> StrokeJoin.Round
+            "bevel" -> StrokeJoin.Bevel
+            else -> StrokeJoin.Miter
+        },
+        pathEffect = dashEffect,
+    )
+}
+
+/** A `CanvasPaint` of Swift. */
+private fun canvasBrush(paint: JSONObject, scale: Float, colorScheme: ColorScheme): Brush {
+    val stops = parseCanvasGradientStops(paint.optJSONArray("stops") ?: JSONArray(), colorScheme)
+    val first = stops.firstOrNull()?.second ?: Color.Transparent
+    if (stops.size < 2) return SolidColor(first)
+    fun point(name: String): Offset {
+        val at = paint.optJSONObject(name)
+        return Offset((at?.optDouble("x") ?: 0.0).toFloat() * scale, (at?.optDouble("y") ?: 0.0).toFloat() * scale)
+    }
+    val start = point("start")
+    val colors = stops.map { it.second }
+    val places = stops.map { it.first }
+    return when (paint.optString("kind")) {
+        "linear" -> Brush.linearGradient(colorStops = stops, start = start, end = point("end"))
+        "radial" -> object : ShaderBrush() {
+            override fun createShader(size: Size): Shader =
+                RadialGradientShader(start, (paint.optDouble("radius").toFloat() * scale).coerceAtLeast(0.01f), colors, places).apply {
+                    setLocalMatrix(android.graphics.Matrix().apply { setScale(1f, paint.optDouble("yScale", 1.0).toFloat(), start.x, start.y) })
+                }
+        }
+        "angular" -> object : ShaderBrush() {
+            override fun createShader(size: Size): Shader = SweepGradientShader(start, colors, places).apply {
+                setLocalMatrix(android.graphics.Matrix().apply { setRotate(Math.toDegrees(paint.optDouble("angle")).toFloat(), start.x, start.y) })
+            }
+        }
+        else -> SolidColor(first)
     }
 }
 

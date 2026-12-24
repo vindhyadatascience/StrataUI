@@ -110,7 +110,7 @@ public enum StackLayoutEngine {
         for (idx, child) in children.enumerated() {
             let size = sizes[idx]
             let y: Double
-            switch alignment {
+            switch alignment.kind {
             case .top, .firstTextBaseline: y = 0
             case .center: y = (totalHeight - size.height) / 2.0
             case .bottom, .lastTextBaseline: y = totalHeight - size.height
@@ -199,7 +199,7 @@ public enum StackLayoutEngine {
         for (idx, child) in children.enumerated() {
             let size = sizes[idx]
             let x: Double
-            switch alignment {
+            switch alignment.kind {
             case .leading, .listRowSeparatorLeading: x = 0
             case .center: x = (totalWidth - size.width) / 2.0
             case .trailing, .listRowSeparatorTrailing: x = totalWidth - size.width
@@ -333,13 +333,13 @@ public enum StackLayoutEngine {
         alignment: Alignment
     ) -> LayoutPoint {
         let x: Double
-        switch alignment.horizontal {
+        switch alignment.horizontal.kind {
         case .leading, .listRowSeparatorLeading: x = 0
         case .center: x = (containerSize.width - childSize.width) / 2.0
         case .trailing, .listRowSeparatorTrailing: x = containerSize.width - childSize.width
         }
         let y: Double
-        switch alignment.vertical {
+        switch alignment.vertical.kind {
         case .top, .firstTextBaseline: y = 0
         case .center: y = (containerSize.height - childSize.height) / 2.0
         case .bottom, .lastTextBaseline: y = containerSize.height - childSize.height

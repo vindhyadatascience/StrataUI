@@ -318,10 +318,11 @@ jobs:
         run: |
           # Swift 6.4.4's swift-build sometimes crashes in libdispatch once it has compiled everything.
           # Only that (139) is tried again; an error in the code isn't.
+          # With more than two jobs the runner was shut down after 29 seconds, twice, probably for lack of memory.
           build() {
             local status=0
-            swift build "$@" || status=$?
-            if [ $status = 139 ]; then echo "::warning::swift build crashed; trying again"; status=0; swift build "$@" || status=$?; fi
+            swift build --jobs 2 "$@" || status=$?
+            if [ $status = 139 ]; then echo "::warning::swift build crashed; trying again"; status=0; swift build --jobs 2 "$@" || status=$?; fi
             return $status
           }
           build --swift-sdk aarch64-unknown-linux-android28 --product TepAndroid

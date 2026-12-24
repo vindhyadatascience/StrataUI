@@ -118,6 +118,8 @@ func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
     if let provider = view as? any _SelectionEntryProvider {
         return provider._collectSelectionEntries()
     }
+    // A type of the app's that is made of tabs.
+    if let tabs = view as? any TabContent { return _extractEntries(from: tabs.body) }
     let label: _ExtractedLabel = if let labelProvider = view as? any _LabelDescriptorProvider {
         labelProvider._extractLabel()
     } else {
@@ -432,6 +434,8 @@ public enum TabContentBuilder<TabValue: Hashable> {
     ) -> ConditionalView<TrueContent, FalseContent> { .second(content) }
 
     public static func buildLimitedAvailability<Content: View>(_ content: Content) -> Content { content }
+
+    public static func buildFinalResult<Content: View>(_ content: Content) -> _TabGroup<TabValue, Content> { _TabGroup(content) }
 }
 
 public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
@@ -562,11 +566,17 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             _NavigationPages.cover(shown)
             if let returning = node.childrenByIdentity[activeID] { _NavigationPages.uncover(returning) }
         }
+        var pageEnvironment = environment
+        let accessory = environment.tabAccessory
+        pageEnvironment.tabAccessory = nil
         let activeNode = reconciler.reconcile(
-            view: reconciler.tracked(node) { selectedEntry.buildView() },
+            view: reconciler.tracked(node) { () -> AnyView in
+                let page = selectedEntry.buildView()
+                return accessory.map { AnyView(_TabPage(page: page, accessory: $0)) } ?? page
+            },
             existing: node.childrenByIdentity[activeID],
             identity: activeID,
-            environment: environment,
+            environment: pageEnvironment,
             modifiers: ModifierContext(),
             parent: node
         )

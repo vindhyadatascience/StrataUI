@@ -44,6 +44,9 @@ struct Screens: View {
         case "spacers": SpacersScreen()
         case "commands": CommandsScreen()
         case "textDetails": TextDetailsScreen()
+        case "smallControls": SmallControlsScreen()
+        case "dialogOptions": DialogOptionsScreen()
+        case "barsAndTabs": BarsAndTabsScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -864,6 +867,20 @@ private struct DrawingScreen: View {
                 red.clipShape(Triangle()).swatch("cut")
             }
             HStack {
+                Rectangle().stroke(LinearGradient(colors: [red, blue], startPoint: .leading, endPoint: .trailing), lineWidth: 8).swatch("lineRing")
+                Rectangle().stroke(AngularGradient(colors: [red, blue], center: .center), lineWidth: 8).swatch("sweepRing")
+                EllipticalGradient(colors: [red, blue]).swatch("elliptical")
+                AngularGradient(colors: [red, blue], center: .center, startAngle: .zero, endAngle: .degrees(180)).swatch("halfSweep")
+            }
+            HStack {
+                Rectangle().inset(by: 10).fill(red).swatch("inset")
+                Path { $0.addRect(CGRect(x: 0, y: 0, width: 60, height: 40)); $0.addRect(CGRect(x: 20, y: 10, width: 20, height: 20)) }
+                    .fill(red, style: FillStyle(eoFill: true)).swatch("hole")
+                Path { $0.addRect(CGRect(x: 0, y: 0, width: 60, height: 40)); $0.addEllipse(in: CGRect(x: 20, y: 10, width: 20, height: 20)) }
+                    .fill(red, style: FillStyle(eoFill: true)).swatch("roundHole")
+                Rectangle().size(width: 20, height: 40).offset(x: 60).fill(blue).swatch("beside")
+            }
+            HStack {
                 red.mask(alignment: .leading) { Rectangle().frame(width: 30, height: 40) }.swatch("mask")
                 red.colorInvert().swatch("inverted")
                 ZStack { Color(red: 0, green: 1, blue: 1); Color(red: 1, green: 0, blue: 1).blendMode(.multiply) }.swatch("blended")
@@ -975,6 +992,78 @@ private struct LockedScreen: View {
             .scrollDisabled(isLocked)
         }
         .alert(item: $problem) { Alert(title: Text("Broken " + $0.id)) }
+    }
+}
+
+/// A tab view with something under its pages, and a search with scopes.
+private struct BarsAndTabsScreen: View {
+    @State private var text = ""
+    @State private var scope = "everything"
+    @State private var tab = 1
+
+    var body: some View {
+        TabView(selection: $tab) {
+            Tab("Find", systemImage: "magnifyingglass", value: 1) {
+                Text("in \(scope)").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .searchable(text: $text, prompt: "Look for")
+                    .searchScopes($scope) {
+                        Text("Everything").tag("everything")
+                        Text("Favorites").tag("favorites")
+                    }
+            }
+            Tab("Other", systemImage: "star", value: 2) { Text("other page") }
+        }
+        .tabViewBottomAccessory { Text("now playing") }
+    }
+}
+
+/// An alert with a field, an icon and a box to tick.
+private struct DialogOptionsScreen: View {
+    @State private var isShown = true
+    @State private var name = ""
+    @State private var isSuppressed = false
+    @State private var renamed = "nothing"
+
+    var body: some View {
+        VStack {
+            Text("renamed \(renamed)")
+            Text(isSuppressed ? "never again" : "ask again")
+        }
+        .alert("Rename it", isPresented: $isShown) {
+            TextField("New name", text: $name)
+            Button("Do it") { renamed = name }.disabled(name.isEmpty)
+            Button("Leave it", role: .cancel) {}
+        } message: {
+            Text("Give it a name")
+        }
+        .dialogSeverity(.critical)
+        .dialogSuppressionToggle("Never ask", isSuppressed: $isSuppressed)
+    }
+}
+
+/// Settings of labels and buttons.
+private struct SmallControlsScreen: View {
+    private enum Title: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[VerticalAlignment.top] }
+    }
+    private static let title = VerticalAlignment(Title.self)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("small controls")
+            Label("near", systemImage: "star")
+            Label("far", systemImage: "star").labelIconToTitleSpacing(60)
+            Button("wide") {}.buttonSizing(.flexible)
+            Button("small") {}
+            HStack(alignment: Self.title) {
+                VStack {
+                    Text("above").frame(height: 60)
+                    Text("left").alignmentGuide(Self.title) { $0[VerticalAlignment.center] }
+                }
+                Text("right").font(.largeTitle).alignmentGuide(Self.title) { $0[VerticalAlignment.center] }
+            }
+        }
+        .padding()
     }
 }
 

@@ -181,7 +181,7 @@ struct SwiftUIDropInPass9Tests {
         #expect(abs(mixed.value.green - 0.25) < 0.001)
 
         let insetRect = RoundedRectangle(cornerRadius: 12).inset(by: 2)
-        #expect(insetRect.cornerRadius == 10)
+        #expect(insetRect.shape.cornerRadius == 10)
 
         let shadowedStyle = Color.white.shadow(.drop(color: .black, radius: 4, x: 0, y: 2))
         #expect(shadowedStyle.resolvedColorValue == Color.white.value)
@@ -616,7 +616,7 @@ struct SwiftUIDropInPass9Tests {
         )
         #expect(uneven.shapeCornerRadius == 16)
         let insetUneven = uneven.inset(by: 4)
-        #expect(insetUneven.cornerRadii == RectangleCornerRadii(
+        #expect(insetUneven.shape.cornerRadii == RectangleCornerRadii(
             topLeading: 12,
             bottomLeading: 0,
             bottomTrailing: 4,

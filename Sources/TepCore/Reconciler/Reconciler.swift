@@ -36,7 +36,9 @@ public final class Reconciler {
     private var windowSizeReaders: Set<UInt64> = []
     /// The ones to evaluate again only because it changed.
     private var resizedNodes: Set<UInt64> = []
-    private var evaluationCount: UInt64 = 0
+    private(set) var evaluationCount: UInt64 = 0
+    /// While a host asks for everything to be evaluated.
+    private var evaluatesAll = false
     private var evaluationCountAtResize: UInt64 = 0
 
     /// Root environment values inherited by the entire view tree.
@@ -145,7 +147,7 @@ public final class Reconciler {
             // A window sends a size for every step of a drag: evaluate only what reads it.
             evaluationCountAtResize = evaluationCount
             for id in windowSizeReaders {
-                guard let node = nodesByID[id], dirtyNodes[id] == nil else { continue }
+                guard let node = nodesByID[id], dirtyNodes[id] == nil, node.environment.hasWindowSize else { continue }
                 resizedNodes.insert(id)
                 // Not markDirty(), which can update each one at once.
                 node.isDirty = true
@@ -199,6 +201,8 @@ public final class Reconciler {
         renderPassCount += 1
         let prevFlushing = isFlushing
         isFlushing = true
+        evaluatesAll = true
+        defer { evaluatesAll = false }
         animator.beginUpdate()
         let node = reconcile(
             view: rootView,
@@ -501,9 +505,36 @@ public final class Reconciler {
         }
 
         node.parent = parent
+        if node.evaluatedInputs != nil, isUnchanged(node, view: view, environment: environment, modifiers: modifiers) { return node }
         node.environment = environment
         render(view, on: node, environment: environment, modifiers: modifiers)
         return node
+    }
+
+    /// Whether evaluating this view again would show the same. What it read that can change by
+    /// itself (its state, observable objects, the size of the window) marks its node as dirty.
+    private func isUnchanged<V: View>(
+        _ node: ViewNode, view: V, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
+        guard !evaluatesAll, !isMeasurementProbe, !node.isDirty,
+              let last = node.evaluatedInputs as? _EvaluatedInputs<V> else { return false }
+        // From what is quick to what is not.
+        return SameInputs.areSame(view, last.view)
+            && modifiers.isSame(as: last.modifiers)
+            && (environment.isUnchanged(from: node.environment) || SameInputs.areSame(environment, node.environment))
+    }
+
+    /// Evaluates what is in `container` and read its size, after that has changed.
+    func containerSizeChanged(in container: ViewNode, since evaluation: UInt64) {
+        for id in windowSizeReaders {
+            guard let node = nodesByID[id], node !== container, node.lastEvaluation <= evaluation, dirtyNodes[id] == nil else { continue }
+            var ancestor = node.parent
+            while let current = ancestor, current !== container { ancestor = current.parent }
+            guard ancestor != nil else { continue }
+            node.isDirty = true
+            dirtyNodes[id] = node
+        }
+        if !isFlushing { scheduleFlushIfNeeded() }
     }
 
     /// These two go around whatever evaluates `node`. (Not a function taking a closure: that
@@ -524,6 +555,7 @@ public final class Reconciler {
     private func render<V: View>(_ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
+        node.evaluatedInputs = nil
         let outerWasRead = beginReadingWindowSize()
         defer { endReadingWindowSize(node, outerWasRead) }
         if let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true {
@@ -570,6 +602,7 @@ public final class Reconciler {
                 environment: environment,
                 modifiers: modifiers
             )
+            if !(target is any Animatable) { node.evaluatedInputs = _EvaluatedInputs(view: target, modifiers: modifiers) }
         }
         if node.dataMotion != nil {
             // From what it should be, not from what is shown of it now.
@@ -1050,7 +1083,7 @@ public struct ModifierContext {
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?
         public var presentationDetents: Set<PresentationDetent>?
-        var presentationSizing: PresentationSizing?
+        var presentationSizing: PresentationSize?
         var hidesFocusEffect: Bool?
         public var lineSpacing: Double?
         public var tracking: Double?
@@ -1200,7 +1233,7 @@ public struct ModifierContext {
             if let lineLimit { properties.lineLimit = lineLimit }
             if let minimumScaleFactor { properties.minimumScaleFactor = minimumScaleFactor }
             if let truncationMode { properties.truncationMode = truncationMode }
-            if let presentationDetents { properties.presentationDetents = presentationDetents }
+            if let presentationDetents { properties.presentationDetents = Set(presentationDetents.compactMap { $0.resolved(in: environment) }) }
             if let presentationSizing { properties.presentationSizing = presentationSizing }
             if let hidesFocusEffect { properties.hidesFocusEffect = hidesFocusEffect }
             if let lineSpacing { properties.lineSpacing = lineSpacing }
@@ -1311,6 +1344,7 @@ public struct ModifierContext {
     init(_ values: Values) { storage = Storage(values) }
 
     var values: Values { storage?.values ?? Self.empty }
+    var storageIdentity: ObjectIdentifier? { storage.map(ObjectIdentifier.init) }
 
     public subscript<T>(dynamicMember keyPath: WritableKeyPath<Values, T>) -> T {
         get { storage?.values[keyPath: keyPath] ?? Self.empty[keyPath: keyPath] }

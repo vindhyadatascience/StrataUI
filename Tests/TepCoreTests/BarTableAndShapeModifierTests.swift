@@ -66,7 +66,11 @@ struct BarTableAndShapeModifierTests {
         func shape(_ view: some View) -> WidgetProperties? { widgets(of: view).first { $0.kind == .shape }?.properties }
         let rounded = RoundedRectangle(cornerRadius: 20)
         #expect(shape(ContainerRelativeShape().containerShape(rounded))?.cornerRadius == 20)
-        #expect(shape(ContainerRelativeShape().inset(by: 6).fill(TepCore.Color.red).containerShape(rounded))?.cornerRadius == 14)
+        var environment = EnvironmentValues()
+        environment.containerShape = _ContainerShape(kind: "roundedRectangle", cornerRadius: 20)
+        let inset = ContainerRelativeShape().inset(by: 6)
+        #expect(inset.isDrawn(in: nil) && inset.resolved(in: environment).cornerRadius == 14)
+        #expect(inset.path(in: CGRect(x: 0, y: 0, width: 100, height: 60), environment: environment).boundingRect == CGRect(x: 6, y: 6, width: 88, height: 48))
         #expect(shape(ContainerRelativeShape().fill(TepCore.Color.red).containerShape(Capsule()))?.shapeKind == "capsule")
         #expect(shape(ContainerRelativeShape())?.cornerRadius == 12)
     }

@@ -3848,9 +3848,9 @@ struct GTK4LiveBackendTests {
     }
 
     @Test("GTK4: a sheet has the size its content asks for", arguments: [
-        (PresentationSizing.automatic, 560...560), (.form, 560...560), (.page, 760...760), (.fitted, 20...150),
+        (AutomaticPresentationSizing() as any PresentationSizing & Sendable, 560...560), (FormPresentationSizing(), 560...560), (PagePresentationSizing(), 760...760), (FittedPresentationSizing(), 20...150),
     ])
-    func sheetSizes(sizing: PresentationSizing, heights: ClosedRange<Int>) throws {
+    func sheetSizes(sizing: any PresentationSizing & Sendable, heights: ClosedRange<Int>) throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
@@ -5593,6 +5593,131 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    @Test("An inspector has its width, scopes are under the search field, and an accessory is under the page")
+    func barsAndTabs() throws {
+        let session = GTK4HarnessSession(title: "BarsProbe", width: 900, height: 500)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(TabView(selection: .constant(1)) {
+            Tab("One", systemImage: "star", value: 1) {
+                Text(verbatim: "page").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .searchable(text: .constant("query"))
+                    .searchScopes(.constant(0)) { Text("All").tag(0); Text("Mine").tag(1) }
+                    .inspector(isPresented: .constant(true)) {
+                        Text(verbatim: "panel").frame(maxWidth: .infinity).inspectorColumnWidth(410)
+                    }
+            }
+        }.tabViewBottomAccessory { Text(verbatim: "playing") })
+        session.pump(ticks: 40)
+        func box(_ matches: (WidgetDescriptor) -> Bool) throws -> LayoutRect {
+            let handle = try #require(session.backend.liveWidgets.first { matches($0.value) }?.key)
+            return try #require(session.bounds(of: handle))
+        }
+        let panel = try box { $0.properties.text == "panel" }, page = try box { $0.properties.text == "page" }
+        #expect(abs(panel.size.width - 410) < 12, "\(panel)")
+        let search = try box { $0.kind == .searchBar }, scopes = try box { $0.kind == .picker }
+        #expect(scopes.origin.y > search.origin.y && scopes.origin.y + scopes.size.height <= page.origin.y + 1, "\(search) \(scopes) \(page)")
+        let playing = try box { $0.properties.text == "playing" }
+        #expect(playing.origin.y >= page.origin.y + page.size.height)
+    }
+
+    @Test("The fields of an alert are in it, and its button waits for them")
+    func alertFields() throws {
+        let session = GTK4HarnessSession(title: "AlertProbe", width: 500, height: 400)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        final class Model: ObservableObject {
+            @Published var name = ""
+            @Published var isSuppressed = false
+            @Published var isShown = true
+            var renamed: String?
+        }
+        struct Root: View {
+            @ObservedObject var model: Model
+            var body: some View {
+                Text(verbatim: "base").alert("Rename", isPresented: $model.isShown) {
+                    TextField("Name", text: $model.name)
+                    Button("Rename") { model.renamed = model.name }.disabled(model.name.isEmpty)
+                    Button("Cancel", role: .cancel) {}
+                } message: { Text("Give it a name") }
+                    .dialogSuppressionToggle("Never ask", isSuppressed: $model.isSuppressed)
+            }
+        }
+        let model = Model()
+        session.mountAndPresent(Root(model: model))
+        session.pump(ticks: 30)
+        func handle(_ kind: WidgetKind) throws -> WidgetHandle { try #require(backend.liveWidgets.first { $0.value.kind == kind }?.key) }
+        let alert = try handle(.alert)
+        let field = try handle(.textField), toggle = try handle(.toggle)
+        #expect(backend.liveAlertShows(field, in: alert) && backend.liveAlertShows(toggle, in: alert))
+        #expect(backend.liveAlertButtonIsEnabled("Rename", in: alert) == false)
+        backend.emitNativeTextEdit(for: field, text: "new")
+        session.pump(ticks: 10)
+        #expect(model.name == "new" && backend.liveAlertButtonIsEnabled("Rename", in: alert) == true)
+        backend.emitNativeAlertChoice(for: alert, label: "Rename")
+        session.pump(ticks: 10)
+        #expect(model.renamed == "new" && !model.isShown)
+        // Its fields can be shown again.
+        model.isShown = true
+        session.pump(ticks: 30)
+        let again = try handle(.textField)
+        #expect(backend.liveAlertShows(again, in: alert))
+    }
+
+    @Test("A view that tells its size takes no room from a Spacer beside it")
+    func measuredBesideSpacer() throws {
+        let session = GTK4HarnessSession(title: "MeasuredProbe", width: 500, height: 200)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        var told = CGSize.zero
+        session.mountAndPresent(HStack {
+            Text(verbatim: "left").onGeometryChange(for: CGSize.self, of: { $0.size }) { told = $0 }
+            Spacer()
+            Text(verbatim: "right")
+        }.frame(width: 400))
+        session.pump(ticks: 20)
+        #expect(told.width > 0 && told.width < 60, "\(told)")
+    }
+
+    private enum MiddleOfTitle: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.top] }
+    }
+
+    @Test("Views deep inside of two columns line up by an alignment of the app's")
+    func customAlignment() throws {
+        let middle = VerticalAlignment(MiddleOfTitle.self)
+        let session = GTK4HarnessSession(title: "AlignmentProbe", width: 500, height: 400)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(HStack(alignment: middle) {
+            VStack {
+                Text(verbatim: "above").frame(height: 70)
+                Text(verbatim: "left").alignmentGuide(middle) { $0[VerticalAlignment.center] }
+            }
+            Spacer()
+            VStack {
+                Text(verbatim: "right").font(.largeTitle).alignmentGuide(middle) { $0[VerticalAlignment.center] }
+                Text(verbatim: "below")
+            }
+            Text(verbatim: "plain")
+        }.frame(width: 400))
+        session.pump(ticks: 20)
+        func box(_ text: String) throws -> CGRect {
+            let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
+            let bounds = try #require(session.bounds(of: handle))
+            return CGRect(x: bounds.origin.x, y: bounds.origin.y, width: bounds.size.width, height: bounds.size.height)
+        }
+        let left = try box("left"), right = try box("right"), plain = try box("plain")
+        #expect(abs(left.midY - right.midY) < 2, "\(left) \(right)")
+        #expect(abs(plain.minY - left.midY) < 2, "\(plain) \(left)")
+        // The spacer still takes what is left of the 400.
+        let above = try box("above")
+        #expect(abs(plain.maxX - min(above.minX, left.minX) - 400) < 3, "\(plain) \(above) \(left)")
+    }
+    #endif
+
     @Test("The selection of a field and of an editor is told and set", arguments: [false, true])
     func textSelectionBothWays(inEditor: Bool) async throws {
         let backend = GTK4AdwaitaBackend()
@@ -5923,6 +6048,44 @@ struct GTK4LiveBackendTests {
             named(Text("x"), "text")
         })
         #expect(backdrops?["background"] == backdrops?["text"] && backdrops?["overlay"] == backdrops?["text"])
+    }
+
+    /// The colors are the ones that Apple's SwiftUI draws at these places.
+    @Test("Gradients fill and outline shapes, and shapes may leave their frame")
+    func shapePaints() throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1), colors = [red, blue]
+        /// Red, blue and opacity at places of a view of 100 x 60.
+        func look(_ view: some View, _ places: (Int, Int)...) throws -> [[Int]] {
+            let image = try #require(ImageRenderer(content: view.frame(width: 100, height: 60)).cgImage)
+            #expect(image.width == 100 && image.height == 60)
+            return places.map { place in
+                let at = (place.1 * image.width + place.0) * 4
+                return [Int(image.rgbaData[at]), Int(image.rgbaData[at + 2]), Int(image.rgbaData[at + 3])]
+            }
+        }
+        func isNear(_ a: [[Int]], _ b: [[Int]]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { zip($0, $1).allSatisfy { abs($0 - $1) <= 6 } } }
+        func check() throws {
+            let half = try look(AngularGradient(colors: colors, center: .center, startAngle: .zero, endAngle: .degrees(180)), (90, 32), (50, 55), (10, 28), (46, 5), (54, 5))
+            #expect(isNear(half, [[253, 2, 255], [128, 128, 255], [0, 255, 255], [0, 255, 255], [255, 0, 255]]), "\(half)")
+            let ellipse = try look(EllipticalGradient(colors: colors), (50, 30), (75, 30), (50, 45), (99, 59))
+            #expect(isNear(ellipse, [[253, 2, 255], [128, 128, 255], [128, 128, 255], [0, 255, 255]]), "\(ellipse)")
+            let across = LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+            let line = try look(Rectangle().stroke(across, lineWidth: 10), (2, 30), (50, 3), (97, 30), (50, 30))
+            #expect(isNear(line, [[250, 5, 255], [127, 128, 255], [6, 249, 255], [0, 0, 0]]), "\(line)")
+            let ring = try look(Circle().stroke(AngularGradient(colors: colors, center: .center), lineWidth: 10), (75, 32), (50, 55), (75, 27), (50, 30))
+            #expect(isNear([ring[0], ring[1], ring[2]], [[251, 4, 255], [191, 64, 255], [5, 250, 255]]) && ring[3][2] == 0, "\(ring)")
+            let hole = Path { $0.addRect(CGRect(x: 0, y: 0, width: 100, height: 60)); $0.addRect(CGRect(x: 40, y: 20, width: 20, height: 20)) }
+            #expect(try look(hole.fill(red, style: FillStyle(eoFill: true)), (10, 10), (50, 30)) == [[255, 0, 255], [0, 0, 0]])
+            #expect(try look(Rectangle().inset(by: 10).fill(red), (5, 30), (12, 30)) == [[0, 0, 0], [255, 0, 255]])
+            let moved = HStack(spacing: 0) { Rectangle().offset(x: 20).fill(red).frame(width: 40); Color.clear }
+            let places = try look(moved, (10, 30), (30, 30), (55, 30), (65, 30))
+            #expect(places == [[0, 0, 0], [255, 0, 255], [255, 0, 255], [0, 0, 0]], "\(places)")
+            let inner = ConcentricRectangle().fill(red).containerShape(RoundedRectangle(cornerRadius: 30))
+            #expect(try look(inner, (5, 5), (12, 12)) == [[0, 0, 0], [255, 0, 255]])
+        }
+        try check()
     }
 
     @Test("ImageRenderer draws the view, at its size and scale")

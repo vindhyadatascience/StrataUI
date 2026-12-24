@@ -29,9 +29,20 @@ private struct AlignmentGuideView<Content: View>: View {
     var horizontal: (guide: HorizontalAlignment, value: (ViewDimensions) -> CGFloat)?
     var vertical: (guide: VerticalAlignment, value: (ViewDimensions) -> CGFloat)?
     @Environment(\.stackAlignment) private var stack
+    @Environment(\.alignmentTargets) private var targets
     @State private var size: CGSize?
 
     var body: some View {
+        if let horizontal, let target = targets.horizontal[horizontal.guide] {
+            _AlignmentReporter(content: content, target: target, isHorizontal: true, value: horizontal.value)
+        } else if let vertical, let target = targets.vertical[vertical.guide] {
+            _AlignmentReporter(content: content, target: target, isHorizontal: false, value: vertical.value)
+        } else {
+            moved
+        }
+    }
+
+    private var moved: some View {
         var x: CGFloat = 0, y: CGFloat = 0
         if let size {
             let dimensions = ViewDimensions(width: Double(size.width), height: Double(size.height))
@@ -43,13 +54,15 @@ private struct AlignmentGuideView<Content: View>: View {
 }
 
 public extension View {
-    /// Has an effect directly in a stack, overlay or background that is aligned by `g`.
+    /// Has an effect directly in a stack, overlay or background that is aligned by `g`, or anywhere inside of a stack
+    /// if `g` is an alignment of the app's.
     nonisolated func alignmentGuide(_ g: HorizontalAlignment, computeValue: @escaping (ViewDimensions) -> CGFloat) -> some View {
         nonisolated(unsafe) let content = self, value = computeValue
         return _DeferredView { AlignmentGuideView(content: content, horizontal: (g, value)) }
     }
 
-    /// Has an effect directly in a stack, overlay or background that is aligned by `g`.
+    /// Has an effect directly in a stack, overlay or background that is aligned by `g`, or anywhere inside of a stack
+    /// if `g` is an alignment of the app's.
     nonisolated func alignmentGuide(_ g: VerticalAlignment, computeValue: @escaping (ViewDimensions) -> CGFloat) -> some View {
         nonisolated(unsafe) let content = self, value = computeValue
         return _DeferredView { AlignmentGuideView(content: content, vertical: (g, value)) }

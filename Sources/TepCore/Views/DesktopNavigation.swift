@@ -611,6 +611,18 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
             barProps.isFocused = focus.isFocused
             focusChanged = focus.changed
         }
+        let scopes = environment.searchScopes
+        let choosing = node.stateBackings[91] as? StateBacking<_SearchSuggesting> ?? StateBacking(initialValue: _SearchSuggesting())
+        node.stateBackings[91] = choosing
+        let inUse = choosing.value
+        inUse.changed = { [weak node] in node?.markDirty() }
+        if scopes != nil {
+            let own = focusChanged
+            focusChanged = { isFocused in
+                if isFocused { inUse.set(true) } else { inUse.fieldLostFocus() }
+                own?(isFocused)
+            }
+        }
         if suggestions != nil {
             let own = focusChanged
             focusChanged = { isFocused in
@@ -640,8 +652,17 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         }
         childEnv.searchSuggestions = nil
         childEnv.searchFocus = nil
+        childEnv.searchScopes = nil
 
         var children: [ViewNode] = []
+        if let scopes, !text.wrappedValue.isEmpty || (inUse.isShown && !scopes.activation.needsText) {
+            let id = node.identity.appending(.slot(2))
+            children.append(reconciler.reconcile(
+                view: scopes.picker.padding(.horizontal, 12).padding(.vertical, 6),
+                existing: node.childrenByIdentity[id], identity: id,
+                environment: childEnv, modifiers: ModifierContext(), parent: node
+            ))
+        }
         if let suggestions, shown.isShown {
             var suggestionsEnvironment = childEnv
             suggestionsEnvironment.completeSearch = { completion in

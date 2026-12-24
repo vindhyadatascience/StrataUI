@@ -280,7 +280,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var minimumScaleFactor: Double?
         /// On a sheet's content: the heights the sheet can have.
         public var presentationDetents: Set<PresentationDetent>?
-        public var presentationSizing: PresentationSizing?
+        public var presentationSizing: PresentationSize?
         /// Controls inside don't show that they have the focus.
         public var hidesFocusEffect: Bool?
         public var lineSpacing: Double?

@@ -162,12 +162,57 @@ public struct EdgeInsets: Equatable, Hashable, Sendable {
     }
 }
 
-public enum HorizontalAlignment: String, Equatable, Hashable, Sendable {
-    case leading
-    case center
-    case trailing
-    case listRowSeparatorLeading
-    case listRowSeparatorTrailing
+public struct HorizontalAlignment: Equatable, Hashable, Sendable {
+    /// Those that hosts know.
+    package enum Kind: String, Sendable {
+        case leading
+        case center
+        case trailing
+        case listRowSeparatorLeading
+        case listRowSeparatorTrailing
+    }
+
+    private enum Guide: Hashable, Sendable {
+        case known(Kind)
+        case custom(ObjectIdentifier)
+    }
+
+    private let guide: Guide
+    /// For an alignment of the app's, the one that its default is nearest to.
+    package let kind: Kind
+    private let customValue: (@Sendable (ViewDimensions) -> CGFloat)?
+
+    private init(_ kind: Kind) { (guide, self.kind, customValue) = (.known(kind), kind, nil) }
+
+    /// An alignment by a guide that the app declares.
+    public init(_ id: any AlignmentID.Type) {
+        nonisolated(unsafe) let id = id
+        let share = id.defaultValue(in: ViewDimensions(width: 100, height: 100)) / 100
+        guide = .custom(ObjectIdentifier(id))
+        kind = share < 0.25 ? .leading : share > 0.75 ? .trailing : .center
+        customValue = { id.defaultValue(in: $0) }
+    }
+
+    public var rawValue: String { kind.rawValue }
+    package var isCustom: Bool { customValue != nil }
+
+    func value(in dimensions: ViewDimensions) -> CGFloat {
+        if let customValue { return customValue(dimensions) }
+        return switch kind {
+        case .leading, .listRowSeparatorLeading: 0
+        case .center: dimensions.width / 2
+        case .trailing, .listRowSeparatorTrailing: dimensions.width
+        }
+    }
+
+    public static func == (a: Self, b: Self) -> Bool { a.guide == b.guide }
+    public func hash(into hasher: inout Hasher) { hasher.combine(guide) }
+
+    public static let leading = HorizontalAlignment(.leading)
+    public static let center = HorizontalAlignment(.center)
+    public static let trailing = HorizontalAlignment(.trailing)
+    public static let listRowSeparatorLeading = HorizontalAlignment(.listRowSeparatorLeading)
+    public static let listRowSeparatorTrailing = HorizontalAlignment(.listRowSeparatorTrailing)
 }
 
 public enum TextAlignment: String, Equatable, Hashable, Sendable {
@@ -176,12 +221,57 @@ public enum TextAlignment: String, Equatable, Hashable, Sendable {
     case trailing
 }
 
-public enum VerticalAlignment: String, Equatable, Hashable, Sendable {
-    case top
-    case center
-    case bottom
-    case firstTextBaseline
-    case lastTextBaseline
+public struct VerticalAlignment: Equatable, Hashable, Sendable {
+    /// Those that hosts know.
+    package enum Kind: String, Sendable {
+        case top
+        case center
+        case bottom
+        case firstTextBaseline
+        case lastTextBaseline
+    }
+
+    private enum Guide: Hashable, Sendable {
+        case known(Kind)
+        case custom(ObjectIdentifier)
+    }
+
+    private let guide: Guide
+    /// For an alignment of the app's, the one that its default is nearest to.
+    package let kind: Kind
+    private let customValue: (@Sendable (ViewDimensions) -> CGFloat)?
+
+    private init(_ kind: Kind) { (guide, self.kind, customValue) = (.known(kind), kind, nil) }
+
+    /// An alignment by a guide that the app declares.
+    public init(_ id: any AlignmentID.Type) {
+        nonisolated(unsafe) let id = id
+        let share = id.defaultValue(in: ViewDimensions(width: 100, height: 100)) / 100
+        guide = .custom(ObjectIdentifier(id))
+        kind = share < 0.25 ? .top : share > 0.75 ? .bottom : .center
+        customValue = { id.defaultValue(in: $0) }
+    }
+
+    public var rawValue: String { kind.rawValue }
+    package var isCustom: Bool { customValue != nil }
+
+    func value(in dimensions: ViewDimensions) -> CGFloat {
+        if let customValue { return customValue(dimensions) }
+        return switch kind {
+        case .top: 0
+        case .center: dimensions.height / 2
+        case .bottom, .firstTextBaseline, .lastTextBaseline: dimensions.height
+        }
+    }
+
+    public static func == (a: Self, b: Self) -> Bool { a.guide == b.guide }
+    public func hash(into hasher: inout Hasher) { hasher.combine(guide) }
+
+    public static let top = VerticalAlignment(.top)
+    public static let center = VerticalAlignment(.center)
+    public static let bottom = VerticalAlignment(.bottom)
+    public static let firstTextBaseline = VerticalAlignment(.firstTextBaseline)
+    public static let lastTextBaseline = VerticalAlignment(.lastTextBaseline)
 }
 
 public struct Alignment: Equatable, Hashable, Sendable {

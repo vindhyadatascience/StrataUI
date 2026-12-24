@@ -848,7 +848,10 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     public let gradientStart: UnitPoint?
     public let gradientEnd: UnitPoint?
     public let isRadialGradient: Bool
-    var gradientRadii: ClosedRange<Double>?
+    /// A gradient that isn't a linear one.
+    var paint: _ShapePaint?
+    var strokePaint: _ShapePaint?
+    var eoFill = false
     var dash: [Double] = []
     var ends: StrokeEnds?
 
@@ -887,7 +890,9 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             gradientEnd: gradientEnd,
             isRadialGradient: isRadialGradient
         )
-        view.gradientRadii = gradientRadii
+        view.paint = paint
+        view.eoFill = eoFill
+        view.strokePaint = (content as? any _PaintingStyle)?.paint
         view.dash = style.dash
         view.ends = StrokeEnds(style)
         return view
@@ -914,9 +919,18 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             // A path is its own outline, wherever that is: hosts draw it as a canvas. As a shape
             // it would be a rectangle filling the space offered.
             var commands: [CanvasDrawCommand] = []
-            if fillColor.opacity > 0, fillColor != .clear { commands.append(.fill(path: path.elements, color: fillColor)) }
+            let box = path.boundingRect
+            let linear = gradientStops.map { _ShapePaint(kind: .linear, stops: $0, start: gradientStart ?? .top, end: gradientEnd ?? .bottom) }
+            if let fill = paint ?? linear {
+                commands += CanvasDrawCommand.painting(path.elements, with: fill.placed(in: box), eoFill: eoFill)
+            } else if fillColor.opacity > 0, fillColor != .clear {
+                commands += CanvasDrawCommand.painting(path.elements, with: .color(fillColor), eoFill: eoFill)
+            }
             if let strokeColor, let strokeWidth {
-                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth, dash: dash, ends: ends))
+                commands += CanvasDrawCommand.painting(
+                    path.elements, with: strokePaint?.placed(in: box) ?? .color(strokeColor),
+                    stroke: CanvasStroke(lineWidth: strokeWidth, dash: dash, ends: ends)
+                )
             }
             props.shapeKind = path.shapeKind
             props.canvasCommands = commands
@@ -924,12 +938,15 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .canvas, properties: props))
             return
         }
-        if shape.isDrawn(in: modifiers.frame) || isRadialGradient || !dash.isEmpty {
+        if shape.isDrawn(in: modifiers.frame) || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty {
+            let start = gradientStart ?? (isRadialGradient ? .center : .top)
+            let stops = gradientStops.map {
+                isRadialGradient ? _ShapePaint(kind: .radial, stops: $0, start: start, to: 100)
+                    : _ShapePaint(kind: .linear, stops: $0, start: start, end: gradientEnd ?? .bottom)
+            }
             _ShapeDrawing(
-                path: { shape.path(in: $0) }, fill: fillColor, stops: gradientStops ?? [],
-                start: gradientStart ?? .top, end: gradientEnd ?? .bottom,
-                radii: isRadialGradient ? gradientRadii ?? 0...100 : nil,
-                stroke: strokeColor, lineWidth: strokeWidth ?? 1, dash: dash, ends: ends
+                path: { shape.outline(in: $0, environment) }, fill: fillColor, paint: paint ?? stops, eoFill: eoFill,
+                stroke: strokeColor, strokePaint: strokePaint, lineWidth: strokeWidth ?? 1, dash: dash, ends: ends
             )
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -937,35 +954,6 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         let container = (shape as? ContainerRelativeShape)?.resolved(in: environment)
         props.shapeKind = container?.kind ?? shape.shapeKind
         props.cornerRadius = container == nil ? shape.shapeCornerRadius : container?.cornerRadius
-        if let path = shape as? Path {
-            var commands: [CanvasDrawCommand] = []
-            if let stops = gradientStops, stops.count >= 2 {
-                let bounds = Self.pathBounds(path.elements, fallback: environment.viewportSize)
-                let sp = gradientStart ?? .top
-                let ep = gradientEnd ?? .bottom
-                let start = LayoutPoint(
-                    x: bounds.origin.x + sp.x * bounds.size.width,
-                    y: bounds.origin.y + sp.y * bounds.size.height
-                )
-                let end = LayoutPoint(
-                    x: bounds.origin.x + ep.x * bounds.size.width,
-                    y: bounds.origin.y + ep.y * bounds.size.height
-                )
-                commands.append(.fillLinearGradient(path: path.elements, stops: stops, start: start, end: end))
-            } else {
-                commands.append(.fill(path: path.elements, color: fillColor))
-            }
-            if let strokeColor {
-                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth ?? 1, dash: dash, ends: ends))
-            }
-            props.canvasCommands = commands
-            modifiers.applying(to: &props, environment: environment)
-            _ = reconciler.upsertWidget(
-                on: node,
-                descriptor: WidgetDescriptor(kind: .canvas, properties: props)
-            )
-            return
-        }
         if let stops = gradientStops, stops.count >= 2 {
             props.gradientStops = stops
             props.gradientStart = gradientStart
@@ -982,44 +970,6 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             descriptor: WidgetDescriptor(kind: .shape, properties: props)
         )
     }
-
-    private static func pathBounds(_ elements: [Path.Element], fallback: CGSize) -> LayoutRect {
-        var minX = Double.infinity
-        var minY = Double.infinity
-        var maxX = -Double.infinity
-        var maxY = -Double.infinity
-        func include(_ x: Double, _ y: Double) {
-            if x < minX { minX = x }
-            if y < minY { minY = y }
-            if x > maxX { maxX = x }
-            if y > maxY { maxY = y }
-        }
-        for el in elements {
-            switch el {
-            case .move(let p), .line(let p):
-                include(p.x, p.y)
-            case .rect(let r), .roundedRect(let r, _), .ellipse(let r):
-                include(r.origin.x, r.origin.y)
-                include(r.origin.x + r.size.width, r.origin.y + r.size.height)
-            case .arc(let c, let radius, _, _, _):
-                include(c.x - radius, c.y - radius)
-                include(c.x + radius, c.y + radius)
-            case .quadCurve(let end, let ctrl):
-                include(end.x, end.y)
-                include(ctrl.x, ctrl.y)
-            case .curve(let end, let c1, let c2):
-                include(end.x, end.y)
-                include(c1.x, c1.y)
-                include(c2.x, c2.y)
-            case .closeSubpath:
-                break
-            }
-        }
-        if minX.isFinite && minY.isFinite && maxX > minX && maxY > minY {
-            return LayoutRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-        }
-        return LayoutRect(x: 0, y: 0, width: Double(fallback.width), height: Double(fallback.height))
-    }
 }
 
 public extension Shape {
@@ -1028,6 +978,15 @@ public extension Shape {
 
     var body: _CustomShapeView<Self> {
         _CustomShapeView(shape: self)
+    }
+
+    /// With `eoFill`, parts of the path that lie in others are holes.
+    func fill(style: FillStyle) -> FilledShapeView<Self> { fill(Color.primary, style: style) }
+
+    func fill<S: ShapeStyle>(_ content: S, style: FillStyle) -> FilledShapeView<Self> {
+        var view = fill(content)
+        view.eoFill = style.isEOFilled
+        return view
     }
 
     func fill<S: ShapeStyle>(_ content: S) -> FilledShapeView<Self> {
@@ -1052,7 +1011,12 @@ public extension Shape {
                 gradientEnd: nil,
                 isRadialGradient: true
             )
-            view.gradientRadii = min(radial.startRadius, radial.endRadius)...max(radial.startRadius, radial.endRadius)
+            view.paint = radial.paint
+            return view
+        }
+        if let paint = (content as? any _PaintingStyle)?.paint {
+            var view = FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+            view.paint = paint
             return view
         }
         return FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
@@ -1528,11 +1492,20 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         let reportsPosition = source.isUsed
         showWidget()
         var childEnv = environment
-        if width > 1 && (laidOut != nil || modifiers.frame?.width != nil) {
-            childEnv.viewportWidth = CGFloat(width)
-        }
-        if height > 1 && (laidOut != nil || modifiers.frame?.height != nil) {
-            childEnv.viewportHeight = CGFloat(height)
+        let size = node.containerSize ?? ContainerSize()
+        node.containerSize = size
+        // A side that it doesn't know is that of what it is in.
+        let knowsWidth = width > 1 && (laidOut != nil || modifiers.frame?.width != nil)
+        let knowsHeight = height > 1 && (laidOut != nil || modifiers.frame?.height != nil)
+        let (oldWidth, oldHeight) = (size.width, size.height)
+        size.width = knowsWidth ? CGFloat(width) : environment.ownViewportWidth ?? environment.container?.readWidth
+        size.height = knowsHeight ? CGFloat(height) : environment.ownViewportHeight ?? environment.container?.readHeight
+        childEnv.container = size
+        childEnv.ownViewportWidth = nil
+        childEnv.ownViewportHeight = nil
+        let evaluation = reconciler.evaluationCount
+        defer {
+            if size.width != oldWidth || size.height != oldHeight { reconciler.containerSizeChanged(in: node, since: evaluation) }
         }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(

@@ -28,6 +28,11 @@ public struct VStack<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if alignment.isCustom {
+            _GuidedStack(axis: .vertical(alignment), spacing: spacing, content: content)
+                .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
         if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.horizontalAlignment = alignment
@@ -80,6 +85,11 @@ public struct HStack<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if alignment.isCustom {
+            _GuidedStack(axis: .horizontal(alignment), spacing: spacing, content: content)
+                .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
         if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.verticalAlignment = alignment
@@ -139,6 +149,11 @@ public struct ZStack<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if sizedBy == nil, alignment.horizontal.isCustom || alignment.vertical.isCustom {
+            _GuidedStack(axis: .depth(alignment), content: content)
+                .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
         if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.alignment = alignment
@@ -503,6 +518,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             }
             rowEnvironment.rowMenu = { menu.row($0, selection: selection, isEditing: isEditing) }
         }
+        rowEnvironment.listEvaluation = rowEnvironment.listRowIndex == nil ? 0 : reconciler.evaluationCount
 
         _ = reconciler.upsertWidget(
             on: node,

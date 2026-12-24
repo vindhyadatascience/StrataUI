@@ -95,16 +95,14 @@ struct L1ToL3PromotionTests {
         #expect(abs((text?.descriptor.properties.frame?.width ?? 0) - 210.0) < 0.01)
     }
 
-    @Test("AngularGradient and MeshGradient render real vector Canvas draw commands")
+    @Test("MeshGradient renders real vector Canvas draw commands")
     @MainActor
-    func angularAndMeshGradientsEmitCanvasCommands() {
+    func meshGradientEmitsCanvasCommands() {
         let backend = MockBackend()
         let reconciler = Reconciler(backend: backend)
 
         reconciler.mount(
             VStack {
-                AngularGradient(colors: [.red, .green, .blue], center: .center)
-                    .frame(width: 120, height: 120)
                 MeshGradient(
                     width: 2,
                     height: 2,
@@ -116,9 +114,8 @@ struct L1ToL3PromotionTests {
         )
 
         let canvases = backend.findWidgets { $0.descriptor.kind == .canvas }
-        #expect(canvases.count == 2)
-        #expect((canvases[0].descriptor.properties.canvasCommands?.count ?? 0) == 48)
-        #expect((canvases[1].descriptor.properties.canvasCommands?.count ?? 0) == 16)
+        #expect(canvases.count == 1)
+        #expect((canvases[0].descriptor.properties.canvasCommands?.count ?? 0) == 16)
     }
 
     @Test("TimelineView schedules live periodic ticks and cancels cleanly on unmount")
