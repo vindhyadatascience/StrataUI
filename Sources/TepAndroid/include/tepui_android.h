@@ -68,6 +68,13 @@ void tepui_android_restore_scene(const char *values);
 typedef char *(*tepui_android_clipboard_reader_t)(int32_t only_check);
 void tepui_android_set_clipboard_reader(tepui_android_clipboard_reader_t reader);
 
+/// Lays out and draws what a session shows, for `ImageRenderer`. The proposed width and height are below 0 if there is
+/// none. Answers red, green, blue and alpha of each pixel, in memory that the caller frees with `free`, or NULL.
+/// Called on the Android Main Looper thread.
+typedef uint8_t *(*tepui_android_picture_drawer_t)(
+    uint64_t session_id, double width, double height, double scale, int32_t *pixel_width, int32_t *pixel_height);
+void tepui_android_set_picture_drawer(tepui_android_picture_drawer_t drawer);
+
 /// Tears down the Swift reconciler session and frees associated native resources.
 void tepui_android_destroy_session(uint64_t session_id);
 

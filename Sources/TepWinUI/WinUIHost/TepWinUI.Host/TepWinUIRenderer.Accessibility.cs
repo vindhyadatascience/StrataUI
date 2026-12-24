@@ -118,7 +118,7 @@ public sealed partial class TepWinUIRenderer
             words.Add(node.AutomationName); // an .accessibilityLabel stands for the view and what is in it
             return;
         }
-        if (node.Kind == "text" && !string.IsNullOrWhiteSpace(node.Text)) words.Add(node.Text);
+        if (node.Kind == "text" && !string.IsNullOrWhiteSpace(node.SpokenText)) words.Add(node.SpokenText);
         foreach (var child in node.SafeChildren) CollectSpokenText(child, words, depth + 1);
     }
 

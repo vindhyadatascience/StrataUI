@@ -1,0 +1,132 @@
+import Foundation
+import Testing
+@testable import TepAndroid
+@testable import TepCore
+
+@Suite("What an app asks of the system", .serialized)
+@MainActor
+struct PlatformServicesTests {
+    @Test("The screen stays on while the app wants it to")
+    func keepsScreenOn() async {
+        let previous = TepPlatformScreen.onKeepsOnChanged
+        final class Log { var values: [Bool] = [] }
+        let log = Log()
+        TepPlatformScreen.onKeepsOnChanged = nil
+        defer {
+            TepPlatformScreen.isIdleTimerDisabled = false
+            TepPlatformScreen.onKeepsOnChanged = previous
+        }
+        TepPlatformScreen.isIdleTimerDisabled = true
+        TepPlatformScreen.onKeepsOnChanged = { log.values.append($0) }
+        #expect(log.values == [true], "a host that comes later is told")
+        TepPlatformScreen.isIdleTimerDisabled = true
+        TepPlatformScreen.activities += 1
+        TepPlatformScreen.isIdleTimerDisabled = false
+        #expect(log.values == [true] && TepPlatformScreen.keepsOn, "something else still wants it")
+        TepPlatformScreen.activities -= 1
+        #expect(log.values == [true, false])
+
+        #if !canImport(Darwin)
+        func settle(_ count: Int) async {
+            for _ in 0..<500 where log.values.count < count { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+        let info = ProcessInfo.processInfo
+        let activity = info.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "A film")
+        await settle(3)
+        #expect(log.values.last == true)
+        info.endActivity(activity)
+        info.endActivity(activity)
+        info.endActivity(info.beginActivity(options: .userInitiated, reason: "Work"))
+        await settle(4)
+        #expect(log.values == [true, false, true, false] && TepPlatformScreen.activities == 0)
+        #endif
+    }
+
+    @Test("Android: vibrations and the screen go to the windows")
+    func android() throws {
+        let registry = TepAndroidSessionRegistry.shared
+        let openers = TepPlatformURLOpener.handler, screen = TepPlatformScreen.onKeepsOnChanged
+        TepPlatformScreen.onKeepsOnChanged = nil
+        registry.installHostCommands()
+        let first = registry.createSession {
+            Button("Go") {
+                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                UISelectionFeedbackGenerator().selectionChanged()
+                UIApplication.shared.isIdleTimerDisabled = true
+            }
+        }
+        var ids = [first]
+        defer {
+            UIApplication.shared.isIdleTimerDisabled = false
+            TepPlatformURLOpener.handler = openers
+            TepPlatformScreen.onKeepsOnChanged = screen
+            TepPlatformHaptics.handler = nil
+            UIPasteboard.general.onWriteString = nil
+            registry.connectsToSystem = false
+            for id in ids { registry.destroySession(id: id) }
+        }
+        func commands(_ json: String?) throws -> [String] {
+            try JSONDecoder().decode(WireMutationBatch.self, from: Data(#require(json).utf8)).mutations
+                .filter { $0.handle == nil }.map { "\($0.op) \($0.text ?? $0.boolValue.map { "\($0)" } ?? "")" }
+        }
+        _ = registry.drainBatchJSON(sessionID: first)
+        let button = try #require(registry.session(id: first)?.backend.currentRoot)
+        #expect(try commands(registry.dispatchEventJSON(
+            sessionID: first, eventJSON: #"{"type":"click","handle":\#(button.rawValue)}"#
+        )) == ["haptic heavy", "haptic reject", "haptic tick", "keepScreenOn true"])
+        ids.append(registry.createSession { Text("Another window") })
+        #expect(try commands(registry.drainBatchJSON(sessionID: ids[1])).contains("keepScreenOn true"))
+        UIApplication.shared.isIdleTimerDisabled = false
+        for id in ids { #expect(try commands(registry.drainBatchJSON(sessionID: id)) == ["keepScreenOn false"]) }
+    }
+
+    @Test("Android: ImageRenderer has the host draw a session of its own")
+    func androidPictures() {
+        let registry = TepAndroidSessionRegistry.shared
+        let previous = _ViewPictures.draw
+        registry.pictureDrawer = { id, width, height, scale, pixelWidth, pixelHeight in
+            let json = MainActor.assumeIsolated { TepAndroidSessionRegistry.shared.drainBatchJSON(sessionID: id) } ?? ""
+            guard json.contains("In a picture"), width == 30, height == -1, scale == 2 else { return nil }
+            pixelWidth?.pointee = 1
+            pixelHeight?.pointee = 2
+            let pixels = malloc(8)!.assumingMemoryBound(to: UInt8.self)
+            for index in 0..<8 { pixels[index] = UInt8(index) }
+            return pixels
+        }
+        defer {
+            registry.pictureDrawer = nil
+            _ViewPictures.draw = previous
+        }
+        let picture = _ViewPictures.draw?(AnyView(Text("In a picture")), ProposedViewSize(width: 30, height: nil), 2)
+        #expect(picture?.width == 1 && picture?.height == 2 && picture.map { [UInt8]($0.rgba) } == Array(0..<8))
+    }
+
+    #if !canImport(AppKit)
+    @Test("The app's delegate decides whether the app quits, now or later")
+    func quits() {
+        final class Delegate: NSApplicationDelegate {
+            var answer = NSApplication.TerminateReply.terminateCancel
+            func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply { answer }
+        }
+        final class Log { var count = 0 }
+        let delegate = Delegate(), previous = NSApplication.shared.delegate, log = Log()
+        defer { NSApplication.shared.delegate = previous }
+        func asks() -> Bool { TepAppTermination.canQuit { log.count += 1 } }
+        NSApplication.shared.delegate = nil
+        #expect(asks())
+        NSApplication.shared.delegate = delegate
+        #expect(!asks())
+        delegate.answer = .terminateNow
+        #expect(asks())
+        delegate.answer = .terminateLater
+        #expect(!asks())
+        #expect(!asks(), "it is still deciding")
+        NSApplication.shared.reply(toApplicationShouldTerminate: false)
+        #expect(log.count == 0 && !asks())
+        NSApplication.shared.reply(toApplicationShouldTerminate: true)
+        NSApplication.shared.reply(toApplicationShouldTerminate: true)
+        #expect(log.count == 1)
+    }
+    #endif
+}

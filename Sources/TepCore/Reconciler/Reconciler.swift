@@ -241,7 +241,7 @@ public final class Reconciler {
         isFlushing = true
         PreferencesChangeHub.shared.noticeDirectWrites()
         isFlushing = false
-        AnimationContext.shared.outsideTransaction {
+        TepAnimationContext.shared.outsideTransaction {
             updateDirtyNodes()
             performScrollRequests()
         }
@@ -251,6 +251,14 @@ public final class Reconciler {
     func update(_ nodes: [ViewNode]) {
         for node in nodes where nodesByID[node.nodeID] != nil { dirtyNodes[node.nodeID] = node }
         flushIfNeeded()
+    }
+
+    /// Shows an app's own transition in another phase, still in this update if one is going on.
+    func change(_ node: ViewNode, to phase: TransitionPhase, with animation: Animation) {
+        node.transitionPhase = phase
+        dirtyNodes[node.nodeID] = node
+        dirtyTransactions[node.nodeID] = Transaction(animation: animation)
+        if !isFlushing { scheduleFlushIfNeeded() }
     }
 
     func updating(with transaction: Transaction, _ body: () -> Void) {
@@ -348,7 +356,7 @@ public final class Reconciler {
 
     func scheduleDirtyNode(_ node: ViewNode) {
         dirtyNodes[node.nodeID] = node
-        if let transaction = AnimationContext.shared.currentTransaction { dirtyTransactions[node.nodeID] = transaction }
+        if let transaction = TepAnimationContext.shared.currentTransaction { dirtyTransactions[node.nodeID] = transaction }
         if !isFlushing {
             scheduleFlushIfNeeded()
         }
@@ -358,7 +366,7 @@ public final class Reconciler {
     /// Enqueues `nodeID` synchronously so both immediate `flushIfNeeded()` calls and async runloops
     /// observe the dirty node reliably on macOS, Linux, Windows, and Android.
     nonisolated func enqueueDirtyNodeFromAnyThread(_ nodeID: UInt64) {
-        observationQueue.markDirty(nodeID, transaction: AnimationContext.transactionHere)
+        observationQueue.markDirty(nodeID, transaction: TepAnimationContext.transactionHere)
         Task { @MainActor [weak self] in
             self?.scheduleFlushIfNeeded()
         }
@@ -452,7 +460,7 @@ public final class Reconciler {
             locale == Localization.viewLocale ? read() : Localization.$viewLocale.withValue(locale) { read() }
         }
         return ObservationBridge.track(localized, onChange: { [weak self] in
-            queue.markDirty(nodeID, transaction: AnimationContext.transactionHere)
+            queue.markDirty(nodeID, transaction: TepAnimationContext.transactionHere)
             Task { @MainActor [weak self] in
                 self?.scheduleFlushIfNeeded()
             }
@@ -1157,6 +1165,9 @@ public struct ModifierContext {
         public var zIndex: Double?
         public var autocorrectionDisabled: Bool?
         public var offsetX: Double?
+        /// In parts of the view's own size, by a transition.
+        var shiftX: Double?
+        var shiftY: Double?
         public var offsetY: Double?
         public var aspectRatio: Double?
         public var aspectRatioContentMode: String?
@@ -1282,7 +1293,11 @@ public struct ModifierContext {
             if let accessibilityLabel { properties.accessibilityLabel = accessibilityLabel }
             if let accessibilityHint { properties.accessibilityHint = accessibilityHint }
             if let accessibilityValue { properties.accessibilityValue = accessibilityValue }
-            if let accessibilityHidden { properties.accessibilityHidden = accessibilityHidden }
+            if let accessibilityHidden {
+                properties.accessibilityHidden = accessibilityHidden
+            } else if accessibilityLabel != nil, properties.accessibilityHidden == true {
+                properties.accessibilityHidden = nil // an image that was only decoration until it got a label
+            }
             if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
             if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
             if let helpText { properties.helpText = helpText }
@@ -1299,6 +1314,8 @@ public struct ModifierContext {
             if let zIndex { properties.zIndex = zIndex }
             if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }
             if let offsetX { properties.offsetX = offsetX }
+            if let shiftX { properties.shiftX = shiftX }
+            if let shiftY { properties.shiftY = shiftY }
             if let offsetY { properties.offsetY = offsetY }
             if let aspectRatio { properties.aspectRatio = aspectRatio }
             if let aspectRatioContentMode { properties.aspectRatioContentMode = aspectRatioContentMode }

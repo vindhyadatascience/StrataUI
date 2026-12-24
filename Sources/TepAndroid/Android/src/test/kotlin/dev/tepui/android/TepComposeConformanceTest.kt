@@ -94,6 +94,11 @@ class TepComposeConformanceTest {
         val hoverChanges = mutableListOf<Pair<Long, Boolean>>()
         val sizeChanges = mutableListOf<Triple<Long, Double, Double>>()
         val sizeClassUpdates = mutableListOf<Pair<Boolean, Boolean>>()
+        val pinches = mutableListOf<Triple<String, Double, Double>>()
+
+        override fun onMagnification(handle: Long, phase: String, scale: Double, rotation: Double, startX: Double, startY: Double) {
+            pinches += Triple(phase, scale, rotation)
+        }
 
         override fun onClick(handle: Long) {
             clicks += handle
@@ -1458,6 +1463,119 @@ class TepComposeConformanceTest {
             val end = composeRule.onNodeWithTag("end $i").getUnclippedBoundsInRoot()
             assertEquals("$i $end", 40f, (end.right - end.left).value, 1f)
         }
+    }
+
+    @Test
+    fun twoFingersTurn() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "magnification", "accessibilityIdentifier": "area" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "color", "width": 200.0, "height": 200.0 } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithTag("area").performTouchInput {
+            down(0, center + Offset(-50f, 0f))
+            down(1, center + Offset(50f, 0f))
+            // A quarter turn, clockwise.
+            for (step in 1..9) {
+                val angle = Math.toRadians(step * 10.0)
+                val arm = Offset((50 * Math.cos(angle)).toFloat(), (50 * Math.sin(angle)).toFloat())
+                updatePointerTo(0, center - arm)
+                updatePointerTo(1, center + arm)
+                move()
+            }
+            up(0)
+            up(1)
+        }
+        composeRule.waitForIdle()
+        val (phase, scale, rotation) = bridge.pinches.last()
+        assertEquals("ended", phase)
+        assertEquals(1.0, scale, 0.02)
+        assertEquals(90.0, rotation, 1.0)
+    }
+
+    /** What a view in a scroll view is told that is dragged only after a long press, and how far it scrolled. */
+    private fun dragAfter(milliseconds: Long): Pair<List<String>, Float> {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "height": 300.0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "scrollView", "height": 200.0 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "color", "width": 200.0, "height": 600.0, "accessibilityIdentifier": "below" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "drag", "doubleValue": -0.5, "accessibilityIdentifier": "area" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "color", "width": 200.0, "height": 190.0 } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 5] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithTag("area").performTouchInput {
+            down(Offset(50f, 150f))
+            advanceEventTime(milliseconds)
+            repeat(10) { moveBy(Offset(0f, -8f)) }
+            up()
+        }
+        composeRule.waitForIdle()
+        return bridge.drags.map { it.first }.distinct() to composeRule.onNodeWithTag("below").getUnclippedBoundsInRoot().top.value
+    }
+
+    @Test
+    fun aLongPressHasTheDrag() {
+        val (phases, top) = dragAfter(600)
+        assertEquals(listOf("changed", "ended"), phases)
+        assertTrue("$top", top >= 190f)
+    }
+
+    @Test
+    fun aQuickDragScrolls() {
+        val (phases, top) = dragAfter(20)
+        assertEquals(listOf("changed", "cancelled"), phases)
+        assertTrue("$top", top < 160f)
+    }
+
+    @Test
+    fun theScreenStaysOnAsLongAsTheAppAsks() {
+        val (store, _) = show("""{ "op": "keepScreenOn", "boolValue": true }""")
+        val views = mutableListOf<android.view.View>()
+        fun collect(view: android.view.View) {
+            views += view
+            (view as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).forEach { collect(group.getChildAt(it)) } }
+        }
+        composeRule.runOnIdle { collect(TepPictures.activity!!.get()!!.window.decorView) }
+        assertTrue(views.any { it.keepScreenOn })
+        composeRule.runOnIdle { store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [{ "op": "keepScreenOn", "boolValue": false }] }""") }
+        composeRule.waitForIdle()
+        assertTrue(views.none { it.keepScreenOn })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun viewsAreDrawnOffScreen() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        val red = """{ "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 }"""
+        fun draw(width: Double, height: Double, scale: Double, vararg mutations: String): android.graphics.Bitmap? {
+            val store = TepStore()
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${mutations.joinToString()} ] }""")
+            return composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), width, height, scale) }
+        }
+        val fixed = draw(
+            -1.0, -1.0, 2.0,
+            """{ "op": "create", "handle": 1, "widget": { "kind": "hStack", "spacing": 0.0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "color", "width": 20.0, "height": 10.0, "fillColor": $red } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Hello" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""", """{ "op": "setRoot", "handle": 1 }""",
+        )!!
+        assertTrue("${fixed.width} x ${fixed.height}", fixed.width in 60..160 && fixed.height in 20..80)
+        assertEquals(android.graphics.Color.RED, fixed.getPixel(20, fixed.height / 2))
+        val color = arrayOf(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "color", "fillColor": $red } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertEquals(10 to 10, draw(-1.0, -1.0, 1.0, *color)!!.let { it.width to it.height })
+        val filled = draw(40.0, 30.0, 1.0, *color)!!
+        assertEquals(40 to 30, filled.width to filled.height)
+        val bytes = TepPictures.bytes(filled)
+        assertEquals(listOf(40, 0, 0, 0, 30, 0, 0, 0, 255, 0, 0, 255), bytes.take(12).map { it.toInt() and 0xFF })
+        assertEquals(8 + 40 * 30 * 4, bytes.size)
     }
 
     private fun placeAfterSwipe(kind: String, disabled: Boolean): Float {

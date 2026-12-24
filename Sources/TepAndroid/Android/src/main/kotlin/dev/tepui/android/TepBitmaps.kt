@@ -35,10 +35,11 @@ internal fun rememberTepBitmap(base64: String?, name: String?): ImageBitmap? {
             name?.takeIf { it.isNotEmpty() }?.let { cached("name:$it") { decodeNamed(context, it) } }
         }?.let { remember(it) { it.asImageBitmap() } }
     }
+    val isQuick = base64.length <= QUICK_LENGTH || LocalTepDrawsPicture.current
     var bitmap by remember(base64) {
-        mutableStateOf(if (base64.length <= QUICK_LENGTH) cached(base64) { decode(base64) } else bitmaps.get(base64))
+        mutableStateOf(if (isQuick) cached(base64) { decode(base64) } else bitmaps.get(base64))
     }
-    if (bitmap == null && base64.length > QUICK_LENGTH) {
+    if (bitmap == null && !isQuick) {
         LaunchedEffect(base64) {
             bitmap = withContext(Dispatchers.Default) { cached(base64) { decode(base64) } }
         }

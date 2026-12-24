@@ -3,6 +3,8 @@ package dev.tepui.android
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -97,6 +99,7 @@ private fun pointerKindWireName(type: PointerType): String = when (type) {
 /**
  * `DragGesture`, in dp from where the finger went down. With a minimum distance of 0 it begins at
  * touch down, but lets a scroll view around it have the drag until the finger has moved a little.
+ * Below 0 it also begins at touch down, and has the drag only after this many seconds, as after a long press.
  * Reports pointer kind (`touch`/`mouse`/`stylus`/`eraser`) and pointer button (`primary`/`secondary`/`tertiary`).
  */
 @Composable
@@ -128,7 +131,8 @@ internal fun Modifier.tepDrag(handle: Long, minimumDistance: Float, bridge: TepE
                     button, pointerKind,
                 )
             }
-            val claimDistance = if (fromTouchDown) viewConfiguration.touchSlop else minimumDistance * density
+            val claimDistance = if (minimumDistance == 0f) viewConfiguration.touchSlop else minimumDistance * density
+            val claimTime = down.uptimeMillis + (-minimumDistance.toDouble() * 1000).toLong()
             if (fromTouchDown) report("changed")
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
@@ -142,7 +146,7 @@ internal fun Modifier.tepDrag(handle: Long, minimumDistance: Float, bridge: TepE
                     if (isReported) report("ended")
                     return@awaitEachGesture
                 }
-                if (moved.getDistance() >= claimDistance) isClaimed = true
+                if (if (minimumDistance < 0f) change.uptimeMillis >= claimTime else moved.getDistance() >= claimDistance) isClaimed = true
                 if (isClaimed) change.consume()
                 if (step != Offset.Zero && (isClaimed || fromTouchDown)) report("changed")
                 if (!isClaimed) {
@@ -233,25 +237,32 @@ internal fun Modifier.tepScrollWheel(handle: Long, bridge: TepEventBridge): Modi
         }
     }
 
-/** `MagnifyGesture`: two fingers, with an end. */
+/** `MagnifyGesture` and `RotateGesture`: two fingers, with an end. */
 internal fun Modifier.tepMagnification(handle: Long, bridge: TepEventBridge): Modifier =
     pointerInput(handle) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             var scale = 1.0
+            var rotation = 0.0
+            var start = Offset.Unspecified
             var hasBegun = false
+            fun report(phase: String) = bridge.onMagnification(
+                handle, phase, scale, rotation, (start.x / density).toDouble(), (start.y / density).toDouble(),
+            )
             do {
                 val event = awaitPointerEvent()
                 if (event.changes.count { it.pressed } >= 2) {
+                    if (start == Offset.Unspecified) start = event.calculateCentroid()
                     scale *= event.calculateZoom().toDouble()
-                    if (abs(scale - 1) >= 0.01) hasBegun = true
+                    rotation += event.calculateRotation().toDouble()
+                    if (abs(scale - 1) >= 0.01 || abs(rotation) >= 1) hasBegun = true
                     if (hasBegun) {
                         event.changes.forEach { it.consume() }
-                        bridge.onMagnification(handle, "changed", scale)
+                        report("changed")
                     }
                 }
             } while (event.changes.any { it.pressed })
-            if (hasBegun) bridge.onMagnification(handle, "ended", scale)
+            if (hasBegun) report("ended")
         }
     }
 

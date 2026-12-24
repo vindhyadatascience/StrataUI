@@ -23,6 +23,8 @@ public final class FocusedValuesStore {
     public static let shared = FocusedValuesStore()
 
     private struct Offer {
+        /// A view that is gone without a word can leave its address to another.
+        weak var node: ViewNode?
         var order: Int
         var lastFocus = 0
         /// Nil if the view offers nothing now.
@@ -39,12 +41,12 @@ public final class FocusedValuesStore {
 
     private init() {}
 
-    var hasOffers: Bool { !offers.isEmpty }
+    var hasOffers: Bool { offers.values.contains { $0.node != nil } }
 
     public var values: FocusedValues {
         get {
             var result = own
-            for offer in offers.values.sorted(by: { ($0.lastFocus, $0.order) < ($1.lastFocus, $1.order) }) { offer.apply?(&result) }
+            for offer in offers.values.filter({ $0.node != nil }).sorted(by: { ($0.lastFocus, $0.order) < ($1.lastFocus, $1.order) }) { offer.apply?(&result) }
             return result
         }
         set {
@@ -55,10 +57,10 @@ public final class FocusedValuesStore {
 
     func offer<Value>(_ value: Value?, at keyPath: WritableKeyPath<FocusedValues, Value?>, from node: ViewNode) {
         let id = ObjectIdentifier(node)
-        let old = offers[id]
+        let old = offers[id].flatMap { $0.node === node ? $0 : nil }
         if old == nil { node.cleanupActions.append { [weak self] in self?.withdraw(id) } }
         clock += 1
-        var offer = old ?? Offer(order: clock)
+        var offer = old ?? Offer(node: node, order: clock)
         offer.value = value
         offer.apply = value.map { value in { $0[keyPath: keyPath] = value } }
         offers[id] = offer
@@ -84,6 +86,7 @@ public final class FocusedValuesStore {
 
     private func tellReaders() {
         readers = readers.filter { $0.value.node != nil }
+        offers = offers.filter { $0.value.node != nil }
         for reader in readers.values { reader.node?.markDirty() }
     }
 

@@ -155,10 +155,10 @@ struct GesturesStylingAndEscapeHatchTests {
 
         var activeAnimDuringBlock: Animation?
         withAnimation(.spring) {
-            activeAnimDuringBlock = AnimationContext.shared.currentAnimation
+            activeAnimDuringBlock = TepAnimationContext.shared.currentAnimation
         }
         #expect(activeAnimDuringBlock == .spring)
-        #expect(AnimationContext.shared.currentAnimation == nil)
+        #expect(TepAnimationContext.shared.currentAnimation == nil)
 
         reconciler.mount(
             VStack {

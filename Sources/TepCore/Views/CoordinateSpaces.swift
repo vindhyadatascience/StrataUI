@@ -66,15 +66,6 @@ public final class PositionSource: Hashable, @unchecked Sendable {
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
 }
 
-/// A drag from touch down. The minimum distance and the coordinate space are applied here, the
-/// same for every host.
-struct DragProgress {
-    var hasBegun = false
-    /// Where the view was at the start in each space the gesture uses. The hosts add the finger's
-    /// movement to the start, so a view that moves along does not change what the gesture reads.
-    var origins: [CoordinateSpace: CGPoint] = [:]
-}
-
 extension ViewNode {
     /// The source for a gesture's or a tap's location. Asks the host for positions if it is needed.
     func positionSource(for spaces: [CoordinateSpace], environment: EnvironmentValues, props: inout WidgetProperties) -> PositionSource {

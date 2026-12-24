@@ -475,6 +475,7 @@ public extension View {
 
 /// Classic SwiftUI pinch-to-zoom gesture (`Value == CGFloat`), complementing `MagnifyGesture`.
 public struct MagnificationGesture: Gesture, Equatable, Hashable, Sendable {
+    public typealias Body = Never
     public typealias Value = CGFloat
 
     public var minimumScaleDelta: CGFloat
@@ -484,214 +485,7 @@ public struct MagnificationGesture: Gesture, Equatable, Hashable, Sendable {
     }
 }
 
-@MainActor
-protocol _GestureDispatchable {
-    var _wireGestureKind: String { get }
-    /// The gestures this one is made of.
-    var _parts: [any _GestureDispatchable] { get }
-    /// For one with a location: the space it is in.
-    var _ownSpace: CoordinateSpace? { get }
-    /// How many taps, or how far to drag.
-    var _ownThreshold: Double? { get }
-    /// `origin` is where the view is in a space.
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint)
-}
-
-extension _GestureDispatchable {
-    var _parts: [any _GestureDispatchable] { [] }
-    var _ownSpace: CoordinateSpace? { nil }
-    var _ownThreshold: Double? { nil }
-
-    var _spaces: [CoordinateSpace] { (_ownSpace.map { [$0] } ?? []) + _parts.flatMap(\._spaces) }
-    var _threshold: Double? { _ownThreshold ?? _parts.compactMap(\._threshold).min() }
-
-    func _moved(_ event: GestureEvent, _ origin: @MainActor (CoordinateSpace) -> CGPoint) -> GestureEvent {
-        guard let space = _spaces.first, space != .local else { return event }
-        let origin = origin(space)
-        var event = event
-        event.startX += origin.x
-        event.startY += origin.y
-        event.x += origin.x
-        event.y += origin.y
-        return event
-    }
-}
-
 private func + (a: CGPoint, b: CGPoint) -> CGPoint { CGPoint(x: a.x + b.x, y: a.y + b.y) }
-
-@MainActor
-private func _makeGestureValue<V>(for type: V.Type, from event: GestureEvent) -> V? {
-    if type == DragGesture.Value.self, event.kind == .drag {
-        let v = DragGesture.Value(
-            location: CGPoint(x: CGFloat(event.x), y: CGFloat(event.y)),
-            startLocation: CGPoint(x: CGFloat(event.startX), y: CGFloat(event.startY)),
-            button: event.button,
-            pointerKind: event.pointerKind
-        )
-        return v as? V
-    }
-    if type == MagnifyGesture.Value.self, event.kind == .magnification {
-        let v = MagnifyGesture.Value(
-            magnification: CGFloat(event.scale),
-            startLocation: CGPoint(x: CGFloat(event.startX), y: CGFloat(event.startY))
-        )
-        return v as? V
-    }
-    if type == CGFloat.self, event.kind == .magnification {
-        return CGFloat(event.scale) as? V
-    }
-    if type == Void.self {
-        return () as? V
-    }
-    if type == Bool.self {
-        return true as? V
-    }
-    if type == SpatialTapGesture.Value.self {
-        return SpatialTapGesture.Value(location: CGPoint(x: CGFloat(event.x), y: CGFloat(event.y))) as? V
-    }
-    return nil
-}
-
-extension DragGesture: _GestureDispatchable {
-    var _ownSpace: CoordinateSpace? { coordinateSpace }
-    var _ownThreshold: Double? { Double(minimumDistance) }
-    var _wireGestureKind: String { "drag" }
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
-}
-
-extension MagnifyGesture: _GestureDispatchable {
-    var _wireGestureKind: String { "magnification" }
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
-}
-
-extension MagnificationGesture: _GestureDispatchable {
-    var _wireGestureKind: String { "magnification" }
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
-}
-
-extension TapGesture: _GestureDispatchable {
-    var _ownThreshold: Double? { Double(count) }
-    var _wireGestureKind: String { "tap" }
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
-}
-
-extension LongPressGesture: _GestureDispatchable {
-    var _wireGestureKind: String { "longPress" }
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
-}
-
-extension SpatialTapGesture: _GestureDispatchable {
-    var _ownSpace: CoordinateSpace? { coordinateSpace }
-    var _ownThreshold: Double? { Double(count) }
-    var _wireGestureKind: String { "tap" }
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
-}
-
-extension RotateGesture: _GestureDispatchable {
-    var _wireGestureKind: String { "magnification" }
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
-}
-
-extension GestureCallbackWrapper: _GestureDispatchable {
-    var _parts: [any _GestureDispatchable] { [base as? any _GestureDispatchable].compactMap { $0 } }
-    var _wireGestureKind: String {
-        (base as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
-    }
-
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
-        let value = _makeGestureValue(for: Base.Value.self, from: _moved(event, origin))
-        switch event.phase {
-        case .changed:
-            if let inner = base as? any _GestureDispatchable {
-                inner._dispatchGestureEvent(event, origin: origin)
-            }
-            if let value { onChangedHandler?(value) }
-        case .ended:
-            // Run onEnded before inner GestureStateGesture resets @GestureState so
-            // .onChange(of: gestureState) observers cannot clear state read by onEnded.
-            if let value { onEndedHandler?(value) }
-            if let inner = base as? any _GestureDispatchable {
-                inner._dispatchGestureEvent(event, origin: origin)
-            }
-        case .cancelled:
-            if let inner = base as? any _GestureDispatchable {
-                inner._dispatchGestureEvent(event, origin: origin)
-            }
-        }
-    }
-}
-
-extension GestureStateGesture: _GestureDispatchable {
-    var _parts: [any _GestureDispatchable] { [base as? any _GestureDispatchable].compactMap { $0 } }
-    var _wireGestureKind: String {
-        (base as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
-    }
-
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
-        if let inner = base as? any _GestureDispatchable {
-            inner._dispatchGestureEvent(event, origin: origin)
-        }
-        guard let value = _makeGestureValue(for: Base.Value.self, from: _moved(event, origin)) else { return }
-        switch event.phase {
-        case .changed:
-            _applyUpdate(value)
-        case .ended, .cancelled:
-            _resetState()
-        }
-    }
-}
-
-extension SimultaneousGesture: _GestureDispatchable {
-    var _parts: [any _GestureDispatchable] {
-        [first as? any _GestureDispatchable, second as? any _GestureDispatchable].compactMap { $0 }
-    }
-    var _wireGestureKind: String {
-        (first as? any _GestureDispatchable)?._wireGestureKind
-            ?? (second as? any _GestureDispatchable)?._wireGestureKind
-            ?? "drag"
-    }
-
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
-        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
-        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
-    }
-}
-
-extension SequenceGesture: _GestureDispatchable {
-    var _parts: [any _GestureDispatchable] {
-        [first as? any _GestureDispatchable, second as? any _GestureDispatchable].compactMap { $0 }
-    }
-    var _wireGestureKind: String {
-        (first as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
-    }
-
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
-        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
-        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
-    }
-}
-
-extension ExclusiveGesture: _GestureDispatchable {
-    var _parts: [any _GestureDispatchable] {
-        [first as? any _GestureDispatchable, second as? any _GestureDispatchable].compactMap { $0 }
-    }
-    var _wireGestureKind: String {
-        (first as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
-    }
-
-    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
-        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
-        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
-    }
-}
-
-@MainActor
-private final class _GestureDispatchBox {
-    let dispatchable: any _GestureDispatchable
-    init(_ dispatchable: any _GestureDispatchable) {
-        self.dispatchable = dispatchable
-    }
-}
 
 /// Reconcilable wrapper produced by `.gesture(_:)`, `.simultaneousGesture(_:)`, and
 /// `.highPriorityGesture(_:)`, attaching live `DragGesture`, `MagnificationGesture`,
@@ -716,65 +510,123 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let box = (gesture as? any _GestureDispatchable).map(_GestureDispatchBox.init)
-        let threshold = box?.dispatchable._threshold
-        let wireKind = box?.dispatchable._wireGestureKind ?? "drag"
+        let leaves = gesture.allLeaves, spaces = leaves.map(\.space)
+        let session = node.gestures ?? _GestureSession()
+        node.gestures = session
+        session.now = { [weak reconciler] in reconciler?.animator.clock() ?? ProcessInfo.processInfo.systemUptime }
+        let gesture = gesture
+        session.send = { [weak reconciler, unowned session] input in
+            let recognize = { @MainActor in gesture.recognize(input, session.memory)?.state }
+            // The hosts' own events are together already.
+            return input.kind == .time ? reconciler?.batched(recognize) ?? nil : recognize()
+        }
+
+        var hosts = _GestureHost.hosts(for: leaves, reportsTouchDown: reconciler.backend.reportsTouchDown)
+        let inner = hosts.count > 1 ? hosts.removeLast() : nil
+        let host = hosts[0]
         var props = WidgetProperties()
-        props.gestureKind = wireKind
-        if wireKind == "tap" || wireKind == "drag" { props.doubleValue = threshold }
+        props.gestureKind = host.kind
+        props.doubleValue = host.amount
         modifiers.applying(to: &props, environment: environment)
-        let source = node.positionSource(for: box?.dispatchable._spaces ?? [], environment: environment, props: &props)
-
-        let disabled = (props.isDisabled ?? false) || !isEnabled
-        let tapHandler: (@MainActor () -> Void)? = (!disabled && wireKind == "tap") ? { @MainActor [weak reconciler] in
-            let at = reconciler?.backend.eventLocation ?? .zero
-            box?.dispatchable._dispatchGestureEvent(
-                GestureEvent(kind: .drag, phase: .ended, startX: at.x, startY: at.y, x: at.x, y: at.y), origin: source.origin(in:)
-            )
-        } : nil
-        let longPressHandler: (@MainActor () -> Void)? = (!disabled && wireKind == "longPress") ? { @MainActor in
-            box?.dispatchable._dispatchGestureEvent(GestureEvent(kind: .drag, phase: .ended), origin: source.origin(in:))
-        } : nil
-        let gestureHandler: (@MainActor (GestureEvent) -> Void)? = !disabled ? { @MainActor [weak node] event in
-            guard let node, let box else { return }
-            guard event.kind == .drag else {
-                return box.dispatchable._dispatchGestureEvent(event, origin: source.origin(in:))
-            }
-            var drag = node.drag ?? DragProgress(
-                origins: Dictionary(box.dispatchable._spaces.map { ($0, source.origin(in: $0)) }, uniquingKeysWith: { a, _ in a })
-            )
-            let distance = hypot(event.x - event.startX, event.y - event.startY)
-            // A quick drag may end before the host reported a movement.
-            let begins = !drag.hasBegun && event.phase != .cancelled && distance >= (threshold ?? 0)
-            if begins { drag.hasBegun = true }
-            node.drag = event.phase == .changed ? drag : nil
-            guard drag.hasBegun else { return }
-            if begins, event.phase == .ended {
-                var change = event
-                change.phase = .changed
-                box.dispatchable._dispatchGestureEvent(change) { drag.origins[$0] ?? .zero }
-            }
-            box.dispatchable._dispatchGestureEvent(event) { drag.origins[$0] ?? .zero }
-        } : nil
-
+        let source = node.positionSource(for: spaces, environment: environment, props: &props)
+        let isDisabled = (props.isDisabled ?? false) || !isEnabled
+        let handlers = isDisabled ? nil : host.handlers(session, spaces, source, reconciler)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
-            action: tapHandler,
-            longPress: longPressHandler,
-            gestureEvent: gestureHandler
+            action: handlers?.tap,
+            longPress: handlers?.longPress,
+            gestureEvent: handlers?.event
         )
 
         let childID = node.identity.appending(.slot(0))
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[childID],
-            identity: childID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
+        let innerHandlers = isDisabled ? nil : inner?.handlers(session, spaces, source, reconciler)
+        let childNode: ViewNode = if let inner {
+            reconciler.reconcile(
+                view: _GestureHostView(content: content, host: inner, handlers: innerHandlers), existing: node.childrenByIdentity[childID],
+                identity: childID, environment: environment, modifiers: ModifierContext(), parent: node
+            )
+        } else {
+            reconciler.reconcile(
+                view: content, existing: node.childrenByIdentity[childID],
+                identity: childID, environment: environment, modifiers: ModifierContext(), parent: node
+            )
+        }
         reconciler.attachChildren([childNode], to: node)
+    }
+}
+
+/// A widget that tells of touches: `kind` is what the host looks for.
+@MainActor
+struct _GestureHost {
+    let kind: String
+    var amount: Double?
+
+    /// One, or two around each other.
+    static func hosts(for leaves: [_GestureLeaf], reportsTouchDown: Bool) -> [_GestureHost] {
+        var hosts: [_GestureHost] = []
+        let touches = leaves.filter { $0.kind != .pinch }
+        func host(_ leaf: _GestureLeaf) -> _GestureHost {
+            switch leaf.kind {
+            case .tap: _GestureHost(kind: "tap", amount: leaf.amount)
+            case .longPress: _GestureHost(kind: "longPress")
+            case .drag, .pinch: _GestureHost(kind: "drag", amount: leaf.amount)
+            }
+        }
+        if let leaf = touches.first, touches.count == 1 || !reportsTouchDown,
+           leaf.kind != .longPress || leaf.amount == 0.5 || !reportsTouchDown {
+            hosts.append(host(leaf))
+            if let other = touches.first(where: { $0.kind != leaf.kind }) { hosts.append(host(other)) }
+        } else if !touches.isEmpty {
+            // From touch down. Below zero: a scroll view around it can have the touch for this many seconds.
+            let waits = touches.filter { $0.kind == .drag }.map(\.waits).min() ?? 1e6
+            hosts.append(_GestureHost(kind: "drag", amount: -waits))
+        }
+        if touches.count < leaves.count, hosts.count < 2 { hosts.append(_GestureHost(kind: "magnification")) }
+        return hosts.isEmpty ? [_GestureHost(kind: "drag", amount: 0)] : hosts
+    }
+
+    struct Handlers {
+        var tap: (@MainActor () -> Void)?
+        var longPress: (@MainActor () -> Void)?
+        var event: (@MainActor (GestureEvent) -> Void)?
+    }
+
+    func handlers(_ session: _GestureSession, _ spaces: [CoordinateSpace], _ source: PositionSource, _ reconciler: Reconciler) -> Handlers {
+        switch kind {
+        case "tap":
+            Handlers(tap: { [weak reconciler] in session.takes(.tap, at: reconciler?.backend.eventLocation ?? .zero, source: source) })
+        case "longPress":
+            Handlers(longPress: { [weak reconciler] in session.takes(.longPress, at: reconciler?.backend.eventLocation ?? .zero, source: source) })
+        default:
+            Handlers(event: { session.takes($0, spaces: spaces, source: source) })
+        }
+    }
+}
+
+/// The inner one of two.
+struct _GestureHostView<Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    let content: Content
+    let host: _GestureHost
+    let handlers: _GestureHost.Handlers?
+
+    func _reconcile(into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext) {
+        var props = WidgetProperties()
+        props.gestureKind = host.kind
+        props.doubleValue = host.amount
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node, descriptor: WidgetDescriptor(kind: .group, properties: props),
+            action: handlers?.tap, longPress: handlers?.longPress, gestureEvent: handlers?.event
+        )
+        let identity = node.identity.appending(.slot(0))
+        reconciler.attachChildren([reconciler.reconcile(
+            view: content, existing: node.childrenByIdentity[identity], identity: identity,
+            environment: environment, modifiers: ModifierContext(), parent: node
+        )], to: node)
     }
 }
 

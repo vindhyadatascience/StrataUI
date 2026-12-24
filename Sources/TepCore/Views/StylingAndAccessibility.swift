@@ -7,6 +7,7 @@ public struct GradientStop: Equatable, Hashable, Sendable, Codable {
     public var color: ColorValue
     public var location: Double
 
+    @_disfavoredOverload // so .red is a Color
     nonisolated public init(color: ColorValue, location: Double) {
         self.color = color
         self.location = location
@@ -295,13 +296,6 @@ public extension View {
 
     func animation<V: Equatable>(_ animation: Animation?, value: V) -> ValueAnimationModifierView<Self, V> {
         ValueAnimationModifierView(content: self, animation: animation, value: value)
-    }
-
-    func transition(_ t: AnyTransition) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.transitionName = t.name
-            $0.transitionTiming = t.timing
-        }
     }
 
     func accessibilityHint(_ hint: String) -> ModifierView<Self> {

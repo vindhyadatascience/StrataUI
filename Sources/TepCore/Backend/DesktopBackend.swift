@@ -386,6 +386,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var ignoresTopSafeArea: Bool?
         /// `.toolbar(.hidden, for: .windowToolbar)`: the window shows no title bar while this view is in it.
         public var hidesWindowToolbar: Bool?
+        /// Tabs for the window's title bar (`.windowTabs`).
+        public var windowTabs: WindowTabsDescriptor?
         public var progressViewStyleName: String?
         public var blurRadius: Double?
         public var glassEffect: Bool?
@@ -512,6 +514,8 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
     public var x: Double
     public var y: Double
     public var scale: Double
+    /// How far two fingers have turned, clockwise, in degrees.
+    public var rotation: Double
     public var button: PointerButton
     public var pointerKind: PointerInputKind
     public var deltaX: Double
@@ -525,6 +529,7 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
         x: Double = 0,
         y: Double = 0,
         scale: Double = 1.0,
+        rotation: Double = 0,
         button: PointerButton = .primary,
         pointerKind: PointerInputKind = .touch,
         deltaX: Double = 0,
@@ -537,6 +542,7 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
         self.x = x
         self.y = y
         self.scale = scale
+        self.rotation = rotation
         self.button = button
         self.pointerKind = pointerKind
         self.deltaX = deltaX
@@ -605,6 +611,9 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the core animates `.transition`, and keeps a removed view until it has left. If not,
     /// the host does what it can with `transitionName`.
     var showsTransitionFrames: Bool { get }
+    /// Whether a drag of no distance is told of when the finger goes down, and also when it leaves
+    /// without having moved. Without that, gestures of several kinds use the host's own for each.
+    var reportsTouchDown: Bool { get }
     /// Whether one tap on a row does the primary action of its menu, as on a phone. Elsewhere it
     /// takes two clicks, as one selects the row.
     var opensRowsOnTap: Bool { get }
@@ -665,6 +674,7 @@ public extension DesktopBackend {
     var buildsRowsLazily: Bool { false }
     var clipsToCircles: Bool { true }
     var showsTransitionFrames: Bool { false }
+    var reportsTouchDown: Bool { true }
     var opensRowsOnTap: Bool { false }
     var boxesFramedStacks: Bool { false }
     var boxesFixedRatios: Bool { false }

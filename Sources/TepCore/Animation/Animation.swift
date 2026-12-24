@@ -7,6 +7,8 @@ public struct Animation: Equatable, Hashable, Sendable {
         case bezier(UnitCurve, duration: Double)
         /// `response` is the time of one swing without damping; a `damping` of 1 doesn't overshoot.
         case spring(response: Double, damping: Double)
+        /// Computed by the app.
+        case own(_OwnCurve)
     }
 
     /// What `delay`, `speed` and `repeatCount` do to the animation before them.
@@ -18,7 +20,7 @@ public struct Animation: Equatable, Hashable, Sendable {
 
     /// The name of the curve and its duration, for what hosts animate themselves.
     public let name: String
-    let curve: Curve
+    private(set) var curve: Curve
     var steps: [Step] = []
 
     init(name: String, curve: Curve) {
@@ -106,6 +108,14 @@ public struct Animation: Equatable, Hashable, Sendable {
         adding(.repeats(.infinity, autoreverses: autoreverses))
     }
 
+    /// This for one change: what an animation of the app's own keeps isn't shared with others.
+    nonisolated var started: Animation {
+        guard case .own(let own) = curve else { return self }
+        var result = self
+        result.curve = .own(own.started)
+        return result
+    }
+
     nonisolated private func adding(_ step: Step) -> Animation {
         var result = self
         result.steps.append(step)
@@ -172,10 +182,12 @@ extension Animation {
 
     private func progress(at time: Double, steps: ArraySlice<Step>) -> Double? {
         guard let step = steps.last else {
+            if case .own(let own) = curve { return own.progress(at: max(time, 0)) }
             guard time < duration(settled: true, steps: []) else { return nil }
             switch curve {
             case .bezier(let curve, let duration): return curve.value(at: max(time, 0) / duration)
             case .spring(let response, let damping): return Self.springProgress(max(time, 0), response, damping)
+            case .own: return nil
             }
         }
         let inner = steps.dropLast()
@@ -200,6 +212,7 @@ extension Animation {
             switch curve {
             case .bezier(_, let duration): return max(duration, 0)
             case .spring(let response, let damping): return settled ? Self.settling(response, damping) : max(response, 0)
+            case .own(let own): return own.duration(settled: settled)
             }
         }
         let inner = steps.dropLast()

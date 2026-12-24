@@ -176,6 +176,7 @@ typedef char *(*tepui_set_viewport_size_fn)(uint64_t, double, double);
 typedef char *(*tepui_set_scene_phase_fn)(uint64_t, int32_t);
 typedef void (*tepui_restore_scene_fn)(const char *);
 typedef void (*tepui_set_clipboard_reader_fn)(tepui_android_clipboard_reader_t);
+typedef void (*tepui_set_picture_drawer_fn)(tepui_android_picture_drawer_t);
 typedef void (*tepui_destroy_session_fn)(uint64_t);
 typedef void (*tepui_set_wakeup_callback_fn)(tepui_android_wakeup_callback_t, void *);
 typedef char *(*tepui_deliver_open_url_fn)(uint64_t, const char *);
@@ -206,6 +207,7 @@ static jobject g_tepui_wakeup_runnable = NULL;
 static jmethodID g_tepui_runnable_run = NULL;
 static jclass g_tepui_bridge_class = NULL;
 static jmethodID g_tepui_read_clipboard = NULL;
+static jmethodID g_tepui_draw_picture = NULL;
 static pthread_mutex_t g_tepui_jni_open_url_mutex = PTHREAD_MUTEX_INITIALIZER;
 static jobject g_tepui_open_url_listener = NULL;
 static jmethodID g_tepui_open_url_method = NULL;
@@ -387,6 +389,55 @@ static void tepui_connect_clipboard(JNIEnv *env, jclass bridge) {
     set_reader(tepui_read_clipboard);
 }
 
+/* The bytes are the width and the height, 4 bytes each with the lowest first, and then the pixels. */
+static uint8_t *tepui_draw_picture(
+    uint64_t session_id, double width, double height, double scale, int32_t *pixel_width, int32_t *pixel_height
+) {
+    JNIEnv *env = NULL;
+    if (!g_tepui_jvm || (*g_tepui_jvm)->GetEnv(g_tepui_jvm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) {
+        return NULL;
+    }
+    jbyteArray bytes = (jbyteArray)(*env)->CallStaticObjectMethod(
+        env, g_tepui_bridge_class, g_tepui_draw_picture, (jlong)session_id, width, height, scale);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        return NULL;
+    }
+    if (!bytes) {
+        return NULL;
+    }
+    uint8_t *pixels = NULL;
+    jsize length = (*env)->GetArrayLength(env, bytes);
+    uint8_t size[8];
+    if (length > 8) {
+        (*env)->GetByteArrayRegion(env, bytes, 0, 8, (jbyte *)size);
+        int32_t w = size[0] | size[1] << 8 | size[2] << 16 | size[3] << 24;
+        int32_t h = size[4] | size[5] << 8 | size[6] << 16 | size[7] << 24;
+        if (w > 0 && h > 0 && (int64_t)w * h * 4 == length - 8 && (pixels = malloc((size_t)length - 8))) {
+            (*env)->GetByteArrayRegion(env, bytes, 8, length - 8, (jbyte *)pixels);
+            *pixel_width = w;
+            *pixel_height = h;
+        }
+    }
+    (*env)->DeleteLocalRef(env, bytes);
+    return pixels;
+}
+
+static void tepui_connect_pictures(JNIEnv *env, jclass bridge) {
+    tepui_set_picture_drawer_fn set_drawer =
+        (tepui_set_picture_drawer_fn)dlsym(g_app_lib_handle, "tepui_android_set_picture_drawer");
+    if (!set_drawer || !g_tepui_bridge_class) {
+        return;
+    }
+    g_tepui_draw_picture = (*env)->GetStaticMethodID(env, bridge, "drawPicture", "(JDDD)[B");
+    if (!g_tepui_draw_picture) {
+        (*env)->ExceptionClear(env);
+        return;
+    }
+    set_drawer(tepui_draw_picture);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_dev_tepui_android_TepJniBridge_nativeBindAppLibrary(
     JNIEnv *env,
@@ -404,6 +455,7 @@ Java_dev_tepui_android_TepJniBridge_nativeBindAppLibrary(
     (*env)->ReleaseStringUTFChars(env, library_name, utf8);
     if (ok) {
         tepui_connect_clipboard(env, clazz);
+        tepui_connect_pictures(env, clazz);
     }
     return ok ? JNI_TRUE : JNI_FALSE;
 }

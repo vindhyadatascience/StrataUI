@@ -31,7 +31,7 @@ struct TransitionEffect: Equatable {
             }
             let leading: Double = isRightToLeft ? 1 : -1
             switch kind {
-            case "identity": break
+            case "identity", AnyTransition.ownName: break
             case "slide": shift.width = isRemoval ? -leading : leading
             case "move":
                 switch values.first {
@@ -91,8 +91,8 @@ struct TransitionEffect: Equatable {
             values.offsetY = (values.offsetY ?? 0) + offset.height * amount
         }
         if shift != .zero {
-            values.shiftX = shift.width * amount
-            values.shiftY = shift.height * amount
+            values.shiftX = (values.shiftX ?? 0) + shift.width * amount
+            values.shiftY = (values.shiftY ?? 0) + shift.height * amount
         }
     }
 }
@@ -106,6 +106,10 @@ struct Passage {
     let from: Double
     /// Nil if it comes in.
     var leaving: LeavingView?
+
+    init(effect: TransitionEffect, animation: Animation, start: Double, from: Double, leaving: LeavingView? = nil) {
+        (self.effect, self.animation, self.start, self.from, self.leaving) = (effect, animation.started, start, from, leaving)
+    }
 
     /// How far out it is; nil when it has arrived or left.
     func amount(at time: Double) -> Double? {
@@ -168,7 +172,7 @@ extension Reconciler {
                 return transaction.animation.map { (widget, .fade, $0) }
             }
             let effect = TransitionEffect(name: name, isRemoval: true, isRightToLeft: widget.isRightToLeft)
-            guard effect != TransitionEffect(), let animation = values.transitionTiming?.removal ?? transaction.animation else { return nil }
+            guard effect != TransitionEffect() || name == AnyTransition.ownName, let animation = values.transitionTiming?.removal ?? transaction.animation else { return nil }
             return (widget, effect, animation)
         }
         guard widgets.contains(where: { $0.transitionProperties != nil }), !passages.contains(where: { $0 == nil }) else { return false }
@@ -182,6 +186,10 @@ extension Reconciler {
             let from = widget.passage?.amount(at: animator.time) ?? 0
             animator.start(Passage(effect: effect, animation: animation, start: animator.time, from: from, leaving: view), of: widget)
             animator.show(widget)
+        }
+        for node in child.ownTransitions {
+            guard let widget = node.collectWidgetNodes().first else { continue }
+            if let animation = widget.passage?.animation { change(node, to: .didDisappear, with: animation) }
         }
         return true
     }
@@ -204,14 +212,18 @@ extension Reconciler {
     /// The transition a new widget comes in with.
     func entrance(of node: ViewNode, _ descriptor: WidgetDescriptor) -> Passage? {
         let values = descriptor.properties.values
-        guard let name = values.transitionName, !transaction.disablesAnimations else { return nil }
-        // With an animation of its own it doesn't need `withAnimation`, but what is there from the start stays still.
-        let isAdded = sequence(first: node, next: \.parent).dropFirst().first { $0.widgetHandle != nil }?.hasShownChildren ?? false
-        guard let animation = transaction.animation == nil && !isAdded ? nil : values.transitionTiming?.insertion ?? transaction.animation
-        else { return nil }
+        guard let name = values.transitionName, let animation = entranceAnimation(of: node, values.transitionTiming) else { return nil }
         let effect = TransitionEffect(name: name, isRemoval: false, isRightToLeft: node.isRightToLeft)
         guard effect != TransitionEffect() else { return nil }
         let from = sequence(first: node, next: \.parent).lazy.compactMap(\.entersFrom).first ?? 1
         return Passage(effect: effect, animation: animation, start: animator.time, from: from)
+    }
+
+    /// What a new view comes in with. Nil if it is just there.
+    func entranceAnimation(of node: ViewNode, _ timing: _TransitionTiming?) -> Animation? {
+        guard !transaction.disablesAnimations else { return nil }
+        // With an animation of its own it doesn't need `withAnimation`, but what is there from the start stays still.
+        let isAdded = sequence(first: node, next: \.parent).dropFirst().first { $0.widgetHandle != nil }?.hasShownChildren ?? false
+        return transaction.animation == nil && !isAdded ? nil : timing?.insertion ?? transaction.animation
     }
 }

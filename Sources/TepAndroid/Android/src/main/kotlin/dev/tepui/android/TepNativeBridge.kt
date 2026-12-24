@@ -44,7 +44,8 @@ interface TepEventBridge {
         pointerKind: String,
     ) = onDrag(handle, phase, startX, startY, x, y)
     fun onScrollWheel(handle: Long, deltaX: Double, deltaY: Double, xDp: Double = 0.0, yDp: Double = 0.0) {}
-    fun onMagnification(handle: Long, phase: String, scale: Double) {}
+    /** `rotation` in degrees, clockwise; the start is where the middle of the fingers was. */
+    fun onMagnification(handle: Long, phase: String, scale: Double, rotation: Double, startX: Double, startY: Double) {}
     fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
@@ -110,6 +111,20 @@ class TepJniBridge(
             if (clipboard.primaryClipDescription?.hasMimeType("text/*") != true) return null
             if (onlyCheck) return ""
             return clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+        }
+
+        /** Called by `tepui_jni.c`, for `ImageRenderer`: the size and the pixels of what the session shows. */
+        @JvmStatic
+        fun drawPicture(sessionId: Long, width: Double, height: Double, scale: Double): ByteArray? {
+            val activity = TepPictures.activity?.get() ?: return null
+            val store = TepStore()
+            val bridge = TepJniBridge(sessionId, store)
+            bridge.syncInitialTree()
+            try {
+                return TepPictures.draw(activity, store, bridge, width, height, scale)?.let(TepPictures::bytes)
+            } finally {
+                bridge.destroy()
+            }
         }
 
         @JvmStatic
@@ -540,13 +555,16 @@ class TepJniBridge(
         )
     }
 
-    override fun onMagnification(handle: Long, phase: String, scale: Double) {
+    override fun onMagnification(handle: Long, phase: String, scale: Double, rotation: Double, startX: Double, startY: Double) {
         sendEvent(
             JSONObject()
                 .put("type", "magnification")
                 .put("handle", handle)
                 .put("textValue", phase)
-                .put("scale", scale),
+                .put("scale", scale)
+                .put("rotation", rotation)
+                .put("startX", startX)
+                .put("startY", startY),
         )
     }
 
@@ -569,7 +587,7 @@ class TepJniBridge(
         }
     }
 
-    private fun flushPendingSizeEvents() {
+    internal fun flushPendingSizeEvents() {
         if (isDestroyed || (pendingSizeEvents.isEmpty() && pendingPositionEvents.isEmpty())) {
             pendingSizeEvents.clear()
             pendingPositionEvents.clear()

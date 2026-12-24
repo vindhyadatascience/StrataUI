@@ -4962,40 +4962,84 @@ static inline void tepui_attach_scroll_wheel_controller(GtkWidget *w, tepui_scro
     g_object_set_data(G_OBJECT(w), "tepui-scroll-wheel-ctrl", ctrl);
 }
 
-typedef void (*tepui_zoom_fn)(void *ctx, int phase, double scale);
+/* Two fingers that pinch and turn, together: `rotation` is in degrees, clockwise. */
+typedef void (*tepui_zoom_fn)(void *ctx, int phase, double scale, double rotation, double startX, double startY);
 
 typedef struct {
     tepui_zoom_fn fn;
     void *ctx;
+    GtkGesture *zoom;
+    GtkGesture *rotate;
+    double startX;
+    double startY;
+    gboolean isActive;
+    double scale;
+    double rotation;
 } tepui_zoom_closure;
+
+static inline void tepui_zoom_report(tepui_zoom_closure *c, int phase) {
+    if (!c->fn) return;
+    GtkGesture *zoom = g_object_ref(c->zoom);
+    c->fn(c->ctx, phase, c->scale, c->rotation, c->startX, c->startY);
+    g_object_unref(zoom);
+}
+
+static inline void tepui_zoom_changed(tepui_zoom_closure *c, GtkGesture *g) {
+    if (!c->isActive) {
+        c->isActive = TRUE;
+        c->scale = 1;
+        c->rotation = 0;
+        if (!gtk_gesture_is_active(g) || !gtk_gesture_get_bounding_box_center(g, &c->startX, &c->startY)) c->startX = c->startY = 0;
+    }
+}
 
 static inline void tepui_on_zoom_scale_changed(GtkGestureZoom *g, double scale, gpointer user_data) {
     tepui_zoom_closure *c = (tepui_zoom_closure *)user_data;
-    if (c && c->fn) {
-        g_object_ref(g);
-        c->fn(c->ctx, 0, scale);
-        g_object_unref(g);
-    }
+    tepui_zoom_changed(c, GTK_GESTURE(g));
+    c->scale = scale;
+    tepui_zoom_report(c, 0);
+}
+
+static inline void tepui_on_angle_changed(GtkGestureRotate *g, double angle, double delta, gpointer user_data) {
+    (void)angle;
+    tepui_zoom_closure *c = (tepui_zoom_closure *)user_data;
+    tepui_zoom_changed(c, GTK_GESTURE(g));
+    double degrees = delta * 180 / G_PI;
+    /* From 0 to 360, or below 0: a small turn back is one too, and a whole turn goes on. */
+    while (degrees - c->rotation > 180) degrees -= 360;
+    while (degrees - c->rotation < -180) degrees += 360;
+    c->rotation = degrees;
+    tepui_zoom_report(c, 0);
 }
 
 static inline void tepui_on_zoom_end(GtkGesture *g, GdkEventSequence *seq, gpointer user_data) {
     (void)seq;
+    (void)g;
     tepui_zoom_closure *c = (tepui_zoom_closure *)user_data;
-    if (c && c->fn) {
-        g_object_ref(g);
-        double scale = gtk_gesture_zoom_get_scale_delta(GTK_GESTURE_ZOOM(g));
-        c->fn(c->ctx, 1, scale);
-        g_object_unref(g);
-    }
+    if (!c->isActive) return;
+    c->isActive = FALSE;
+    tepui_zoom_report(c, 1);
+}
+
+/* For tests: two fingers that have turned this far. */
+static inline void tepui_simulate_rotation(GtkWidget *w, double radians) {
+    tepui_zoom_closure *c = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(w), "tepui-zoom-closure");
+    if (c) g_signal_emit_by_name(c->rotate, "angle-changed", radians, radians);
+}
+
+static inline void tepui_simulate_rotation_end(GtkWidget *w) {
+    tepui_zoom_closure *c = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(w), "tepui-zoom-closure");
+    if (c) g_signal_emit_by_name(c->rotate, "end", NULL);
 }
 
 static inline void tepui_detach_zoom_gesture(GtkWidget *w) {
     if (!w) return;
-    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-zoom-ctrl");
-    if (existing) {
-        gtk_widget_remove_controller(w, existing);
-        g_object_set_data(G_OBJECT(w), "tepui-zoom-ctrl", NULL);
-    }
+    tepui_zoom_closure *c = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(w), "tepui-zoom-closure");
+    if (!c) return;
+    c->fn = NULL;
+    gtk_widget_remove_controller(w, GTK_EVENT_CONTROLLER(c->rotate));
+    gtk_widget_remove_controller(w, GTK_EVENT_CONTROLLER(c->zoom));
+    g_object_set_data(G_OBJECT(w), "tepui-zoom-closure", NULL);
 }
 
 static inline void tepui_attach_zoom_gesture(GtkWidget *w, tepui_zoom_fn fn, void *ctx) {
@@ -5004,29 +5048,26 @@ static inline void tepui_attach_zoom_gesture(GtkWidget *w, tepui_zoom_fn fn, voi
         tepui_detach_zoom_gesture(w);
         return;
     }
-    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-zoom-ctrl");
-    if (existing) {
-        tepui_zoom_closure *ec = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(existing), "tepui-zoom-closure");
-        if (ec) {
-            ec->fn = fn;
-            ec->ctx = ctx;
-            return;
-        }
-        tepui_detach_zoom_gesture(w);
-    }
-    GtkGesture *gesture = gtk_gesture_zoom_new();
-    tepui_zoom_closure *c = (tepui_zoom_closure *)malloc(sizeof(tepui_zoom_closure));
-    if (!c) {
-        g_object_unref(gesture);
+    tepui_zoom_closure *c = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(w), "tepui-zoom-closure");
+    if (c) {
+        c->fn = fn;
+        c->ctx = ctx;
         return;
     }
+    c = g_new0(tepui_zoom_closure, 1);
     c->fn = fn;
     c->ctx = ctx;
-    g_object_set_data_full(G_OBJECT(gesture), "tepui-zoom-closure", c, free);
-    g_signal_connect(G_OBJECT(gesture), "scale-changed", G_CALLBACK(tepui_on_zoom_scale_changed), c);
-    g_signal_connect(G_OBJECT(gesture), "end", G_CALLBACK(tepui_on_zoom_end), c);
-    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
-    g_object_set_data(G_OBJECT(w), "tepui-zoom-ctrl", gesture);
+    c->scale = 1;
+    c->zoom = gtk_gesture_zoom_new();
+    c->rotate = gtk_gesture_rotate_new();
+    g_signal_connect(c->zoom, "scale-changed", G_CALLBACK(tepui_on_zoom_scale_changed), c);
+    g_signal_connect(c->rotate, "angle-changed", G_CALLBACK(tepui_on_angle_changed), c);
+    g_signal_connect(c->zoom, "end", G_CALLBACK(tepui_on_zoom_end), c);
+    g_signal_connect(c->rotate, "end", G_CALLBACK(tepui_on_zoom_end), c);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(c->zoom));
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(c->rotate));
+    gtk_gesture_group(c->zoom, c->rotate);
+    g_object_set_data_full(G_OBJECT(w), "tepui-zoom-closure", c, g_free);
 }
 
 typedef gboolean (*tepui_key_fn)(void *ctx, guint keyval, guint state);
@@ -7341,6 +7382,200 @@ static inline guint tepui_frame_observer_add(GtkWidget *w, guint id, tepui_size_
 /// Calls `fn` with the widget's size, now and whenever it changes.
 static inline guint tepui_widget_add_geometry_observer(GtkWidget *w, tepui_size_fn fn, void *ctx) {
     return tepui_frame_observer_add(w, 1, fn, ctx);
+}
+
+// The strip of `.windowTabs`: an AdwTabBar whose view is never shown, as the app shows the content itself. The app has
+// the list. What a person does is told as text, and the strip then gets what the app says.
+
+typedef void (*tepui_tabs_wish_fn)(void *ctx, const char *wish);
+
+typedef struct {
+    GtkWidget *bar;
+    AdwTabView *view;
+    GtkWidget *add;
+    void *ctx;
+    tepui_tabs_wish_fn wish;
+    int applying;
+} tepui_tabs;
+
+static inline tepui_tabs *tepui_tabs_of(GtkWidget *bar) {
+    return bar ? (tepui_tabs *)g_object_get_data(G_OBJECT(bar), "tepui-tabs") : NULL;
+}
+
+static inline const char *tepui_tab_key(AdwTabPage *page) {
+    return (const char *)g_object_get_data(G_OBJECT(page), "tepui-key");
+}
+
+static inline void tepui_tabs_tell(tepui_tabs *t, const char *what, AdwTabPage *page, int index) {
+    if (t->applying || !t->wish) return;
+    // The page and the strip can be gone when the app has answered.
+    char *wish = !page ? g_strdup(what)
+        : index < 0 ? g_strdup_printf("%s %s", what, tepui_tab_key(page))
+        : g_strdup_printf("%s %s %d", what, tepui_tab_key(page), index);
+    t->wish(t->ctx, wish);
+    g_free(wish);
+}
+
+static inline void tepui_tabs_on_selected(AdwTabView *view, GParamSpec *spec, gpointer data) {
+    (void)spec;
+    AdwTabPage *page = adw_tab_view_get_selected_page(view);
+    if (page) tepui_tabs_tell((tepui_tabs *)data, "select", page, -1);
+}
+
+static inline gboolean tepui_tabs_on_close(AdwTabView *view, AdwTabPage *page, gpointer data) {
+    tepui_tabs *t = (tepui_tabs *)data;
+    adw_tab_view_close_page_finish(view, page, t->applying > 0);
+    tepui_tabs_tell(t, "close", page, -1);
+    return GDK_EVENT_STOP;
+}
+
+static inline void tepui_tabs_on_reordered(AdwTabView *view, AdwTabPage *page, int position, gpointer data) {
+    (void)view;
+    tepui_tabs_tell((tepui_tabs *)data, "move", page, position);
+}
+
+static inline void tepui_tabs_on_add(GtkButton *button, gpointer data) {
+    (void)button;
+    tepui_tabs_tell((tepui_tabs *)data, "add", NULL, -1);
+}
+
+static inline void tepui_tabs_free(gpointer data) {
+    tepui_tabs *t = (tepui_tabs *)data;
+    g_signal_handlers_disconnect_by_data(t->view, t);
+    g_object_unref(t->view);
+    g_free(t);
+}
+
+static inline GtkWidget *tepui_tabs_new(void *ctx, tepui_tabs_wish_fn wish) {
+    tepui_tabs *t = g_new0(tepui_tabs, 1);
+    t->ctx = ctx;
+    t->wish = wish;
+    t->view = ADW_TAB_VIEW(g_object_ref_sink(adw_tab_view_new()));
+    AdwTabBar *bar = adw_tab_bar_new();
+    t->bar = GTK_WIDGET(bar);
+    adw_tab_bar_set_view(bar, t->view);
+    // Also one tab says what the window shows.
+    adw_tab_bar_set_autohide(bar, FALSE);
+    t->add = gtk_button_new_from_icon_name("tab-new-symbolic");
+    gtk_widget_add_css_class(t->add, "flat");
+    adw_tab_bar_set_end_action_widget(bar, t->add);
+    gtk_widget_set_hexpand(t->bar, TRUE);
+    g_signal_connect(t->add, "clicked", G_CALLBACK(tepui_tabs_on_add), t);
+    g_signal_connect(t->view, "notify::selected-page", G_CALLBACK(tepui_tabs_on_selected), t);
+    g_signal_connect(t->view, "close-page", G_CALLBACK(tepui_tabs_on_close), t);
+    g_signal_connect(t->view, "page-reordered", G_CALLBACK(tepui_tabs_on_reordered), t);
+    g_object_set_data_full(G_OBJECT(t->bar), "tepui-tabs", t, tepui_tabs_free);
+    return t->bar;
+}
+
+/// The app is gone; nothing is told from now on.
+static inline void tepui_tabs_silence(GtkWidget *bar) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    if (t) t->wish = NULL;
+}
+
+static inline AdwTabPage *tepui_tabs_find(tepui_tabs *t, const char *key) {
+    for (int i = 0; key && i < adw_tab_view_get_n_pages(t->view); i++) {
+        AdwTabPage *page = adw_tab_view_get_nth_page(t->view, i);
+        if (g_strcmp0(tepui_tab_key(page), key) == 0) return page;
+    }
+    return NULL;
+}
+
+/// libadwaita has no tabs that can't be closed, so the button of such a tab is hidden with a style of ours. If its
+/// widgets change some day the button is there, and does nothing.
+static inline void tepui_tabs_mark_fixed(GtkWidget *w) {
+    if (g_object_class_find_property(G_OBJECT_GET_CLASS(w), "page")) {
+        AdwTabPage *page = NULL;
+        g_object_get(w, "page", &page, NULL);
+        if (page) {
+            if (g_object_get_data(G_OBJECT(page), "tepui-fixed")) gtk_widget_add_css_class(w, "tepui-fixed-tab");
+            else gtk_widget_remove_css_class(w, "tepui-fixed-tab");
+            g_object_unref(page);
+        }
+        return;
+    }
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) tepui_tabs_mark_fixed(c);
+}
+
+static inline void tepui_tabs_begin(GtkWidget *bar) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    if (!t) return;
+    t->applying++;
+    for (int i = 0; i < adw_tab_view_get_n_pages(t->view); i++) {
+        g_object_set_data(G_OBJECT(adw_tab_view_get_nth_page(t->view, i)), "tepui-stays", NULL);
+    }
+}
+
+static inline void tepui_tabs_put(GtkWidget *bar, int index, const char *key, const char *title, gboolean closable) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    if (!t) return;
+    AdwTabPage *page = tepui_tabs_find(t, key);
+    if (!page) {
+        page = adw_tab_view_append(t->view, gtk_box_new(GTK_ORIENTATION_VERTICAL, 0));
+        g_object_set_data_full(G_OBJECT(page), "tepui-key", g_strdup(key), g_free);
+    }
+    g_object_set_data(G_OBJECT(page), "tepui-stays", page);
+    g_object_set_data(G_OBJECT(page), "tepui-fixed", closable ? NULL : page);
+    if (g_strcmp0(adw_tab_page_get_title(page), title) != 0) adw_tab_page_set_title(page, title);
+    if (adw_tab_view_get_page_position(t->view, page) != index) adw_tab_view_reorder_page(t->view, page, index);
+}
+
+static inline void tepui_tabs_end(GtkWidget *bar, const char *selected, gboolean can_add) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    if (!t) return;
+    AdwTabPage *page = tepui_tabs_find(t, selected);
+    if (page && page != adw_tab_view_get_selected_page(t->view)) adw_tab_view_set_selected_page(t->view, page);
+    for (int i = adw_tab_view_get_n_pages(t->view) - 1; i >= 0; i--) {
+        AdwTabPage *old = adw_tab_view_get_nth_page(t->view, i);
+        if (!g_object_get_data(G_OBJECT(old), "tepui-stays")) adw_tab_view_close_page(t->view, old);
+    }
+    gtk_widget_set_visible(t->add, can_add);
+    tepui_tabs_mark_fixed(bar);
+    t->applying--;
+}
+
+/* For tests. */
+static inline int tepui_tabs_count(GtkWidget *bar) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    return t ? adw_tab_view_get_n_pages(t->view) : 0;
+}
+
+static inline const char *tepui_tabs_title(GtkWidget *bar, int index, gboolean *is_selected, gboolean *can_add) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    AdwTabPage *page = adw_tab_view_get_nth_page(t->view, index);
+    *is_selected = page == adw_tab_view_get_selected_page(t->view);
+    *can_add = gtk_widget_get_visible(t->add);
+    return adw_tab_page_get_title(page);
+}
+
+static inline int tepui_tabs_count_fixed(GtkWidget *w) {
+    int count = gtk_widget_has_css_class(w, "tepui-fixed-tab");
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) count += tepui_tabs_count_fixed(c);
+    return count;
+}
+
+/// As a person does it: 0 chooses, 1 closes, 2 moves to `to`, 3 asks for a new one.
+static inline void tepui_tabs_simulate(GtkWidget *bar, int what, int index, int to) {
+    tepui_tabs *t = tepui_tabs_of(bar);
+    if (!t) return;
+    AdwTabPage *page = what == 3 ? NULL : adw_tab_view_get_nth_page(t->view, index);
+    switch (what) {
+    case 0: adw_tab_view_set_selected_page(t->view, page); break;
+    case 1: adw_tab_view_close_page(t->view, page); break;
+    case 2: adw_tab_view_reorder_page(t->view, page, to); break;
+    default: g_signal_emit_by_name(t->add, "clicked");
+    }
+}
+
+/// Whether the session leaves the screen on for the app.
+static inline void tepui_app_keep_screen_on(void *app, GtkWidget *window, int keeps_on) {
+    static guint cookie = 0;
+    if (!app || !GTK_IS_APPLICATION(app)) return;
+    if (cookie) gtk_application_uninhibit(GTK_APPLICATION(app), cookie);
+    cookie = keeps_on && window
+        ? gtk_application_inhibit(GTK_APPLICATION(app), GTK_WINDOW(window), GTK_APPLICATION_INHIBIT_IDLE, "Keeps the screen on")
+        : 0;
 }
 
 /// Calls `fn` with the widget's origin in its window, now and whenever it moves.

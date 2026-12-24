@@ -18,7 +18,13 @@ public sealed record TepWinUITextRun(
     bool IsUnderlined = false,
     bool IsStruckThrough = false,
     double? Tracking = null,
-    string? Link = null);
+    string? Link = null,
+    string? FluentIcon = null,
+    string? FluentGlyph = null)
+{
+    /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
+    public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
+}
 
 public sealed record TepWinUIWidgetNode(
     ulong Handle,
@@ -48,6 +54,7 @@ public sealed record TepWinUIWidgetNode(
     bool IsExpanded = true,
     bool MenuIndicatorHidden = false,
     bool ScrollIndicatorsHidden = false,
+    bool ScrollDisabled = false,
     bool SectionHasHeaderView = false,
     bool IsCollapsible = false,
     string? ButtonRole = null,
@@ -184,6 +191,7 @@ public sealed record TepWinUIWidgetNode(
     bool IgnoresSafeArea = false,
     bool IgnoresTopSafeArea = false,
     bool HidesWindowToolbar = false,
+    TepWinUIWindowTabs? WindowTabs = null,
     string? ProgressViewStyle = null,
     double? BlurRadius = null,
     bool GlassEffect = false,
@@ -199,6 +207,17 @@ public sealed record TepWinUIWidgetNode(
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
+
+    /// <summary>The text as it is read out: without the stand-ins of its symbols, unless there is nothing else.</summary>
+    public string? SpokenText
+    {
+        get
+        {
+            if (TextRuns?.Any(run => run.IsSymbol) != true) return Text;
+            var words = string.Concat(TextRuns.Where(run => !run.IsSymbol).Select(run => run.Text)).Trim();
+            return words.Length > 0 ? words : Text;
+        }
+    }
 
     private static readonly IReadOnlyDictionary<string, string> NoData = new Dictionary<string, string>();
 
@@ -373,7 +392,9 @@ public sealed class TepWinUIStore
                 GetBool(run, "isUnderlined") ?? false,
                 GetBool(run, "isStruckThrough") ?? false,
                 GetDouble(run, "tracking"),
-                GetString(run, "link"))).ToList();
+                GetString(run, "link"),
+                GetString(run, "fluentIcon"),
+                GetString(run, "fluentGlyph"))).ToList();
         }
 
         string? canvasCommandsJson = null;
@@ -410,6 +431,7 @@ public sealed class TepWinUIStore
             IsExpanded: GetBool(el, "isExpanded") ?? true,
             MenuIndicatorHidden: GetBool(el, "menuIndicatorHidden") ?? false,
             ScrollIndicatorsHidden: GetBool(el, "scrollIndicatorsHidden") ?? false,
+            ScrollDisabled: GetBool(el, "scrollDisabled") ?? false,
             SectionHasHeaderView: GetBool(el, "sectionHasHeaderView") ?? false,
             IsCollapsible: GetBool(el, "isCollapsible") ?? false,
             ButtonRole: GetString(el, "buttonRole"),
@@ -546,6 +568,7 @@ public sealed class TepWinUIStore
             IgnoresSafeArea: GetBool(el, "ignoresSafeArea") ?? false,
             IgnoresTopSafeArea: GetBool(el, "ignoresTopSafeArea") ?? false,
             HidesWindowToolbar: GetBool(el, "hidesWindowToolbar") ?? false,
+            WindowTabs: TepWinUIWindowTabs.From(el),
             ProgressViewStyle: GetString(el, "progressViewStyle"),
             BlurRadius: GetDouble(el, "blurRadius"),
             GlassEffect: GetBool(el, "glassEffect") ?? false,

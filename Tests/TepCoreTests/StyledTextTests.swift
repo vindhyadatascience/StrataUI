@@ -174,4 +174,15 @@ struct StyledTextTests {
         ])
         #expect(runs.contains { $0.last?.image != nil && $0.last?.foregroundColor == TepCore.Color.red.value })
     }
+
+    @Test("Windows gets a symbol in a text as its glyphs, and an image as the stand-in")
+    func windowsSymbols() throws {
+        let text = Text(TepCore.Image(systemName: "trash")) + Text(" a ") + Text(TepCore.Image("logo"))
+        let descriptor = WidgetDescriptor(kind: .text, properties: try shown(text).properties)
+        let runs = try #require(WinUIWidgetPayload(descriptor: descriptor).textRuns)
+        let trash = SemanticSymbol.lookup("trash")
+        #expect(runs.map(\.fluentIcon) == [trash.fluentIconSpec, nil, nil] && trash.fluentIconSpec != nil)
+        #expect(runs.map(\.fluentGlyph) == [trash.fluentGlyph, nil, nil])
+        #expect(runs.map(\.text) == ["•", " a ", "•"])
+    }
 }

@@ -1119,7 +1119,11 @@ public final class UIApplication {
     /// Optional platform URL opener hook (overrides `TepPlatformURLOpener.handler` when set).
     public var urlOpener: (@MainActor (URL) -> Bool)?
     public var delegate: (any UIApplicationDelegate)?
-    public var isIdleTimerDisabled: Bool = false
+    /// Keeps the screen on while the app shows.
+    public var isIdleTimerDisabled: Bool {
+        get { TepPlatformScreen.isIdleTimerDisabled }
+        set { TepPlatformScreen.isIdleTimerDisabled = newValue }
+    }
     public var applicationIconBadgeNumber: Int = 0
 
     private init() {}

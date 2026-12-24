@@ -24,8 +24,8 @@ public final class ViewNode {
     var focusHandler: (@MainActor (Bool) -> Void)?
     /// For a button with a style of the app.
     var isPressed = false
-    /// For a drag gesture host: the drag that is going on.
-    var drag: DragProgress?
+    /// For a view with a gesture: the touches on it.
+    var gestures: _GestureSession?
 
     /// Inherited environment at the time this node was last reconciled.
     var environment: EnvironmentValues = EnvironmentValues()
@@ -58,6 +58,10 @@ public final class ViewNode {
     var passage: Passage?
     /// For a view that came back while it was leaving: how far out it was.
     var entersFrom: Double?
+    /// For a view with a transition of the app's own.
+    var transitionPhase: TransitionPhase?
+    /// For a `TimelineView`.
+    var timeline: _TimelineDates?
     /// Whether this widget's children were attached before.
     var hasShownChildren = false
 

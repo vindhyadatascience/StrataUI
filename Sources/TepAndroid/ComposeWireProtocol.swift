@@ -337,6 +337,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         }
     }
 
+    static func feedbackName(_ event: TepHapticEvent) -> String {
+        switch event {
+        case .impact(let style, let intensity):
+            return (style == .heavy || style == .rigid) && intensity >= 0.5 ? "heavy" : "light"
+        case .notification(let kind): return kind == .success ? "confirm" : "reject"
+        case .selection, .alignment, .levelChange, .generic: return "tick"
+        }
+    }
+
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
         self.kind = descriptor.kind.rawValue
@@ -698,8 +707,19 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.text = sceneID
             self.payload = payload
-        case .setFullscreen(let enabled):
-            self.op = "setFullscreen"
+        case .haptic(let kind):
+            self.op = "haptic"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = kind
+        case .finish:
+            self.op = "finish"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+        case .setFullscreen(let enabled), .keepScreenOn(let enabled):
+            self.op = if case .keepScreenOn = mutation { "keepScreenOn" } else { "setFullscreen" }
             self.handle = nil
             self.widget = nil
             self.children = nil
@@ -762,6 +782,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let x: Double?
     public let y: Double?
     public let scale: Double?
+    public let rotation: Double?
     public let button: String?
     public let pointerKind: String?
     public let deltaX: Double?
@@ -782,6 +803,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         x: Double? = nil,
         y: Double? = nil,
         scale: Double? = nil,
+        rotation: Double? = nil,
         button: String? = nil,
         pointerKind: String? = nil,
         deltaX: Double? = nil,
@@ -800,6 +822,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         self.x = x
         self.y = y
         self.scale = scale
+        self.rotation = rotation
         self.button = button
         self.pointerKind = pointerKind
         self.deltaX = deltaX
@@ -816,7 +839,7 @@ public extension ComposeBackend {
         let batch = WireMutationBatch(
             abiVersion: TepAndroidABI.version,
             mutations: drainMutationBatch().map(WireMutationOp.init),
-            animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
+            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name
         )
         return try WireJSON.encode(batch)
     }
@@ -922,7 +945,10 @@ public extension ComposeBackend {
                 event: GestureEvent(
                     kind: .magnification,
                     phase: phase,
-                    scale: event.scale ?? event.doubleValue ?? 1.0
+                    startX: event.startX ?? 0,
+                    startY: event.startY ?? 0,
+                    scale: event.scale ?? event.doubleValue ?? 1.0,
+                    rotation: event.rotation ?? 0
                 )
             )
         case .accessibilityAction:

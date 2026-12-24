@@ -33,8 +33,8 @@ public struct Transaction: Equatable, Hashable, @unchecked Sendable {
 }
 
 @MainActor
-public final class AnimationContext {
-    public static let shared = AnimationContext()
+public final class TepAnimationContext {
+    public static let shared = TepAnimationContext()
     /// That of the `withAnimation` or `withTransaction` that is running now.
     private(set) var currentTransaction: Transaction?
     public var currentAnimation: Animation? { currentTransaction?.animation }
@@ -80,16 +80,16 @@ public final class AnimationContext {
 
 @MainActor
 public func withTransaction<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
-    try AnimationContext.shared.perform(transaction, body)
+    try TepAnimationContext.shared.perform(transaction, body)
 }
 
 @MainActor
 public func withTransaction<Value, Result>(
     _ keyPath: WritableKeyPath<Transaction, Value>, _ value: Value, _ body: () throws -> Result
 ) rethrows -> Result {
-    var transaction = AnimationContext.shared.currentTransaction ?? Transaction()
+    var transaction = TepAnimationContext.shared.currentTransaction ?? Transaction()
     transaction[keyPath: keyPath] = value
-    return try AnimationContext.shared.perform(transaction, body)
+    return try TepAnimationContext.shared.perform(transaction, body)
 }
 
 public struct AnimationCompletionCriteria: Equatable, Hashable, Sendable {
@@ -109,8 +109,8 @@ public func withAnimation<Result>(
 ) rethrows -> Result {
     // As in SwiftUI it can be called from anywhere, but only the main thread animates.
     guard TepUIThread.isMainActorContext else { return try body() }
-    let previous = MainActor.assumeIsolated { AnimationContext.shared.begin(Transaction(animation: animation)) }
-    defer { MainActor.assumeIsolated { AnimationContext.shared.end(restoring: previous) } }
+    let previous = MainActor.assumeIsolated { TepAnimationContext.shared.begin(Transaction(animation: animation)) }
+    defer { MainActor.assumeIsolated { TepAnimationContext.shared.end(restoring: previous) } }
     return try body()
 }
 

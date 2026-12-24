@@ -916,6 +916,53 @@ public func tepui_demo_create_winui_vector_session() -> UInt64 {
     } ?? 0
 }
 
+/// The mouse's other parts: a drag with the right button beside a context menu, the wheel, and
+/// scroll views that stay still.
+public struct TepPointerDemoView: View {
+    @State private var drag = "none"
+    @State private var wheel = 0.0
+    @State private var isLocked = true
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Drag: \(drag)")
+            Text("Wheel: \(Int(wheel))")
+            Text("Drag here")
+                .frame(width: 240, height: 80)
+                .background(.blue)
+                .onSecondaryDrag(
+                    minimumDistance: 10,
+                    onChanged: { _ in drag = "moving" },
+                    onEnded: { drag = "\($0.button.rawValue) \(Int($0.translation.width.rounded())),\(Int($0.translation.height.rounded()))" }
+                )
+                .contextMenu { Button("Menu item") {} }
+            Text("Turn here")
+                .frame(width: 240, height: 60)
+                .background(.green)
+                .onScrollWheel { wheel += Double($0.height) }
+            Button(isLocked ? "Unlock" : "Lock") { isLocked.toggle() }
+            ScrollView {
+                VStack {
+                    ForEach(0..<40, id: \.self) { Text("Line \($0)") }
+                }
+                .frame(width: 240)
+            }
+            .scrollDisabled(isLocked)
+            .frame(width: 240, height: 120)
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pointer_session")
+public func tepui_demo_create_winui_pointer_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepPointerDemoView() }
+    } ?? 0
+}
+
 /// A desktop sidebar: a plain list of places, and buttons kept below it.
 public struct TepSidebarFooterDemoView: View {
     @State private var selection: String? = "Inbox"
@@ -1430,6 +1477,7 @@ struct TepCommandsDemoApp: App {
             }
             CommandGroup(replacing: .help) {
                 Button("Tep Help") { lastCommand = "Help" }
+                    .keyboardShortcut("?")
             }
             CommandGroup(after: .newItem) {
                 Button("New Item") { lastCommand = "New Item" }
@@ -2457,6 +2505,11 @@ public struct TepStyledTextDemoView: View {
             Text("Read [the guide](https://example.com/guide) **first**.")
             Text("Opened \(opened)")
             isPlain ? Text("Same words") : Text("Same ") + Text("words").bold()
+            (Text(Image(systemName: "star.fill")).foregroundColor(.orange) + Text(" Marked, then ")
+                + Text(Image(systemName: "trash")).bold() + Text(" deleted"))
+            isPlain ? Text("No symbol") : Text(Image(systemName: "star")) + Text(" One symbol")
+            (Text(Image(systemName: "folder")) + Text(" Large")).font(.largeTitle)
+            Button { } label: { Text(Image(systemName: "plus")) + Text(" Add item") }
             Button("Switch") { isPlain.toggle() }
         }
         .padding(16)
@@ -2471,6 +2524,52 @@ public struct TepStyledTextDemoView: View {
 public func tepui_demo_create_winui_styledtext_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepStyledTextDemoView() }
+    } ?? 0
+}
+
+/// An alert with a field, a warning sign and a box to tick (`present.alert.options`), and a window
+/// that asks before it closes (`present.close-question`).
+public struct TepDialogOptionsDemoView: View {
+    @State private var isRenaming = false
+    @State private var isPlain = false
+    @State private var name = "Old"
+    @State private var isSuppressed = false
+    @State private var asks = true
+    @State private var answer = "none"
+
+    public init() {}
+
+    public var body: some View {
+        VStack(spacing: 12) {
+            Text("Name \(name), suppressed \(isSuppressed ? "yes" : "no"), answer \(answer)")
+            Button("Rename") { isRenaming = true }
+            Button("Plain Alert") { isPlain = true }
+            Toggle("Ask first", isOn: $asks)
+        }
+        .padding(16)
+        .alert("Rename the item?", isPresented: $isRenaming) {
+            TextField("Name", text: $name)
+            Button("Rename It") { answer = "renamed" }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Others see the new name.")
+        }
+        .dialogSeverity(.critical)
+        .dialogSuppressionToggle("Never ask again", isSuppressed: $isSuppressed)
+        .background {
+            Text("").alert("No symbol", isPresented: $isPlain) { Button("Fine") {} }
+        }
+        .dismissalConfirmationDialog("Close without saving?", shouldPresent: asks) {
+            Button("Close Anyway", role: .destructive) {}
+            Button("Stay", role: .cancel) { answer = "stayed" }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_dialogs_session")
+public func tepui_demo_create_winui_dialogs_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepDialogOptionsDemoView() }
     } ?? 0
 }
 
@@ -2910,6 +3009,93 @@ public struct TepAspectRatioDemoView: View {
         }
         .padding()
     }
+}
+
+/// drawing.canvas-paint: gradients on outlines, around a point and in an ellipse, and holes.
+public struct TepPaintDemoView: View {
+    public init() {}
+
+    private let quarters = AngularGradient(stops: [
+        .init(color: .red, location: 0), .init(color: .red, location: 0.25), .init(color: .blue, location: 0.25), .init(color: .blue, location: 0.5),
+        .init(color: .green, location: 0.5), .init(color: .green, location: 0.75), .init(color: .yellow, location: 0.75), .init(color: .yellow, location: 1),
+    ], center: .center, startAngle: .degrees(0), endAngle: .degrees(360))
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Circle().inset(by: 10).stroke(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing), lineWidth: 12)
+                    .frame(width: 100, height: 100).accessibilityIdentifier("linear outline")
+                Rectangle().inset(by: 10).stroke(quarters, lineWidth: 12)
+                    .frame(width: 100, height: 100).accessibilityIdentifier("angular outline")
+                Circle().fill(quarters)
+                    .frame(width: 100, height: 100).accessibilityIdentifier("angular fill")
+            }
+            HStack(spacing: 12) {
+                Rectangle().fill(EllipticalGradient(colors: [.red, .blue]))
+                    .frame(width: 160, height: 60).accessibilityIdentifier("ellipse")
+                Path { path in
+                    path.addRect(CGRect(x: 0, y: 0, width: 80, height: 60))
+                    path.addRect(CGRect(x: 20, y: 20, width: 40, height: 20))
+                }
+                .fill(Color.red, style: FillStyle(eoFill: true))
+                .frame(width: 80, height: 60).accessibilityIdentifier("hole")
+            }
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_paint_session")
+public func tepui_demo_create_winui_paint_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepPaintDemoView()
+        }
+    } ?? 0
+}
+
+/// scenes.window-tabs: documents as tabs in the window's title bar.
+public struct TepWindowTabsDemoView: View {
+    @State private var notes = ["Alpha", "Beta", "Gamma"]
+    @State private var selected = "Alpha"
+    @State private var hasTabs = true
+    public init() {}
+
+    public var body: some View {
+        let page = VStack(alignment: .leading, spacing: 12) {
+            Text("Shows \(selected)")
+            Text("Order \(notes.joined(separator: " "))")
+            Button("Tabs") { hasTabs.toggle() }
+        }
+        .padding()
+        if hasTabs {
+            page.windowTabs(
+                // A pinned tab, and one that the app won't choose.
+                (notes + ["Locked"]).map { WindowTab(id: $0, title: $0, isClosable: $0 != "Alpha") },
+                selection: Binding(get: { selected }, set: { if $0 != "Locked" { selected = $0 } }),
+                add: { notes.append("Note \(notes.count + 1)"); selected = notes.last! },
+                close: { note in
+                    notes.removeAll { $0 == note }
+                    if selected == note { selected = notes.last! }
+                },
+                move: { note, index in
+                    notes.removeAll { $0 == note }
+                    notes.insert(note, at: min(index, notes.count))
+                }
+            )
+        } else {
+            page
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_windowtabs_session")
+public func tepui_demo_create_winui_windowtabs_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepWindowTabsDemoView()
+        }
+    } ?? 0
 }
 
 @_cdecl("tepui_demo_create_winui_aspectratio_session")
