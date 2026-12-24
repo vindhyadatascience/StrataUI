@@ -3036,7 +3036,7 @@ public struct TepPaddedFramesDemoView: View {
             HStack(alignment: .top, spacing: 10) {
                 HStack(spacing: 0) { Color.red.accessibilityIdentifier("in row") }
                     .padding(10).frame(width: 100, height: 60).background(Color.gray)
-                VStack(alignment: .leading, spacing: 0) { Text("Wide enough") }
+                VStack(spacing: 0) { Text("Wide enough") }
                     .padding(20).frame(minWidth: 200, minHeight: 80).background(Color.gray)
                 Button("Add \(count)") { count += 1 }.padding(10).frame(width: 120, height: 60)
                 Text("End 2")
