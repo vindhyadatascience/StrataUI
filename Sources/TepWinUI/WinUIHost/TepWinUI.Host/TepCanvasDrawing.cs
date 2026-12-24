@@ -97,6 +97,14 @@ public sealed partial class TepWinUIRenderer
                     AddPath(layer, value, fill: gradient);
                     break;
                 }
+                case "paint":
+                {
+                    var stops = Stops(value.GetProperty("paint"), NextColor).ToList();
+                    var stroke = value.TryGetProperty("stroke", out var outline) && outline.ValueKind == JsonValueKind.Object ? outline : (JsonElement?)null;
+                    var evenOdd = value.TryGetProperty("eoFill", out var eo) && eo.ValueKind == JsonValueKind.True;
+                    AddPaintedPath(layer, value, stops, stroke, evenOdd);
+                    break;
+                }
                 case "drawText":
                 {
                     var text = new TextBlock
@@ -174,10 +182,93 @@ public sealed partial class TepWinUIRenderer
         element.SizeChanged += (_, e) => Place(layer, element, kept, e.NewSize);
     }
 
+    /// <summary>A path filled or outlined with the gradient in the command's "paint".</summary>
+    private static void AddPaintedPath(Canvas layer, JsonElement command, List<GradientStop> stops, JsonElement? stroke, bool evenOdd)
+    {
+        if (stops.Count == 0 || TepCanvasGeometry.From(command.GetProperty("path")) is not { } geometry) return;
+        if (evenOdd) geometry.FillRule = FillRule.EvenOdd;
+        var paint = command.GetProperty("paint");
+        var start = TepCanvasGeometry.PointIn(paint, "start");
+        Brush brush;
+        switch (paint.GetProperty("kind").GetString())
+        {
+            case "linear":
+                var linear = new LinearGradientBrush
+                {
+                    MappingMode = BrushMappingMode.Absolute, StartPoint = start, EndPoint = TepCanvasGeometry.PointIn(paint, "end"),
+                };
+                stops.ForEach(linear.GradientStops.Add);
+                brush = linear;
+                break;
+            case "radial":
+                var radius = Math.Max(Number(paint, "radius"), 0.001);
+                var radial = new RadialGradientBrush
+                {
+                    MappingMode = BrushMappingMode.Absolute, Center = start, GradientOrigin = start,
+                    RadiusX = radius, RadiusY = Math.Max(radius * Number(paint, "yScale", 1), 0.001),
+                };
+                stops.ForEach(radial.GradientStops.Add);
+                brush = radial;
+                break;
+            case "angular":
+                // An image brush covers the box of what it paints: for an outline, with the half of it that is outside.
+                var box = geometry.Bounds;
+                var outside = stroke is { } line ? Number(line, "lineWidth", 1) / 2 : 0;
+                box = new Rect(box.X - outside, box.Y - outside, box.Width + 2 * outside, box.Height + 2 * outside);
+                brush = AngularBrush(stops, start, Number(paint, "angle"), box);
+                break;
+            default:
+                brush = new SolidColorBrush(stops[0].Color);
+                break;
+        }
+        if (stroke is { } ends) AddPath(layer, geometry, null, brush, ends);
+        else AddPath(layer, geometry, brush);
+    }
+
+    /// <summary>WinUI has no brush whose colors go around a point, so they are drawn as a picture of <paramref name="box"/>.</summary>
+    private static ImageBrush AngularBrush(List<GradientStop> stops, Point center, double angle, Rect box)
+    {
+        // Two pixels for a point are sharp on most displays; what is large is stretched.
+        int Pixels(double length) => (int)Math.Clamp(Math.Ceiling(length * 2), 1, 1024);
+        var (width, height) = (Pixels(box.Width), Pixels(box.Height));
+        var around = new byte[2048][];
+        for (var i = 0; i < around.Length; i++) around[i] = Premultiplied(stops, (i + 0.5) / around.Length);
+        var pixels = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+        {
+            var down = box.Y + (y + 0.5) * box.Height / height - center.Y;
+            for (var x = 0; x < width; x++)
+            {
+                var turn = (Math.Atan2(down, box.X + (x + 0.5) * box.Width / width - center.X) - angle) / (2 * Math.PI);
+                around[Math.Min((int)((turn - Math.Floor(turn)) * around.Length), around.Length - 1)].CopyTo(pixels, (y * width + x) * 4);
+            }
+        }
+        var bitmap = new WriteableBitmap(width, height);
+        System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.CopyTo(pixels, bitmap.PixelBuffer);
+        return new ImageBrush { ImageSource = bitmap, Stretch = Stretch.Fill };
+    }
+
+    /// <summary>The color at a part of the way through the stops, as WinUI takes it in pictures: premultiplied BGRA.</summary>
+    private static byte[] Premultiplied(List<GradientStop> stops, double at)
+    {
+        var next = stops.FindIndex(s => s.Offset >= at);
+        var (from, to) = (stops[next < 0 ? ^1 : Math.Max(next - 1, 0)], stops[next < 0 ? ^1 : next]);
+        var part = to.Offset > from.Offset ? (at - from.Offset) / (to.Offset - from.Offset) : 1;
+        double Mix(byte a, byte b) => a + (b - a) * part;
+        var alpha = Mix(from.Color.A, to.Color.A);
+        byte Channel(byte a, byte b) => (byte)Math.Round(Mix(a, b) * alpha / 255);
+        return new[] { Channel(from.Color.B, to.Color.B), Channel(from.Color.G, to.Color.G), Channel(from.Color.R, to.Color.R), (byte)Math.Round(alpha) };
+    }
+
     private static void AddPath(Canvas layer, JsonElement command, Brush? fill = null, Brush? stroke = null)
     {
-        if (!command.TryGetProperty("path", out var elements) || elements.ValueKind != JsonValueKind.Array ||
-            TepCanvasGeometry.From(elements) is not { } geometry) return;
+        if (command.TryGetProperty("path", out var elements) && elements.ValueKind == JsonValueKind.Array &&
+            TepCanvasGeometry.From(elements) is { } geometry) AddPath(layer, geometry, fill, stroke, command);
+    }
+
+    /// <summary><paramref name="command"/> has the width, dashes and ends of the outline.</summary>
+    private static void AddPath(Canvas layer, PathGeometry geometry, Brush? fill, Brush? stroke = null, JsonElement command = default)
+    {
         var shape = new Microsoft.UI.Xaml.Shapes.Path { Data = geometry, Fill = fill, Stroke = stroke };
         if (stroke is not null)
         {
