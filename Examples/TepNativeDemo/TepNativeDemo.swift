@@ -1539,7 +1539,7 @@ public struct TepStylesDemoView: View {
                         .frame(width: 80, height: 60)
                 }
                 HStack(spacing: 12) {
-                    Text("A bit too wide").frame(width: 70)
+                    Text("A bit too wide").shadow(radius: 1).frame(width: 70)
                     Text("Wide even at half its size").frame(width: 70)
                     Text("Fits").frame(width: 70)
                 }
