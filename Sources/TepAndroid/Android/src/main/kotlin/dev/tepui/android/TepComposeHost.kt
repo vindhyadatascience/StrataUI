@@ -5376,7 +5376,10 @@ private fun TepCanvasNode(
             if (painting != null) {
                 val brush = canvasBrush(painting.optJSONObject("paint") ?: continue, scale, colorScheme)
                 val path = buildComposeCanvasPath(painting.optJSONArray("path") ?: continue, scale)
-                if (painting.optBoolean("eoFill")) path.fillType = PathFillType.EvenOdd
+                if (painting.optBoolean("eoFill")) {
+                    path.fillType = PathFillType.EvenOdd
+                    if (Build.VERSION.SDK_INT < 31) path.addNothing()
+                }
                 val stroke = painting.optJSONObject("stroke")
                 drawPath(path = path, brush = brush, style = if (stroke != null) canvasStroke(stroke, scale) else Fill)
                 continue
@@ -5400,6 +5403,14 @@ private fun TepCanvasNode(
             saveDepth -= 1
         }
     }
+}
+
+/** Android 9 fills a rectangle that is in another whatever the fill type, unless there is more in the path: a line without an area. */
+private fun Path.addNothing() {
+    val corner = getBounds().topLeft
+    moveTo(corner.x, corner.y)
+    lineTo(corner.x + 1f, corner.y)
+    close()
 }
 
 private fun canvasStroke(stroke: JSONObject, scale: Float): Stroke {

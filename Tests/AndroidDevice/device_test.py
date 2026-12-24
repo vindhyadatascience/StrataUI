@@ -739,6 +739,7 @@ def screens():
     picture.shows("an elliptical gradient is as wide as its view", "elliptical", (0.5, 0.5, "red"), (0.97, 0.5, "blue"), (0.5, 0.95, "blue"))
     picture.shows("half a sweep leaves its last and first colors", "halfSweep", (0.9, 0.55, "red"), (0.1, 0.45, "blue"), (0.45, 0.1, "blue"), (0.6, 0.1, "red"))
     picture.shows("an inset shape is smaller", "inset", (0.5, 0.5, "red"), (0.08, 0.5, "white"))
+    picture.shows("an even-odd fill leaves a round hole", "roundHole", (0.1, 0.5, "red"), (0.5, 0.5, "white"))
     picture.shows("an even-odd fill leaves holes", "hole", (0.1, 0.5, "red"), (0.5, 0.5, "white"))
     picture.shows("a shape may be outside of its frame", "beside", (1.15, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("a mesh gradient has its corners' colors", "mesh", (0.03, 0.5, "red"), (0.97, 0.5, "blue"))

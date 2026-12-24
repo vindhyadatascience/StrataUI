@@ -875,6 +875,8 @@ private struct DrawingScreen: View {
                 Rectangle().inset(by: 10).fill(red).swatch("inset")
                 Path { $0.addRect(CGRect(x: 0, y: 0, width: 60, height: 40)); $0.addRect(CGRect(x: 20, y: 10, width: 20, height: 20)) }
                     .fill(red, style: FillStyle(eoFill: true)).swatch("hole")
+                Path { $0.addRect(CGRect(x: 0, y: 0, width: 60, height: 40)); $0.addEllipse(in: CGRect(x: 20, y: 10, width: 20, height: 20)) }
+                    .fill(red, style: FillStyle(eoFill: true)).swatch("roundHole")
                 Rectangle().size(width: 20, height: 40).offset(x: 60).fill(blue).swatch("beside")
             }
             HStack {
