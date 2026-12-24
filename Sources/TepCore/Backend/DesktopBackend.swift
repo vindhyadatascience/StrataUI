@@ -123,6 +123,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var rangeLower: Double?
         public var rangeUpper: Double?
         public var stepValue: Double?
+        public var sliderDetails: SliderDetails?
         public var urlString: String?
         public var isExpanded: Bool?
         /// A Section whose first child is its header view (`Section { } header: { }`).

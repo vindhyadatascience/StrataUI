@@ -903,6 +903,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     list > row.tepui-list-row.tepui-no-separator { border-bottom-color: transparent; }
     list.tepui-list > row.tepui-list-row.tepui-lazy-rows { padding: 0; min-height: 0; border: none; }
     .tepui-group-box { padding: 12px; }
+    scale.tepui-no-thumb slider { opacity: 0; }
     .tepui-fixed-tab button { opacity: 0; }
     .tepui-focusable:focus:focus-visible { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: 1px; border-radius: 6px; }
     .tepui-no-focus-effect:focus-visible, .tepui-no-focus-effect *:focus-visible,
@@ -1063,6 +1064,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
     private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var sliderTicks: [WidgetHandle: [SliderDetails.Tick]] = [:]
     private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
     private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
@@ -1428,6 +1430,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let id = clickSignalIDs.removeValue(forKey: handle) {
                 tepui_disconnect_handler(ptr, id)
             }
+            if sliderTicks.removeValue(forKey: handle) != nil { tepui_slider_disconnect_held(ptr) }
             if let id = boolSignalIDs.removeValue(forKey: handle) {
                 tepui_disconnect_handler(toggleSw ?? ptr, id)
             }
@@ -2283,8 +2286,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard isLiveDisplayActive,
               let ptr = nativePointers[handle],
               let kind = liveWidgets[handle]?.kind,
-              kind == .toggle || kind == .disclosureGroup || kind == .button,
+              kind == .toggle || kind == .disclosureGroup || kind == .button || kind == .slider,
               let ctx = callbackContexts[handle] else {
+            return
+        }
+        if kind == .slider {
+            if handler != nil, boolSignalIDs[handle] == nil {
+                boolSignalIDs[handle] = 0
+                tepui_slider_connect_held(ptr, { raw, held in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated { box.backend?.handleNativeBoolChange(box.handle, isOn: held != 0) }
+                }, Unmanaged.passUnretained(ctx).toOpaque())
+            }
             return
         }
         if kind == .button {
@@ -7017,6 +7031,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_video_set_url(ptr, nil)
             }
         case .slider:
+            let lower = props.rangeLower ?? 0, upper = max(props.rangeUpper ?? 1, lower + 1e-9)
+            let details = props.sliderDetails ?? SliderDetails()
+            tepui_slider_configure(
+                ptr, lower, upper, props.stepValue ?? 0, details.enabledLower ?? lower, details.enabledUpper ?? upper,
+                details.neutralValue == nil ? 0 : 1, details.neutralValue ?? 0,
+                props.tintColor.map { GTK4StyleRenderer.cssColor($0, role: .background) } ?? "@accent_bg_color", details.hidesThumb ? 1 : 0
+            )
+            let oldTicks = sliderTicks.updateValue(details.ticks, forKey: handle)
+            if oldTicks ?? [] != details.ticks {
+                tepui_slider_clear_ticks(ptr)
+                for tick in details.ticks { tepui_slider_add_tick(ptr, tick.value, tick.label) }
+            }
             if let val = props.doubleValue {
                 tepui_range_set_value(ptr, val)
             }

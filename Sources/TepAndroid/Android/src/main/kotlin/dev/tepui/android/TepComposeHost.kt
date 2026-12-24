@@ -1243,14 +1243,13 @@ internal fun TepRenderNode(
                 rangeUpper = node.rangeUpper,
                 stepValue = if (node.hasStepValue) node.stepValue else null,
             )
-            Slider(
-                value = node.doubleValue.toFloat(),
-                onValueChange = { bridge.onDoubleChanged(handle, it.toDouble()) },
-                valueRange = node.rangeLower.toFloat()..node.rangeUpper.toFloat(),
+            TepSlider(
+                node = node,
                 steps = sliderSteps,
-                enabled = !node.isDisabled,
                 colors = sliderColors,
                 modifier = baseModifier.fillMaxWidth(),
+                onHeld = { bridge.onBoolChanged(handle, it) },
+                onChange = { bridge.onDoubleChanged(handle, it) },
             )
         }
 

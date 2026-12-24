@@ -104,11 +104,6 @@ extension View {
     /// Only widgets have content that the system invalidates.
     public func invalidatableContent(_ invalidatable: Bool = true) -> some View { self }
 
-    public func sliderThumbVisibility(_ visibility: Visibility) -> some View {
-        if visibility == .hidden { _hasNoEffectYet() }
-        return self
-    }
-
     public func pointerVisibility(_ visibility: Visibility) -> some View {
         if visibility == .hidden { _hasNoEffectYet() }
         return self

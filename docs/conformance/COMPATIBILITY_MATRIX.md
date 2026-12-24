@@ -15,7 +15,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 120 | 5 | 40 |
-| Linux | 97 | 43 | 25 |
+| Linux | 98 | 42 | 25 |
 | Windows | 92 | 32 | 41 |
 | Android | 144 | 13 | 8 |
 
@@ -249,7 +249,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Picker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DatePicker` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ColorPicker` | ✅ works | ✅ works | untested | ✅ works |
-| `Slider` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `Slider` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `Stepper` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ProgressView` | untested | ✅ works | ✅ works | 🟡 shown |
 | `Gauge` | ✅ works | ✅ works | untested | 🟡 shown |

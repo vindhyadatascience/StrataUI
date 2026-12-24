@@ -119,3 +119,24 @@ struct ChartTouchScreen: View {
         Chart(0..<11, id: \.self) { LineMark(x: .value("x", $0), y: .value("y", $0)) }.chartXAxis(.hidden).chartYAxis(.hidden)
     }
 }
+
+struct SlidersScreen: View {
+    @State private var stepped = 0.0
+    @State private var level = 8.0
+    @State private var events = ""
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(verbatim: "steps \(stepped) \(events)")
+            Slider(value: $stepped, in: 0...1, step: 0.25) { events += $0 ? "begin " : "end " }.accessibilityLabel("steps")
+            Slider(value: $level, in: 0...10, neutralValue: 5, enabledBounds: 2...9) { Text("Level") }
+                minimumValueLabel: { Text("lo") } maximumValueLabel: { Text("hi") } ticks: { SliderTick("Five", 5) }
+            Slider(value: $level, in: 0...10, neutralValue: 5, enabledBounds: 2...9) { Text("Bare") }
+                .sliderThumbVisibility(.hidden).tint(Color(red: 1, green: 0, blue: 0)).background(Color.white).named("neutral")
+            Text(verbatim: "level \(Int(level.rounded()))")
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.white)
+    }
+}

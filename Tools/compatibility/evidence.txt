@@ -530,7 +530,7 @@ gtk works test: Live GTK4 ColorPicker GtkColorDialogButton
 android works test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
 [Slider]
 shared works Interactive Slider, Stepper, SecureField
-gtk shown controls.slider
+gtk works test: A slider moves in steps, tells when it is held
 winui shown controls: controls.slider: expected native Slider
 android works device: a slider follows the finger
 [Stepper]

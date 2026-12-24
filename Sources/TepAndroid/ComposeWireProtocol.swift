@@ -115,6 +115,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let rangeLower: Double?
     public let rangeUpper: Double?
     public let stepValue: Double?
+    public let sliderDetails: SliderDetails?
     public let urlString: String?
     public let isExpanded: Bool?
     public let buttonRole: String?
@@ -372,6 +373,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.rangeLower = p.rangeLower
         self.rangeUpper = p.rangeUpper
         self.stepValue = p.stepValue
+        self.sliderDetails = p.sliderDetails
         self.urlString = p.urlString
         self.isExpanded = p.isExpanded
         self.buttonRole = p.buttonRole

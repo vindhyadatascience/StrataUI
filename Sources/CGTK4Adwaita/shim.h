@@ -2085,6 +2085,137 @@ static inline gulong tepui_connect_dropdown_selected(GtkWidget *dd, tepui_int_fn
     );
 }
 
+/// What of a slider can be chosen, and where its filled part starts.
+typedef struct {
+    double step;
+    double low, high;
+    gboolean has_neutral;
+    double neutral;
+    GtkCssProvider *fill;
+    char color[64];
+    char css[512];
+} tepui_slider_details;
+
+static inline void tepui_free_slider_details(gpointer data) {
+    tepui_slider_details *d = (tepui_slider_details *)data;
+    if (d->fill) g_object_unref(d->fill);
+    g_free(d);
+}
+
+static inline double tepui_slider_allowed(GtkRange *range, tepui_slider_details *d, double value) {
+    double start = gtk_adjustment_get_lower(gtk_range_get_adjustment(range));
+    double low = d->low, high = d->high;
+    if (d->step > 0) {
+        double first = ceil((low - start) / d->step - 1e-9), last = floor((high - start) / d->step + 1e-9);
+        if (last < first) return low;
+        return start + CLAMP(round((value - start) / d->step), first, last) * d->step;
+    }
+    return CLAMP(value, low, high);
+}
+
+/// GTK rounds to digits here and not to steps.
+static inline gboolean tepui_on_slider_change(GtkRange *range, GtkScrollType scroll, double value, gpointer data) {
+    (void)scroll; (void)data;
+    tepui_slider_details *d = (tepui_slider_details *)g_object_get_data(G_OBJECT(range), "tepui-slider");
+    if (!d) return FALSE;
+    gtk_range_set_value(range, tepui_slider_allowed(range, d, value));
+    return TRUE;
+}
+
+static inline void tepui_slider_draw_fill(GtkRange *range, gpointer data) {
+    (void)data;
+    tepui_slider_details *d = (tepui_slider_details *)g_object_get_data(G_OBJECT(range), "tepui-slider");
+    if (!d || !d->fill) return;
+    char css[512] = "";
+    GtkAdjustment *all = gtk_range_get_adjustment(range);
+    double low = gtk_adjustment_get_lower(all), length = gtk_adjustment_get_upper(all) - low;
+    if (d->has_neutral && length > 0) {
+        double a = (d->neutral - low) / length * 100, b = (gtk_range_get_value(range) - low) / length * 100;
+        char from[G_ASCII_DTOSTR_BUF_SIZE], to[G_ASCII_DTOSTR_BUF_SIZE];
+        g_ascii_formatd(from, sizeof(from), "%.3f", MIN(a, b));
+        g_ascii_formatd(to, sizeof(to), "%.3f", MAX(a, b));
+        gboolean rtl = gtk_widget_get_direction(GTK_WIDGET(range)) == GTK_TEXT_DIR_RTL;
+        g_snprintf(css, sizeof(css),
+            "trough { background-image: linear-gradient(to %s, transparent %s%%, %s %s%%, %s %s%%, transparent %s%%); }",
+            rtl ? "left" : "right", from, d->color, from, d->color, to, to);
+    }
+    if (strcmp(css, d->css) == 0) return;
+    g_strlcpy(d->css, css, sizeof(d->css));
+    gtk_css_provider_load_from_string(d->fill, css);
+}
+
+static inline void tepui_slider_configure(
+    GtkWidget *scale, double lower, double upper, double step, double low, double high,
+    gboolean has_neutral, double neutral, const char *color, gboolean hides_thumb
+) {
+    tepui_slider_details *d = (tepui_slider_details *)g_object_get_data(G_OBJECT(scale), "tepui-slider");
+    if (!d) {
+        d = g_new0(tepui_slider_details, 1);
+        g_object_set_data_full(G_OBJECT(scale), "tepui-slider", d, tepui_free_slider_details);
+        g_signal_connect(scale, "change-value", G_CALLBACK(tepui_on_slider_change), NULL);
+        g_signal_connect(scale, "value-changed", G_CALLBACK(tepui_slider_draw_fill), NULL);
+    }
+    d->step = step;
+    d->low = MAX(low, lower);
+    d->high = MAX(d->low, MIN(high, upper));
+    d->has_neutral = has_neutral;
+    d->neutral = neutral;
+    g_strlcpy(d->color, color, sizeof(d->color));
+    double by = step > 0 ? step : (upper - lower) / 100;
+    GtkAdjustment *all = gtk_range_get_adjustment(GTK_RANGE(scale));
+    if (gtk_adjustment_get_lower(all) != lower || gtk_adjustment_get_upper(all) != upper) gtk_range_set_range(GTK_RANGE(scale), lower, upper);
+    if (gtk_adjustment_get_step_increment(all) != by) gtk_range_set_increments(GTK_RANGE(scale), by, by * 10);
+    if (hides_thumb) gtk_widget_add_css_class(scale, "tepui-no-thumb");
+    else gtk_widget_remove_css_class(scale, "tepui-no-thumb");
+    gtk_scale_set_has_origin(GTK_SCALE(scale), !has_neutral);
+    GtkWidget *trough = gtk_widget_get_first_child(scale);
+    while (trough && strcmp(gtk_widget_get_css_name(trough), "trough") != 0) trough = gtk_widget_get_next_sibling(trough);
+    if (has_neutral && !d->fill && trough) {
+        d->fill = gtk_css_provider_new();
+        G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+        gtk_style_context_add_provider(gtk_widget_get_style_context(trough), GTK_STYLE_PROVIDER(d->fill), GTK_STYLE_PROVIDER_PRIORITY_USER);
+        G_GNUC_END_IGNORE_DEPRECATIONS
+    }
+    tepui_slider_draw_fill(GTK_RANGE(scale), NULL);
+}
+
+static inline void tepui_slider_clear_ticks(GtkWidget *scale) { gtk_scale_clear_marks(GTK_SCALE(scale)); }
+
+static inline void tepui_slider_add_tick(GtkWidget *scale, double value, const char *label) {
+    char *markup = label ? g_markup_escape_text(label, -1) : NULL;
+    gtk_scale_add_mark(GTK_SCALE(scale), value, GTK_POS_BOTTOM, markup);
+    g_free(markup);
+}
+
+static inline gboolean tepui_on_slider_event(GtkEventControllerLegacy *controller, GdkEvent *event, gpointer user_data) {
+    (void)controller;
+    tepui_bool_closure *c = (tepui_bool_closure *)user_data;
+    if (!c->fn) return FALSE;
+    GdkEventType type = gdk_event_get_event_type(event);
+    if (type == GDK_BUTTON_PRESS || type == GDK_TOUCH_BEGIN) c->fn(c->ctx, TRUE);
+    if (type == GDK_BUTTON_RELEASE || type == GDK_TOUCH_END || type == GDK_TOUCH_CANCEL) c->fn(c->ctx, FALSE);
+    return FALSE;
+}
+
+/// Tells when the thumb of a slider is taken and let go.
+static inline void tepui_slider_connect_held(GtkWidget *scale, tepui_bool_fn fn, void *ctx) {
+    tepui_bool_closure *c = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    if (!c) return;
+    c->fn = fn;
+    c->ctx = ctx;
+    GtkEventController *events = gtk_event_controller_legacy_new();
+    gtk_event_controller_set_propagation_phase(events, GTK_PHASE_CAPTURE);
+    g_signal_connect_data(events, "event", G_CALLBACK(tepui_on_slider_event), c, tepui_free_closure, (GConnectFlags)0);
+    g_object_set_data(G_OBJECT(scale), "tepui-held", c);
+    gtk_widget_add_controller(scale, events);
+}
+
+/// The widget may be on screen a little longer than what it reports to.
+static inline void tepui_slider_disconnect_held(GtkWidget *scale) {
+    tepui_bool_closure *c = (tepui_bool_closure *)g_object_get_data(G_OBJECT(scale), "tepui-held");
+    if (c) c->fn = NULL;
+}
+
 static inline void tepui_on_range_value_changed(GtkRange *range, gpointer user_data) {
     tepui_double_closure *c = (tepui_double_closure *)user_data;
     if (c && c->fn) {

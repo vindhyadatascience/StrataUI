@@ -43,6 +43,7 @@ struct Screens: View {
         case "drawing": DrawingScreen()
         case "charts": ChartsScreen()
         case "chartTouch": ChartTouchScreen()
+        case "sliders": SlidersScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
         case "spacers": SpacersScreen()
