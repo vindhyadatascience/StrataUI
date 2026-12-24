@@ -324,6 +324,10 @@ public struct Button<LabelView: View>: _BuiltinView {
             ))._reconcile(into: node, reconciler: reconciler, environment: styleEnvironment, modifiers: modifiers)
             return
         }
+        var modifiers = modifiers
+        if environment.buttonSizing == .flexible, modifiers.frame == nil {
+            modifiers.frame = FrameConstraints(maxWidth: .infinity, alignment: .center)
+        }
         var props = WidgetProperties()
         props.title = title
         props.systemImage = systemImage
@@ -753,6 +757,8 @@ private struct LabelLayout<Title: View, Icon: View>: View {
     let icon: Icon
     @Environment(\.stacksLabels) private var stacksLabels
     @Environment(\.inheritedStyles.labelStyle) private var style
+    @Environment(\.labelIconToTitleSpacing) private var spacing
+    @Environment(\.labelReservedIconWidth) private var iconWidth
 
     init(name: String, title: Title, icon: Icon) {
         self.name = name
@@ -778,8 +784,8 @@ private struct LabelLayout<Title: View, Icon: View>: View {
                 styled
             }
         } else {
-            HStack(spacing: 6) {
-                icon
+            HStack(spacing: spacing.map { Double($0) } ?? 6) {
+                if let iconWidth { icon.frame(minWidth: iconWidth) } else { icon }
                 title
             }
         }

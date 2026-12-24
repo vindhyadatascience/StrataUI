@@ -866,6 +866,13 @@ def screens():
     shell("input keyevent ENTER")
     expect("onSubmit(of: .search) is called", ".*searched 1")
 
+    show("smallControls", "small controls")
+    near, far = bounds(find("near"))[0], bounds(find("far"))[0]
+    check("a label's space can be set", far - near > 60, (near, far))
+    # Its title is in the middle of the screen, and that of the small one at the left.
+    wide, small = bounds(find("wide")), bounds(find("small"))
+    check("a flexible button takes the width", wide[0] + wide[2] > small[0] + small[2] + 200, (wide, small))
+
     show("textDetails", "selected nothing")
     tap("Select word")
     tap("first word")

@@ -44,6 +44,7 @@ struct Screens: View {
         case "spacers": SpacersScreen()
         case "commands": CommandsScreen()
         case "textDetails": TextDetailsScreen()
+        case "smallControls": SmallControlsScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -987,6 +988,20 @@ private struct LockedScreen: View {
             .scrollDisabled(isLocked)
         }
         .alert(item: $problem) { Alert(title: Text("Broken " + $0.id)) }
+    }
+}
+
+/// Settings of labels and buttons.
+private struct SmallControlsScreen: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("small controls")
+            Label("near", systemImage: "star")
+            Label("far", systemImage: "star").labelIconToTitleSpacing(60)
+            Button("wide") {}.buttonSizing(.flexible)
+            Button("small") {}
+        }
+        .padding()
     }
 }
 
