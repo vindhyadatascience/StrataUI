@@ -50,6 +50,41 @@ public sealed partial class TepWinUIRenderer
         return view.Kind is not ("button" or "navigationLink");
     }
 
+    // Where a selection with Shift starts, by list.
+    private readonly Dictionary<ulong, int> _rowAnchors = new();
+
+    /// <summary>
+    /// As Windows' own lists do: a click selects one row, with Ctrl it adds a row or takes it out,
+    /// and with Shift it selects all rows from the last one clicked.
+    /// </summary>
+    private void ChooseListRow(ulong row, ulong list, bool toggles, bool extends)
+    {
+        if (!_store.Nodes.TryGetValue(row, out var node) || node.ListRowIndex is not { } index) return;
+        if (!_store.Nodes.TryGetValue(list, out var listNode) || !listNode.SelectsSeveral)
+        {
+            _events.SendSelectionChanged(list, index);
+            return;
+        }
+        if (toggles && !extends)
+        {
+            _rowAnchors[list] = index;
+            _events.SendSelectionChanged(list, index);
+            return;
+        }
+        List<int> chosen = [index];
+        if (extends && _rowAnchors.TryGetValue(list, out var anchor))
+        {
+            chosen = _listRows.Where(r => r.Value.List == list && r.Value.IsEnabled)
+                .Select(r => _store.Nodes.TryGetValue(r.Key, out var n) ? n.ListRowIndex ?? -1 : -1)
+                .Where(i => i >= Math.Min(anchor, index) && i <= Math.Max(anchor, index)).Order().ToList();
+        }
+        else
+        {
+            _rowAnchors[list] = index;
+        }
+        _events.SendSelectionChanges(list, [-1, .. chosen]); // each is added or taken out, so none may be selected before
+    }
+
     private UIElement AsListRow(ulong handle, UIElement element)
     {
         var wants = _store.Nodes.TryGetValue(handle, out var node) && WantsListRow(node);
@@ -271,10 +306,8 @@ public sealed partial class TepWinUIRenderer
             if (child.ListRowIndex is not null && element is FrameworkElement dragged) SyncDragAndDrop(child, selectable ?? dragged);
             if (isSelectable)
             {
-                selectable!.Chosen = () =>
-                {
-                    if (_store.Nodes.TryGetValue(childHandle, out var now) && now.ListRowIndex is { } index) _events.SendSelectionChanged(list, index);
-                };
+                selectable!.List = list;
+                selectable.Chosen = (toggles, extends) => ChooseListRow(childHandle, list, toggles, extends);
                 selectable.Show(child.ListRowIsSelected, !child.IsDisabled);
                 var insets = child.ListRowInsets ?? DefaultRowInsets;
                 var margin = selectable.Margin;

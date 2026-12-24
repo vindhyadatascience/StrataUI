@@ -3441,11 +3441,14 @@ public struct TepMovingRowsDemoView: View {
     @State private var notes = ["Red", "Green", "Blue"]
     @State private var buttons = ["Left", "Right"]
     @State private var many: Set<Int> = []
+    @State private var opened = 0
+    @State private var isOver = false
+    @State private var spot = ""
 
     public init() {}
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 4) {
             List(selection: $chosen) {
                 ForEach(tasks, id: \.self) { Text($0) }.onMove { tasks.move(fromOffsets: $0, toOffset: $1) }
             }
@@ -3462,10 +3465,20 @@ public struct TepMovingRowsDemoView: View {
             List(selection: $many) {
                 ForEach([1, 2], id: \.self) { number in
                     HStack { Text("Number \(number)"); Spacer(); Button("Info \(number)") { chosen = "info \(number)" } }
+                        .onTapGesture(count: 2) { opened += 1 }
                         .contextMenu { Button("Copy") {} }
                 }
             }
             .frame(height: 100)
+            HStack {
+                Text("Spot").onHover { isOver = $0 }
+                    .onTapGesture { point in spot = "tapped \(Int(point.x.rounded()))" }
+                Text("Field").onContinuousHover { phase in
+                    if case .active(let point) = phase { spot = "moved \(Int(point.x.rounded()))" } else { spot = "left" }
+                }
+                Text("Pointer \(isOver ? "over" : "away") \(spot)")
+                Text("Opened \(opened)")
+            }
             Text("Many \(many.sorted().map(String.init).joined(separator: " "))")
             Text("Buttons \(buttons.joined(separator: " "))")
             Text("Tasks \(tasks.joined(separator: " "))")

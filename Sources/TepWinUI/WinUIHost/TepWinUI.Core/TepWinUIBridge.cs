@@ -20,6 +20,11 @@ public sealed record TepWinUIHostCommand(
 public interface ITepWinUIEventSink
 {
     void SendClick(ulong handle);
+    /// <summary>A click on a view with a tap gesture, and where it was in the view.</summary>
+    void SendTap(ulong handle, double x, double y) => SendClick(handle);
+    /// <summary>Several reports of a list with a Set selection; -1 deselects all.</summary>
+    void SendSelectionChanges(ulong handle, IReadOnlyList<int> indices) { }
+    void SendPointerMoved(ulong handle, double x, double y) { }
     void SendBoolChanged(ulong handle, bool value);
     void SendTextChanged(ulong handle, string value);
     void SendDoubleChanged(ulong handle, double value);
@@ -383,6 +388,16 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         Dispatch(new { type = "drop", handle, textValues = items });
 
     /// <summary>A drag entered or left a .dropDestination view (its isTargeted binding).</summary>
+    public void SendTap(ulong handle, double x, double y) =>
+        Dispatch(new { type = "click", handle, x, y });
+
+    public void SendSelectionChanges(ulong handle, IReadOnlyList<int> indices) =>
+        Dispatch(indices.Select(index => new { type = "selectionChanged", handle, intValue = index }).ToArray());
+
+    /// <summary>The pointer is over an .onContinuousHover host.</summary>
+    public void SendPointerMoved(ulong handle, double x, double y) =>
+        Dispatch(new { type = "hoverChanged", handle, boolValue = true, x, y });
+
     public void SendHoverChanged(ulong handle, bool isHovered) =>
         Dispatch(new { type = "hoverChanged", handle, boolValue = isHovered });
 

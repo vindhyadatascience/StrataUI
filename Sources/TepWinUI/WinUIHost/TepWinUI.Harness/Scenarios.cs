@@ -1596,13 +1596,32 @@ public static class Scenarios
         await ctx.CaptureAsync("chosen");
         await Click(At("Number 2", atEnd: false));
         await ctx.ExpectSoonAsync("Many 2", "lists.selection: a row with a menu and a button in it should be chosen by a click beside them");
+        await Click(At("Number 1"));
+        await ctx.ExpectSoonAsync("Many 1", "lists.selection: a click should select that row only, also where several can be selected");
+        await Task.Delay(600); // or it is a double click
+        await Click(At("Number 1"));
+        await Click(At("Number 1"));
+        await ctx.ExpectSoonAsync("Opened 1", "gestures.tap: a double click should open a row");
+        ctx.ExpectText("Many 1");
+        Item("Number 2")?.AddToSelection();
+        await ctx.ExpectSoonAsync("Many 1 2", "lists.selection: a row can be added to those selected");
+        Item("Number 1")?.RemoveFromSelection();
+        await ctx.ExpectSoonAsync("Many 2", "lists.selection: and one taken out");
+
+        await mouse.MoveAsync(At("Spot"));
+        await ctx.ExpectSoonAsync("Pointer over ", "gestures.hover: .onHover should tell that the pointer is over the view");
+        await Click(At("Spot"));
+        await ctx.ExpectSoonAsync("Pointer over tapped 6", "gestures.tap: a tap should tell where it was in the view");
+        await mouse.MoveAsync(At("Field"));
+        await ctx.ExpectSoonAsync("Pointer away moved 6", "gestures.hover: .onContinuousHover should tell where the pointer is");
+        await mouse.MoveAsync(At("Opened 1"));
+        await ctx.ExpectSoonAsync("Pointer away left", "gestures.hover: and that it left");
         await Click(At("Info 1"));
         await ctx.ExpectSoonAsync("Chosen info 1", "lists.selection: a button in a row should be pressed");
         ctx.ExpectText("Many 2");
         await Click(At("Two", atEnd: true));
         await ctx.ExpectSoonAsync("Chosen Two", "lists.selection: a row should be chosen by a click at its empty end too");
 
-        // What a screen reader has: list items with a name that tell whether they are selected, and can be.
         Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider? Item(string name) => ctx.TepElements().OfType<Grid>()
             .Select(g => Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(g))
             .Where(p => p?.GetName() == name).Select(p => p.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.SelectionItem))

@@ -300,8 +300,13 @@ public final class WinUI3Backend: TepBackend {
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 
+    /// Where the pointer was in the widget, while its handler runs.
+    public private(set) var eventLocation: CGPoint?
+
     private func applyInboundEvent(_ event: WinUIInboundEvent) {
         let handle = WidgetHandle(rawValue: event.handle)
+        if let x = event.x, let y = event.y { eventLocation = CGPoint(x: x, y: y) }
+        defer { eventLocation = nil }
         switch event.type {
         case .click:
             actions[handle]?()

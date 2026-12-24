@@ -38,7 +38,7 @@ internal sealed class TepListRow : Grid
         {
             if (IsInControl(e.OriginalSource)) return;
             Focus(FocusState.Pointer);
-            Choose();
+            Choose(IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift));
         };
         KeyDown += (_, e) =>
         {
@@ -46,7 +46,7 @@ internal sealed class TepListRow : Grid
             switch (e.Key)
             {
                 case VirtualKey.Space or VirtualKey.Enter:
-                    Choose();
+                    Choose(IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift));
                     e.Handled = true;
                     break;
                 case VirtualKey.Up or VirtualKey.Down:
@@ -60,8 +60,14 @@ internal sealed class TepListRow : Grid
         };
     }
 
-    /// <summary>What a click does. The app then says whether the row is selected.</summary>
-    public Action? Chosen { get; set; }
+    /// <summary>
+    /// What a click does, with Ctrl (add it or take it out) and Shift (all rows up to it). The app then
+    /// says whether the row is selected.
+    /// </summary>
+    public Action<bool, bool>? Chosen { get; set; }
+
+    /// <summary>The list that the row is in.</summary>
+    public ulong List { get; set; }
 
     public bool IsEnabled { get; private set; } = true;
 
@@ -88,17 +94,20 @@ internal sealed class TepListRow : Grid
             FrameworkElementAutomationPeer.FromElement(this)?.RaiseAutomationEvent(AutomationEvents.SelectionItemPatternOnElementSelected);
     }
 
-    private void Choose()
+    private void Choose(bool toggles, bool extends)
     {
-        if (IsEnabled) Chosen?.Invoke();
+        if (IsEnabled) Chosen?.Invoke(toggles, extends);
     }
+
+    private static bool IsDown(VirtualKey key) =>
+        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
     /// <summary>Whether something in the row takes the click: a button, a switch, or a view with a tap gesture.</summary>
     private bool IsInControl(object source)
     {
         for (var at = source as DependencyObject; at is not null && !ReferenceEquals(at, this); at = VisualTreeHelper.GetParent(at))
         {
-            if (at is Control or TepTapGestureHost) return true;
+            if (at is Control or TepTapGestureHost { Count: 1 }) return true; // a double click is something else
         }
         return false;
     }
@@ -136,8 +145,8 @@ internal sealed class TepListRow : Grid
 
         public bool IsSelected => owner._isSelected;
         public IRawElementProviderSimple? SelectionContainer => null;
-        public void Select() { if (!owner._isSelected) owner.Choose(); }
-        public void AddToSelection() => Select();
-        public void RemoveFromSelection() { if (owner._isSelected) owner.Choose(); }
+        public void Select() => owner.Choose(toggles: false, extends: false);
+        public void AddToSelection() { if (!owner._isSelected) owner.Choose(toggles: true, extends: false); }
+        public void RemoveFromSelection() { if (owner._isSelected) owner.Choose(toggles: true, extends: false); }
     }
 }
