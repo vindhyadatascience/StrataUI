@@ -20,6 +20,9 @@ internal sealed class TepShrinkHost : Panel
         RenderTransform = _scale; // the text's own is for .scaleEffect and the like
     }
 
+    /// <summary>How much smaller the text is now.</summary>
+    public double Scale => _scale.ScaleX;
+
     public double Minimum
     {
         get => _minimum;

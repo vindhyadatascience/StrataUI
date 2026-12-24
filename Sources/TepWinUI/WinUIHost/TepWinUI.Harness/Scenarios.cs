@@ -1487,6 +1487,10 @@ public static class Scenarios
         var (shrunk, smallest, whole) = (Line("A bit too wide"), Line("Wide even at half its size"), Line("Fits"));
         ctx.Expect(shrunk is { Scale: > 0.5 and < 1, Width: > 68 and < 70.7, Cut: false }, $"styles.minimum-scale: a line should shrink to its frame (was {shrunk})");
         ctx.Expect(smallest is { Scale: 0.5, Width: < 70.7, Cut: true }, $"styles.minimum-scale: a line should stop at its limit and be cut (was {smallest})");
+        var shadow = ctx.TepElements().OfType<Canvas>()
+            .Select(c => Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(c)).OfType<Microsoft.UI.Composition.SpriteVisual>()
+            .FirstOrDefault(v => v is { IsVisible: true, Shadow: not null });
+        ctx.Expect(shadow is not null && Math.Abs(shadow.Size.X - shrunk.Width) < 1, $"styles.minimum-scale: a line's shadow should shrink with it (was {shadow?.Size.X} wide)");
         ctx.Expect(whole is { Scale: 1, Width: > 10 and < 50, Cut: false }, $"styles.minimum-scale: a line that fits should stay (was {whole})");
 
         // styles.field-height: a one-line field and a button in a row are one height.
