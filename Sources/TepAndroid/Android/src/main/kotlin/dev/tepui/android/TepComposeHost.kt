@@ -1790,10 +1790,14 @@ internal fun TepRenderNode(
                                 }
                                 tepFills(child, store, horizontal = true) || tepFills(child, store, horizontal = false) -> {
                                     val fillsHeight = (!inVerticalScroll || node.heightDp != null) && tepFills(child, store, horizontal = false)
+                                    val aspectFit = !fillsHeight && !inVerticalScroll && childNode?.heightDp == null && containsAspectRatioFitChild(child, store)
                                     Box(
-                                        modifier = (if (fillsHeight) Modifier.weight(1f) else Modifier)
-                                            .then(if (tepFills(child, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier),
-                                        propagateMinConstraints = true,
+                                        modifier = (when {
+                                            fillsHeight -> Modifier.weight(1f)
+                                            aspectFit -> Modifier.weight(1f, fill = false)
+                                            else -> Modifier
+                                        }).then(if (tepFills(child, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier),
+                                        propagateMinConstraints = !aspectFit,
                                     ) {
                                         TepRenderNode(child, store, bridge)
                                     }
@@ -2214,7 +2218,12 @@ internal fun TepRenderNode(
             "horizontal" -> {
                 val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
                 TepHoldScroll(hScroll, node.scrollAnchorX, store.kept(handle, "horizontalAnchor") { TepScrollHold() })
-                Box(modifier = baseModifier) {
+                val scrollBoxMod = if (node.widthDp == null && !node.fixedSizeHorizontal) {
+                    baseModifier.fillMaxWidth()
+                } else {
+                    baseModifier
+                }
+                Box(modifier = scrollBoxMod) {
                     Row(
                         modifier = Modifier
                             .unboundedWidthToContent()
@@ -4661,10 +4670,11 @@ private fun Modifier.applyTepWidgetModifiers(
     if (paddingOutsideFixedFrame) {
         mod = applyPadding(mod)
     }
-    if (fillMaxWidth) {
+    val hasFitAspectRatio = aspectRatio != null && aspectRatio > 0f && aspectRatioContentMode != "fill"
+    if (fillMaxWidth && !hasFitAspectRatio) {
         mod = mod.fillMaxWidth()
     }
-    if (fillMaxHeight) {
+    if (fillMaxHeight && !hasFitAspectRatio) {
         mod = mod.fillMaxHeight()
     }
     if (roomAlignment != null && (widthDp != null || heightDp != null)) {
@@ -6226,10 +6236,11 @@ private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, dept
     if (node.fillMaxWidth) return true
     return when (node.kind) {
         "textField", "secureField", "slider", "gauge", "navigationSplitView", "navigationStack", "tabView" -> true
+        "scrollView" -> node.scrollAxes != "vertical"
         "progress" -> node.progressViewStyle == "linear" || (node.progressViewStyle != "circular" && node.hasDoubleValue)
         "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
             node.children.firstOrNull()?.let { containsHorizontalExpandingChild(it, store, depth + 1) } ?: false
-        "group", "zStack", "vStack" -> {
+        "group", "zStack", "vStack", "hStack", "button", "navigationLink" -> {
             if (node.kind == "zStack" && node.gestureKind == "geometry") return false
             node.children.any { containsHorizontalExpandingChild(it, store, depth + 1) }
         }
