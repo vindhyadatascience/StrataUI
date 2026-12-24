@@ -276,6 +276,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityChildren: String?
     /// The kind of each action, or its name after "named:".
     public let accessibilityActions: [String]?
+    /// Start and end in UTF-16 units; empty if the field only tells what the person selects.
+    public let textSelection: [Int]?
     public let allowsHitTesting: Bool?
     public let isClipped: Bool?
     public let clipPath: [Path.Element]?
@@ -533,6 +535,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
             [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
                 .filter { (_, trait: AccessibilityTraits) in traits.contains(trait) }.map(\.0)
         }
+        self.textSelection = p.textSelection?.offsets
         self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named || $0.kind == .focus ? "\($0.kind.rawValue):\($0.name)" : $0.kind.rawValue }
         self.accessibilityChildren = p.accessibilityChildren?.rawValue
         self.allowsHitTesting = p.allowsHitTesting
@@ -599,7 +602,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     }
 
     static func wireAlignment(_ a: HorizontalAlignment) -> String {
-        switch a {
+        switch a.kind {
         case .leading, .listRowSeparatorLeading: "leading"
         case .center: "center"
         case .trailing, .listRowSeparatorTrailing: "trailing"
@@ -607,7 +610,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     }
 
     static func wireAlignment(_ a: VerticalAlignment) -> String {
-        switch a {
+        switch a.kind {
         case .top, .firstTextBaseline: "top"
         case .center: "center"
         case .bottom, .lastTextBaseline: "bottom"
@@ -737,6 +740,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case sizeChanged
         case positionChanged
         case accessibilityAction
+        /// Text was selected, or the cursor moved: from `intValue` to `x`, in UTF-16 units.
+        case textSelectionChanged
         /// The answer to the `requestFiles` whose id is in `handle`: `files`, an error in
         /// `textValue`, or neither when the person cancelled.
         case filesChosen
@@ -864,6 +869,10 @@ public extension ComposeBackend {
         case .hoverChanged:
             if let value = event.boolValue {
                 dispatchHoverChange(handle: handle, isHovering: value)
+            }
+        case .textSelectionChanged:
+            if let start = event.intValue, let end = event.x.map({ Int($0) }), start >= 0, end >= start {
+                dispatchTextSelectionChange(handle: handle, range: start..<end)
             }
         case .longPress:
             dispatchLongPress(handle: handle)

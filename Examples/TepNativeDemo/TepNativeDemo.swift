@@ -2804,6 +2804,182 @@ public func tepui_demo_create_winui_longtitle_session() -> UInt64 {
     } ?? 0
 }
 
+/// Views that take all the space they are offered, held to an aspect ratio.
+public struct TepAspectRatioDemoView: View {
+    public init() {}
+
+    private func canvas() -> some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: size.height)), with: .color(.blue))
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                // layout.aspect-ratio.spacer: the spacer has what the view leaves.
+                VStack(spacing: 0) {
+                    GeometryReader { _ in Color.red }
+                        .aspectRatio(1, contentMode: .fit)
+                        .accessibilityIdentifier("reader over spacer")
+                    Text("Below")
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 120, height: 200)
+                VStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        canvas()
+                            .aspectRatio(1, contentMode: .fit)
+                            .accessibilityIdentifier("nested")
+                            .overlay { Text("Over") }
+                        Text("Caption")
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 120, height: 200)
+                // layout.aspect-ratio.share: a view without a ratio still gets its share.
+                VStack(spacing: 0) {
+                    Color.green
+                        .aspectRatio(1, contentMode: .fit)
+                        .accessibilityIdentifier("beside color")
+                    Color.orange.accessibilityIdentifier("color")
+                }
+                .frame(width: 120, height: 200)
+            }
+            HStack(alignment: .top, spacing: 8) {
+                HStack(spacing: 0) {
+                    canvas()
+                        .aspectRatio(2, contentMode: .fit)
+                        .accessibilityIdentifier("canvas beside spacer")
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 200, height: 60)
+                HStack(spacing: 0) {
+                    GeometryReader { _ in Color.red }
+                        .aspectRatio(2, contentMode: .fit)
+                        .accessibilityIdentifier("reader beside spacer")
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 200, height: 60)
+                // layout.aspect-ratio.frame: centered in a frame of another ratio.
+                Color.red
+                    .aspectRatio(1, contentMode: .fit)
+                    .accessibilityIdentifier("in frame")
+                    .frame(width: 120, height: 60)
+                Color.red
+                    .aspectRatio(1, contentMode: .fill)
+                    .accessibilityIdentifier("fill")
+                    .frame(width: 120, height: 60)
+            }
+            HStack(alignment: .top, spacing: 8) {
+                // layout.aspect-ratio.scroll: the unlimited side follows from the other.
+                ScrollView {
+                    canvas()
+                        .aspectRatio(2, contentMode: .fit)
+                        .accessibilityIdentifier("unlimited height")
+                }
+                .frame(width: 120, height: 40)
+                ScrollView(.horizontal) {
+                    GeometryReader { _ in Color.red }
+                        .aspectRatio(2, contentMode: .fit)
+                        .accessibilityIdentifier("unlimited width")
+                }
+                .frame(width: 60, height: 40)
+                ZStack {
+                    Color.red
+                        .aspectRatio(2, contentMode: .fit)
+                        .accessibilityIdentifier("capped")
+                        .frame(minWidth: 40, maxWidth: 100)
+                }
+                .frame(width: 120, height: 100)
+                VStack(spacing: 0) {
+                    Color.red
+                        .aspectRatio(1, contentMode: .fit)
+                        .accessibilityIdentifier("padded")
+                        .padding(10)
+                }
+                .frame(width: 120, height: 140)
+            }
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_aspectratio_session")
+public func tepui_demo_create_winui_aspectratio_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepAspectRatioDemoView()
+        }
+    } ?? 0
+}
+
+/// Spacers beside views that take all the space they are offered.
+public struct TepSpacerPriorityDemoView: View {
+    @State private var name = ""
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(spacing: 0) {
+                    Color.red.accessibilityIdentifier("over spacer")
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 40, height: 100)
+                VStack(spacing: 0) {
+                    Color.red.accessibilityIdentifier("over minimum")
+                    Spacer(minLength: 20)
+                }
+                .frame(width: 40, height: 100)
+                VStack(spacing: 0) {
+                    Color.red.accessibilityIdentifier("first of two")
+                    Color.blue.accessibilityIdentifier("second of two")
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 40, height: 100)
+                HStack(spacing: 0) {
+                    Color.red.accessibilityIdentifier("beside spacer")
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 100, height: 40)
+            }
+            HStack(spacing: 0) {
+                TextField("Whole row", text: $name)
+                Spacer(minLength: 0)
+            }
+            .frame(width: 200)
+            // A view with a maximum leaves the rest to the spacer.
+            HStack(spacing: 0) {
+                TextField("Capped", text: $name).frame(maxWidth: 120)
+                Spacer(minLength: 0)
+                Text("End")
+            }
+            .frame(width: 300)
+            HStack(spacing: 0) {
+                VStack(alignment: .leading) {
+                    Text("Title")
+                    TextField("Capped in a stack", text: $name).frame(maxWidth: 120)
+                }
+                Spacer(minLength: 0)
+                Text("Stack end")
+            }
+            .frame(width: 300)
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_spacerpriority_session")
+public func tepui_demo_create_winui_spacerpriority_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepSpacerPriorityDemoView()
+        }
+    } ?? 0
+}
+
 /// What a Canvas can draw besides shapes, and dividers in a row.
 public struct TepCanvasDemoView: View {
     public init() {}

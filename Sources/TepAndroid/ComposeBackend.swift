@@ -122,6 +122,7 @@ public final class ComposeBackend: TepBackend {
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
@@ -162,6 +163,7 @@ public final class ComposeBackend: TepBackend {
         hoverHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
+        textSelectionHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
@@ -277,6 +279,12 @@ public final class ComposeBackend: TepBackend {
     public var opensRowsOnTap: Bool { true }
     public var boxesFramedStacks: Bool { true }
     public internal(set) var eventLocation: CGPoint?
+
+    public func setTextSelectionChanged(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
+        textSelectionHandlers[handle] = handler
+    }
+
+    public func dispatchTextSelectionChange(handle: WidgetHandle, range: Range<Int>) { textSelectionHandlers[handle]?(range) }
 
     public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
         positionHandlers[handle] = handler

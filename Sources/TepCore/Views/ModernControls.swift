@@ -272,12 +272,12 @@ extension GridItem {
         }
         // The cells' alignment in this track's slots, e.g. "flexible:10:inf@leading,top".
         guard let alignment else { return track }
-        let horizontal: String = switch alignment.horizontal {
+        let horizontal: String = switch alignment.horizontal.kind {
         case .leading, .listRowSeparatorLeading: "leading"
         case .trailing, .listRowSeparatorTrailing: "trailing"
         case .center: "center"
         }
-        let vertical: String = switch alignment.vertical {
+        let vertical: String = switch alignment.vertical.kind {
         case .top, .firstTextBaseline: "top"
         case .bottom, .lastTextBaseline: "bottom"
         case .center: "center"
@@ -495,7 +495,7 @@ public struct ScrollViewReader<Content: View>: _BuiltinView {
 // MARK: - Interactive .onSubmit
 
 public extension View {
-    func onSubmit(_ action: @escaping @MainActor () -> Void) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.onSubmit = action }
+    func onSubmit(_ action: @escaping @MainActor () -> Void) -> some View {
+        onSubmit(of: .text, action)
     }
 }

@@ -41,6 +41,9 @@ final class AndroidFileDialogs: FileDialogHandler {
     /// Where the copies belong, by path.
     private var origins: [String: String] = [:]
 
+    /// The app gets a copy of a folder.
+    var movesIntoFolders: Bool { false }
+
     init(backend: ComposeBackend) {
         self.backend = backend
     }

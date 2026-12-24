@@ -66,7 +66,9 @@ public extension View {
     }
 
     /// Moves the focus to `value` when the view appears, unless something in it has the focus.
-    nonisolated func defaultFocus<Value: Hashable>(_ binding: FocusState<Value>.Binding, _ value: Value) -> some View {
+    nonisolated func defaultFocus<Value: Hashable>(
+        _ binding: FocusState<Value>.Binding, _ value: Value, priority: DefaultFocusEvaluationPriority = .automatic
+    ) -> some View {
         nonisolated(unsafe) let content = self, binding = binding, value = value
         return _DeferredView { content.focusOnAppear(binding, value) }
     }

@@ -307,11 +307,6 @@ public struct ContentShapeKinds: OptionSet, Equatable, Hashable, Sendable {
     public static let accessibility = ContentShapeKinds(rawValue: 1 << 5)
 }
 
-public enum TextSelection: Equatable, Hashable, Sendable {
-    case enabled
-    case disabled
-}
-
 // MARK: - Custom Layout Protocol & LayoutSubviews
 
 public struct ViewSpacing: Equatable, Hashable, Sendable {
@@ -400,20 +395,18 @@ public struct ViewDimensions: Equatable, Sendable {
     }
 
     public subscript(guide: HorizontalAlignment) -> CGFloat {
-        switch guide {
-        case .leading, .listRowSeparatorLeading: return 0
-        case .center: return width / 2
-        case .trailing, .listRowSeparatorTrailing: return width
-        }
+        guide.value(in: self)
     }
 
+    /// Views don\'t tell the guides that they were given.
+    public subscript(explicit guide: HorizontalAlignment) -> CGFloat? { nil }
+
     public subscript(guide: VerticalAlignment) -> CGFloat {
-        switch guide {
-        case .top: return 0
-        case .center: return height / 2
-        case .bottom, .firstTextBaseline, .lastTextBaseline: return height
-        }
+        guide.value(in: self)
     }
+
+    /// Views don\'t tell the guides that they were given.
+    public subscript(explicit guide: VerticalAlignment) -> CGFloat? { nil }
 }
 
 public struct LayoutSubviews: RandomAccessCollection, Sendable {
@@ -1172,10 +1165,6 @@ public extension View {
         }
     }
 
-    func textSelection(_ selection: TextSelection) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isTextSelectable = selection == .enabled }
-    }
-
     /// Hosts announce headers, buttons, images and what is selected; other traits have no
     /// counterpart there.
     func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
@@ -1502,9 +1491,8 @@ public extension View {
         OnOpenURLView(content: self, action: action)
     }
 
-    func onSubmit(of triggers: SubmitTriggers, _ action: @escaping @MainActor () -> Void) -> ModifierView<Self> {
-        _ = triggers
-        return ModifierView(content: self) { $0.onSubmit = action }
+    func onSubmit(of triggers: SubmitTriggers, _ action: @escaping @MainActor () -> Void) -> some View {
+        transformEnvironment(\.inheritedStyles.submitActions) { $0 = [_SubmitAction(triggers: triggers, action: action)] + ($0 ?? []) }
     }
 
     func preference<K: PreferenceKey>(key: K.Type = K.self, value: K.Value) -> PreferenceValueModifierView<Self, K> {
@@ -2160,6 +2148,20 @@ public struct PresentationDetent: Equatable, Hashable, Sendable {
     /// The part of the screen's height it takes, or else `fixedHeight` points.
     public private(set) var screenFraction: Double?
     public private(set) var fixedHeight: Double?
+    var compute: (@MainActor @Sendable (Context) -> CGFloat?)?
+
+    public static func == (a: Self, b: Self) -> Bool {
+        a.description == b.description && a.screenFraction == b.screenFraction && a.fixedHeight == b.fixedHeight
+    }
+
+    public func hash(into hasher: inout Hasher) { hasher.combine(description) }
+
+    /// With the height that it has now, if an app computes it.
+    @MainActor func resolved(in environment: EnvironmentValues) -> PresentationDetent? {
+        guard let compute else { return self }
+        return compute(Context(environment: environment)).map { .height($0) }
+    }
+
     public static let medium = PresentationDetent(description: "medium", screenFraction: 0.5)
     public static let large = PresentationDetent(description: "large", screenFraction: 1)
     public static func fraction(_ fraction: CGFloat) -> PresentationDetent {
@@ -2168,14 +2170,6 @@ public struct PresentationDetent: Equatable, Hashable, Sendable {
     public static func height(_ height: CGFloat) -> PresentationDetent {
         PresentationDetent(description: "height(\(height))", fixedHeight: Double(height))
     }
-}
-
-public struct PresentationSizing: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = PresentationSizing(name: "automatic")
-    public static let fitted = PresentationSizing(name: "fitted")
-    public static let form = PresentationSizing(name: "form")
-    public static let page = PresentationSizing(name: "page")
 }
 
 public enum SymbolRenderingMode: String, Equatable, Hashable, Sendable {
@@ -2689,11 +2683,12 @@ public extension View {
     }
 
     /// Of sheets on Linux. On Android a sheet is as wide as the screen, or as Material allows.
-    func presentationSizing(_ sizing: PresentationSizing) -> ModifierView<Self> {
+    func presentationSizing(_ sizing: some PresentationSizing) -> ModifierView<Self> {
         #if !os(Linux)
         _hasNoEffectYet()
         #endif
-        return ModifierView(content: self) { $0.presentationSizing = sizing }
+        let size = sizing.resolved
+        return ModifierView(content: self) { $0.presentationSizing = size }
     }
 
     func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Self {
@@ -2878,9 +2873,11 @@ public extension View {
 
 public struct AnyShapeStyle: ShapeStyle, Sendable {
     public let resolvedColorValue: ColorValue?
+    let paint: _ShapePaint?
 
     nonisolated public init<S: ShapeStyle>(_ style: S) {
         self.resolvedColorValue = style.resolvedColorValue
+        self.paint = (style as? any _PaintingStyle)?.paint
     }
 }
 

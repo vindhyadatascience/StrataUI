@@ -757,6 +757,7 @@ public final class Reconciler {
             descriptor.properties.canvasCommands = commands.map { $0.tinted(tint) }
         }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
+        let hadTextSelection = node.lastDescriptor?.properties.textSelection != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
@@ -818,6 +819,11 @@ public final class Reconciler {
             backend.setPositionChanged({ origin in sources.forEach { $0.update(origin) } }, for: handle)
         } else if hadPosition {
             backend.setPositionChanged(nil, for: handle)
+        }
+        if let selection = descriptor.properties.textSelection {
+            backend.setTextSelectionChanged(batching(selection.changed), for: handle)
+        } else if hadTextSelection {
+            backend.setTextSelectionChanged(nil, for: handle)
         }
         backend.setRowsNeeded(rowsNeeded, for: handle)
         return handle
@@ -1034,7 +1040,6 @@ public struct ModifierContext {
         public var isDisabled: Bool?
         public var isFocused: Bool?
         public var focusChanged: (@MainActor (Bool) -> Void)?
-        public var onSubmit: (@MainActor () -> Void)?
         public var isBold: Bool?
         public var isItalic: Bool?
         public var isMonospacedDigit: Bool?
@@ -1045,7 +1050,7 @@ public struct ModifierContext {
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?
         public var presentationDetents: Set<PresentationDetent>?
-        var presentationSizing: PresentationSizing?
+        var presentationSizing: PresentationSize?
         var hidesFocusEffect: Bool?
         public var lineSpacing: Double?
         public var tracking: Double?
@@ -1195,7 +1200,7 @@ public struct ModifierContext {
             if let lineLimit { properties.lineLimit = lineLimit }
             if let minimumScaleFactor { properties.minimumScaleFactor = minimumScaleFactor }
             if let truncationMode { properties.truncationMode = truncationMode }
-            if let presentationDetents { properties.presentationDetents = presentationDetents }
+            if let presentationDetents { properties.presentationDetents = Set(presentationDetents.compactMap { $0.resolved(in: environment) }) }
             if let presentationSizing { properties.presentationSizing = presentationSizing }
             if let hidesFocusEffect { properties.hidesFocusEffect = hidesFocusEffect }
             if let lineSpacing { properties.lineSpacing = lineSpacing }

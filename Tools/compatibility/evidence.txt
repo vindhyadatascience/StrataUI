@@ -601,12 +601,12 @@ gtk shown decor.gradient
 winui works decor: OfType<RadialGradientBrush>
 android works device: a radial gradient runs outward
 [AngularGradient]
-shared works AngularGradient and MeshGradient render real vector
+shared works A partial sweep fills the rest with its last and first colors
 gtk shown drawing.canvas-and-gradients
 winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
 android works device: an angular gradient goes around
 [MeshGradient]
-shared works AngularGradient and MeshGradient render real vector
+shared works MeshGradient renders real vector Canvas draw commands
 gtk shown drawing.canvas-and-gradients
 winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
 android works device: a mesh gradient has its corners' colors

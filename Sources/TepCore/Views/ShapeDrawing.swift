@@ -7,12 +7,12 @@ import Foundation
 struct _ShapeDrawing {
     var path: @MainActor (CGRect) -> Path
     var fill: ColorValue?
-    var stops: [GradientStop] = []
-    var start: UnitPoint = .top
-    var end: UnitPoint = .bottom
-    /// For a radial gradient, from `start`.
-    var radii: ClosedRange<Double>?
+    /// Instead of `fill`.
+    var paint: _ShapePaint?
+    var eoFill = false
     var stroke: ColorValue?
+    /// Instead of `stroke`.
+    var strokePaint: _ShapePaint?
     var lineWidth = 0.0
     var dash: [Double] = []
     var ends: StrokeEnds?
@@ -22,36 +22,49 @@ struct _ShapeDrawing {
         into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
     ) {
         GeometryReader { proxy in
-            _CommandsView(commands: commands(in: proxy.size)).frame(width: proxy.size.width, height: proxy.size.height)
+            let (commands, outside) = commands(in: proxy.size)
+            if outside == EdgeInsets() {
+                _CommandsView(commands: commands).frame(width: proxy.size.width, height: proxy.size.height)
+            } else {
+                // A canvas clips at its edges, so it is as large as what it shows.
+                _CommandsView(commands: [.translate(x: Double(outside.leading), y: Double(outside.top))] + commands)
+                    .frame(
+                        width: proxy.size.width + outside.leading + outside.trailing,
+                        height: proxy.size.height + outside.top + outside.bottom
+                    )
+                    .offset(x: -outside.leading, y: -outside.top)
+            }
         }
         ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 
+    /// The commands, and how far the outline is outside of the frame.
     @MainActor
-    private func commands(in size: CGSize) -> [CanvasDrawCommand] {
-        guard size.width > 0, size.height > 0 else { return [] }
-        // A canvas can't draw outside of itself, so a line lies inside the frame. (Apple's is half outside.)
-        let edge = stroke == nil ? 0 : min(lineWidth, Double(size.width), Double(size.height)) / 2
+    private func commands(in size: CGSize) -> ([CanvasDrawCommand], EdgeInsets) {
+        guard size.width > 0, size.height > 0 else { return ([], EdgeInsets()) }
+        let hasStroke = stroke != nil || strokePaint != nil
+        // The line of an outline along the frame lies inside of it. (Apple's is half outside.)
+        let edge = hasStroke ? min(lineWidth, Double(size.width), Double(size.height)) / 2 : 0
         let bounds = CGRect(x: edge, y: edge, width: Double(size.width) - 2 * edge, height: Double(size.height) - 2 * edge)
-        let outline = path(bounds).elements
-        guard !outline.isEmpty else { return [] }
-        func place(_ point: UnitPoint) -> LayoutPoint {
-            LayoutPoint(x: point.x * Double(size.width), y: point.y * Double(size.height))
-        }
+        let path = path(bounds), outline = path.elements
+        guard !outline.isEmpty else { return ([], EdgeInsets()) }
         var result: [CanvasDrawCommand] = []
-        if stops.count >= 2, let radii {
-            result.append(.fillRadialGradient(
-                path: outline, stops: stops, center: place(start), startRadius: radii.lowerBound, endRadius: radii.upperBound
-            ))
-        } else if stops.count >= 2 {
-            result.append(.fillLinearGradient(path: outline, stops: stops, start: place(start), end: place(end)))
+        if let paint {
+            result += CanvasDrawCommand.painting(outline, with: paint.placed(in: size), eoFill: eoFill)
         } else if let fill, fill.opacity > 0 {
-            result.append(.fill(path: outline, color: fill))
+            result += CanvasDrawCommand.painting(outline, with: .color(fill), eoFill: eoFill)
         }
-        if let stroke, lineWidth > 0 {
-            result.append(.stroke(path: outline, color: stroke, lineWidth: lineWidth, dash: dash, ends: ends))
+        if hasStroke, lineWidth > 0 {
+            result += CanvasDrawCommand.painting(
+                outline, with: strokePaint?.placed(in: size) ?? .color(stroke ?? .primary),
+                stroke: CanvasStroke(lineWidth: lineWidth, dash: dash, ends: ends)
+            )
         }
-        return result
+        let box = path.boundingRect.insetBy(dx: -CGFloat(edge), dy: -CGFloat(edge))
+        func beyond(_ distance: CGFloat) -> CGFloat { distance > 0.5 ? distance.rounded(.up) : 0 }
+        return (result, EdgeInsets(
+            top: beyond(-box.minY), leading: beyond(-box.minX), bottom: beyond(box.maxY - size.height), trailing: beyond(box.maxX - size.width)
+        ))
     }
 }
 
@@ -59,6 +72,7 @@ extension CanvasDrawCommand {
     var usesTint: Bool {
         switch self {
         case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): color.isTint
+        case .paint(_, let paint, _, _): paint.stops.contains(where: \.color.isTint)
         default: false
         }
     }
@@ -71,6 +85,11 @@ extension CanvasDrawCommand {
             .stroke(path: path, color: color.tinted(tint), lineWidth: lineWidth, dash: dash, ends: ends)
         case .drawText(let text, let at, let color, let fontSize, let anchor, let isBold):
             .drawText(text: text, at: at, color: color.tinted(tint), fontSize: fontSize, anchor: anchor, isBold: isBold)
+        case .paint(let path, var paint, let stroke, let eoFill):
+            {
+                for index in paint.stops.indices { paint.stops[index].color = paint.stops[index].color.tinted(tint) }
+                return .paint(path: path, paint: paint, stroke: stroke, eoFill: eoFill)
+            }()
         default: self
         }
     }
@@ -99,6 +118,7 @@ extension Shape {
     nonisolated func isDrawn(in frame: FrameConstraints?) -> Bool {
         if self is Path { return false } // It has a place and size of its own.
         if shapeKind == "custom" || self is UnevenRoundedRectangle { return true }
+        if let shape = self as? ContainerRelativeShape, shape.insetAmount != 0 { return true }
         // Native circles are round boxes, which are pills unless they are square.
         guard shapeKind == "circle", let width = frame?.width, let height = frame?.height else { return false }
         return width != height
@@ -156,7 +176,7 @@ struct _PathClipView<Content: View, S: Shape>: _BuiltinView {
         // For hosts that don't clip to paths.
         props.cornerRadius = shape.shapeCornerRadius
         if let size = node.laidOutSize {
-            props.clipPath = shape.path(in: CGRect(x: 0, y: 0, width: size.width, height: size.height)).elements
+            props.clipPath = shape.outline(in: CGRect(x: 0, y: 0, width: size.width, height: size.height), environment).elements
         }
         _ = reconciler.upsertWidget(
             on: node,
@@ -204,22 +224,24 @@ public struct _TrimmedShape<Base: Shape>: Shape {
 }
 
 /// A shape's outline, turned.
-public struct _TurnedShape<Base: Shape>: Shape {
-    nonisolated(unsafe) var base: Base
-    nonisolated(unsafe) var angle: Angle
-    let anchor: UnitPoint
+public struct RotatedShape<Content: Shape>: Shape {
+    nonisolated(unsafe) public var shape: Content
+    nonisolated(unsafe) public var angle: Angle
+    nonisolated(unsafe) public var anchor: UnitPoint
 
-    nonisolated public var animatableData: AnimatablePair<Base.AnimatableData, Double> {
-        get { AnimatablePair(base.animatableData, angle.degrees) }
+    nonisolated public init(shape: Content, angle: Angle, anchor: UnitPoint = .center) { (self.shape, self.angle, self.anchor) = (shape, angle, anchor) }
+
+    nonisolated public var animatableData: AnimatablePair<Content.AnimatableData, Double> {
+        get { AnimatablePair(shape.animatableData, angle.degrees) }
         set {
-            base.animatableData = newValue.first
+            shape.animatableData = newValue.first
             angle.degrees = newValue.second
         }
     }
 
     nonisolated public func path(in rect: CGRect) -> Path {
         let x = rect.minX + CGFloat(anchor.x) * rect.width, y = rect.minY + CGFloat(anchor.y) * rect.height
-        return base.path(in: rect).applying(
+        return shape.path(in: rect).applying(
             CGAffineTransform(translationX: x, y: y).rotated(by: CGFloat(angle.radians)).translatedBy(x: -x, y: -y)
         )
     }
@@ -231,7 +253,7 @@ public extension Shape {
         _TrimmedShape(base: self, start: start, end: end)
     }
 
-    nonisolated func rotation(_ angle: Angle, anchor: UnitPoint = .center) -> _TurnedShape<Self> {
-        _TurnedShape(base: self, angle: angle, anchor: anchor)
+    nonisolated func rotation(_ angle: Angle, anchor: UnitPoint = .center) -> RotatedShape<Self> {
+        RotatedShape(shape: self, angle: angle, anchor: anchor)
     }
 }

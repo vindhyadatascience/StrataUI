@@ -68,6 +68,7 @@ public sealed partial class TepWinUIRenderer
         _elements[node.Handle] = element;
         ApplyProperties(node, element);
         SyncDecoration(node, attached: false);
+        SyncRatioBox(node, attached: false);
         PrepareInsertionTransition(node);
         if (node.Kind == "divider") _dividers.Add(node.Handle);
     }
@@ -78,6 +79,7 @@ public sealed partial class TepWinUIRenderer
         {
             ApplyProperties(node, ContentElementOf(node.Handle, element));
             SyncDecoration(node, attached: true);
+            SyncRatioBox(node, attached: true);
         }
         _dividersChanged |= node.Kind == "divider";
     }
@@ -95,6 +97,7 @@ public sealed partial class TepWinUIRenderer
         _elements.Remove(handle);
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
+        _ratioBoxes.Remove(handle);
         _tables.Remove(handle);
         CloseNativeView(handle);
     }
@@ -265,6 +268,7 @@ public sealed partial class TepWinUIRenderer
     {
         _greedyMemo.Clear();
         SyncDividers();
+        SyncRatios();
         foreach (var node in _store.Nodes.Values)
         {
             if (node.Children is { Count: > 0 } children) ApplyChildAlignment(node, children);
@@ -470,11 +474,18 @@ public sealed partial class TepWinUIRenderer
     private bool ComputeGreedy(ulong handle, bool horizontal, int depth)
     {
         if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
+        if (TakesFittedSize(node, depth)) return FillsFrame(node, horizontal); // only its frame can take more
         if (horizontal ? node.FillMaxWidth : node.FillMaxHeight) return true; // frame(max…: .infinity)
         if (!horizontal && node.MeasuresIdealHeight) return false; // a Layout slot is its content's ideal height
         if ((horizontal ? node.Width : node.Height) is not null) return false; // explicit frame
+        return ContentIsGreedy(node, horizontal, depth);
+    }
+
+    /// <summary>Whether what a node draws or holds takes all the space it is offered, whatever its frame.</summary>
+    private bool ContentIsGreedy(TepWinUIWidgetNode node, bool horizontal, int depth)
+    {
         if (node.Kind == "progress") return horizontal && node.HasDoubleValue; // linear bar vs spinner
-        if (node.Kind == "divider") return horizontal != _uprightDividers.Contains(handle);
+        if (node.Kind == "divider") return horizontal != _uprightDividers.Contains(node.Handle);
         // A horizontal ScrollView is as tall as its content, as in SwiftUI; only its scrolling axis fills.
         if (node.Kind == "scrollView" && node.ScrollAxes == "horizontal" && !horizontal) return false;
         if ((horizontal ? GreedyWidthKinds : GreedyHeightKinds).Contains(node.Kind)) return true;
@@ -492,6 +503,23 @@ public sealed partial class TepWinUIRenderer
             ? node.SafeChildren.Take(1) : node.SafeChildren;
         return TransparentContainerKinds.Contains(node.Kind) &&
                sizes.Any(c => ChildMakesContainerGreedy(node, c, horizontal, depth));
+    }
+
+    /// <summary>
+    /// The most that a greedy view takes of what it is offered: its .frame(maxWidth: 200), or that of
+    /// the views stacked across the axis in it. Its other content can still be longer.
+    /// </summary>
+    private double LongestLength(ulong handle, bool horizontal, int depth = 0)
+    {
+        if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return 0;
+        var padding = node.Padding is not { } p ? 0 : horizontal ? p.Left + p.Right : p.Top + p.Bottom;
+        if ((horizontal ? node.MaxWidth : node.MaxHeight) is double most) return most + padding;
+        if ((horizontal ? node.FillMaxWidth : node.FillMaxHeight) || node.SafeChildren.Count == 0) return double.PositiveInfinity;
+        if (node.Kind is not ("group" or "zStack") && node.Kind != (horizontal ? "vStack" : "hStack")) return double.PositiveInfinity;
+        if (node.StackSizedBy is { } sizedBy)
+            return LongestLength(sizedBy == "last" ? node.SafeChildren[^1] : node.SafeChildren[0], horizontal, depth + 1) + padding;
+        return node.SafeChildren.Where(c => IsGreedy(c, horizontal)).Select(c => LongestLength(c, horizontal, depth + 1))
+            .DefaultIfEmpty(double.PositiveInfinity).Max() + padding;
     }
 
     /// <summary>The label view of a button, link or custom-label menu (a menu's is its last child).</summary>
@@ -610,7 +638,10 @@ public sealed partial class TepWinUIRenderer
             foreach (var childHandle in childHandles)
             {
                 if (_elements.TryGetValue(childHandle, out var screen))
+                {
                     TepStackLayoutPanel.SetFlexible(screen, IsGreedy(childHandle, horizontal: false));
+                    TepStackLayoutPanel.SetFits(screen, Fits(childHandle, horizontal: false));
+                }
             }
         }
         if (parent.Kind == "scrollView")
@@ -637,6 +668,9 @@ public sealed partial class TepWinUIRenderer
                 var isSpacer = childNode.Kind == "spacer";
                 var greedyAlongAxis = IsGreedy(childHandle, horizontalStack);
                 TepStackLayoutPanel.SetFlexible(childEl, isSpacer || greedyAlongAxis);
+                TepStackLayoutPanel.SetIsSpacer(childEl, isSpacer);
+                TepStackLayoutPanel.SetMaxLength(childEl, greedyAlongAxis && !isSpacer ? LongestLength(childHandle, horizontalStack) : double.PositiveInfinity);
+                TepStackLayoutPanel.SetFits(childEl, !isSpacer && Fits(childHandle, horizontalStack));
                 // A flexible child fills its share: a control's own default alignment (a Button's
                 // is Left) would otherwise keep it at its natural length inside that share.
                 if (greedyAlongAxis && childEl is FrameworkElement flexibleChild)
@@ -1449,7 +1483,7 @@ public sealed partial class TepWinUIRenderer
             {
                 SetOptional(fe, FrameworkElement.MarginProperty, node.Padding is null ? null : ToThickness(node.Padding));
                 var (width, height) = (node.Width, node.Height);
-                if (node.AspectRatio is double aspectRatio && aspectRatio > 0)
+                if (node.AspectRatio is double aspectRatio && aspectRatio > 0 && !WantsRatioBox(node))
                 {
                     if (height is null) height = width / aspectRatio;
                     else width ??= height * aspectRatio;

@@ -103,6 +103,14 @@ def check(what, passed, found=""):
         failures.append(what)
 
 
+def wait_until(what, condition, seconds=15):
+    end, passed = time.time() + seconds, False
+    while not passed and time.time() < end:
+        latest.clear()
+        passed = condition()
+    check(what, passed)
+
+
 def bounds(node):
     return [int(n) for n in re.findall(r"\d+", node.get("bounds"))] if node is not None else [0, 0, 0, 0]
 
@@ -726,6 +734,14 @@ def screens():
     picture.shows("a linear gradient runs across", "linear", (0.02, 0.5, "red"), (0.98, 0.5, "blue"))
     picture.shows("a radial gradient runs outward", "radial", (0.5, 0.5, "red"), (0.03, 0.05, "blue"))
     picture.shows("an angular gradient goes around", "angular", (0.95, 0.56, "red"), (0.95, 0.44, "blue"))
+    picture.shows("a gradient colors an outline", "lineRing", (0.06, 0.5, "red"), (0.94, 0.5, "blue"), (0.5, 0.5, "white"))
+    picture.shows("an angular gradient colors an outline", "sweepRing", (0.95, 0.56, "red"), (0.95, 0.44, "blue"), (0.5, 0.5, "white"))
+    picture.shows("an elliptical gradient is as wide as its view", "elliptical", (0.5, 0.5, "red"), (0.97, 0.5, "blue"), (0.5, 0.95, "blue"))
+    picture.shows("half a sweep leaves its last and first colors", "halfSweep", (0.9, 0.55, "red"), (0.1, 0.45, "blue"), (0.45, 0.1, "blue"), (0.6, 0.1, "red"))
+    picture.shows("an inset shape is smaller", "inset", (0.5, 0.5, "red"), (0.08, 0.5, "white"))
+    picture.shows("an even-odd fill leaves a round hole", "roundHole", (0.1, 0.5, "red"), (0.5, 0.5, "white"))
+    picture.shows("an even-odd fill leaves holes", "hole", (0.1, 0.5, "red"), (0.5, 0.5, "white"))
+    picture.shows("a shape may be outside of its frame", "beside", (1.15, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("a mesh gradient has its corners' colors", "mesh", (0.03, 0.5, "red"), (0.97, 0.5, "blue"))
     picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
     picture.shows("a canvas stretches an image, and a copy of its context moves alone", "stretched", (0.05, 0.1, "red"), (0.45, 0.9, "red"), (0.55, 0.1, "blue"), (0.95, 0.9, "blue"))
@@ -831,12 +847,79 @@ def screens():
     ends = [bounds(find(text)) for text in ("0", "9")]
     check("a gauge leaves room for the labels of its ends", ends[1][2] - ends[1][0] > 10 and ends[0][2] < ends[1][0], ends)
 
+    show("commands", "found")
+    def focused_field():
+        return next((index for index in (0, 1, 2) if control("EditText", index).get("focused") == "true"), None)
+    wait_until("prefersDefaultFocus gives a field the focus", lambda: focused_field() == 1)
+    shell("input keyevent ENTER")
+    expect("onSubmit outside of a field is called", ".*submitted 1,.*")
+    if int(shell("getprop ro.build.version.sdk")) >= 31:  # Older Androids can't press two keys.
+        tap("Card")
+        time.sleep(1)
+        shell("input keycombination CTRL_LEFT C")
+        time.sleep(1)
+        shell("input keycombination CTRL_LEFT V")
+        expect("a view with the focus copies and pastes", "pasted from the card,.*")
+    tap("Reset")
+    wait_until("resetFocus gives it back", lambda: focused_field() == 1)
+    tap("Find")
+    expect("searchFocused moves the focus to the search field", "search on")
+    shell("input keyevent ENTER")
+    expect("onSubmit(of: .search) is called", ".*searched 1")
+
+    show("smallControls", "small controls")
+    near, far = bounds(find("near"))[0], bounds(find("far"))[0]
+    check("a label's space can be set", far - near > 60, (near, far))
+    left, right = bounds(find("left")), bounds(find("right"))
+    check("views in two stacks line up by the app's alignment", abs(left[1] + left[3] - right[1] - right[3]) < 12, (left, right))
+    # Its title is in the middle of the screen, and that of the small one at the left.
+    wide, small = bounds(find("wide")), bounds(find("small"))
+    check("a flexible button takes the width", wide[0] + wide[2] > small[0] + small[2] + 200, (wide, small))
+
+    show("dialogOptions", "Rename it")
+    message, field, button = bounds(find("Give it a name")), bounds(control("EditText")), bounds(find("Do it"))
+    check("an alert's field is between its message and its buttons", message[3] <= field[1] and field[3] <= button[1], (message, field, button))
+    tap("Do it")
+    check("an alert's button waits for the field", find("Give it a name", seconds=2) is not None)
+    tap("Never ask")
+    touch(control("EditText"))
+    time.sleep(1)
+    shell("input text new")
+    expect("an alert's field shows what is typed", "new")
+    tap("Do it")
+    expect("an alert's field is typed into", "renamed new")
+    expect("a box in an alert can be ticked", "never again")
+
+    show("textDetails", "selected nothing")
+    tap("Select word")
+    tap("first word")
+    expect("a field tells where its cursor is", "selected at [0-9]+")
+    tap("Select word")
+    time.sleep(1)
+    shell("input text new")
+    expect("what the app selects is typed over", "first new")
+    expect("and the cursor is after it", "selected at 9")
+    tap("fruit")
+    expect("a field in use has suggestions", "try banana")
+    shell("input text apr")
+    time.sleep(1)
+    latest.clear()
+    check("which follow what is typed", find("try apricot") is not None and find("try banana", seconds=1) is None)
+    tap("try apricot")
+    expect("a suggestion fills the field in", "fruit apricot")
+
     show("spacers", "spacers")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+        latest.clear()
     boxes = [bounds(find(name)) for name in ("one", "two", "three", "four")]
     unit = (boxes[0][2] - boxes[0][0]) / 100
     heights = [round((bottom - top) / unit) for _, top, _, bottom in boxes]
     check("a view that fills leaves a spacer only its least length", heights == [100, 80, 50, 50], heights)
     left, _, right, _ = bounds(control("EditText"))
+    lines = [bounds(find(name)) for name in ("top", "between", "bottom")]
+    gaps = [round((low[1] - high[3]) / unit) for high, low in zip(lines, lines[1:])]
+    check("padding is part of a least size around it, not of one within it", gaps == [80, 120], gaps)
     check("and so does a text field", (right - left) / unit > 160, (left, right, unit))
 
     show("layout", "first")

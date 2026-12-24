@@ -2925,6 +2925,41 @@ static inline void tepui_adw_alert_dialog_add_response(
     }
 }
 
+static inline void tepui_adw_alert_dialog_set_response_enabled(GtkWidget *dialog, const char *id, gboolean enabled) {
+    if (dialog && adw_alert_dialog_has_response(ADW_ALERT_DIALOG(dialog), id)) {
+        adw_alert_dialog_set_response_enabled(ADW_ALERT_DIALOG(dialog), id, enabled);
+    }
+}
+
+/// For tests.
+static inline gboolean tepui_adw_alert_dialog_response_is_enabled(GtkWidget *dialog, const char *id) {
+    return adw_alert_dialog_get_response_enabled(ADW_ALERT_DIALOG(dialog), id);
+}
+
+/// For tests.
+static inline gboolean tepui_adw_alert_dialog_shows(GtkWidget *dialog, GtkWidget *control) {
+    return gtk_widget_is_ancestor(control, dialog) && gtk_widget_get_mapped(control);
+}
+
+static inline void tepui_adw_alert_dialog_set_default_response(GtkWidget *dialog, const char *id) {
+    if (dialog) adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(dialog), id);
+}
+
+/// Puts controls between the text and the buttons.
+static inline void tepui_adw_alert_dialog_set_controls(GtkWidget *dialog, GtkWidget *const *controls, int count) {
+    if (!dialog) return;
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+    for (int n = 0; n < count; n++) {
+        if (!controls[n]) continue;
+        tepui_detach_from_parent(controls[n]);
+        gtk_widget_set_hexpand(controls[n], TRUE);
+        if (GTK_IS_ENTRY(controls[n])) gtk_entry_set_activates_default(GTK_ENTRY(controls[n]), TRUE);
+        if (GTK_IS_PASSWORD_ENTRY(controls[n])) g_object_set(controls[n], "activates-default", TRUE, NULL);
+        gtk_box_append(GTK_BOX(box), controls[n]);
+    }
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(dialog), box);
+}
+
 static inline void tepui_adw_alert_dialog_set_close_response(GtkWidget *dialog, const char *id) {
     if (!dialog || !id) return;
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(dialog), id);
@@ -3796,6 +3831,72 @@ static inline char *tepui_text_view_dup_text(GtkWidget *tv) {
     GtkTextIter start, end;
     gtk_text_buffer_get_bounds(buf, &start, &end);
     return gtk_text_buffer_get_text(buf, &start, &end, FALSE);
+}
+
+static inline const char *tepui_editable_get_text(GtkWidget *w) {
+    return w && GTK_IS_EDITABLE(w) ? gtk_editable_get_text(GTK_EDITABLE(w)) : "";
+}
+
+typedef void (*tepui_ctx_fn)(void *ctx);
+typedef struct { tepui_ctx_fn fn; void *ctx; } tepui_ctx_closure;
+
+static inline void tepui_on_selection_notify(GObject *object, GParamSpec *pspec, gpointer user_data) {
+    (void)object; (void)pspec;
+    tepui_ctx_closure *c = (tepui_ctx_closure *)user_data;
+    c->fn(c->ctx);
+}
+
+static inline void tepui_on_mark_set(GtkTextBuffer *buf, GtkTextIter *at, GtkTextMark *mark, gpointer user_data) {
+    (void)at;
+    if (mark != gtk_text_buffer_get_insert(buf) && mark != gtk_text_buffer_get_selection_bound(buf)) return;
+    tepui_ctx_closure *c = (tepui_ctx_closure *)user_data;
+    c->fn(c->ctx);
+}
+
+/// Calls back when the cursor or the selection of an entry or a text view moves. Once for a widget.
+static inline void tepui_watch_text_selection(GtkWidget *w, tepui_ctx_fn fn, void *ctx) {
+    if (!w) return;
+    gboolean isView = GTK_IS_TEXT_VIEW(w);
+    if (!isView && !GTK_IS_EDITABLE(w)) return;
+    if (g_object_get_data(G_OBJECT(w), "tepui-selection")) return;
+    tepui_ctx_closure *c = (tepui_ctx_closure *)malloc(sizeof(tepui_ctx_closure));
+    if (!c) return;
+    c->fn = fn; c->ctx = ctx;
+    g_object_set_data_full(G_OBJECT(w), "tepui-selection", c, free);
+    if (isView) {
+        GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(w));
+        g_signal_connect(buf, "notify::cursor-position", G_CALLBACK(tepui_on_selection_notify), c);
+        g_signal_connect(buf, "mark-set", G_CALLBACK(tepui_on_mark_set), c);
+    } else {
+        g_signal_connect(w, "notify::cursor-position", G_CALLBACK(tepui_on_selection_notify), c);
+        g_signal_connect(w, "notify::selection-bound", G_CALLBACK(tepui_on_selection_notify), c);
+    }
+}
+
+/// Start and end of what is selected, in characters, as `start << 32 | end`.
+static inline guint64 tepui_get_text_selection(GtkWidget *w) {
+    int start = 0, end = 0;
+    if (w && GTK_IS_TEXT_VIEW(w)) {
+        GtkTextIter a, b;
+        gtk_text_buffer_get_selection_bounds(gtk_text_view_get_buffer(GTK_TEXT_VIEW(w)), &a, &b);
+        start = gtk_text_iter_get_offset(&a); end = gtk_text_iter_get_offset(&b);
+    } else if (w && GTK_IS_EDITABLE(w)) {
+        if (!gtk_editable_get_selection_bounds(GTK_EDITABLE(w), &start, &end)) start = end = gtk_editable_get_position(GTK_EDITABLE(w));
+    }
+    return ((guint64)(guint32)start << 32) | (guint32)end;
+}
+
+static inline void tepui_set_text_selection(GtkWidget *w, int start, int end) {
+    if (w && GTK_IS_TEXT_VIEW(w)) {
+        GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(w));
+        GtkTextIter a, b;
+        gtk_text_buffer_get_iter_at_offset(buf, &a, start);
+        gtk_text_buffer_get_iter_at_offset(buf, &b, end);
+        gtk_text_buffer_select_range(buf, &b, &a);
+        gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(w), gtk_text_buffer_get_insert(buf));
+    } else if (w && GTK_IS_EDITABLE(w)) {
+        gtk_editable_select_region(GTK_EDITABLE(w), start, end);
+    }
 }
 
 static inline void tepui_on_text_buffer_changed(GtkTextBuffer *buf, gpointer user_data) {
@@ -4817,6 +4918,50 @@ static inline gboolean tepui_on_key_pressed(
     return FALSE;
 }
 
+/// For tests: presses Return in an entry.
+static inline void tepui_entry_emit_activate(GtkWidget *entry) {
+    if (entry) g_signal_emit_by_name(G_OBJECT(entry), "activate");
+}
+
+/// For tests: the window of a widget.
+static inline GtkWidget *tepui_widget_root(GtkWidget *w) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    return root ? GTK_WIDGET(root) : NULL;
+}
+
+/// For tests: holds these modifier keys in a window.
+static inline void tepui_window_emit_modifiers(GtkWidget *w, guint state) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    GObject *ctrl = root ? (GObject *)g_object_get_data(G_OBJECT(root), "tepui-modifiers") : NULL;
+    gboolean handled = FALSE;
+    if (ctrl) g_signal_emit_by_name(ctrl, "modifiers", (GdkModifierType)state, &handled);
+}
+
+typedef void (*tepui_modifiers_fn)(guint state);
+
+static inline gboolean tepui_on_modifiers(GtkEventControllerKey *ctrl, GdkModifierType state, gpointer user_data) {
+    (void)ctrl;
+    ((tepui_modifiers_fn)user_data)((guint)state);
+    return FALSE;
+}
+
+static inline void tepui_on_window_active(GObject *window, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    // Keys that are let go while another window has the keyboard aren't told.
+    if (!gtk_window_is_active(GTK_WINDOW(window))) ((tepui_modifiers_fn)user_data)(0);
+}
+
+/// Tells which modifier keys are held in a window, whenever that changes.
+static inline void tepui_window_watch_modifiers(GtkWidget *window, tepui_modifiers_fn fn) {
+    if (!window || g_object_get_data(G_OBJECT(window), "tepui-modifiers")) return;
+    GtkEventController *ctrl = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(ctrl, GTK_PHASE_CAPTURE);
+    g_signal_connect(ctrl, "modifiers", G_CALLBACK(tepui_on_modifiers), (gpointer)fn);
+    g_signal_connect(window, "notify::is-active", G_CALLBACK(tepui_on_window_active), (gpointer)fn);
+    gtk_widget_add_controller(window, ctrl);
+    g_object_set_data(G_OBJECT(window), "tepui-modifiers", ctrl);
+}
+
 static inline void tepui_detach_key_controller(GtkWidget *w) {
     if (!w) return;
     GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-key-ctrl");
@@ -5117,6 +5262,66 @@ static inline void tepui_cairo_fill_radial_grad(
     cairo_set_source(cr, pat);
     cairo_fill(cr);
     cairo_pattern_destroy(pat);
+}
+
+static inline void tepui_gradient_color(
+    cairo_t *cr, double at, const double *offsets, const double *r, const double *g, const double *b, const double *a, int count
+) {
+    int i = 0;
+    while (i < count - 1 && at > offsets[i + 1]) i++;
+    if (i >= count - 1 || at <= offsets[0]) {
+        int only = at <= offsets[0] ? 0 : count - 1;
+        cairo_set_source_rgba(cr, r[only], g[only], b[only], a[only]);
+        return;
+    }
+    double span = offsets[i + 1] - offsets[i], t = span > 0 ? (at - offsets[i]) / span : 1;
+    cairo_set_source_rgba(cr, r[i] + (r[i + 1] - r[i]) * t, g[i] + (g[i + 1] - g[i]) * t, b[i] + (b[i + 1] - b[i]) * t, a[i] + (a[i + 1] - a[i]) * t);
+}
+
+/// Makes a gradient what the next fill or stroke draws with. Keeps the path. Kinds: 1 linear from
+/// (x0, y0) to (x1, y1), 2 radial around (x0, y0), 3 angular around it from `angle`.
+static inline void tepui_cairo_set_gradient(
+    cairo_t *cr, int kind, double x0, double y0, double x1, double y1, double radius, double y_scale, double angle,
+    const double *offsets, const double *r, const double *g, const double *b, const double *a, int count
+) {
+    if (!cr || count <= 0) return;
+    if (kind == 3) {
+        // Cairo has no angular gradients: one wedge for each degree, as a picture to draw with.
+        cairo_path_t *path = cairo_copy_path(cr);
+        double left, top, right, bottom;
+        cairo_clip_extents(cr, &left, &top, &right, &bottom);
+        double reach = fabs(left) + fabs(top) + fabs(right) + fabs(bottom) + fabs(x0) + fabs(y0) + 1;
+        cairo_push_group(cr);
+        cairo_set_antialias(cr, CAIRO_ANTIALIAS_NONE);
+        for (int i = 0; i < 360; i++) {
+            double from = angle + i * G_PI / 180, to = angle + (i + 1) * G_PI / 180;
+            tepui_gradient_color(cr, (i + 0.5) / 360, offsets, r, g, b, a, count);
+            cairo_new_path(cr);
+            cairo_move_to(cr, x0, y0);
+            cairo_line_to(cr, x0 + cos(from) * reach, y0 + sin(from) * reach);
+            cairo_line_to(cr, x0 + cos(to) * reach, y0 + sin(to) * reach);
+            cairo_close_path(cr);
+            cairo_fill(cr);
+        }
+        cairo_pop_group_to_source(cr);
+        cairo_new_path(cr);
+        cairo_append_path(cr, path);
+        cairo_path_destroy(path);
+        return;
+    }
+    cairo_pattern_t *pat = kind == 1 ? cairo_pattern_create_linear(x0, y0, x1, y1) : cairo_pattern_create_radial(x0, y0, 0, x0, y0, radius);
+    if (kind == 2 && y_scale > 0 && y_scale != 1) {
+        cairo_matrix_t matrix;
+        cairo_matrix_init(&matrix, 1, 0, 0, 1 / y_scale, 0, y0 - y0 / y_scale);
+        cairo_pattern_set_matrix(pat, &matrix);
+    }
+    for (int i = 0; i < count; i++) cairo_pattern_add_color_stop_rgba(pat, offsets[i], r[i], g[i], b[i], a[i]);
+    cairo_set_source(cr, pat);
+    cairo_pattern_destroy(pat);
+}
+
+static inline void tepui_cairo_set_even_odd(cairo_t *cr, int even_odd) {
+    if (cr) cairo_set_fill_rule(cr, even_odd ? CAIRO_FILL_RULE_EVEN_ODD : CAIRO_FILL_RULE_WINDING);
 }
 
 static inline cairo_surface_t *tepui_cairo_surface_from_pixbuf(GdkPixbuf *pixbuf) {
@@ -5498,12 +5703,17 @@ static inline void tepui_on_file_dialog_done(GObject *source, GAsyncResult *res,
 /// `suffixes` and `mime_types` are separated by newlines; with neither, all files show.
 static inline void tepui_gtk_file_dialog_show(
     GtkWidget *parent_window, TepuiFileDialogKind kind, const char *default_name,
-    const char *suffixes, const char *mime_types, const char *accept_label, const char *message,
+    const char *suffixes, const char *mime_types, const char *accept_label, const char *message, const char *folder,
     TepuiFilesChosen chosen, gpointer userdata
 ) {
     GtkFileDialog *dialog = gtk_file_dialog_new();
     if (accept_label && accept_label[0]) gtk_file_dialog_set_accept_label(dialog, accept_label);
     if (message && message[0]) gtk_file_dialog_set_title(dialog, message);
+    if (folder && g_file_test(folder, G_FILE_TEST_IS_DIR)) {
+        GFile *file = g_file_new_for_path(folder);
+        gtk_file_dialog_set_initial_folder(dialog, file);
+        g_object_unref(file);
+    }
     if (default_name && default_name[0] && kind == TEPUI_FILES_SAVE) {
         gtk_file_dialog_set_initial_name(dialog, default_name);
     }
@@ -7245,8 +7455,8 @@ static inline void tepui_clip_box_set_ignores_child_min(GtkWidget *w, gboolean i
     if (ignore) {
         // GTK4 delegates measure/allocate to GtkBoxLayout when a layout manager is present;
         // clearing it lets TepuiClipBox's measure/size_allocate enforce zero child-minimum propagation.
+        // What is larger than its place shows outside of it, as in SwiftUI.
         gtk_widget_set_layout_manager(w, NULL);
-        gtk_widget_set_overflow(w, GTK_OVERFLOW_HIDDEN);
     } else {
         gtk_widget_set_layout_manager(w, gtk_box_layout_new(GTK_ORIENTATION_VERTICAL));
         gtk_widget_set_overflow(w, GTK_OVERFLOW_VISIBLE);
@@ -7333,6 +7543,8 @@ static inline void tepui_clip_box_take_path(GtkWidget *w, cairo_t *cr) {
 static inline GtkWidget *tepui_geometry_clamp_new(void) {
     GtkWidget *clamp = adw_clamp_new();
     gtk_widget_set_layout_manager(clamp, gtk_bin_layout_new());
+    // Else the clamp expands as the box does, and takes room from a Spacer beside it.
+    gtk_widget_set_hexpand(clamp, FALSE);
     GtkWidget *box = tepui_clip_box_new();
     gtk_widget_set_hexpand(box, TRUE);
     adw_clamp_set_child(ADW_CLAMP(clamp), box);

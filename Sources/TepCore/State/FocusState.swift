@@ -77,6 +77,8 @@ public struct FocusState<Value: Hashable>: StatePropertyInstallable {
     }
 }
 
+private struct _FocusPair { let own, outer: Bool }
+
 public struct FocusedModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -92,9 +94,19 @@ public struct FocusedModifierView<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var nextModifiers = modifiers
+        var isFocused = isFocused, changed = onFocusChange
+        if let outer = modifiers.isFocused, let tellOuter = modifiers.focusChanged {
+            // Two states for one view: the one that changed last decides, and both are told.
+            let last = node.stateBackings[1] as? StateBacking<_FocusPair>
+            let own = isFocused, pair = _FocusPair(own: own, outer: outer)
+            if let last, last.value.own == own { isFocused = last.value.outer == outer ? own || outer : outer }
+            else if last == nil { isFocused = own || outer }
+            node.stateBackings[1] = StateBacking(initialValue: pair)
+            changed = { [onFocusChange] in onFocusChange($0); tellOuter($0) }
+        }
         nextModifiers.isFocused = isFocused
-        nextModifiers.focusChanged = onFocusChange
-        node.focusHandler = onFocusChange
+        nextModifiers.focusChanged = changed
+        node.focusHandler = changed
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
@@ -175,11 +187,12 @@ public extension View {
         )
     }
 
-    nonisolated func focusEffectDisabled(_ disabled: Bool = true) -> ModifierView<Self> {
+    func focusEffectDisabled(_ disabled: Bool = true) -> some View {
         #if !os(Linux)
         _hasNoEffectYet()
         #endif
         return ModifierView(content: self) { $0.hidesFocusEffect = $0.hidesFocusEffect ?? disabled }
+            .transformEnvironment(\.inheritedStyles.hidesFocusEffect) { $0 = $0 == true || disabled }
     }
 
     func focused<Value: Hashable>(

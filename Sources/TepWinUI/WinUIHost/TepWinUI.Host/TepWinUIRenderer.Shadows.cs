@@ -34,8 +34,7 @@ public sealed partial class TepWinUIRenderer
             decoration.ShadowHost = host;
             decoration.ShadowLayer = layer;
             var wrapper = decoration.Wrapper;
-            _elements[node.Handle] = host;
-            if (attached) ReattachToParent(node.Handle, wrapper);
+            Rewrap(node.Handle, wrapper, host, attached);
             wrapper.HorizontalAlignment = HorizontalAlignment.Stretch;
             wrapper.VerticalAlignment = VerticalAlignment.Stretch;
             host.Children.Add(wrapper);

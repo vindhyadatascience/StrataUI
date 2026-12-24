@@ -27,6 +27,8 @@ interface TepEventBridge {
     fun onDropAt(handle: Long, items: List<String>, xDp: Double, yDp: Double) = onDrop(handle, items)
     fun onHoverChanged(handle: Long, isHovering: Boolean) {}
     fun onHoverAt(handle: Long, xDp: Double, yDp: Double) {}
+    /** Text was selected, or the cursor moved, in UTF-16 units. */
+    fun onTextSelectionChanged(handle: Long, start: Int, end: Int) {}
     fun onAccessibilityAction(handle: Long, index: Int, increments: Boolean = false) {}
     fun onLongPress(handle: Long) {}
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
@@ -414,6 +416,10 @@ class TepJniBridge(
 
     override fun onTextChanged(handle: Long, value: String) {
         sendEvent(JSONObject().put("type", "textChanged").put("handle", handle).put("textValue", value))
+    }
+
+    override fun onTextSelectionChanged(handle: Long, start: Int, end: Int) {
+        sendEvent(JSONObject().put("type", "textSelectionChanged").put("handle", handle).put("intValue", start).put("x", end.toDouble()))
     }
 
     override fun onDoubleChanged(handle: Long, value: Double) {

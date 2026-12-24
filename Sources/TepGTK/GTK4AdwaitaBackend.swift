@@ -1066,6 +1066,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
+    private var toldSelections: [WidgetHandle: UInt64] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
@@ -1256,6 +1258,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = nativePointers[handle] {
             applyNativeProperties(descriptor, handle: handle, to: ptr)
+            if descriptor.kind == .button {
+                for (alert, buttons) in presentedAlertButtonMap where buttons["btn-\(handle.rawValue)"] != nil {
+                    tepui_adw_alert_dialog_set_response_enabled(
+                        presentedDialogs[alert], "btn-\(handle.rawValue)", descriptor.properties.isDisabled == true ? 0 : 1)
+                }
+            }
             if descriptor.properties.listRowIsSelected != wasSelectedRow, let list = parentMap[handle] { showListSelection(of: list) }
             if descriptor.properties.selectedIndices != hadSelectedIndices { showListSelection(of: handle) }
             if let span = descriptor.properties.lazyRows { updatePlaceholderHeight(handle, span) }
@@ -1306,6 +1314,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         focusHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
+        textSelectionHandlers.removeValue(forKey: handle)
+        toldSelections.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
@@ -1524,12 +1534,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             layoutLazyGrid(parent: parent, parentPtr: parentPtr, descriptor: descriptor, children: children)
         case .zStack:
             let zAlign = descriptor.properties.alignment ?? .center
-            let defaultH: Int32 = switch zAlign.horizontal {
+            let defaultH: Int32 = switch zAlign.horizontal.kind {
             case .leading, .listRowSeparatorLeading: 1
             case .center: 2
             case .trailing, .listRowSeparatorTrailing: 3
             }
-            let defaultV: Int32 = switch zAlign.vertical {
+            let defaultV: Int32 = switch zAlign.vertical.kind {
             case .top, .firstTextBaseline: 1
             case .center: 2
             case .bottom, .lastTextBaseline: 3
@@ -1700,7 +1710,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             syncPresentation(for: parent)
         case .vStack:
-            let crossAlign: Int32 = switch descriptor.properties.horizontalAlignment ?? .center {
+            let crossAlign: Int32 = switch descriptor.properties.horizontalAlignment?.kind ?? .center {
             case .leading, .listRowSeparatorLeading: 1
             case .center: 2
             case .trailing, .listRowSeparatorTrailing: 3
@@ -1748,7 +1758,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
         case .hStack:
-            let crossAlign: Int32 = switch descriptor.properties.verticalAlignment ?? .center {
+            let crossAlign: Int32 = switch descriptor.properties.verticalAlignment?.kind ?? .center {
             case .top, .firstTextBaseline: 1
             case .center: 2
             case .bottom, .lastTextBaseline: 3
@@ -1809,12 +1819,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     let childExpV = childExpV || pushesApart(childHandle)
                     // The frame's alignment places what is smaller than it.
                     let fillsH = childExpH || shouldFillHorizontallyInVStack(childHandle)
-                    let hCode: Int32 = switch frame.alignment.horizontal {
+                    let hCode: Int32 = switch frame.alignment.horizontal.kind {
                     case .leading, .listRowSeparatorLeading: 1
                     case .center: 2
                     case .trailing, .listRowSeparatorTrailing: 3
                     }
-                    let vCode: Int32 = switch frame.alignment.vertical {
+                    let vCode: Int32 = switch frame.alignment.vertical.kind {
                     case .top, .firstTextBaseline: 1
                     case .center: 2
                     case .bottom, .lastTextBaseline: 3
@@ -3476,6 +3486,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return String(cString: tepui_adw_alert_dialog_get_default_response(dialog))
     }
 
+    /// Whether a control is in an alert that is open.
+    public func liveAlertShows(_ control: WidgetHandle, in handle: WidgetHandle) -> Bool {
+        guard let dialog = presentedDialogs[handle], let widget = nativePointers[control] else { return false }
+        return tepui_adw_alert_dialog_shows(dialog, widget) != 0
+    }
+
+    public func liveAlertButtonIsEnabled(_ label: String, in handle: WidgetHandle) -> Bool? {
+        guard let dialog = presentedDialogs[handle],
+              let entry = presentedAlertOrderedLabels[handle]?.first(where: { $0.label == label }) else { return nil }
+        return tepui_adw_alert_dialog_response_is_enabled(dialog, entry.id) != 0
+    }
+
     /// Simulates choosing a named action button on an active `AdwAlertDialog` / confirmation dialog.
     public func emitNativeAlertChoice(for handle: WidgetHandle, label: String) {
         guard let dialog = presentedDialogs[handle],
@@ -3801,6 +3823,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let ptr = nativePointers[handle] else { return false }
         return tepui_simulate_key_press(ptr, keyval, state) != 0
     }
+
+    /// Presses Return in a search field.
+    func emitSearchSubmit(for handle: WidgetHandle) { tepui_entry_emit_activate(searchBarEntries[handle]) }
+
+    /// Holds these modifier keys in the window of a widget.
+    func emitHeldModifiers(state: UInt32, around handle: WidgetHandle) {
+        guard let ptr = nativePointers[handle] else { return }
+        if let root = tepui_widget_root(ptr) { Self.watchModifierKeys(in: root) }
+        tepui_window_emit_modifiers(ptr, state)
+    }
     #endif
 
     // MARK: - Signal Handlers
@@ -3823,6 +3855,73 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func handleNativeTextChange(_ handle: WidgetHandle, text: String) {
         guard !isApplyingProperties else { return }
         textHandlers[handle]?(text)
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        // The cursor may have moved before the app got the text that it is in.
+        toldSelections[handle] = nil
+        tellTextSelection(of: handle)
+        #endif
+    }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    private func textWidget(of handle: WidgetHandle) -> UnsafeMutablePointer<GtkWidget>? {
+        guard let ptr = nativePointers[handle] else { return nil }
+        return liveWidgets[handle]?.kind == .textEditor ? textEditorViews[handle] ?? tepui_text_editor_get_view(ptr) ?? ptr : ptr
+    }
+
+    private func textInWidget(of handle: WidgetHandle, _ widget: UnsafeMutablePointer<GtkWidget>) -> String.UnicodeScalarView {
+        guard liveWidgets[handle]?.kind == .textEditor else { return String(cString: tepui_editable_get_text(widget)).unicodeScalars }
+        guard let text = tepui_text_view_dup_text(widget) else { return "".unicodeScalars }
+        defer { g_free(text) }
+        return String(cString: text).unicodeScalars
+    }
+
+    /// GTK counts Unicode scalars, and Swift gets UTF-16 units.
+    private func tellTextSelection(of handle: WidgetHandle) {
+        guard !isApplyingProperties, let handler = textSelectionHandlers[handle], let widget = textWidget(of: handle) else { return }
+        let both = UInt64(tepui_get_text_selection(widget))
+        guard toldSelections[handle] != both else { return }
+        toldSelections[handle] = both
+        let scalars = textInWidget(of: handle, widget)
+        func units(_ count: UInt64) -> Int { scalars.prefix(Int(count)).reduce(0) { $0 + ($1.value > 0xFFFF ? 2 : 1) } }
+        handler(units(both >> 32)..<max(units(both >> 32), units(both & 0xFFFF_FFFF)))
+    }
+
+    private func applyTextSelection(_ offsets: [Int], to handle: WidgetHandle) {
+        guard offsets.count == 2, let widget = textWidget(of: handle) else { return }
+        let scalars = textInWidget(of: handle, widget)
+        func characters(_ units: Int) -> Int32 {
+            var left = units, count: Int32 = 0
+            for scalar in scalars where left > 0 { left -= scalar.value > 0xFFFF ? 2 : 1; count += 1 }
+            return count
+        }
+        let start = characters(offsets[0]), end = characters(offsets[1])
+        let wanted = UInt64(start) << 32 | UInt64(end)
+        guard UInt64(tepui_get_text_selection(widget)) != wanted else { return }
+        toldSelections[handle] = wanted
+        tepui_set_text_selection(widget, start, end)
+    }
+
+    /// For tests: selects these characters as a person would.
+    func selectLiveText(of handle: WidgetHandle, _ range: Range<Int>) {
+        if let widget = textWidget(of: handle) { tepui_set_text_selection(widget, Int32(range.lowerBound), Int32(range.upperBound)) }
+    }
+
+    func liveTextSelection(of handle: WidgetHandle) -> Range<Int> {
+        let both = UInt64(tepui_get_text_selection(textWidget(of: handle)))
+        return Int(both >> 32)..<Int(both & 0xFFFF_FFFF)
+    }
+    #endif
+
+    public func setTextSelectionChanged(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
+        textSelectionHandlers[handle] = handler
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive, handler != nil, let widget = textWidget(of: handle), let ctx = callbackContexts[handle] else { return }
+        tepui_watch_text_selection(widget, { raw in
+            guard let raw else { return }
+            let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated { box.backend?.tellTextSelection(of: box.handle) }
+        }, Unmanaged.passUnretained(ctx).toOpaque())
+        #endif
     }
 
     private func handleNativeDoubleChange(_ handle: WidgetHandle, value: Double) {
@@ -4005,6 +4104,22 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return dropHandlers[handle]?([payload]) ?? false
     }
 
+    static func modifiers(ofState state: UInt32) -> EventModifiers {
+        var mods: EventModifiers = []
+        if (state & 1) != 0 { mods.insert(.shift) }
+        if (state & 4) != 0 { mods.insert(.control); mods.insert(.command) }
+        if (state & 8) != 0 { mods.insert(.option) }
+        return mods
+    }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    static func watchModifierKeys(in window: UnsafeMutablePointer<GtkWidget>) {
+        tepui_window_watch_modifiers(window) { state in
+            MainActor.assumeIsolated { _HeldModifierKeys.shared.keys = GTK4AdwaitaBackend.modifiers(ofState: state) }
+        }
+    }
+    #endif
+
     private func handleNativeKeyPress(_ handle: WidgetHandle, keyval: UInt32, state: UInt32) -> Bool {
         guard !isApplyingProperties else { return false }
         if liveWidgets[handle]?.kind == .table {
@@ -4034,11 +4149,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return false
             }
         }
-        var mods: EventModifiers = []
-        if (state & 1) != 0 { mods.insert(.shift) }
-        if (state & 4) != 0 { mods.insert(.control); mods.insert(.command) }
-        if (state & 8) != 0 { mods.insert(.option) }
-        let event = KeyPressEvent(key: key, characters: chars, modifiers: mods)
+        let event = KeyPressEvent(key: key, characters: chars, modifiers: Self.modifiers(ofState: state))
         return handler(event) == .handled
     }
 
@@ -4305,11 +4416,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// 0 is the size of the content.
     private func sheetSize(for content: WidgetHandle) -> (width: Int32, height: Int32) {
         let sizing = properties(inside: content) { $0.presentationSizing != nil }?.presentationSizing
-        var size: (width: Int32, height: Int32) = switch sizing {
-        case .fitted?: (0, 0)
-        case .page?: (840, 760)
-        default: (520, 560)
-        }
+        var size: (width: Int32, height: Int32) = (520, 560)
+        if let sizing { size = (Int32(sizing.width ?? 0), Int32(sizing.height ?? 0)) }
         let detents = properties(inside: content) { $0.presentationDetents != nil }?.presentationDetents ?? []
         if let height = detents.compactMap(\.fixedHeight).max() { size.height = Int32(max(1, min(height, 10_000))) }
         return size
@@ -4578,12 +4686,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         keepOnlyChildren(children.flatMap { liveWidgets[$0]?.kind == .gridRow ? childMap[$0] ?? [] : [$0] }, inGrid: parentPtr)
 
         let gridAlign = descriptor.properties.alignment ?? .center
-        let cellHCode: Int32 = switch gridAlign.horizontal {
+        let cellHCode: Int32 = switch gridAlign.horizontal.kind {
         case .leading, .listRowSeparatorLeading: 1
         case .center: 2
         case .trailing, .listRowSeparatorTrailing: 3
         }
-        let cellVCode: Int32 = switch gridAlign.vertical {
+        let cellVCode: Int32 = switch gridAlign.vertical.kind {
         case .top, .firstTextBaseline: 1
         case .center: 2
         case .bottom, .lastTextBaseline: 3
@@ -4604,7 +4712,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         for (rowIdx, childHandle) in children.enumerated() {
             if liveWidgets[childHandle]?.kind == .gridRow {
                 let rowCells = childMap[childHandle] ?? []
-                let rowVCode: Int32 = switch liveWidgets[childHandle]?.properties.verticalAlignment {
+                let rowVCode: Int32 = switch liveWidgets[childHandle]?.properties.verticalAlignment?.kind {
                 case nil: cellVCode
                 case .top, .firstTextBaseline: 1
                 case .center: 2
@@ -4620,7 +4728,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                             stackPlaces[cellHandle] = (code(anchor.x), code(anchor.y))
                             tepui_widget_set_align(cellPtr, code(anchor.x), code(anchor.y))
                         } else {
-                            let columnCode: Int32 = switch columnAlignments[column] {
+                            let columnCode: Int32 = switch columnAlignments[column]?.kind {
                             case nil: cellHCode
                             case .leading, .listRowSeparatorLeading: 1
                             case .center: 2
@@ -5083,6 +5191,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         searchBarEntries[handle] = entry
         searchBarContentBoxes[handle] = contentBox
+        if let ctx = callbackContexts[handle] {
+            _ = tepui_connect_entry_activate(entry, { raw in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { box.backend?.handleNativeClick(box.handle) }
+            }, Unmanaged.passUnretained(ctx).toOpaque())
+        }
     }
 
     private func ensureToolbarStructure(for handle: WidgetHandle, toolbarView: UnsafeMutablePointer<GtkWidget>) {
@@ -5739,6 +5854,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return result
     }
 
+    /// The fields, toggles and other controls of an alert, which are between its text and its buttons.
+    private func collectControls(from handles: [WidgetHandle]) -> [WidgetHandle] {
+        handles.flatMap { handle -> [WidgetHandle] in
+            switch liveWidgets[handle]?.kind {
+            case .textField, .secureField, .textEditor, .toggle, .picker, .slider, .stepper, .datePicker, .progress: [handle]
+            case .button, nil: []
+            default: collectControls(from: childMap[handle] ?? [])
+            }
+        }
+    }
+
     private func extractFirstText(in handles: [WidgetHandle]) -> String? {
         for h in handles {
             if let text = liveWidgets[h]?.properties.text, !text.isEmpty {
@@ -5836,6 +5962,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }) else { return }
 
+            let controls = collectControls(from: trailingChildren).map { nativePointers[$0] }
+            if !controls.isEmpty {
+                controls.withUnsafeBufferPointer { tepui_adw_alert_dialog_set_controls(dialog, $0.baseAddress, Int32($0.count)) }
+            }
             let actionButtons = collectButtonHandles(from: trailingChildren)
             // GNOME HIG order: cancel buttons first, regular actions next, destructive actions last.
             let cancelButtons = actionButtons.filter { liveWidgets[$0]?.properties.buttonRole == "cancel" }
@@ -5868,6 +5998,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     id.withCString { idPtr in
                         label.withCString { lblPtr in
                             tepui_adw_alert_dialog_add_response(dialog, idPtr, lblPtr, appearance)
+                            tepui_adw_alert_dialog_set_response_enabled(dialog, idPtr, props?.isDisabled == true ? 0 : 1)
                         }
                     }
                     btnMap[id] = btnHandle
@@ -5876,6 +6007,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             // Escape emits "__tepui_escape__" so it dismisses isPresented without firing any action button.
             tepui_adw_alert_dialog_set_close_response(dialog, "__tepui_escape__")
+            // Return in a field is a click on the button that isn't for cancelling.
+            if !controls.isEmpty, let button = normalButtons.last {
+                tepui_adw_alert_dialog_set_default_response(dialog, "btn-\(button.rawValue)")
+            }
 
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
@@ -6845,6 +6980,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             appliedFocus[handle] = props.isFocused
             if let isFocused = props.isFocused { tepui_widget_set_focused(ptr, isFocused ? 1 : 0) }
         }
+        // After the focus: an entry that gets it selects all its text.
+        if let offsets = props.textSelection?.offsets { applyTextSelection(offsets, to: handle) }
         if let opacity = props.opacity {
             gtk_widget_set_opacity(ptr, opacity)
         }
@@ -6919,7 +7056,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             let align = frame.alignment
             if descriptor.kind == .text && props.textAlignment == nil && (finiteW > 0 || finiteH > 0 || expandH) {
-                let labelCode: Int32 = switch align.horizontal {
+                let labelCode: Int32 = switch align.horizontal.kind {
                 case .leading, .listRowSeparatorLeading: 0
                 case .center: 1
                 case .trailing, .listRowSeparatorTrailing: 2
@@ -6934,7 +7071,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else if let place, place.horizontal >= 0 {
                 place.horizontal
             } else {
-                switch align.horizontal {
+                switch align.horizontal.kind {
                 case .leading, .listRowSeparatorLeading: 1
                 case .center: 2
                 case .trailing, .listRowSeparatorTrailing: 3
@@ -6947,7 +7084,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else if isDirectChildOfVerticalScroll(handle) {
                 1
             } else {
-                switch align.vertical {
+                switch align.vertical.kind {
                 case .top, .firstTextBaseline: 1
                 case .center: 2
                 case .bottom, .lastTextBaseline: 3
@@ -7339,20 +7476,25 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 traceCairoPath(elements, cr: cr)
                 let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
                 tepui_cairo_set_rgba(cr, r, g, b, a)
-                tepui_cairo_set_line_width(cr, lineWidth)
-                tepui_cairo_set_line_ends(
-                    cr, ends?.cap == .round ? 1 : ends?.cap == .square ? 2 : 0, ends?.join == .round ? 1 : ends?.join == .bevel ? 2 : 0,
-                    ends?.miterLimit ?? 10)
-                if dash.isEmpty {
-                    tepui_cairo_set_dash(cr, nil, 0, 0)
+                strokeCairoPath(CanvasStroke(lineWidth: lineWidth, dash: dash, ends: ends), cr: cr)
+            case .paint(let elements, let paint, let stroke, let eoFill):
+                traceCairoPath(elements, cr: cr)
+                let colors = paint.stops.map { resolvedCanvasRGBA($0.color, widget: widgetPtr) }
+                if paint.kind == .color, case let (r, g, b, a)? = colors.first {
+                    tepui_cairo_set_rgba(cr, r, g, b, a)
                 } else {
-                    dash.withUnsafeBufferPointer { dBuf in
-                        tepui_cairo_set_dash(cr, dBuf.baseAddress, Int32(dBuf.count), ends?.dashPhase ?? 0)
-                    }
+                    let kind: Int32 = paint.kind == .linear ? 1 : paint.kind == .radial ? 2 : 3
+                    tepui_cairo_set_gradient(
+                        cr, kind, paint.start.x, paint.start.y, paint.end.x, paint.end.y, paint.radius, paint.yScale, paint.angle,
+                        paint.stops.map(\.location), colors.map(\.0), colors.map(\.1), colors.map(\.2), colors.map(\.3), Int32(colors.count)
+                    )
                 }
-                tepui_cairo_stroke(cr)
-                if !dash.isEmpty {
-                    tepui_cairo_set_dash(cr, nil, 0, 0)
+                if let stroke {
+                    strokeCairoPath(stroke, cr: cr)
+                } else {
+                    tepui_cairo_set_even_odd(cr, eoFill == true ? 1 : 0)
+                    tepui_cairo_fill(cr)
+                    tepui_cairo_set_even_odd(cr, 0)
                 }
             case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold):
                 let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
@@ -7438,6 +7580,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
         }
+    }
+
+    private func strokeCairoPath(_ stroke: CanvasStroke, cr: OpaquePointer) {
+        let ends = stroke.ends
+        tepui_cairo_set_line_width(cr, stroke.lineWidth)
+        tepui_cairo_set_line_ends(
+            cr, ends?.cap == .round ? 1 : ends?.cap == .square ? 2 : 0, ends?.join == .round ? 1 : ends?.join == .bevel ? 2 : 0,
+            ends?.miterLimit ?? 10)
+        tepui_cairo_set_dash(cr, stroke.dash, Int32(stroke.dash.count), stroke.dash.isEmpty ? 0 : ends?.dashPhase ?? 0)
+        tepui_cairo_stroke(cr)
+        tepui_cairo_set_dash(cr, nil, 0, 0)
     }
 
     private func traceCairoPath(_ elements: [Path.Element], cr: OpaquePointer) {

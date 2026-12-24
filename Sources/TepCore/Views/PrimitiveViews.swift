@@ -324,6 +324,10 @@ public struct Button<LabelView: View>: _BuiltinView {
             ))._reconcile(into: node, reconciler: reconciler, environment: styleEnvironment, modifiers: modifiers)
             return
         }
+        var modifiers = modifiers
+        if environment.buttonSizing == .flexible, modifiers.frame == nil {
+            modifiers.frame = FrameConstraints(maxWidth: .infinity, alignment: .center)
+        }
         var props = WidgetProperties()
         props.title = title
         props.systemImage = systemImage
@@ -348,12 +352,14 @@ public struct Button<LabelView: View>: _BuiltinView {
         let isDisabled = props.isDisabled ?? false
         let actionClosure = action
         let autoDismiss = environment.autoDismissOnButtonAction
+        let chosen = autoDismiss == nil ? nil : environment.dialogOptions.chosen, role = role
         let combinedAction: (@MainActor () -> Void)? = if isDisabled {
             nil
         } else {
             { @MainActor in
                 actionClosure()
                 autoDismiss?()
+                chosen?(role)
             }
         }
         let styled = environment.inheritedStyles.customButtonStyle.map { style in
@@ -496,6 +502,7 @@ public struct TextField<Label: View>: _BuiltinView {
     var promptTitle: String?
     public let isMultiline: Bool
     private let text: Binding<String>
+    var selection: Binding<TextSelection?>?
     /// Set for the field that a style of the app gets.
     private var secure: SecureField?
     private var outer: _FieldModifiers?
@@ -506,6 +513,7 @@ public struct TextField<Label: View>: _BuiltinView {
         promptTitle = field.promptTitle
         isMultiline = field.isMultiline
         text = field.text
+        selection = field.selection
         self.secure = secure
         self.outer = outer
     }
@@ -640,16 +648,28 @@ public struct TextField<Label: View>: _BuiltinView {
         if isMultiline {
             props.isMultiline = true
         }
+        props.textSelection = _selectionLink(selection, text: text)
         modifiers.applying(to: &props, environment: environment)
         let binding = text
+        let suggesting = environment.textSuggesting
+        suggesting?.text = text
+        var focusChanged = modifiers.focusChanged
+        if let suggesting {
+            let own = focusChanged
+            focusChanged = { isFocused in
+                if isFocused { suggesting.shown.set(true) } else { suggesting.shown.fieldLostFocus() }
+                own?(isFocused)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .textField, properties: props),
-            action: modifiers.onSubmit,
+            action: environment.submitAction(for: .text),
             textChanged: { newValue in
+                if newValue != binding.wrappedValue { suggesting?.shown.set(true) }
                 binding.wrappedValue = newValue
             },
-            focusChanged: modifiers.focusChanged
+            focusChanged: focusChanged
         )
     }
 }
@@ -739,6 +759,8 @@ private struct LabelLayout<Title: View, Icon: View>: View {
     let icon: Icon
     @Environment(\.stacksLabels) private var stacksLabels
     @Environment(\.inheritedStyles.labelStyle) private var style
+    @Environment(\.labelIconToTitleSpacing) private var spacing
+    @Environment(\.labelReservedIconWidth) private var iconWidth
 
     init(name: String, title: Title, icon: Icon) {
         self.name = name
@@ -764,8 +786,8 @@ private struct LabelLayout<Title: View, Icon: View>: View {
                 styled
             }
         } else {
-            HStack(spacing: 6) {
-                icon
+            HStack(spacing: spacing.map { Double($0) } ?? 6) {
+                if let iconWidth { icon.frame(minWidth: iconWidth) } else { icon }
                 title
             }
         }
