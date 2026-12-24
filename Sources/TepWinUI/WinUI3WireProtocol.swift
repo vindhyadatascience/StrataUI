@@ -200,6 +200,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let fontSize: Double?
     public let fluentFontWeight: String?
     public let fluentFontFamily: String?
+    public let isMonospacedDigit: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
     public let minimumScaleFactor: Double?
@@ -377,6 +378,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
             self.fluentFontWeight = p.font.map { WinUI3StyleRenderer.fluentFontWeight(for: $0.fontWeight) }
         }
         self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
+        self.isMonospacedDigit = p.isMonospacedDigit
         self.isItalic = p.isItalic
         self.lineLimit = p.lineLimit
         self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }

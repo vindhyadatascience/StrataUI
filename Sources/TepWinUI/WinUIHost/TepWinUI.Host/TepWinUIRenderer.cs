@@ -1600,6 +1600,8 @@ public sealed partial class TepWinUIRenderer
                     tb.IsTextSelectionEnabled = node.IsTextSelectable;
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
                     SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);
+                    // The 1 of Segoe UI Variable is narrower than its other digits.
+                    SetOptional(tb, Microsoft.UI.Xaml.Documents.Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
                     SetOptional(tb, TextBlock.FontWeightProperty, node.FluentFontWeight is string fw ? ParseFontWeight(fw) : null);
                     tb.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
                     // SwiftUI Text wraps when width is constrained and truncates with an ellipsis

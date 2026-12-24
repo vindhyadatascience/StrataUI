@@ -2534,6 +2534,16 @@ public static class Scenarios
         ctx.Expect(spoken == Joined(mixed), $"text.runs: a screen reader is given the whole text ('{spoken}')");
         ctx.Expect(mixed.ActualHeight > mixed.FontSize * 2.5, $"text.runs: a text with parts wraps ({mixed.ActualHeight:F0} high)");
 
+        // text.digits: a clock does not move as it counts.
+        double WidthOf(string text)
+        {
+            var block = ctx.TextBlockWith(text)!;
+            block.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            return block.DesiredSize.Width;
+        }
+        ctx.Expect(Math.Abs(WidthOf("11:11") - WidthOf("88:88")) < 0.5, $"text.digits: 11:11 and 88:88 should be equally wide, not {WidthOf("11:11"):F1} and {WidthOf("88:88"):F1}");
+        ctx.Expect(WidthOf("11:11 ") < WidthOf("11:11") - 1, "text.digits: only where the text asks for it");
+
         // text.link: the press goes to the view's openURL, not straight to the browser.
         var linked = Block("Read ");
         var link = linked?.Inlines.OfType<Hyperlink>().FirstOrDefault();
