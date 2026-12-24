@@ -108,6 +108,26 @@ struct ShapeTypesTests {
         #expect(backend.findWidgets { $0.descriptor.kind == .canvas }.count == 2, "a shape can be filled with one")
     }
 
+    @Test("Caps, tiles and image paints say how an image fills its size")
+    func resizing() {
+        let image = Image(decorativeRGBA: Data(repeating: 255, count: 16), width: 2, height: 2)
+        func found(_ view: some View) -> (ImageResizing?, String?) {
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            defer { reconciler.unmount() }
+            let properties = backend.findWidgets { $0.descriptor.kind == .image }.first?.descriptor.properties
+            return (properties?.imageResizing, properties?.imageContentMode)
+        }
+        #expect(found(image.resizable()).0 == nil)
+        #expect(found(image.resizable(resizingMode: .tile).interpolation(.none).aspectRatio(contentMode: .fit)) == (ImageResizing(isTiled: true), "fit"))
+        let caps = EdgeInsets(top: 1, leading: 2, bottom: 3, trailing: 4)
+        #expect(found(image.resizable(capInsets: caps)).0 == ImageResizing(top: 1, leading: 2, bottom: 3, trailing: 4))
+        let paint = ImageResizing(isTiled: true, x: 0.5, width: 0.5, scale: 2)
+        let part = CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
+        #expect(found(Circle().fill(ImagePaint(image: image, sourceRect: part, scale: 2))).0 == paint)
+        #expect(found(Circle().fill(.image(image, sourceRect: part, scale: 2))).0 == paint)
+    }
+
     @Test("A partial sweep fills the rest with its last and first colors, half each")
     func angularStops() {
         let red = ColorValue(semantic: .custom, red: 1, green: 0, blue: 0), blue = ColorValue(semantic: .custom, red: 0, green: 0, blue: 1)

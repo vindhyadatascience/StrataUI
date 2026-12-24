@@ -1089,6 +1089,15 @@ private struct DrawingScreen: View {
                 Color.white.overlay(alignment: .trailing) { blue.frame(width: 20) }.swatch("overlay")
             }
             HStack {
+                let striped = Image(decorativeRGBA: Data((0..<100).flatMap { $0 % 10 < 5 ? [255, 0, 0, 255] : [0, 0, 255, 255] }), width: 10, height: 10)
+                striped.resizable(resizingMode: .tile).swatch("tiles")
+                striped.resizable(capInsets: EdgeInsets(top: 0, leading: 5, bottom: 0, trailing: 4)).swatch("caps")
+                striped.resizable().swatch("plain")
+                Circle().fill(ImagePaint(image: striped, scale: 2)).swatch("paint")
+                striped.accessibilityElement().accessibilityLabel("natural")
+                Image(filePath: halves).accessibilityElement().accessibilityLabel("naturalFile")
+            }
+            HStack {
                 // 20 x 20, the left half red and the right half blue: over all of it, and in its own size in the middle.
                 Canvas { context, size in
                     var copy = context

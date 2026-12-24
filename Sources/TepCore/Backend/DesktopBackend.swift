@@ -150,6 +150,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// Sampling quality from `Image.interpolation(_:)` or `CGImage.shouldInterpolate`:
         /// "none" (nearest-neighbor), "low", "medium", or "high".
         public var imageInterpolation: String?
+        public var imageResizing: ImageResizing?
         public var nativeViewType: String?
         /// For `nativeHost`: what its factory gets to show.
         public var nativeViewData: [String: String]?

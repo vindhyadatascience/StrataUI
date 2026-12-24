@@ -5933,11 +5933,34 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return (0, 0)
     }
 
+    /// Whether the image has caps or tiles, or stretches without smoothing.
+    private func drawsResized(_ props: WidgetProperties) -> Bool {
+        props.isOn == true && (props.imageResizing != nil || props.imageInterpolation == "none")
+    }
+
+    private func showResized(_ props: WidgetProperties, in picture: UnsafeMutablePointer<GtkWidget>) -> Bool {
+        guard drawsResized(props) else { return false }
+        let resizing = props.imageResizing ?? ImageResizing()
+        let path: String? = switch props.imageSource {
+        case .filePath(let path): path
+        case .named(let name): Self.resolveNamedImagePath(name)
+        default: nil
+        }
+        let caps = [resizing.top, resizing.leading, resizing.bottom, resizing.trailing]
+        let part = [resizing.x, resizing.y, resizing.width, resizing.height]
+        return (props.imageData ?? Data()).withUnsafeBytes { data in
+            tepui_picture_set_resized(
+                picture, path, data.bindMemory(to: UInt8.self).baseAddress, gsize(data.count), props.imagePointWidth ?? 0,
+                caps, part, resizing.scale, resizing.isTiled ? 1 : 0, props.imageInterpolation == "none" ? 0 : 1
+            ) != 0
+        }
+    }
+
     private func refreshScaledPicturesRecursively(under handle: WidgetHandle, depth: Int = 0) {
         guard depth < 6, let desc = liveWidgets[handle] else { return }
         if desc.kind == .image, let ptr = nativePointers[handle] {
             let typeName = String(cString: tepui_widget_get_type_name(ptr))
-            if typeName == "GtkPicture" {
+            if typeName == "GtkPicture", !drawsResized(desc.properties) {
                 let (tw, th) = resolvePictureTargetSize(for: handle, props: desc.properties)
                 if tw > 0 || th > 0 {
                     if let rawData = desc.properties.imageData, !rawData.isEmpty {
@@ -7039,7 +7062,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 default: props.isOn == true ? 2 : 3
                 }
                 tepui_picture_set_content_fit(ptr, fitCode)
-                if let rawData = props.imageData, !rawData.isEmpty {
+                if showResized(props, in: ptr) {
+                    // It is made for its size when it draws.
+                } else if let rawData = props.imageData, !rawData.isEmpty {
                     let (frameW, frameH) = resolvePictureTargetSize(for: handle, props: props)
                     let targetW: Int32 = if frameW > 0 {
                         frameW

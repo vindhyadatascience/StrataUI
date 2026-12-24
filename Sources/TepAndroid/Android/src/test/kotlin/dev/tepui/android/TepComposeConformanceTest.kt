@@ -1628,6 +1628,50 @@ class TepComposeConformanceTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anImageKeepsItsCapsAndRepeatsItsTiles() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        val bitmap = android.graphics.Bitmap.createBitmap(12, 12, android.graphics.Bitmap.Config.ARGB_8888)
+        for (y in 0 until 12) for (x in 0 until 12) bitmap.setPixel(x, y, android.graphics.Color.rgb(20 * y, 20 * x, 0))
+        val data = java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val base64 = android.util.Base64.encodeToString(data.toByteArray(), android.util.Base64.NO_WRAP)
+        /** The column of the image in each column of the view, and the same of rows. */
+        fun parts(resizing: String?): Pair<List<Int>, List<Int>> {
+            val store = TepStore()
+            val how = if (resizing == null) "" else """, "imageResizing": { $resizing }"""
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ { "op": "create", "handle": 1, "widget": { "kind": "image", "imageDataBase64": "$base64",
+                    "imageResizable": true, "imageInterpolation": "none", "width": 30, "height": 20 $how } }, { "op": "setRoot", "handle": 1 } ] }""",
+            )
+            val picture = composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), -1.0, -1.0, 1.0) }!!
+            assertEquals(30 to 20, picture.width to picture.height)
+            return (0 until 30).map { (android.graphics.Color.green(picture.getPixel(it, 10)) + 10) / 20 } to
+                (0 until 20).map { (android.graphics.Color.red(picture.getPixel(15, it)) + 10) / 20 }
+        }
+        // All of these are what SwiftUI draws on macOS 27.
+        val caps = """"top": 2, "leading": 3, "bottom": 4, "trailing": 5"""
+        assertEquals((0 until 30).map { it % 12 } to (0 until 20).map { it % 12 }, parts(""""isTiled": true"""))
+        assertEquals(
+            listOf(0, 1, 2) + (0 until 22).map { 3 + it % 4 } + listOf(7, 8, 9, 10, 11) to listOf(0, 1) + (0 until 14).map { 2 + it % 6 } + listOf(8, 9, 10, 11),
+            parts("""$caps, "isTiled": true"""),
+        )
+        val (columns, rows) = parts(caps)
+        val stretched = listOf(0, 1, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 7, 8, 9, 10, 11)
+        // Of these, some pixels' middles are just between two of the image.
+        assertTrue("$columns", columns.zip(stretched).count { (found, wanted) -> found != wanted } <= 3)
+        assertEquals(listOf(0, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 6, 6, 7, 7, 8, 9, 10, 11), rows)
+        assertEquals(
+            (0 until 30).map { 3 + (it + 3) % 6 } to (0 until 20).map { 6 + it % 6 },
+            parts(""""isTiled": true, "x": 0.25, "y": 0.5, "width": 0.5, "height": 0.5"""),
+        )
+        assertEquals((0 until 30).map { it / 2 % 12 } to (0 until 20).map { it / 2 }, parts(""""isTiled": true, "scale": 2"""))
+        // Without any it is stretched, and doesn't keep its proportions.
+        val (across, down) = parts(null)
+        assertEquals(listOf(0, 11, 0, 11), listOf(across.first(), across.last(), down.first(), down.last()))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aMeshHasItsColorsAtItsCorners() {
         show()
         val activity = TepPictures.activity!!.get()!!

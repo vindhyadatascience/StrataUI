@@ -265,8 +265,10 @@ public struct Image: Sendable {
     nonisolated private var largeCGImage: CGImage? = nil
     /// The most pixels encoded in place: a few milliseconds' work.
     nonisolated static let inPlaceEncodingPixelLimit = 256 * 256
-    nonisolated public let isResizable: Bool
-    nonisolated public let contentMode: ContentMode?
+    nonisolated public private(set) var isResizable: Bool
+    nonisolated public internal(set) var contentMode: ContentMode?
+    /// Which parts of it stretch or repeat, if not all of it stretches.
+    nonisolated var resizing: ImageResizing? = nil
     nonisolated public let accessibilityLabelText: String?
     nonisolated public let isDecorative: Bool
     nonisolated public var explicitAspectRatio: Double? = nil
@@ -496,34 +498,26 @@ public struct Image: Sendable {
         case high
     }
 
-    nonisolated public func resizable() -> Image {
-        Image(
-            source: source,
-            storedData: storedData,
-            largeCGImage: largeCGImage,
-            isResizable: true,
-            contentMode: contentMode,
-            accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative,
-            explicitAspectRatio: explicitAspectRatio,
-            dataScale: dataScale,
-            imageInterpolation: imageInterpolation
+    public enum ResizingMode: Hashable, Sendable {
+        case tile
+        case stretch
+    }
+
+    /// The parts within `capInsets` keep their size, and the middle fills the rest.
+    nonisolated public func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: ResizingMode = .stretch) -> Image {
+        var image = self
+        image.isResizable = true
+        image.resizing = capInsets == EdgeInsets() && resizingMode == .stretch ? nil : ImageResizing(
+            top: Double(capInsets.top), leading: Double(capInsets.leading), bottom: Double(capInsets.bottom),
+            trailing: Double(capInsets.trailing), isTiled: resizingMode == .tile
         )
+        return image
     }
 
     nonisolated public func interpolation(_ interpolation: Interpolation) -> Image {
-        Image(
-            source: source,
-            storedData: storedData,
-            largeCGImage: largeCGImage,
-            isResizable: isResizable,
-            contentMode: contentMode,
-            accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative,
-            explicitAspectRatio: explicitAspectRatio,
-            dataScale: dataScale,
-            imageInterpolation: interpolation
-        )
+        var image = self
+        image.imageInterpolation = interpolation
+        return image
     }
 
     nonisolated public func antialiased(_ isAntialiased: Bool) -> Image {
@@ -532,36 +526,71 @@ public struct Image: Sendable {
     }
 
     nonisolated public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> Image {
-        Image(
-            source: source,
-            storedData: storedData,
-            largeCGImage: largeCGImage,
-            isResizable: isResizable,
-            contentMode: contentMode,
-            accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative,
-            explicitAspectRatio: aspectRatio.flatMap { $0 > 0 ? Double($0) : nil } ?? explicitAspectRatio,
-            dataScale: dataScale,
-            imageInterpolation: imageInterpolation
-        )
+        var image = self
+        image.contentMode = contentMode
+        if let aspectRatio, aspectRatio > 0 { image.explicitAspectRatio = Double(aspectRatio) }
+        return image
     }
 
     nonisolated public func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> Image {
-        let ratio = (aspectRatio.width > 0 && aspectRatio.height > 0)
-            ? Double(aspectRatio.width / aspectRatio.height)
-            : explicitAspectRatio
-        return Image(
-            source: source,
-            storedData: storedData,
-            largeCGImage: largeCGImage,
-            isResizable: isResizable,
-            contentMode: contentMode,
-            accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative,
-            explicitAspectRatio: ratio,
-            dataScale: dataScale,
-            imageInterpolation: imageInterpolation
+        self.aspectRatio(aspectRatio.width > 0 && aspectRatio.height > 0 ? aspectRatio.width / aspectRatio.height : nil, contentMode: contentMode)
+    }
+}
+
+/// How an image fills a size that isn't its own.
+public struct ImageResizing: Equatable, Hashable, Sendable, Codable {
+    /// How much of the image, in points, keeps its size at each edge.
+    public var top = 0.0, leading = 0.0, bottom = 0.0, trailing = 0.0
+    /// Whether the rest repeats, from the top leading corner, and doesn't stretch.
+    public var isTiled = false
+    /// The part of the image that is used, in parts of its size. Each point of it is where it would be if all of
+    /// the image were used.
+    public var x = 0.0, y = 0.0, width = 1.0, height = 1.0
+    /// How large the image is drawn.
+    public var scale = 1.0
+
+    public init(
+        top: Double = 0, leading: Double = 0, bottom: Double = 0, trailing: Double = 0, isTiled: Bool = false,
+        x: Double = 0, y: Double = 0, width: Double = 1, height: Double = 1, scale: Double = 1
+    ) {
+        (self.top, self.leading, self.bottom, self.trailing) = (top, leading, bottom, trailing)
+        self.isTiled = isTiled
+        (self.x, self.y, self.width, self.height) = (x, y, width, height)
+        self.scale = scale
+    }
+}
+
+/// Fills a shape with copies of an image.
+public struct ImagePaint: ShapeStyle, _ViewPaintingStyle {
+    public var image: Image
+    /// The part of the image that repeats, in parts of its size.
+    public var sourceRect: CGRect
+    public var scale: CGFloat
+
+    nonisolated public init(image: Image, sourceRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), scale: CGFloat = 1) {
+        self.image = image
+        self.sourceRect = sourceRect
+        self.scale = scale
+    }
+
+    nonisolated public var resolvedColorValue: ColorValue? { nil }
+
+    var painting: AnyView? {
+        var image = image.resizable(resizingMode: .tile)
+        image.contentMode = nil
+        image.resizing = ImageResizing(
+            isTiled: true, x: Double(sourceRect.minX), y: Double(sourceRect.minY),
+            width: Double(sourceRect.width), height: Double(sourceRect.height), scale: Double(scale)
         )
+        return AnyView(image.frame(maxWidth: .infinity, maxHeight: .infinity))
+    }
+}
+
+extension ShapeStyle where Self == ImagePaint {
+    nonisolated public static func image(
+        _ image: Image, sourceRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), scale: CGFloat = 1
+    ) -> ImagePaint {
+        ImagePaint(image: image, sourceRect: sourceRect, scale: scale)
     }
 }
 
@@ -606,6 +635,10 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         }
         props.imageContentMode = contentMode?.rawValue
         props.imageInterpolation = imageInterpolation?.rawValue
+        props.imageResizing = resizing
+        #if os(Windows)
+        if resizing != nil { _hasNoEffectYet("resizable(capInsets:resizingMode:)") }
+        #endif
         if let explicitAspectRatio {
             props.aspectRatio = explicitAspectRatio
         }

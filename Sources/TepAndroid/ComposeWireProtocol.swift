@@ -252,6 +252,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let imagePointWidth: Double?
     public let imagePointHeight: Double?
     public let imageInterpolation: String?
+    public let imageResizing: ImageResizing?
     public let animationName: String?
     public let transitionName: String?
     public let dragPayload: String?
@@ -523,6 +524,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.imagePointWidth = p.imagePointWidth
         self.imagePointHeight = p.imagePointHeight
         self.imageInterpolation = p.imageInterpolation
+        self.imageResizing = p.imageResizing
         self.animationName = p.animationName
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload

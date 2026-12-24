@@ -4194,6 +4194,125 @@ static inline void tepui_picture_set_content_fit(GtkWidget *pic, int fit_code) {
     gtk_widget_queue_resize(pic);
 }
 
+// MARK: Images with caps and tiles
+
+/// Draws an image whose edges keep their size, and whose middle stretches or repeats. Caps are in points; the
+/// part of the image is in parts of its size.
+typedef struct {
+    GObject parent;
+    GdkTexture *texture;
+    double pixels_per_point, scale;
+    double caps[4]; // top, leading, bottom, trailing
+    double part[4]; // x, y, width, height
+    gboolean is_tiled, is_smooth;
+} TepuiResizedImage;
+
+/// Pixels `from` until `to` of the image fill `start` until `end`, each copy as long as `tile`.
+typedef struct { double from, to, start, end, tile, shift; } TepuiImagePart;
+
+static inline void tepui_resized_image_parts(
+    const TepuiResizedImage *image, double pixels, double origin, double part, double before, double after, double length, TepuiImagePart parts[3]
+) {
+    double zoom = image->scale / image->pixels_per_point, from = origin * pixels, to = (origin + part) * pixels;
+    double first = MIN(before * image->pixels_per_point, to - from), last = MIN(after * image->pixels_per_point, to - from - first);
+    double room = (first + last) * zoom > length ? length / ((first + last) * zoom) : 1;
+    double start = first * zoom * room, end = length - last * zoom * room, middle = (to - last - from - first) * zoom;
+    double tile = image->is_tiled ? middle : end - start;
+    parts[0] = (TepuiImagePart) { from, from + first, 0, start, start, 0 };
+    parts[1] = (TepuiImagePart) { from + first, to - last, start, end, tile, image->is_tiled && first == 0 && tile > 0 ? fmod(from * zoom, tile) : 0 };
+    parts[2] = (TepuiImagePart) { to - last, to, end, length, length - end, 0 };
+}
+
+static inline void tepui_resized_image_snapshot(GdkPaintable *paintable, GdkSnapshot *gdk_snapshot, double width, double height) {
+    TepuiResizedImage *image = (TepuiResizedImage *)paintable;
+    GtkSnapshot *snapshot = GTK_SNAPSHOT(gdk_snapshot);
+    double across = gdk_texture_get_width(image->texture), down = gdk_texture_get_height(image->texture);
+    TepuiImagePart columns[3], rows[3];
+    tepui_resized_image_parts(image, across, image->part[0], image->part[2], image->caps[1], image->caps[3], width, columns);
+    tepui_resized_image_parts(image, down, image->part[1], image->part[3], image->caps[0], image->caps[2], height, rows);
+    for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) {
+        TepuiImagePart c = columns[x], r = rows[y];
+        if (c.to <= c.from || r.to <= r.from || c.end <= c.start || r.end <= r.start || c.tile <= 0 || r.tile <= 0) continue;
+        graphene_rect_t place = GRAPHENE_RECT_INIT((float)c.start, (float)r.start, (float)(c.end - c.start), (float)(r.end - r.start));
+        graphene_rect_t tile = GRAPHENE_RECT_INIT((float)(c.start + c.shift), (float)(r.start + r.shift), (float)c.tile, (float)r.tile);
+        double sx = c.tile / (c.to - c.from), sy = r.tile / (r.to - r.from);
+        // All of the image, so that its part is on the tile.
+        graphene_rect_t all = GRAPHENE_RECT_INIT(
+            (float)(tile.origin.x - c.from * sx), (float)(tile.origin.y - r.from * sy), (float)(across * sx), (float)(down * sy)
+        );
+        if (image->is_tiled) gtk_snapshot_push_repeat(snapshot, &place, &tile);
+        gtk_snapshot_push_clip(snapshot, &tile);
+        gtk_snapshot_append_scaled_texture(snapshot, image->texture, image->is_smooth ? GSK_SCALING_FILTER_LINEAR : GSK_SCALING_FILTER_NEAREST, &all);
+        gtk_snapshot_pop(snapshot);
+        if (image->is_tiled) gtk_snapshot_pop(snapshot);
+    }
+}
+
+static inline int tepui_resized_image_width(GdkPaintable *paintable) {
+    TepuiResizedImage *image = (TepuiResizedImage *)paintable;
+    return MAX(1, (int)round(gdk_texture_get_width(image->texture) / image->pixels_per_point));
+}
+
+static inline int tepui_resized_image_height(GdkPaintable *paintable) {
+    TepuiResizedImage *image = (TepuiResizedImage *)paintable;
+    return MAX(1, (int)round(gdk_texture_get_height(image->texture) / image->pixels_per_point));
+}
+
+static inline void tepui_resized_image_interface_init(gpointer interface, gpointer data) {
+    (void)data;
+    GdkPaintableInterface *paintable = (GdkPaintableInterface *)interface;
+    paintable->snapshot = tepui_resized_image_snapshot;
+    paintable->get_intrinsic_width = tepui_resized_image_width;
+    paintable->get_intrinsic_height = tepui_resized_image_height;
+}
+
+static inline void tepui_resized_image_finalize(GObject *object) {
+    g_clear_object(&((TepuiResizedImage *)object)->texture);
+    ((GObjectClass *)g_type_class_peek(G_TYPE_OBJECT))->finalize(object);
+}
+
+static inline void tepui_resized_image_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    G_OBJECT_CLASS(klass)->finalize = tepui_resized_image_finalize;
+}
+
+/// The image is a file, or `data` if there is any. Its caps are top, leading, bottom, trailing in points, `part` is
+/// x, y, width, height. Without `point_width` a pixel is a point.
+static inline gboolean tepui_picture_set_resized(
+    GtkWidget *pic, const char *path, const unsigned char *data, gsize length, double point_width,
+    const double *caps, const double *part, double scale, gboolean is_tiled, gboolean is_smooth
+) {
+    if (!pic || !GTK_IS_PICTURE(pic)) return FALSE;
+    GdkTexture *texture = NULL;
+    if (data && length > 0) {
+        GBytes *bytes = g_bytes_new(data, length);
+        texture = gdk_texture_new_from_bytes(bytes, NULL);
+        g_bytes_unref(bytes);
+    } else if (path && path[0]) {
+        texture = gdk_texture_new_from_filename(path, NULL);
+    }
+    if (!texture) return FALSE;
+    GType type = g_type_from_name("TepuiResizedImage");
+    if (!type) {
+        type = g_type_register_static_simple(
+            G_TYPE_OBJECT, "TepuiResizedImage", sizeof(GObjectClass), tepui_resized_image_class_init, sizeof(TepuiResizedImage), NULL, (GTypeFlags)0
+        );
+        const GInterfaceInfo info = { tepui_resized_image_interface_init, NULL, NULL };
+        g_type_add_interface_static(type, GDK_TYPE_PAINTABLE, &info);
+    }
+    TepuiResizedImage *image = (TepuiResizedImage *)g_object_new(type, NULL);
+    image->texture = texture;
+    image->pixels_per_point = point_width > 0 ? gdk_texture_get_width(texture) / point_width : 1;
+    image->scale = scale > 0 ? scale : 1;
+    memcpy(image->caps, caps, sizeof(image->caps));
+    memcpy(image->part, part, sizeof(image->part));
+    image->is_tiled = is_tiled;
+    image->is_smooth = is_smooth;
+    gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(image));
+    g_object_unref(image);
+    return TRUE;
+}
+
 static inline int tepui_picture_get_content_fit(GtkWidget *pic) {
     if (!pic || !GTK_IS_PICTURE(pic)) return -1;
     GtkContentFit fit = gtk_picture_get_content_fit(GTK_PICTURE(pic));

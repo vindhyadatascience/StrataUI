@@ -136,6 +136,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.constrain
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -3181,6 +3183,23 @@ internal fun TepRenderNode(
     }
 }
 
+/** This size in points, or a smaller one in the same proportions where that doesn't fit. */
+private fun Modifier.sizeUpTo(width: Float, height: Float): Modifier = layout { measurable, constraints ->
+    val across = width.dp.toPx().coerceAtLeast(1f)
+    val down = height.dp.toPx().coerceAtLeast(1f)
+    val fits = minOf(1f, constraints.maxWidth / across, constraints.maxHeight / down)
+    val size = constraints.constrain(IntSize((across * fits).roundToInt(), (down * fits).roundToInt()))
+    val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
+    layout(size.width, size.height) { placeable.place(0, 0) }
+}
+
+/** A resizable image is stretched, unless it is to fit or to fill. */
+private fun resizableScale(node: TepWidgetNode): ContentScale = when (node.imageContentMode ?: node.aspectRatioContentMode) {
+    "fill" -> ContentScale.Crop
+    "fit" -> ContentScale.Fit
+    else -> if (node.imageResizable) ContentScale.FillBounds else ContentScale.Fit
+}
+
 @Composable
 private fun TepImageNode(
     node: TepWidgetNode,
@@ -3197,42 +3216,44 @@ private fun TepImageNode(
             "high" -> FilterQuality.High
             else -> FilterQuality.Low
         }
-        val intrinsicPointModifier = if (!node.imageResizable && !hasFixedFrame &&
-            node.imagePointWidthDp != null && node.imagePointHeightDp != null &&
-            node.imagePointWidthDp > 0f && node.imagePointHeightDp > 0f
-        ) {
-            modifier.size(node.imagePointWidthDp.dp, node.imagePointHeightDp.dp)
-        } else {
-            modifier
-        }
+        val points = bitmap.asAndroidBitmap().pointsPerPixel
+        val hasSize = node.imagePointWidthDp != null && node.imagePointHeightDp != null && node.imagePointWidthDp > 0f && node.imagePointHeightDp > 0f
+        val ownSize = Modifier.sizeUpTo(
+            if (hasSize) node.imagePointWidthDp!! else bitmap.width * points, if (hasSize) node.imagePointHeightDp!! else bitmap.height * points,
+        )
         if (hasFixedFrame && !node.imageResizable) {
             Box(
                 modifier = modifier,
                 contentAlignment = resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment),
             ) {
-                val innerModifier = if (
-                    node.imagePointWidthDp != null && node.imagePointHeightDp != null &&
-                    node.imagePointWidthDp > 0f && node.imagePointHeightDp > 0f
-                ) {
-                    Modifier.size(node.imagePointWidthDp.dp, node.imagePointHeightDp.dp)
-                } else {
-                    Modifier
-                }
                 Image(
                     bitmap = bitmap,
                     contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
                     contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
                     filterQuality = filterQuality,
-                    modifier = innerModifier,
+                    modifier = ownSize,
                 )
             }
+        } else if (node.imageResizable && node.imageResizing != null) {
+            val pixel = LocalDensity.current.density * (if (hasSize) node.imagePointWidthDp!! / bitmap.width else points)
+            val density = LocalDensity.current.density
+            val painter = remember(bitmap, node.imageResizing, pixel, filterQuality) {
+                TepResizedImagePainter(bitmap.asAndroidBitmap(), node.imageResizing, pixel, filterQuality != FilterQuality.None)
+                    .also { it.pixelsPerPoint = (density / pixel).toDouble() }
+            }
+            Image(
+                painter = painter,
+                contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                contentScale = resizableScale(node),
+                modifier = modifier,
+            )
         } else {
             Image(
                 bitmap = bitmap,
                 contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
-                contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
+                contentScale = resizableScale(node),
                 filterQuality = filterQuality,
-                modifier = intrinsicPointModifier,
+                modifier = if (node.imageResizable) modifier else modifier.then(ownSize),
             )
         }
     } else if (node.imageDataBase64 != null) {
@@ -5599,8 +5620,8 @@ private fun TepCanvasNode(
                     if (bmp != null) {
                         val size = drawImageObj.optJSONObject("size")
                         val anchor = drawImageObj.optJSONObject("anchor")
-                        val width = (size?.optDouble("width")?.toFloat() ?: bmp.width.toFloat()) * scale
-                        val height = (size?.optDouble("height")?.toFloat() ?: bmp.height.toFloat()) * scale
+                        val width = (size?.optDouble("width")?.toFloat() ?: (bmp.width * bmp.pointsPerPixel)) * scale
+                        val height = (size?.optDouble("height")?.toFloat() ?: (bmp.height * bmp.pointsPerPixel)) * scale
                         val x = at.optDouble("x").toFloat() * scale - (anchor?.optDouble("x")?.toFloat() ?: 0f) * width
                         val y = at.optDouble("y").toFloat() * scale - (anchor?.optDouble("y")?.toFloat() ?: 0f) * height
                         drawImage(
@@ -7024,8 +7045,8 @@ private fun tepTextImages(node: TepWidgetNode, baseSizeSp: Float, typography: Ty
         } else if (run.imageName != null) {
             val bitmap = remember(run.imageName) { cachedNamedBitmap(context, run.imageName) } ?: return@forEachIndexed
             // In its own size, as SwiftUI has it.
-            val width = (bitmap.width / baseSizeSp).em
-            val height = (bitmap.height / baseSizeSp).em
+            val width = (bitmap.width * bitmap.pointsPerPixel / baseSizeSp).em
+            val height = (bitmap.height * bitmap.pointsPerPixel / baseSizeSp).em
             images["image$index"] = InlineTextContent(Placeholder(width, height, PlaceholderVerticalAlign.AboveBaseline)) {
                 Image(bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
             }

@@ -4795,6 +4795,59 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("The caps of an image keep their size, and tiles repeat from the corner")
+    func resizedImages() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        // Green says the column, red the row.
+        func pixels(_ scale: Int) -> Data {
+            var data = Data()
+            for y in 0..<12 * scale { for x in 0..<12 * scale { data.append(contentsOf: [UInt8(20 * (y / scale)), UInt8(20 * (x / scale)), 0, 255]) } }
+            return data
+        }
+        let image = Image(decorativeRGBA: pixels(1), width: 12, height: 12).interpolation(.none)
+        let sharp = Image(decorativeRGBA: pixels(2), width: 24, height: 24, scale: 2).interpolation(.none)
+        let caps = EdgeInsets(top: 2, leading: 3, bottom: 4, trailing: 5)
+        reconciler.mount(VStack(spacing: 0) {
+            image.resizable(resizingMode: .tile).frame(width: 30, height: 20).accessibilityIdentifier("tile")
+            image.resizable(capInsets: caps).frame(width: 30, height: 20).accessibilityIdentifier("caps")
+            sharp.resizable(capInsets: caps, resizingMode: .tile).frame(width: 30, height: 20).accessibilityIdentifier("both")
+            Rectangle().fill(ImagePaint(image: image, sourceRect: CGRect(x: 0.25, y: 0.5, width: 0.5, height: 0.5)))
+                .frame(width: 30, height: 20).accessibilityIdentifier("part")
+            Rectangle().fill(ImagePaint(image: image, scale: 2)).frame(width: 30, height: 20).accessibilityIdentifier("large")
+        })
+        await backend.withLiveTestWindow(width: 100, height: 140) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            /// The column of the image that is in each column of the view, and the same of rows.
+            @MainActor func parts(_ name: String) -> [[Int]] {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else { return [] }
+                @MainActor func part(_ x: Double, _ y: Double, _ shift: Int) -> Int {
+                    backend.liveColor(of: handle, x: x, y: y).map { (($0 >> shift & 0xFF) + 10) / 20 } ?? -1
+                }
+                let across = (0..<30).map { part((Double($0) + 0.5) / 30, 0.51, 8) }
+                return [across, (0..<20).map { part(0.51, (Double($0) + 0.5) / 20, 16) }]
+            }
+            // All of these are what SwiftUI draws on macOS 27.
+            func expected(_ across: (Int) -> Int, _ down: (Int) -> Int) -> [[Int]] { [(0..<30).map(across), (0..<20).map(down)] }
+            #expect(parts("tile") == expected({ $0 % 12 }, { $0 % 12 }))
+            // Of these, one pixel's middle is just between two of the image.
+            let stretched = [0, 1, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 7, 8, 9, 10, 11]
+            let caps = parts("caps")
+            #expect(zip(caps.first ?? [], stretched).filter { $0 != $1 }.count <= 3, "\(caps)")
+            #expect(caps.last == [0, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 6, 6, 7, 7, 8, 9, 10, 11])
+            #expect(parts("both") == expected(
+                { $0 < 3 ? $0 : $0 < 25 ? 3 + ($0 - 3) % 4 : $0 - 18 }, { $0 < 2 ? $0 : $0 < 16 ? 2 + ($0 - 2) % 6 : $0 - 8 }
+            ))
+            #expect(parts("part") == expected({ 3 + ($0 + 3) % 6 }, { 6 + $0 % 6 }))
+            #expect(parts("large") == expected({ $0 / 2 % 12 }, { $0 / 2 }))
+        }
+    }
+
     @Test("A mesh gradient follows its points, also as the fill of a shape")
     func meshGradients() async throws {
         let backend = GTK4AdwaitaBackend()
