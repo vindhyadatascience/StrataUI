@@ -6084,6 +6084,146 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Cells of a lazy grid are where their GridItem says, and a section is as wide as the grid")
+    func gridCellPlaces() async throws {
+        struct Cells: View {
+            var body: some View {
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(), GridItem(.flexible(), alignment: .trailing)], spacing: 0) {
+                    ForEach(0..<3) { Color.red.frame(width: 20, height: 20).accessibilityIdentifier("cell \($0)") }
+                    Section { Color.red.frame(height: 20).accessibilityIdentifier("row") } header: { Color.red.frame(height: 20).accessibilityIdentifier("header") }
+                }
+                .frame(width: 300)
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Cells())
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            @MainActor func place(_ name: String) -> [Double] {
+                guard let cell = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else { return [] }
+                return [backend.liveLeft(of: cell) ?? -1, backend.liveSize(of: cell).width]
+            }
+            let names = ["cell 0", "cell 1", "cell 2", "header", "row"]
+            let expected: [[Double]] = [[0, 20], [140, 20], [280, 20], [0, 300], [0, 100]]
+            for _ in 0..<120 where names.map(place) != expected {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(names.map(place) == expected, "\(names.map(place))")
+        }
+        reconciler.unmount()
+    }
+
+    @Test("Headers and footers of sections stay in view while their section is")
+    func pinnedSectionParts() async throws {
+        struct Sections: View {
+            var body: some View {
+                ScrollView {
+                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders, .sectionFooters]) {
+                        ForEach(0..<3) { index in
+                            Section {
+                                Button("Row \(index)") {}.frame(maxWidth: .infinity).frame(height: 400)
+                            } header: {
+                                Text("Header \(index)").frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40).background(Color(red: 1, green: 0, blue: 0))
+                            } footer: {
+                                Color(red: 0, green: 0, blue: 1).frame(height: 20)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Sections())
+        let scroll = try #require(backend.liveWidgets.first { $0.value.kind == .scrollView }?.key)
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            @MainActor func colors(at offset: Double, _ expected: [String]) async -> [String] {
+                backend.scrollLive(scroll, to: offset)
+                var seen: [String] = []
+                for _ in 0..<120 where seen != expected {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    try? await Task.sleep(for: .milliseconds(10))
+                    seen = [5, 35, 60, 170, 195].map { y in
+                        switch backend.liveColor(of: scroll, x: 0.02, y: Double(y) / 200) {
+                        case 0xFF0000: "red"
+                        case 0x0000FF: "blue"
+                        default: "other"
+                        }
+                    }
+                }
+                return seen
+            }
+            // Each section is 460 high: a header of 40, a row of 400 and a footer of 20.
+            for (offset, expected) in [
+                (0, ["red", "red", "other", "other", "blue"]),
+                (200, ["red", "red", "other", "other", "blue"]),
+                // 40 of the first section are left: its footer has pushed half of its header out.
+                (420, ["red", "blue", "red", "other", "blue"]),
+                (460, ["red", "red", "other", "other", "blue"]),
+                (0, ["red", "red", "other", "other", "blue"]),
+            ] as [(Double, [String])] {
+                #expect(await colors(at: offset, expected) == expected, "at \(offset)")
+            }
+        }
+        reconciler.unmount()
+    }
+
+    @Test("The tabs of a window show what the app says, and tell it what a person wants")
+    func windowTabs() async throws {
+        struct Editor: View {
+            @State private var notes = ["Alpha", "Beta", "Gamma"]
+            @State private var selected = "Alpha"
+            var body: some View {
+                VStack {
+                    Text("Shows \(selected)")
+                    Text("Order \(notes.joined(separator: " "))")
+                }
+                .windowTabs(
+                    (notes + ["Locked"]).map { WindowTab(id: $0, title: $0, isClosable: $0 != "Alpha") },
+                    selection: Binding(get: { selected }, set: { if $0 != "Locked" { selected = $0 } }),
+                    add: { notes.append("New"); selected = "New" },
+                    close: { note in
+                        notes.removeAll { $0 == note }
+                        if selected == note { selected = notes.last! }
+                    },
+                    move: { note, index in
+                        notes.removeAll { $0 == note }
+                        notes.insert(note, at: min(index, notes.count))
+                    }
+                )
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Editor())
+        let strip = try #require(backend.liveWidgets.first { $0.value.properties.windowTabs != nil }?.key)
+        await backend.withLiveTestWindow(width: 600, height: 300) {
+            @MainActor func after(_ action: GTK4AdwaitaBackend.WindowTabAction?) async -> String {
+                if let action { backend.emitWindowTabAction(action, for: strip) }
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                return backend.liveWindowTabs(of: strip)
+            }
+            @MainActor func shows(_ text: String) -> Bool { backend.liveWidgets.values.contains { $0.properties.text == text } }
+            #expect(await after(nil) == "[Alpha] Beta Gamma Locked +, 1 fixed")
+            #expect(await after(.choose(1)) == "Alpha [Beta] Gamma Locked +, 1 fixed" && shows("Shows Beta"))
+            #expect(await after(.choose(3)) == "Alpha [Beta] Gamma Locked +, 1 fixed", "the app won't have it")
+            #expect(await after(.move(1, to: 0)) == "[Beta] Alpha Gamma Locked +, 1 fixed" && shows("Order Beta Alpha Gamma"))
+            #expect(await after(.close(1)) == "[Beta] Alpha Gamma Locked +, 1 fixed", "it can't be closed")
+            #expect(await after(.close(0)) == "Alpha [Gamma] Locked +, 1 fixed" && shows("Shows Gamma"))
+            #expect(await after(.add) == "Alpha Gamma [New] Locked +, 1 fixed" && shows("Shows New"))
+            #expect(backend.liveSize(of: strip).width == 600)
+        }
+        reconciler.unmount()
+    }
+
     @Test("Two fingers that turn give an angle, also beyond half a turn")
     func rotationGesture() throws {
         final class Log: @unchecked Sendable { var values: [String] = [] }
@@ -6253,6 +6393,17 @@ struct GTK4LiveBackendTests {
             #expect(pixel(image, 45, 10)[3] == 0, "nothing is transparent")
             renderer.isOpaque = true
             #expect(try pixel(#require(renderer.cgImage), 45, 10) == [0, 0, 0, 255])
+            #expect(renderer.uiImage?.size == CGSize(width: 50, height: 10) && renderer.nsImage?.size == CGSize(width: 50, height: 10))
+            var drawn: CGImage?
+            renderer.render(rasterizationScale: 1) { size, draw in
+                guard size == CGSize(width: 50, height: 10), let context = CGContext(
+                    data: nil, width: 50, height: 10, bitsPerComponent: 8, bytesPerRow: 200,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                ) else { return }
+                draw(context)
+                drawn = context.makeImage()
+            }
+            #expect(try pixel(#require(drawn), 5, 5) == [255, 0, 0, 255])
 
             let filling = ImageRenderer(content: red)
             #expect(try #require(filling.cgImage).width == 10)

@@ -97,6 +97,8 @@ data class TepWidgetNode(
     val reportsPosition: Boolean = false,
     val sectionHasHeaderView: Boolean = false,
     val sectionHasFooterView: Boolean = false,
+    /** "section", "header", "footer", "pinnedHeader" or "pinnedFooter", in a stack or grid. */
+    val sectionPart: String? = null,
     val submitLabel: String? = null,
     val isTextSelectable: Boolean = false,
     val interactiveDismissDisabled: Boolean = false,
@@ -343,6 +345,13 @@ class TepStore {
     private var scrollCount = 0L
     private val openScrolls = mutableSetOf<Long>()
 
+    var keepsScreenOn by mutableStateOf(false)
+        private set
+
+    /** Grows with each change to what is shown. */
+    internal var changes = 0
+        private set
+
     /** The window's `@SceneStorage` values as of when it last went to the background. */
     var sceneState: String? = null
         private set
@@ -394,6 +403,7 @@ class TepStore {
             layoutAnimationEnd = now + parseAnimationDurationMs(it).coerceAtLeast(250)
         } ?: run { if (now >= layoutAnimationEnd) layoutAnimationName = null }
         val mutations = batch.optJSONArray("mutations") ?: return
+        changes += mutations.length()
         for (i in 0 until mutations.length()) {
             val item = mutations.getJSONObject(i)
             when (item.optString("op")) {
@@ -453,6 +463,9 @@ class TepStore {
                         payload = item.optStringOrNull("payload"),
                     ),
                 )
+                "keepScreenOn" -> keepsScreenOn = item.optBoolean("boolValue", false)
+                "haptic" -> send(TepHostCommand.Vibrate(item.getString("text")))
+                "finish" -> send(TepHostCommand.Finish)
                 "setFullscreen" -> send(TepHostCommand.SetFullscreen(item.optBoolean("boolValue", false)))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
@@ -592,6 +605,7 @@ class TepStore {
             sensoryFeedback = obj.optStringOrNull("sensoryFeedback"),
             sectionHasHeaderView = obj.optBoolean("sectionHasHeaderView", false),
             sectionHasFooterView = obj.optBoolean("sectionHasFooterView", false),
+            sectionPart = obj.optString("sectionPart").takeIf { it.isNotEmpty() },
             reportsPosition = obj.optBoolean("reportsPosition", false),
             controlSize = obj.optStringOrNull("controlSize"),
             buttonStyle = obj.optStringOrNull("buttonStyle"),

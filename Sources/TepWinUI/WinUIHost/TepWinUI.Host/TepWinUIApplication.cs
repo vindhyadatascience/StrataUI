@@ -164,6 +164,8 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         var window = new TepWinUIWindow(title, store, bridge);
         _mainWindow ??= window;
         SessionWindows[sessionId] = window;
+        // Raised for the person's ways to close a window, not for Window.Close().
+        window.AppWindow.Closing += (_, args) => args.Cancel = !bridge.CanClose();
         window.Closed += (_, _) =>
         {
             bridge.Dispose();
@@ -206,6 +208,16 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 }
                 break;
             }
+            case "title" when cmd.Title is not null && SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var titled):
+                titled.ShowTitle(cmd.Title);
+                break;
+            case "activate" when SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var presented):
+                presented.Activate();
+                break;
+            case "close" when SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var closing):
+                // Not while the answer is still being handled by the session that goes with it.
+                closing.DispatcherQueue.TryEnqueue(closing.Close);
+                break;
             case "openURL" when !string.IsNullOrWhiteSpace(cmd.Url):
             {
                 if (Uri.TryCreate(cmd.Url, UriKind.Absolute, out var uri))

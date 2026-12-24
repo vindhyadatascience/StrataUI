@@ -176,6 +176,14 @@ class Picture:
         check(what, found == [color for _, _, color in expected], found)
 
 
+def keeps_on():
+    """Whether the app's window keeps the screen on."""
+    if int(shell("getprop ro.build.version.sdk")) >= 30:
+        return any("mHoldScreenWindow=" in line and f"{PACKAGE}/" in line for line in shell("dumpsys window").splitlines())
+    # Android 9 names no window, but has the lock that the window manager takes for it.
+    return any("SCREEN_BRIGHT_WAKE_LOCK" in line and "'WindowManager" in line for line in shell("dumpsys power").splitlines())
+
+
 def back():
     shell("input keyevent BACK")
 
@@ -892,6 +900,25 @@ def screens():
     expect("an alert's field is typed into", "renamed new")
     expect("a box in an alert can be ticked", "never again")
 
+    show("system", "no picture")
+    check("the screen may go off", not keeps_on())
+    tap("Stay on")
+    time.sleep(0.5)
+    check("an app keeps the screen on", keeps_on())
+    tap("May go off")
+    time.sleep(0.5)
+    check("and lets it go off again", not keeps_on())
+    tap("Vibrate")
+    expect("an app can vibrate", "vibrated")
+    tap("Draw")
+    expect("ImageRenderer draws a view at its size and scale", "picture 240 x 120")
+    find("the picture")
+    Picture().shows("with views that depend on their size", "the picture", (0.25, 0.5, "red"), (0.75, 0.5, "cyan"))
+    tap("Quit")
+    time.sleep(1)
+    check("an app can quit", PACKAGE not in "".join(
+        line for line in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in line))
+
     show("gestures", "not dragged")
     left, top, right, bottom = bounds(find("tap here"))
     x, y = (left + right) // 2, (top + bottom) // 2
@@ -913,12 +940,28 @@ def screens():
         for step in range(1, 7):
             shell(f"input motionevent MOVE {x} {y - 50 * step}")
         shell(f"input motionevent UP {x} {y - 300}")
-        expect("a drag after a long press moves the view, not the page", "dragged up")
-        check("and the page stays", bounds(find("drag here"))[1] == top, top)
+    else:
+        shell(f"input draganddrop {x} {y} {x} {y - 300} 600")
+    expect("a drag after a long press moves the view, not the page", "dragged up")
+    check("and the page stays", bounds(find("drag here"))[1] == top, top)
     before = bounds(find("below 0"))[1]
     shell(f"input swipe {x} {y} {x} {y - 300} 300")
     after = bounds(find("below 0"))[1]
     check("a quick drag scrolls the page", after < before - 150, (before, after))
+
+    show("pinned", "To 200")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("a section in a grid has its header above its rows, across the grid", "grid", (0.25, 0.25, "red"), (0.75, 0.25, "red"), (0.25, 0.75, "blue"), (0.75, 0.75, "red"))
+    picture.shows("a footer that stays is at the end from the start", "across", (0.03, 0.5, "red"), (0.5, 0.5, "white"), (0.97, 0.5, "blue"))
+    tap("To 200")
+    time.sleep(1.5)
+    picture = Picture(picture.places)
+    picture.shows("pinnedViews keeps a section's header in view", "down", (0.05, 0.1, "red"), (0.05, 0.5, "white"), (0.05, 0.95, "white"))
+    picture.shows("also across", "across", (0.03, 0.5, "red"), (0.5, 0.5, "white"), (0.97, 0.5, "blue"))
+    tap("To 440")
+    time.sleep(1.5)
+    Picture(picture.places).shows("until the section ends", "down", (0.05, 0.05, "blue"), (0.05, 0.2, "red"), (0.05, 0.5, "white"))
 
     if is_emulator():
         shell("settings put global animator_duration_scale 1")

@@ -6,7 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.util.Log
+import android.view.HapticFeedbackConstants
+import android.view.View
 
 /** Something the app asks of the system rather than of a widget. */
 sealed interface TepHostCommand {
@@ -16,6 +19,22 @@ sealed interface TepHostCommand {
     data class RequestFiles(val request: TepFileRequest) : TepHostCommand
     data class OpenWindow(val sceneId: String, val payload: String? = null) : TepHostCommand
     data class SetFullscreen(val enabled: Boolean) : TepHostCommand
+    data class Vibrate(val kind: String) : TepHostCommand
+    data object Finish : TepHostCommand
+}
+
+/** [kind] as in `sensoryFeedback` on the wire. Follows the person's setting for touch feedback. */
+internal fun View.tepVibrate(kind: String) {
+    val isRecent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    performHapticFeedback(
+        when (kind) {
+            "confirm" -> if (isRecent) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK
+            "reject" -> if (isRecent) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+            "tick" -> HapticFeedbackConstants.CLOCK_TICK
+            "heavy" -> HapticFeedbackConstants.LONG_PRESS
+            else -> HapticFeedbackConstants.CONTEXT_CLICK
+        },
+    )
 }
 
 internal fun TepHostCommand.run(context: Context) {
@@ -42,6 +61,8 @@ internal fun TepHostCommand.run(context: Context) {
                 TepMultiWindowLauncher.openAdjacentWindow(context, targetClass, sceneId, payload)
             }
         }
+        is TepHostCommand.Vibrate -> context.findActivity()?.window?.decorView?.tepVibrate(kind)
+        is TepHostCommand.Finish -> context.findActivity()?.finishAndRemoveTask()
         is TepHostCommand.SetFullscreen -> {
             context.findActivity()?.let { TepFullscreenController.setFullscreen(it, enabled) }
         }

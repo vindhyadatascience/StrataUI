@@ -363,6 +363,8 @@ public final class GTK4AppHost {
         // Closed by the person, but still needed: other documents are open, and the app is in it.
         var isMainWindowHidden = false
         var closesWithoutAsking = false
+        /// The app's delegate has agreed.
+        var mayQuit = false
 
         let auxiliaryWindows = GTK4AuxiliaryWindowStore()
         otherWindows = auxiliaryWindows
@@ -392,6 +394,8 @@ public final class GTK4AppHost {
             mainHostWindow?.didClose()
             mainHostWindow = nil
             NSApplication.shared.onTerminate = nil
+            TepPlatformScreen.onKeepsOnChanged?(false)
+            TepPlatformScreen.onKeepsOnChanged = nil
             TepPlatformURLOpener.handler = nil
             TepPlatformWindowManager.shared.reset()
             TepPlatformWindowBridge.shared.reset()
@@ -657,6 +661,21 @@ public final class GTK4AppHost {
                     if let window { gtk_widget_set_visible(window, 0) }
                     return false
                 }
+                guard mayQuit || TepAppTermination.canQuit(orLater: {
+                    mayQuit = true
+                    closesWithoutAsking = true
+                    Task { @MainActor in if retainedWindow == window { tepui_window_close(window) } }
+                }) else {
+                    // The app goes on, with a window that can be seen, and asks again next time.
+                    closesWithoutAsking = false
+                    if isMainWindowHidden {
+                        isMainWindowHidden = false
+                        hostWindow.startOver()
+                        retainedReconciler?.flushIfNeeded()
+                        tepui_window_present(window)
+                    }
+                    return false
+                }
                 tearDownMainWindow()
                 return true
             }
@@ -664,6 +683,7 @@ public final class GTK4AppHost {
                 for session in auxiliaryWindows.documents { tepui_window_close(session.window) }
                 if let retainedWindow { tepui_window_close(retainedWindow) }
             }
+            TepPlatformScreen.onKeepsOnChanged = { tepui_app_keep_screen_on(app, window, $0 ? 1 : 0) }
             events.onPhase = updatePhase
             events.onResize = { [weak reconciler] size in
                 isReportingSize = true

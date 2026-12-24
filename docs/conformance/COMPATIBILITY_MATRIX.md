@@ -17,7 +17,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | Shared logic | 120 | 5 | 40 |
 | Linux | 95 | 44 | 26 |
 | Windows | 92 | 32 | 41 |
-| Android | 142 | 13 | 10 |
+| Android | 143 | 13 | 9 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -42,7 +42,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `Image` | Linux | images over 256 points shrink when they don't fit |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.visualEffect / .scrollTransition` | Windows | .scrollTransition does nothing (strata-roi.17) |
-| `ImageRenderer` | Android | the image is nil (strata-q94) |
 | `ImageRenderer` | Windows | the image is nil (strata-q94) |
 | `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-4tg) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-4tg) |
@@ -277,7 +276,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.matchedGeometryEffect` | untested | 🟡 shown | 🟡 shown | ✅ works |
 | `.visualEffect / .scrollTransition` | ✅ works | 🟡 shown | 🟡 shown (gap) | ✅ works |
-| `ImageRenderer` | ✅ works | ✅ works | untested (gap) | untested (gap) |
+| `ImageRenderer` | ✅ works | ✅ works | untested (gap) | ✅ works |
 
 ### Styling & Modifiers
 

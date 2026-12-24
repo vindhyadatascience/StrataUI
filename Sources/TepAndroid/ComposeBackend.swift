@@ -21,6 +21,9 @@ public enum ComposeMutation: Equatable, Sendable {
     case requestFiles(WireFileRequest)
     case openWindow(sceneID: String, payload: String?)
     case setFullscreen(Bool)
+    case keepScreenOn(Bool)
+    case haptic(String)
+    case finish
 }
 
 /// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
@@ -189,6 +192,14 @@ public final class ComposeBackend: TepBackend {
     func openURL(_ url: URL) {
         pendingMutations.append(.openURL(url.absoluteString))
     }
+
+    func keepScreenOn(_ keepsOn: Bool) { pendingMutations.append(.keepScreenOn(keepsOn)) }
+
+    /// Has the host vibrate, as for `sensoryFeedback`.
+    func vibrate(_ kind: String) { pendingMutations.append(.haptic(kind)) }
+
+    /// Has the host close the app's window.
+    func finish() { pendingMutations.append(.finish) }
 
     /// Has the host put text on the system's clipboard.
     func copyText(_ text: String) {

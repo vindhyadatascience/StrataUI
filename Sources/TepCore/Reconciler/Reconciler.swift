@@ -1293,7 +1293,11 @@ public struct ModifierContext {
             if let accessibilityLabel { properties.accessibilityLabel = accessibilityLabel }
             if let accessibilityHint { properties.accessibilityHint = accessibilityHint }
             if let accessibilityValue { properties.accessibilityValue = accessibilityValue }
-            if let accessibilityHidden { properties.accessibilityHidden = accessibilityHidden }
+            if let accessibilityHidden {
+                properties.accessibilityHidden = accessibilityHidden
+            } else if accessibilityLabel != nil, properties.accessibilityHidden == true {
+                properties.accessibilityHidden = nil // an image that was only decoration until it got a label
+            }
             if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
             if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
             if let helpText { properties.helpText = helpText }

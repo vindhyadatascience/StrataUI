@@ -34,7 +34,7 @@ struct Screens: View {
         case "menus": AppSceneView(GardenApp())
         case "paths": PathsScreen()
         case "tree": TreeScreen()
-        case "services": ServicesScreen()
+        case "system": SystemScreen()
         case "effects": EffectsScreen()
         case "styles": StylesScreen()
         case "drawing": DrawingScreen()
@@ -50,6 +50,8 @@ struct Screens: View {
         case "ratios": RatiosScreen()
         case "ownMotion": OwnMotionScreen()
         case "gestures": GesturesScreen()
+        case "pinned": PinnedScreen()
+        case "services": ServicesScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -371,6 +373,60 @@ private struct LayersScreen: View {
     }
 }
 
+/// Sections of 460, with a header of 40 that stays and a footer of 20 that doesn't; below it a grid with a section.
+private struct PinnedScreen: View {
+    @State private var place = ScrollPosition()
+    @State private var across = ScrollPosition()
+    private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+
+    var body: some View {
+        VStack {
+            HStack {
+                Button("To 200") { place.scrollTo(y: 200); across.scrollTo(x: 200) }
+                Button("To 440") { place.scrollTo(y: 440) }
+            }
+            ScrollView {
+                LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                    ForEach(0..<4) { index in
+                        Section {
+                            Color.white.frame(height: 400)
+                        } header: {
+                            red.frame(height: 40)
+                        } footer: {
+                            blue.frame(height: 20)
+                        }
+                    }
+                }
+            }
+            .scrollPosition($place)
+            .frame(height: 200)
+            .accessibilityElement()
+            .accessibilityLabel("down")
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0, pinnedViews: [.sectionHeaders, .sectionFooters]) {
+                    Section {
+                        Color.white.frame(width: 1000, height: 60)
+                    } header: {
+                        red.frame(width: 40, height: 60)
+                    } footer: {
+                        blue.frame(width: 20, height: 60)
+                    }
+                }
+            }
+            .scrollPosition($across)
+            .frame(width: 300, height: 60)
+            .accessibilityElement()
+            .accessibilityLabel("across")
+            LazyVGrid(columns: [GridItem(), GridItem()], spacing: 0) {
+                Section { blue.frame(height: 40); red.frame(height: 40) } header: { red.frame(height: 40) }
+            }
+            .frame(height: 80)
+            .accessibilityElement()
+            .accessibilityLabel("grid")
+        }
+    }
+}
+
 private struct PlacesScreen: View {
     @State private var line: Int?
     @State private var place = ScrollPosition()
@@ -659,6 +715,45 @@ private struct StylesScreen: View {
             opened = url.absoluteString
             return .handled
         })
+    }
+}
+
+private struct SystemScreen: View {
+    @State private var picture: UIImage?
+    @State private var info = "no picture"
+    @State private var activity: (any NSObjectProtocol)?
+
+    var body: some View {
+        VStack {
+            Text(verbatim: info)
+            Button("Stay on") { UIApplication.shared.isIdleTimerDisabled = true }
+            Button("May go off") { UIApplication.shared.isIdleTimerDisabled = false }
+            Button("Vibrate") {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                info = "vibrated"
+            }
+            Button("Draw") {
+                let renderer = ImageRenderer(content: Drawing())
+                renderer.scale = 2
+                picture = renderer.pngData.flatMap { UIImage(data: $0) }
+                info = renderer.cgImage.map { "picture \($0.width) x \($0.height)" } ?? "nothing drawn"
+            }
+            Button("Quit") { NSApplication.shared.terminate(nil) }
+            if let picture { Image(uiImage: picture).accessibilityLabel("the picture") }
+        }
+    }
+
+    /// Red on the left, and on the right a part that is cyan once it knows its width.
+    private struct Drawing: View {
+        var body: some View {
+            HStack(spacing: 0) {
+                Color(red: 1, green: 0, blue: 0)
+                GeometryReader { proxy in
+                    Color(red: 0, green: proxy.size.width == 60 ? 1 : 0, blue: 1)
+                }
+            }
+            .frame(width: 120, height: 60)
+        }
     }
 }
 

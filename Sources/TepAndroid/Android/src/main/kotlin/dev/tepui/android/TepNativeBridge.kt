@@ -113,6 +113,20 @@ class TepJniBridge(
             return clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
         }
 
+        /** Called by `tepui_jni.c`, for `ImageRenderer`: the size and the pixels of what the session shows. */
+        @JvmStatic
+        fun drawPicture(sessionId: Long, width: Double, height: Double, scale: Double): ByteArray? {
+            val activity = TepPictures.activity?.get() ?: return null
+            val store = TepStore()
+            val bridge = TepJniBridge(sessionId, store)
+            bridge.syncInitialTree()
+            try {
+                return TepPictures.draw(activity, store, bridge, width, height, scale)?.let(TepPictures::bytes)
+            } finally {
+                bridge.destroy()
+            }
+        }
+
         @JvmStatic
         private external fun nativeInvokeVoid(symbolName: String): Boolean
 
@@ -573,7 +587,7 @@ class TepJniBridge(
         }
     }
 
-    private fun flushPendingSizeEvents() {
+    internal fun flushPendingSizeEvents() {
         if (isDestroyed || (pendingSizeEvents.isEmpty() && pendingPositionEvents.isEmpty())) {
             pendingSizeEvents.clear()
             pendingPositionEvents.clear()

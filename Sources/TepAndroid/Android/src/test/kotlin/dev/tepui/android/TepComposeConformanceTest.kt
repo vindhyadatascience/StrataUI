@@ -1525,10 +1525,75 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun headersAndFootersStayBesideTheirRows() {
+        fun header(scroll: Int) = tepPinShift(true, start = 100f, length = 40, local = 0f, rows = 40..440, scroll = scroll, viewport = 200)
+        assertEquals(listOf(0f, 0f, 50f, 400f, 400f), listOf(0, 100, 150, 500, 900).map(::header))
+        fun footer(scroll: Int) = tepPinShift(false, start = 540f, length = 20, local = 440f, rows = 40..440, scroll = scroll, viewport = 200)
+        assertEquals(listOf(-360f, -10f, 0f, 0f), listOf(0, 350, 360, 900).map(::footer))
+        // Its section is still below the view.
+        assertEquals(-400f, tepPinShift(false, start = 1000f, length = 20, local = 440f, rows = 40..440, scroll = 0, viewport = 200))
+    }
+
+    @Test
+    fun sectionsHaveLinesOfTheirOwnInAGrid() {
+        val store = TepStore()
+        store.applyMutationBatchJson("""{ "protocolVersion": 1, "mutations": [ ${(1..6).joinToString { """{ "op": "create", "handle": $it, "widget": { "kind": "vStack"${if (it == 4) """, "sectionPart": "section"""" else ""} } }""" }} ] }""")
+        assertEquals(listOf(listOf(1L, 2L), listOf(3L), listOf(4L), listOf(5L, 6L)), tepGridLines((1L..6L).toList(), 2, store))
+        assertEquals(emptyList<List<Long>>(), tepGridLines(emptyList(), 2, store))
+    }
+
+    @Test
     fun aQuickDragScrolls() {
         val (phases, top) = dragAfter(20)
         assertEquals(listOf("changed", "cancelled"), phases)
         assertTrue("$top", top < 160f)
+    }
+
+    @Test
+    fun theScreenStaysOnAsLongAsTheAppAsks() {
+        val (store, _) = show("""{ "op": "keepScreenOn", "boolValue": true }""")
+        val views = mutableListOf<android.view.View>()
+        fun collect(view: android.view.View) {
+            views += view
+            (view as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).forEach { collect(group.getChildAt(it)) } }
+        }
+        composeRule.runOnIdle { collect(TepPictures.activity!!.get()!!.window.decorView) }
+        assertTrue(views.any { it.keepScreenOn })
+        composeRule.runOnIdle { store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [{ "op": "keepScreenOn", "boolValue": false }] }""") }
+        composeRule.waitForIdle()
+        assertTrue(views.none { it.keepScreenOn })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun viewsAreDrawnOffScreen() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        val red = """{ "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 }"""
+        fun draw(width: Double, height: Double, scale: Double, vararg mutations: String): android.graphics.Bitmap? {
+            val store = TepStore()
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${mutations.joinToString()} ] }""")
+            return composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), width, height, scale) }
+        }
+        val fixed = draw(
+            -1.0, -1.0, 2.0,
+            """{ "op": "create", "handle": 1, "widget": { "kind": "hStack", "spacing": 0.0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "color", "width": 20.0, "height": 10.0, "fillColor": $red } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Hello" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""", """{ "op": "setRoot", "handle": 1 }""",
+        )!!
+        assertTrue("${fixed.width} x ${fixed.height}", fixed.width in 60..160 && fixed.height in 20..80)
+        assertEquals(android.graphics.Color.RED, fixed.getPixel(20, fixed.height / 2))
+        val color = arrayOf(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "color", "fillColor": $red } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertEquals(10 to 10, draw(-1.0, -1.0, 1.0, *color)!!.let { it.width to it.height })
+        val filled = draw(40.0, 30.0, 1.0, *color)!!
+        assertEquals(40 to 30, filled.width to filled.height)
+        val bytes = TepPictures.bytes(filled)
+        assertEquals(listOf(40, 0, 0, 0, 30, 0, 0, 0, 255, 0, 0, 255), bytes.take(12).map { it.toInt() and 0xFF })
+        assertEquals(8 + 40 * 30 * 4, bytes.size)
     }
 
     private fun placeAfterSwipe(kind: String, disabled: Boolean): Float {

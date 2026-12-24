@@ -699,6 +699,7 @@ public struct LazyVStack<Content: View>: View {
     public let alignment: HorizontalAlignment
     public let spacing: Double?
     nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) var pinnedViews: PinnedScrollableViews = []
 
     nonisolated public init(
         alignment: HorizontalAlignment = .center,
@@ -713,6 +714,7 @@ public struct LazyVStack<Content: View>: View {
     public var body: some View {
         var stack = VStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
         stack.isLazy = true
+        stack.pinnedViews = pinnedViews
         return stack
     }
 }
@@ -721,6 +723,7 @@ public struct LazyHStack<Content: View>: View {
     public let alignment: VerticalAlignment
     public let spacing: Double?
     nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) var pinnedViews: PinnedScrollableViews = []
 
     nonisolated public init(
         alignment: VerticalAlignment = .center,
@@ -733,7 +736,9 @@ public struct LazyHStack<Content: View>: View {
     }
 
     public var body: some View {
-        HStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
+        var stack = HStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
+        stack.pinnedViews = pinnedViews
+        return stack
     }
 }
 

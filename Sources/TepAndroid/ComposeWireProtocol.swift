@@ -119,6 +119,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let reportsPosition: Bool?
     public let sectionHasHeaderView: Bool?
     public let sectionHasFooterView: Bool?
+    public let sectionPart: String?
     public let submitLabel: String?
     public let isTextSelectable: Bool?
     public let interactiveDismissDisabled: Bool?
@@ -337,6 +338,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         }
     }
 
+    static func feedbackName(_ event: TepHapticEvent) -> String {
+        switch event {
+        case .impact(let style, let intensity):
+            return (style == .heavy || style == .rigid) && intensity >= 0.5 ? "heavy" : "light"
+        case .notification(let kind): return kind == .success ? "confirm" : "reject"
+        case .selection, .alignment, .levelChange, .generic: return "tick"
+        }
+    }
+
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
         self.kind = descriptor.kind.rawValue
@@ -378,6 +388,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.sectionHasFooterView = p.sectionHasFooterView
+        self.sectionPart = p.sectionPart?.rawValue
         self.reportsPosition = p.positionSources != nil ? true : nil
         self.controlSize = p.controlSize?.rawValue
         self.toggleStyle = p.toggleStyleName
@@ -698,8 +709,19 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.text = sceneID
             self.payload = payload
-        case .setFullscreen(let enabled):
-            self.op = "setFullscreen"
+        case .haptic(let kind):
+            self.op = "haptic"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = kind
+        case .finish:
+            self.op = "finish"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+        case .setFullscreen(let enabled), .keepScreenOn(let enabled):
+            self.op = if case .keepScreenOn = mutation { "keepScreenOn" } else { "setFullscreen" }
             self.handle = nil
             self.widget = nil
             self.children = nil
