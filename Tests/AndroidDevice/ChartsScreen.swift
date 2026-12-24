@@ -81,3 +81,41 @@ struct ChartsScreen: View {
 private extension View {
     func named(_ name: String) -> some View { accessibilityElement(children: .contain).accessibilityLabel(name) }
 }
+
+/// A chart that scrolls, and one in which values are picked.
+struct ChartTouchScreen: View {
+    private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+    @State private var place = 20.0
+    @State private var value: Int?
+    @State private var last = "nothing"
+    @State private var range: ClosedRange<Int>?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(verbatim: "place \(Int(place.rounded()))")
+            Chart(0..<40, id: \.self) { index in
+                BarMark(x: .value("x", Double(index) + 0.5), y: .value("y", 10.0), width: .ratio(1))
+                    .foregroundStyle(index / 5 % 2 == 0 ? red : blue).cornerRadius(0)
+            }
+            .chartXAxis(.hidden).chartYAxis(.hidden).chartXScale(domain: 0.0...40.0)
+            .chartScrollableAxes(.horizontal).chartXVisibleDomain(length: 10.0).chartScrollPosition(x: $place)
+            .chartScrollTargetBehavior(.valueAligned(unit: 5.0))
+            .frame(height: 130).named("scrolling")
+            Button("Go to 5") { place = 5 }
+            Text(verbatim: "value \(last)")
+            Text(verbatim: "range \(range.map { "\($0.lowerBound) to \($0.upperBound)" } ?? "nothing")")
+            chart.chartXSelection(value: $value).frame(height: 130).named("values")
+            chart.chartXSelection(range: $range).frame(height: 130).named("ranges")
+            Chart { AreaPlot(x: "x", y: "y") { x in x < 0 ? 1 : 10 }.foregroundStyle(red) }
+                .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 100).named("function")
+        }
+        .onChange(of: value) { _, new in last = new.map { "\($0)" } ?? "\(last) and gone" }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.white)
+    }
+
+    private var chart: some View {
+        Chart(0..<11, id: \.self) { LineMark(x: .value("x", $0), y: .value("y", $0)) }.chartXAxis(.hidden).chartYAxis(.hidden)
+    }
+}
