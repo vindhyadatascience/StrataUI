@@ -15,7 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.layout.onSizeChanged
@@ -83,17 +87,34 @@ internal fun Modifier.tepTap(handle: Long, count: Int, bridge: TepEventBridge): 
         .semantics { onClick { report(null); true } }
 }
 
+private fun pointerKindWireName(type: PointerType): String = when (type) {
+    PointerType.Mouse -> "mouse"
+    PointerType.Stylus -> "stylus"
+    PointerType.Eraser -> "eraser"
+    else -> "touch"
+}
+
 /**
  * `DragGesture`, in dp from where the finger went down. With a minimum distance of 0 it begins at
  * touch down, but lets a scroll view around it have the drag until the finger has moved a little.
+ * Reports pointer kind (`touch`/`mouse`/`stylus`/`eraser`) and pointer button (`primary`/`secondary`/`tertiary`).
  */
 @Composable
 internal fun Modifier.tepDrag(handle: Long, minimumDistance: Float, bridge: TepEventBridge): Modifier =
     pointerInput(handle, minimumDistance) {
         awaitEachGesture {
             val fromTouchDown = minimumDistance <= 0f
-            val down = awaitFirstDown(requireUnconsumed = fromTouchDown)
+            val downEvent = awaitPointerEvent(PointerEventPass.Main)
+            val down = downEvent.changes.firstOrNull {
+                it.pressed && (!fromTouchDown || !it.isConsumed)
+            } ?: return@awaitEachGesture
             val start = down.position
+            val pointerKind = pointerKindWireName(down.type)
+            val button = when {
+                downEvent.buttons.isSecondaryPressed -> "secondary"
+                downEvent.buttons.isTertiaryPressed -> "tertiary"
+                else -> "primary"
+            }
             var moved = Offset.Zero
             var isReported = false
             var isClaimed = false
@@ -104,6 +125,7 @@ internal fun Modifier.tepDrag(handle: Long, minimumDistance: Float, bridge: TepE
                     handle, phase,
                     (start.x / density).toDouble(), (start.y / density).toDouble(),
                     (at.x / density).toDouble(), (at.y / density).toDouble(),
+                    button, pointerKind,
                 )
             }
             val claimDistance = if (fromTouchDown) viewConfiguration.touchSlop else minimumDistance * density
@@ -128,6 +150,83 @@ internal fun Modifier.tepDrag(handle: Long, minimumDistance: Float, bridge: TepE
                     if (final == null || final.isConsumed) {
                         if (isReported) report("cancelled")
                         return@awaitEachGesture
+                    }
+                }
+            }
+        }
+    }
+
+/**
+ * Secondary-button drag (right-click drag or stylus barrel-button drag) that coexists with
+ * right-click context menus by claiming the pointer once moved past [minimumDistance].
+ */
+@Composable
+internal fun Modifier.tepSecondaryDrag(handle: Long, minimumDistance: Float, bridge: TepEventBridge): Modifier =
+    pointerInput(handle, minimumDistance) {
+        awaitEachGesture {
+            val downEvent = awaitPointerEvent(PointerEventPass.Initial)
+            if (downEvent.type != PointerEventType.Press) return@awaitEachGesture
+            val isSecondaryOrBarrel = downEvent.buttons.isSecondaryPressed || downEvent.buttons.isTertiaryPressed
+            if (!isSecondaryOrBarrel) return@awaitEachGesture
+            val down = downEvent.changes.firstOrNull { it.pressed } ?: return@awaitEachGesture
+            val start = down.position
+            val pointerKind = pointerKindWireName(down.type)
+            val button = if (downEvent.buttons.isTertiaryPressed) "tertiary" else "secondary"
+            val thresholdPx = minimumDistance.coerceAtLeast(0f) * density
+            var moved = Offset.Zero
+            var isClaimed = false
+            fun report(phase: String) {
+                val at = start + moved
+                bridge.onDrag(
+                    handle, phase,
+                    (start.x / density).toDouble(), (start.y / density).toDouble(),
+                    (at.x / density).toDouble(), (at.y / density).toDouble(),
+                    button, pointerKind,
+                )
+            }
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                val step = change.positionChangeIgnoreConsumed()
+                moved += step
+                if (!isClaimed && moved.getDistance() >= thresholdPx) {
+                    isClaimed = true
+                    report("changed")
+                }
+                if (isClaimed) {
+                    change.consume()
+                }
+                if (change.changedToUpIgnoreConsumed()) {
+                    if (isClaimed) report("ended")
+                    return@awaitEachGesture
+                }
+                if (isClaimed && step != Offset.Zero) {
+                    report("changed")
+                }
+            }
+            if (isClaimed) report("cancelled")
+        }
+    }
+
+/** Mouse wheel / trackpad scroll events on non-scrolling interactive surfaces. */
+@Composable
+internal fun Modifier.tepScrollWheel(handle: Long, bridge: TepEventBridge): Modifier =
+    pointerInput(handle) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                if (event.type == PointerEventType.Scroll && !event.keyboardModifiers.isShiftPressed) {
+                    val change = event.changes.firstOrNull() ?: continue
+                    val delta = change.scrollDelta
+                    if (delta.x != 0f || delta.y != 0f) {
+                        bridge.onScrollWheel(
+                            handle,
+                            delta.x.toDouble(),
+                            delta.y.toDouble(),
+                            (change.position.x / density).toDouble(),
+                            (change.position.y / density).toDouble(),
+                        )
+                        change.consume()
                     }
                 }
             }

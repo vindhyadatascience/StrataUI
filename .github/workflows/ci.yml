@@ -64,6 +64,9 @@ jobs:
             -L"$BIN_PATH" -lTepApp -Wl,-rpath,"$BIN_PATH" \
             -o "$BIN_PATH/android_jni_integration_test"
           "$BIN_PATH/android_jni_integration_test"
+      - name: TepWebGPU draws the right colors with Metal
+        # Not in a window, as nobody sees those of a CI machine.
+        run: cd Packages/TepWebGPU && ./setup.sh apple && swift test --skip window
 
   linux:
     name: Linux GTK4 + libadwaita (Swift 6.4, Ubuntu 24.04)
@@ -75,7 +78,7 @@ jobs:
       - name: Install GTK4, libadwaita headers, and Xvfb
         run: |
           apt-get update
-          apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev xvfb python3
+          apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev xvfb python3 curl unzip mesa-vulkan-drivers
       - name: Show Swift version
         run: swift --version
       - name: Build (with live CGTK4Adwaita C interop)
@@ -87,14 +90,14 @@ jobs:
           GDK_DEBUG: gl-disable
           GDK_DISABLE: gl,vulkan
         shell: bash
-        run: G_DEBUG=fatal-criticals xvfb-run -a swift test 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
+        run: G_DEBUG=fatal-criticals xvfb-run -a swift test --event-stream-output-path "$RUNNER_TEMP/swift-test.jsonl"
       - name: Live GTK4 + libadwaita conformance harness (25 scenarios under Xvfb)
         run: |
           SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals xvfb-run -a swift run GTK4Harness --scenario all --out "$RUNNER_TEMP/gtk4-harness"
       - name: The scorecard is up to date, and the checks it names for Linux passed
         run: |
           python3 Tools/compatibility/scorecard.py render --check
-          python3 Tools/compatibility/scorecard.py verify --swift "$RUNNER_TEMP/swift-test.log" --gtk "$RUNNER_TEMP/gtk4-harness"
+          python3 Tools/compatibility/scorecard.py verify --swift "$RUNNER_TEMP/swift-test.jsonl" --gtk "$RUNNER_TEMP/gtk4-harness"
       - name: Upload GTK4 harness screenshots and visual trees
         if: always()
         uses: actions/upload-artifact@v4
@@ -124,6 +127,15 @@ jobs:
           swift build --product StarterApp
           SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals TEPUI_AUTO_EXIT_MS=800 TEPUI_AUTO_SCREENSHOT_PATH="$RUNNER_TEMP/gtk4-harness/starter-app.png" xvfb-run -a "$(swift build --show-bin-path)/StarterApp"
           test -s "$RUNNER_TEMP/gtk4-harness/starter-app.png"
+      - name: TepWebGPU draws the right colors, and its demo opens (with a software driver for Vulkan)
+        working-directory: Packages/TepWebGPU
+        run: |
+          ./setup.sh linux-x86_64
+          swift test
+          cd Demo
+          swift build --product GPUDemo
+          SWIFT_BACKTRACE=enable=no GSK_RENDERER=cairo G_DEBUG=fatal-criticals TEPUI_AUTO_EXIT_MS=3000 TEPUI_AUTO_SCREENSHOT_PATH="$RUNNER_TEMP/gtk4-harness/webgpu.png" xvfb-run -a "$(swift build --show-bin-path)/GPUDemo"
+          test -s "$RUNNER_TEMP/gtk4-harness/webgpu.png"
       - name: Live Swift .so <-> tepui_jni.c end-to-end integration test
         run: |
           swift build --product TepApp
@@ -367,6 +379,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build the test app as for release
         run: Tests/AndroidDevice/build.sh x86_64 "$RUNNER_TEMP"
+      - name: Build the demo of TepWebGPU
+        run: Packages/TepWebGPU/Tests/build-demo.sh x86_64
       - name: Let the emulator use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -376,14 +390,14 @@ jobs:
         shell: bash
         run: |
           Tests/AndroidDevice/emulator.sh "system-images;android-36;google_apis;x86_64" \
-            python3 Tests/AndroidDevice/device_test.py "$RUNNER_TEMP"/DeviceTest/dist/*.apk --out "$RUNNER_TEMP/device-test/api36" | tee "$RUNNER_TEMP/api36.log"
+            Tests/AndroidDevice/all.sh "$RUNNER_TEMP"/DeviceTest/dist/*.apk "$RUNNER_TEMP/device-test/api36" | tee "$RUNNER_TEMP/api36.log"
           python3 Tools/compatibility/scorecard.py verify --device "$RUNNER_TEMP/api36.log"
       - name: Drive it on the oldest Android it supports
         if: success() || failure()
         shell: bash
         run: |
           Tests/AndroidDevice/emulator.sh "system-images;android-28;google_apis;x86_64" \
-            python3 Tests/AndroidDevice/device_test.py "$RUNNER_TEMP"/DeviceTest/dist/*.apk --out "$RUNNER_TEMP/device-test/api28" | tee "$RUNNER_TEMP/api28.log"
+            Tests/AndroidDevice/all.sh "$RUNNER_TEMP"/DeviceTest/dist/*.apk "$RUNNER_TEMP/device-test/api28" | tee "$RUNNER_TEMP/api28.log"
           python3 Tools/compatibility/scorecard.py verify --device "$RUNNER_TEMP/api28.log"
       - name: Upload screenshots of failures and the log
         if: always()

@@ -28,6 +28,12 @@ final class SavedDefaults {
     func install() {
         TepDefaultsPersistence.load = { [self] in if let suite = known($0) { load($0, suite: suite) } }
         TepDefaultsPersistence.save = { [self] in if let suite = known($0) { save($0, suite: suite) } }
+        TepDefaultsPersistence.saveAll = { [self] in
+            save(.standard, suite: nil)
+            for name in SavedDefaults.suitesInUse() {
+                if let defaults = UserDefaults(suiteName: name) { save(defaults, suite: name) }
+            }
+        }
         load(.standard, suite: nil)
         // An app may read these without `@AppStorage`.
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
@@ -71,6 +77,26 @@ final class SavedDefaults {
         } catch {
             print("TepUI: could not save UserDefaults: \(error)")
         }
+    }
+
+    /// The suites that this process has read or written, also through a `UserDefaults` that TepUI never saw.
+    private static func suitesInUse() -> [String] {
+        #if os(Android)
+        typealias CopyApplicationList = @convention(c) (UnsafeRawPointer?, UnsafeRawPointer?) -> UnsafeMutableRawPointer?
+        let foundation = dlopen("libFoundation.so", RTLD_NOW)
+        func constant(_ name: String) -> UnsafeRawPointer? {
+            dlsym(foundation, name)?.assumingMemoryBound(to: UnsafeRawPointer?.self).pointee
+        }
+        guard let function = dlsym(foundation, "CFPreferencesCopyApplicationList"),
+              let list = unsafeBitCast(function, to: CopyApplicationList.self)(
+                constant("kCFPreferencesCurrentUser"), constant("kCFPreferencesAnyHost")) else { return [] }
+        let names = Unmanaged<NSArray>.fromOpaque(list).takeRetainedValue()
+        // The standard defaults are listed too, under the name of the process.
+        let own = [ProcessInfo.processInfo.processName, Bundle.main.bundleIdentifier]
+        return (0..<names.count).compactMap { names.object(at: $0) as? String }.filter { !own.contains($0) }
+        #else
+        return []
+        #endif
     }
 
     private static func storedKeys(_ defaults: UserDefaults, suite: String?) -> [String] {

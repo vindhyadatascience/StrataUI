@@ -38,6 +38,11 @@ public struct SecureField: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let split = _FieldModifiers(modifiers)
+        if reconciler.showsStyled(
+            on: node, environment: environment, modifiers: split.rest,
+            configuration: TextField<_StyleContent>(styling: TextField(placeholder, text: text), secure: self, outer: split)
+        ) { return }
         var props = WidgetProperties()
         props.placeholder = placeholder
         props.text = text.wrappedValue
@@ -383,6 +388,11 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: MenuStyleConfiguration(
+            label: customLabel.map { _StyleContent($0) }
+                ?? systemImage.map { _StyleContent(TepCore.Label(title, systemImage: $0)) } ?? _StyleContent(Text(verbatim: title)),
+            content: _StyleContent(content)
+        )) { return }
         var props = WidgetProperties()
         props.title = title
         props.systemImage = systemImage
@@ -417,7 +427,17 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
     }
 }
 
+extension Menu where LabelView == _StyleContent, Content == _StyleContent {
+    nonisolated public init(_ configuration: MenuStyleConfiguration) {
+        self.init { configuration.content } label: { configuration.label }
+    }
+}
+
 // MARK: - Form, DisclosureGroup, GroupBox, NavigationLink
+
+extension Form where Content == _StyleContent {
+    nonisolated public init(_ configuration: FormStyleConfiguration) { self.init { configuration.content } }
+}
 
 public struct Form<Content: View>: _BuiltinView {
     public typealias Body = Never
@@ -435,6 +455,9 @@ public struct Form<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.showsStyled(
+            on: node, environment: environment, modifiers: modifiers, configuration: FormStyleConfiguration(content: _StyleContent(content))
+        ) { return }
         if environment.formStyle == .columns {
             var columns = environment
             columns.isFormRow = true
@@ -527,10 +550,6 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
             node.stateBackings[_DisclosureState.slot] = own
         }
         let expanded = isExpandedBinding?.wrappedValue ?? own.isExpanded
-        var props = WidgetProperties()
-        props.title = title
-        props.isExpanded = expanded
-        modifiers.applying(to: &props, environment: environment)
         let binding = isExpandedBinding
         let boolHandler: (@MainActor (Bool) -> Void)? = if let binding {
             { @MainActor newValue in binding.wrappedValue = newValue }
@@ -541,6 +560,19 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
                 node.markDirty()
             }
         }
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: DisclosureGroupStyleConfiguration(
+            label: customLabel.map { _StyleContent($0) } ?? _StyleContent(Text(verbatim: title)), content: _StyleContent(content),
+            isExpanded: binding ?? Binding(get: { own.isExpanded }, set: { boolHandler?($0) })
+        )) { return }
+        var props = WidgetProperties()
+        props.title = title
+        props.isExpanded = expanded
+        modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .disclosureGroup, properties: props),
@@ -573,12 +605,14 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
             attached.append(childNode)
         }
         reconciler.attachChildren(attached, to: node)
+    }
+}
 
-        node.reevaluateSelf = { [weak reconciler, weak node] in
-            guard let reconciler, let node else { return }
-            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
-            reconciler.propagateChildAttachmentUpward(from: node)
-        }
+extension GroupBox where LabelView == _StyleContent, Content == _StyleContent {
+    nonisolated public init(_ configuration: GroupBoxStyleConfiguration) {
+        title = nil
+        content = configuration.content
+        customLabel = configuration.label.view == nil ? nil : configuration.label
     }
 }
 
@@ -616,6 +650,9 @@ public struct GroupBox<LabelView: View, Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: GroupBoxStyleConfiguration(
+            label: customLabel.map { _StyleContent($0) } ?? _StyleContent(title.map { Text(verbatim: $0) }), content: _StyleContent(content)
+        )) { return }
         var props = WidgetProperties()
         props.title = title
         modifiers.applying(to: &props, environment: environment)
@@ -806,6 +843,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     public let isRadialGradient: Bool
     var gradientRadii: ClosedRange<Double>?
     var dash: [Double] = []
+    var ends: StrokeEnds?
 
     public init(
         shape: S,
@@ -843,7 +881,8 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             isRadialGradient: isRadialGradient
         )
         view.gradientRadii = gradientRadii
-        view.dash = style.dash.map { Double($0) }
+        view.dash = style.dash
+        view.ends = StrokeEnds(style)
         return view
     }
 
@@ -870,7 +909,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             var commands: [CanvasDrawCommand] = []
             if fillColor.opacity > 0, fillColor != .clear { commands.append(.fill(path: path.elements, color: fillColor)) }
             if let strokeColor, let strokeWidth {
-                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth, dash: []))
+                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth, dash: dash, ends: ends))
             }
             props.shapeKind = path.shapeKind
             props.canvasCommands = commands
@@ -883,7 +922,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
                 path: { shape.path(in: $0) }, fill: fillColor, stops: gradientStops ?? [],
                 start: gradientStart ?? .top, end: gradientEnd ?? .bottom,
                 radii: isRadialGradient ? gradientRadii ?? 0...100 : nil,
-                stroke: strokeColor, lineWidth: strokeWidth ?? 1, dash: dash
+                stroke: strokeColor, lineWidth: strokeWidth ?? 1, dash: dash, ends: ends
             )
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -910,7 +949,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
                 commands.append(.fill(path: path.elements, color: fillColor))
             }
             if let strokeColor {
-                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth ?? 1, dash: []))
+                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth ?? 1, dash: dash, ends: ends))
             }
             props.canvasCommands = commands
             modifiers.applying(to: &props, environment: environment)
@@ -1454,6 +1493,7 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         let proxy = GeometryProxy(size: CGSize(width: width, height: height), source: source)
         var props = WidgetProperties()
         props.gestureKind = "geometry"
+        props.ignoresChildMinSize = true
         modifiers.applying(to: &props, environment: environment)
         var frame = props.frame ?? FrameConstraints(alignment: .topLeading)
         if frame.width == nil && frame.maxWidth == nil { frame.maxWidth = .infinity }
@@ -1508,6 +1548,40 @@ public struct GeometryReader<Content: View>: _BuiltinView {
     }
 }
 
+/// Device hinge posture for foldable displays (flat, vertical book fold, horizontal tabletop fold).
+public enum TepFoldPosture: String, Equatable, Hashable, Sendable {
+    case flat
+    case book
+    case tabletop
+}
+
+/// Active display folding feature geometry in logical points/dp relative to the window content area.
+public struct TepFoldingFeature: Equatable, Hashable, Sendable {
+    public var posture: TepFoldPosture
+    public var hingeStart: Double
+    public var hingeEnd: Double
+
+    public static let flat = TepFoldingFeature(posture: .flat, hingeStart: 0, hingeEnd: 0)
+
+    nonisolated public init(posture: TepFoldPosture, hingeStart: Double, hingeEnd: Double) {
+        self.posture = posture
+        self.hingeStart = hingeStart.isFinite ? max(0, hingeStart) : 0
+        self.hingeEnd = hingeEnd.isFinite ? max(self.hingeStart, hingeEnd) : self.hingeStart
+    }
+}
+
+private struct FoldingFeatureKey: EnvironmentKey {
+    static let defaultValue: TepFoldingFeature = .flat
+}
+
+public extension EnvironmentValues {
+    /// Current foldable hinge posture and crease bounds (defaults to `.flat` on non-foldable hosts).
+    var foldingFeature: TepFoldingFeature {
+        get { self[FoldingFeatureKey.self] }
+        set { self[FoldingFeatureKey.self] = newValue }
+    }
+}
+
 /// A button or menu that is only its label.
 private func _drawsNoEdges(_ props: WidgetProperties) -> Bool {
     ["plain", "borderless", "link"].contains(props.buttonStyleName ?? "")
@@ -1557,6 +1631,8 @@ private func _estimateIdealTreeSize(
         natural = _drawsNoEdges(props)
             ? LayoutSize(width: label, height: height)
             : LayoutSize(width: max(44, label + 24), height: max(32, height))
+    case .link where !childSizes.isEmpty, .navigationLink where !childSizes.isEmpty:
+        natural = LayoutSize(width: childSizes.map(\.width).max() ?? 0, height: childSizes.map(\.height).max() ?? 0)
     default:
         natural = DefaultMetricEstimator.estimate(descriptor: widget.descriptor, proposal: .unspecified)
     }

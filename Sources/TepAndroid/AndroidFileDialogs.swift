@@ -5,6 +5,10 @@ import TepCore
 public struct WireFileRequest: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case open
+        /// With the system's photo picker, which needs no permission.
+        case photos
+        /// A folder, of which the app gets a copy with all that is in it.
+        case folder
         /// Asks where to put a copy of `path`.
         case save
         /// Copies `path` to `uri`, which an earlier answer gave.
@@ -43,10 +47,20 @@ final class AndroidFileDialogs: FileDialogHandler {
 
     func present(_ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void) {
         guard request.mode == .open else { return completion(.failure(CocoaError(.fileWriteUnknown))) }
-        guard !request.allowedContentTypes.contains(where: { $0.conforms(to: .directory) }) else {
-            return completion(.failure(Self.failure("Choosing a folder isn't supported on Android yet.")))
+        let types = request.allowedContentTypes
+        if types.contains(where: { $0.conforms(to: .directory) }) {
+            // The system has one dialog for folders and another for files.
+            guard types.allSatisfy({ $0.conforms(to: .directory) }) else {
+                return completion(.failure(Self.failure("Android can't show files and folders in one dialog.")))
+            }
+            return ask(completion) { WireFileRequest(id: $0, kind: .folder) }
         }
         let filter = request.typeFilter
+        if request.picksPhotos {
+            return ask(completion) {
+                WireFileRequest(id: $0, kind: .photos, mimeTypes: filter.mimeTypes, allowsMultiple: request.allowsMultipleSelection)
+            }
+        }
         ask(completion) {
             WireFileRequest(id: $0, kind: .open, mimeTypes: filter.mimeTypes, suffixes: filter.suffixesWithoutMIMEType,
                             allowsMultiple: request.allowsMultipleSelection)

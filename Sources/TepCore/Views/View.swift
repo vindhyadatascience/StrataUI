@@ -140,10 +140,18 @@ public struct TupleView<each Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    nonisolated(unsafe) public let value: (repeat each Content)
+    /// Shared, not held by value: every view on the way down has several copies of what is in it on
+    /// the stack, and a screen would be thousands of bytes in each.
+    private final class Storage: @unchecked Sendable {
+        let value: (repeat each Content)
+        init(_ value: (repeat each Content)) { self.value = value }
+    }
+
+    nonisolated(unsafe) private let storage: Storage
+    nonisolated public var value: (repeat each Content) { storage.value }
 
     nonisolated public init(_ value: repeat each Content) {
-        self.value = (repeat each value)
+        storage = Storage((repeat each value))
     }
 
     func _reconcile(
@@ -263,7 +271,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
     // reconciling on the main actor. Not Sendable, hence nonisolated(unsafe).
     nonisolated(unsafe) public let data: Data
     nonisolated(unsafe) let idProvider: (Data.Element) -> ID
-    let content: @MainActor (Data.Element) -> Content
+    package let content: @MainActor (Data.Element) -> Content
 
     nonisolated public init(
         _ data: Data,
@@ -407,6 +415,8 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(id))]
                 childEnv.scrollTargets.forRows = nil
             }
+            let menu = environment.rowMenu?(AnyHashable(id))
+            if menu != nil { childEnv.rowMenu = nil }
             if isEditing && hasEditActions {
                 let rowIdx = idx
                 let editing = _RowEditing()
@@ -418,6 +428,15 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 }
                 childNode = reconciler.reconcile(
                     view: editableRow,
+                    existing: existing,
+                    identity: childIdentity,
+                    environment: childEnv,
+                    modifiers: modifiers,
+                    parent: node
+                )
+            } else if let menu {
+                childNode = reconciler.reconcile(
+                    view: menu.around(rowContent),
                     existing: existing,
                     identity: childIdentity,
                     environment: childEnv,

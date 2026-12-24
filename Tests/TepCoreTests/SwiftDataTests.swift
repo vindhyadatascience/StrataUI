@@ -427,3 +427,11 @@ final class SwiftDataTests {
         #expect(texts(backend) == ["From setup"])
     }
 }
+
+#if TEPUI_PREVIEW_MACROS
+// Compiling is the test: in a preview, a query is a local variable.
+#Preview {
+    @Previewable @Query(sort: \Trip.name) var trips: [Trip]
+    return Text(verbatim: trips.first?.name ?? "none")
+}
+#endif

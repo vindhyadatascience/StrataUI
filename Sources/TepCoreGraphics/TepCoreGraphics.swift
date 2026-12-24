@@ -5,6 +5,21 @@
 // by `TepCore` when `!canImport(CoreGraphics)` so `CGImage`-based rendering compiles and
 // displays live pixels natively across Android Compose, WinUI 3, and GTK4.
 
+public struct CGVector: Hashable, Codable, Sendable {
+    public var dx: CGFloat
+    public var dy: CGFloat
+
+    public static let zero = CGVector(dx: 0, dy: 0)
+
+    public init() { self.init(dx: 0, dy: 0) }
+    public init(dx: CGFloat, dy: CGFloat) {
+        self.dx = dx
+        self.dy = dy
+    }
+    public init(dx: Double, dy: Double) { self.init(dx: CGFloat(dx), dy: CGFloat(dy)) }
+    public init(dx: Int, dy: Int) { self.init(dx: CGFloat(dx), dy: CGFloat(dy)) }
+}
+
 public enum CGColorSpaceModel: Int32, Equatable, Hashable, Sendable {
     case unknown = -1
     case monochrome = 0

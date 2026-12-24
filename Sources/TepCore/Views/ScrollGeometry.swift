@@ -132,6 +132,84 @@ struct _TrackedScrollView<Content: View>: View {
     }
 }
 
+/// What a scroll view is doing.
+public enum ScrollPhase: String, Hashable, Sendable, CustomDebugStringConvertible {
+    case idle, tracking, interacting, decelerating, animating
+
+    public var isScrolling: Bool { self != .idle }
+    public var debugDescription: String { rawValue }
+}
+
+public struct ScrollPhaseChangeContext {
+    public let geometry: ScrollGeometry
+    /// In points per second. Nil when the scroll view stands still.
+    public let velocity: CGVector?
+}
+
+private struct ScrollPhaseChangeView<Content: View>: View {
+    let content: Content
+    let action: @MainActor (ScrollPhase, ScrollPhase, ScrollPhaseChangeContext) -> Void
+
+    @MainActor
+    private final class Last {
+        var geometry: ScrollGeometry?
+        var time = Date.distantPast
+        var phase = ScrollPhase.idle
+        var stop: Task<Void, Never>?
+        deinit { stop?.cancel() }
+    }
+
+    @State private var last = Last()
+
+    var body: some View {
+        let last = last, action = action
+        content.transformEnvironment(\.scrollGeometrySinks) { sinks in
+            sinks.append { geometry in
+                let old = last.geometry, now = Date(), seconds = now.timeIntervalSince(last.time)
+                last.geometry = geometry
+                last.time = now
+                // A size that changes can move the content too, but nobody scrolls then.
+                guard let old, old.contentOffset != geometry.contentOffset, old.contentSize == geometry.contentSize,
+                      old.containerSize == geometry.containerSize else { return }
+                if last.phase == .idle {
+                    last.phase = .interacting
+                    let isRecent = seconds > 0 && seconds < 0.1
+                    let velocity = isRecent ? CGVector(
+                        dx: (geometry.contentOffset.x - old.contentOffset.x) / seconds,
+                        dy: (geometry.contentOffset.y - old.contentOffset.y) / seconds
+                    ) : nil
+                    action(.idle, .interacting, ScrollPhaseChangeContext(geometry: geometry, velocity: velocity))
+                }
+                last.stop?.cancel()
+                last.stop = Task { @MainActor [weak last] in
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled, let last, last.phase != .idle, let geometry = last.geometry else { return }
+                    let phase = last.phase
+                    last.phase = .idle
+                    action(phase, .idle, ScrollPhaseChangeContext(geometry: geometry, velocity: nil))
+                }
+            }
+        }
+    }
+}
+
+public extension View {
+    /// Calls `action` as the first `ScrollView` in this view begins to scroll, and once it stands still.
+    /// While it scrolls the phase is always `.interacting`: hosts don't tell who or what scrolls.
+    func onScrollPhaseChange(_ action: @escaping @MainActor (_ oldPhase: ScrollPhase, _ newPhase: ScrollPhase) -> Void) -> some View {
+        onScrollPhaseChange { old, new, _ in action(old, new) }
+    }
+
+    func onScrollPhaseChange(
+        _ action: @escaping @MainActor (_ oldPhase: ScrollPhase, _ newPhase: ScrollPhase, _ context: ScrollPhaseChangeContext) -> Void
+    ) -> some View {
+        #if os(Windows)
+        _hasNoEffectYet()
+        #endif
+        return ScrollPhaseChangeView(content: self, action: action)
+    }
+}
+
 private struct ScrollGeometryChangeView<Content: View, Value: Equatable>: View {
     let content: Content
     let transform: (ScrollGeometry) -> Value

@@ -285,9 +285,93 @@ public struct Logger: Sendable {
     }
 }
 
-/// Classic `os_log` compatibility helper.
-public func os_log(_ type: OSLogType = .default, log: OSLog = .default, _ message: String) {
+/// Classic `os_log` compatibility helpers matching Apple's `os` module.
+nonisolated public func os_log(_ type: OSLogType = .default, log: OSLog = .default, _ message: String) {
     Logger(log).log(level: type, OSLogMessage(stringLiteral: message))
+}
+
+nonisolated public func os_log(
+    _ message: StaticString,
+    log: OSLog = .default,
+    type: OSLogType = .default,
+    _ args: CVarArg...
+) {
+    let format = String(describing: message)
+    let rendered = args.isEmpty ? format : _formatOSLogMessage(format, args: args)
+    Logger(log).log(level: type, OSLogMessage(stringLiteral: rendered))
+}
+
+/// `os_log("Loaded %d items", log: log, type: .info, count)`, with C's format specifiers.
+@_disfavoredOverload
+nonisolated public func os_log(
+    _ message: String,
+    log: OSLog = .default,
+    type: OSLogType = .default,
+    _ arguments: any CVarArg...
+) {
+    let rendered = arguments.isEmpty ? message : _formatOSLogMessage(message, args: arguments)
+    Logger(log).log(level: type, OSLogMessage(stringLiteral: rendered))
+}
+
+/// Safe pure-Swift formatter for Apple `os_log` format strings (`%{public}@`, `%{private}d`, `%@`, `%d`, etc.).
+nonisolated internal func _formatOSLogMessage(_ format: String, args: [CVarArg]) -> String {
+    var result = ""
+    var argIndex = 0
+    var i = format.startIndex
+    while i < format.endIndex {
+        let ch = format[i]
+        guard ch == "%" else {
+            result.append(ch)
+            i = format.index(after: i)
+            continue
+        }
+        let next = format.index(after: i)
+        guard next < format.endIndex else {
+            result.append("%")
+            break
+        }
+        if format[next] == "%" {
+            result.append("%")
+            i = format.index(after: next)
+            continue
+        }
+        var cursor = next
+        var isPrivate = false
+        if format[cursor] == "{" {
+            if let close = format[cursor...].firstIndex(of: "}") {
+                let qualifier = format[format.index(after: cursor)..<close]
+                if qualifier.contains("private") || qualifier.contains("sensitive") {
+                    isPrivate = true
+                }
+                cursor = format.index(after: close)
+            }
+        }
+        let specifier = cursor
+        // Skip flags, width, precision, and length modifiers until conversion specifier.
+        while cursor < format.endIndex {
+            let c = format[cursor]
+            if c == "@" || c.isLetter {
+                cursor = format.index(after: cursor)
+                if c == "l" || c == "h" || c == "z" || c == "t" || c == "j" {
+                    continue
+                }
+                break
+            }
+            cursor = format.index(after: cursor)
+        }
+        if argIndex < args.count {
+            let arg = args[argIndex]
+            argIndex += 1
+            // Numbers as C writes them, such as "%.2f". Texts can't go to C on every platform.
+            let conversion = format[specifier..<cursor]
+            let isNumber = conversion.last.map { "dDiuUxXoOfFeEgGaAc".contains($0) } == true && !conversion.contains("*")
+            result.append(isPrivate ? "<private>" : isNumber ? String(format: "%" + conversion, arg) : String(describing: arg))
+        } else {
+            result.append(String(format[i..<cursor]))
+        }
+        i = cursor
+    }
+    return result
 }
 
 /// Pure-Swift `OSAllocatedUnfairLock<State>` compatibility wrapper (matching Apple's `os` module)

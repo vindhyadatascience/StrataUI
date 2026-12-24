@@ -33,20 +33,8 @@ public struct UTType: Equatable, Hashable, Sendable, Codable {
         }
     }
 
-    nonisolated public init(filenameExtension: String) {
-        let ext = filenameExtension.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        if let known = Self.knownByExtension[ext] {
-            self = known
-        } else {
-            self.init(
-                identifier: "dyn.ext.\(ext)",
-                preferredFilenameExtension: ext.isEmpty ? nil : ext,
-                supertypes: ["public.data", "public.item"]
-            )
-        }
-    }
-
-    nonisolated public init?(filenameExtension: String, conformingTo supertype: UTType) {
+    /// Nil only without an extension: one that isn't known gets a type of its own.
+    nonisolated public init?(filenameExtension: String, conformingTo supertype: UTType = .data) {
         let ext = filenameExtension.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         guard !ext.isEmpty else { return nil }
         if let known = Self.knownByExtension[ext], known.conforms(to: supertype) {

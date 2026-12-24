@@ -6,7 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,7 +34,25 @@ class TepFileRequest(json: JSONObject) {
 
     private fun JSONArray?.strings() = if (this == null) emptyList() else List(length()) { getString(it) }
 
-    internal fun intent(): Intent {
+    internal fun intent(context: Context): Intent {
+        if (kind == "folder") return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        if (kind == "photos") {
+            val images = mimeTypes.any { it.startsWith("image/") }
+            val videos = mimeTypes.any { it.startsWith("video/") }
+            val type = when {
+                images && videos || mimeTypes.isEmpty() -> ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                mimeTypes.size == 1 -> ActivityResultContracts.PickVisualMedia.SingleMimeType(mimeTypes.single())
+                videos -> ActivityResultContracts.PickVisualMedia.VideoOnly
+                else -> ActivityResultContracts.PickVisualMedia.ImageOnly
+            }
+            val asked = PickVisualMediaRequest(type)
+            // These fall back to the document dialog on devices without a photo picker.
+            return if (allowsMultiple) {
+                ActivityResultContracts.PickMultipleVisualMedia().createIntent(context, asked)
+            } else {
+                ActivityResultContracts.PickVisualMedia().createIntent(context, asked)
+            }
+        }
         val ofSuffixes = suffixes.map { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.lowercase()) }
         val intent = Intent(if (kind == "save") Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
@@ -73,7 +93,11 @@ internal fun rememberTepFileDialogs(store: TepStore, bridge: TepEventBridge): (T
             bridge.onFilesChosen(request.id, emptyList())
         } else {
             inBackground(bridge, request) {
-                if (request.kind == "save") listOf(save(context, request, uris.first())) else uris.map { open(context, it) }
+                when (request.kind) {
+                    "save" -> listOf(save(context, request, uris.first()))
+                    "folder" -> listOf(openFolder(context, uris.first()))
+                    else -> uris.map { open(context, it) }
+                }
             }
         }
     }
@@ -87,7 +111,7 @@ internal fun rememberTepFileDialogs(store: TepStore, bridge: TepEventBridge): (T
             bridge.onFilesChosen(request.id, emptyList(), "Another file dialog is open.")
         } else {
             store.openFileDialog = request
-            runCatching { launcher.launch(request.intent()) }.onFailure {
+            runCatching { launcher.launch(request.intent(context)) }.onFailure {
                 store.openFileDialog = null
                 bridge.onFilesChosen(request.id, emptyList(), "This device has no way to choose a file.")
             }
@@ -115,6 +139,47 @@ private fun open(context: Context, uri: Uri): TepChosenFile {
     return TepChosenFile(file.absolutePath, uri.toString())
 }
 
+/** Copies a folder with all that is in it, unless that would take most of the space that is left. */
+private fun openFolder(context: Context, tree: Uri): TepChosenFile {
+    val resolver = context.contentResolver
+    val target = File(filesFolder(context), UUID.randomUUID().toString()).apply { mkdirs() }
+    var room = target.usableSpace / 2
+    fun copy(id: String, name: String, into: File): File {
+        val folder = File(into, safeName(name)).apply { mkdirs() }
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE,
+        )
+        val children = mutableListOf<Triple<String, String, Boolean>>()
+        resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), columns, null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val isFolder = cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR
+                if (!isFolder && !cursor.isNull(3)) room -= cursor.getLong(3)
+                children += Triple(cursor.getString(0), cursor.getString(1) ?: "file", isFolder)
+            }
+        } ?: error("The folder can't be opened.")
+        if (room < 0) error("The folder is too large for the space that is left.")
+        for ((child, childName, isFolder) in children) {
+            if (isFolder) {
+                copy(child, childName, folder)
+            } else {
+                // Some documents have no content of their own, such as links to online ones.
+                runCatching { resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, child)) }.getOrNull()
+                    ?.use { from -> File(folder, safeName(childName)).outputStream().use { from.copyTo(it) } }
+            }
+        }
+        return folder
+    }
+    val id = DocumentsContract.getTreeDocumentId(tree)
+    val name = queryDisplayName(context, DocumentsContract.buildDocumentUriUsingTree(tree, id)) ?: "Folder"
+    return try {
+        TepChosenFile(copy(id, name, target).absolutePath, tree.toString())
+    } catch (error: Exception) {
+        target.deleteRecursively()
+        throw error
+    }
+}
+
 private fun save(context: Context, request: TepFileRequest, uri: Uri): TepChosenFile {
     val source = File(request.path!!)
     write(context, source, uri)
@@ -137,7 +202,10 @@ private fun write(context: Context, source: File, uri: Uri) {
 
 /** Other apps name their files: a name must not lead out of the folder. */
 private fun fileName(context: Context, uri: Uri, fallback: String): String =
-    (queryDisplayName(context, uri) ?: fallback).replace('/', '_').replace("\u0000", "")
+    safeName(queryDisplayName(context, uri) ?: fallback)
+
+private fun safeName(name: String): String =
+    name.replace('/', '_').replace("\u0000", "")
         .takeUnless { it.isBlank() || it == "." || it == ".." }?.takeLast(120) ?: "file"
 
 /** Copies from earlier days go. */

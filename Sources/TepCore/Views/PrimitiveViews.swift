@@ -92,6 +92,19 @@ public struct Text: Sendable {
             self.content = "\(seconds)s"
         }
     }
+
+    nonisolated public init(_ image: Image) {
+        switch image.source {
+        case .systemSymbol(""), .named(""), .filePath(""), .url, .data:
+            self.content = ""
+        case .systemSymbol, .named, .filePath:
+            // For who doesn't draw it.
+            self.content = "•"
+            var piece = TextPiece(text: "•")
+            piece.style.image = image.source
+            self.source = .pieces([piece])
+        }
+    }
 }
 
 extension Text: _BuiltinView {
@@ -129,8 +142,9 @@ extension Text: _BuiltinView {
         drawn.backgroundColor = style.backgroundColor
         drawn.baselineOffset = style.baselineOffset
         drawn.link = style.link
-        if pieces.count > 1 || drawn.needsRun {
+        if pieces.count > 1 || drawn.needsRun || style.image != nil {
             props.textRuns = pieces.map { TextRun(TextPiece(text: $0.text, style: $0.style.filled(from: drawn))) }
+            if let image = style.image { props.textRuns?[0].image = image }
         }
         var linkPressed: (@MainActor (String) -> Void)?
         if props.textRuns?.contains(where: { $0.link != nil }) == true {
@@ -473,7 +487,7 @@ func _labelText(of label: (some View)?) -> String {
 
 // MARK: - TextField
 
-public struct TextField: _BuiltinView {
+public struct TextField<Label: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -482,36 +496,49 @@ public struct TextField: _BuiltinView {
     var promptTitle: String?
     public let isMultiline: Bool
     private let text: Binding<String>
+    /// Set for the field that a style of the app gets.
+    private var secure: SecureField?
+    private var outer: _FieldModifiers?
 
-    nonisolated public init(_ placeholder: String, text: Binding<String>) {
+    /// What a style of the app gets for `field`.
+    init<Other: View>(styling field: TextField<Other>, secure: SecureField? = nil, outer: _FieldModifiers) where Label == _StyleContent {
+        placeholder = field.placeholder
+        promptTitle = field.promptTitle
+        isMultiline = field.isMultiline
+        text = field.text
+        self.secure = secure
+        self.outer = outer
+    }
+
+    nonisolated public init(_ placeholder: String, text: Binding<String>) where Label == Text {
         self.placeholder = placeholder
         self.isMultiline = false
         self.text = text
     }
 
     @_disfavoredOverload
-    nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
+    nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) where Label == Text {
         self.placeholder = prompt?.content ?? title
         if prompt != nil { self.promptTitle = title }
         self.isMultiline = false
         self.text = text
     }
 
-    nonisolated public init(_ placeholder: String, text: Binding<String>, axis: Axis) {
+    nonisolated public init(_ placeholder: String, text: Binding<String>, axis: Axis) where Label == Text {
         self.placeholder = placeholder
         self.isMultiline = (axis == .vertical)
         self.text = text
     }
 
     @_disfavoredOverload
-    nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?, axis: Axis) {
+    nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?, axis: Axis) where Label == Text {
         self.placeholder = prompt?.content ?? title
         if prompt != nil { self.promptTitle = title }
         self.isMultiline = (axis == .vertical)
         self.text = text
     }
 
-    nonisolated public init<Label: View>(
+    nonisolated public init(
         text: Binding<String>,
         prompt: Text? = nil,
         axis: Axis = .horizontal,
@@ -536,7 +563,7 @@ public struct TextField: _BuiltinView {
         value: Binding<F.FormatInput>,
         format: F,
         prompt: Text? = nil
-    ) where F.FormatOutput == String {
+    ) where F.FormatOutput == String, Label == Text {
         self.placeholder = prompt?.content ?? title
         if prompt != nil { self.promptTitle = title }
         self.isMultiline = false
@@ -557,7 +584,7 @@ public struct TextField: _BuiltinView {
         value: Binding<F.FormatInput?>,
         format: F,
         prompt: Text? = nil
-    ) where F.FormatOutput == String {
+    ) where F.FormatOutput == String, Label == Text {
         self.placeholder = prompt?.content ?? title
         if prompt != nil { self.promptTitle = title }
         self.isMultiline = false
@@ -579,7 +606,7 @@ public struct TextField: _BuiltinView {
         value: Binding<F.FormatInput>,
         format: F,
         prompt: Text? = nil
-    ) where F.FormatOutput == String {
+    ) where F.FormatOutput == String, Label == Text {
         self.init(titleKey.stringValue, value: value, format: format, prompt: prompt)
     }
 
@@ -588,7 +615,7 @@ public struct TextField: _BuiltinView {
         value: Binding<F.FormatInput?>,
         format: F,
         prompt: Text? = nil
-    ) where F.FormatOutput == String {
+    ) where F.FormatOutput == String, Label == Text {
         self.init(titleKey.stringValue, value: value, format: format, prompt: prompt)
     }
 
@@ -598,6 +625,15 @@ public struct TextField: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if let secure {
+            return secure._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: outer?.added(to: modifiers) ?? modifiers)
+        }
+        let modifiers = outer?.added(to: modifiers) ?? modifiers
+        let split = _FieldModifiers(modifiers)
+        if reconciler.showsStyled(
+            on: node, environment: environment, modifiers: split.rest,
+            configuration: TextField<_StyleContent>(styling: self, outer: split)
+        ) { return }
         var props = WidgetProperties()
         props.placeholder = placeholder
         props.text = text.wrappedValue
@@ -616,6 +652,56 @@ public struct TextField: _BuiltinView {
             focusChanged: modifiers.focusChanged
         )
     }
+}
+
+extension TextField {
+    public init<F: ParseableFormatStyle>(
+        value: Binding<F.FormatInput>, format: F, prompt: Text? = nil, @ViewBuilder label: () -> Label
+    ) where F.FormatOutput == String {
+        self.init(text: TextField<Text>("", value: value, format: format).text, prompt: prompt, label: label)
+    }
+
+    public init<F: ParseableFormatStyle>(
+        value: Binding<F.FormatInput?>, format: F, prompt: Text? = nil, @ViewBuilder label: () -> Label
+    ) where F.FormatOutput == String {
+        self.init(text: TextField<Text>("", value: value, format: format).text, prompt: prompt, label: label)
+    }
+
+    /// Text that the formatter doesn't understand leaves the value as it is. Off Apple platforms
+    /// only a `NumberFormatter` or `DateFormatter` can read text; with others the value never changes.
+    nonisolated public init<V>(value: Binding<V>, formatter: Formatter, prompt: Text? = nil, @ViewBuilder label: () -> Label) {
+        nonisolated(unsafe) let formatter = formatter
+        let text = Binding<String>(
+            get: { formatter.string(for: value.wrappedValue) ?? "" },
+            set: { if let parsed = _parsed($0, by: formatter) as? V { value.wrappedValue = parsed } })
+        self.init(text: text, prompt: prompt, label: label)
+    }
+}
+
+extension TextField where Label == Text {
+    nonisolated public init<V>(_ titleKey: LocalizedStringKey, value: Binding<V>, formatter: Formatter, prompt: Text? = nil) {
+        self.init(value: value, formatter: formatter, prompt: prompt) { Text(titleKey) }
+    }
+
+    @_disfavoredOverload
+    nonisolated public init<V>(_ title: String, value: Binding<V>, formatter: Formatter, prompt: Text? = nil) {
+        self.init(value: value, formatter: formatter, prompt: prompt) { Text(verbatim: title) }
+    }
+}
+
+/// What `formatter` makes of `text`, or nil if it doesn't understand it.
+private func _parsed(_ text: String, by formatter: Formatter) -> Any? {
+    #if canImport(Darwin)
+    var object: AnyObject?
+    return formatter.getObjectValue(&object, for: text, errorDescription: nil) ? object : nil
+    #else
+    // Foundation can't ask just any formatter off Apple platforms.
+    switch formatter {
+    case let formatter as NumberFormatter: return formatter.number(from: text)
+    case let formatter as DateFormatter: return formatter.date(from: text)
+    default: return nil
+    }
+    #endif
 }
 
 // MARK: - Label
@@ -696,6 +782,22 @@ public struct ProgressView: _BuiltinView {
     public let value: Double?
     public let total: Double?
     private let customLabel: AnyView?
+    private var currentValueLabel: AnyView?
+
+    nonisolated public init<L: View, C: View>(
+        value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L, @ViewBuilder currentValueLabel: () -> C
+    ) {
+        self.init(value: value, total: total, label: label)
+        self.currentValueLabel = AnyView(currentValueLabel())
+    }
+
+    nonisolated public init(_ configuration: ProgressViewStyleConfiguration) {
+        title = nil
+        value = configuration.fractionCompleted
+        total = configuration.fractionCompleted == nil ? nil : 1
+        customLabel = configuration.label?.view
+        currentValueLabel = configuration.currentValueLabel?.view
+    }
 
     @_disfavoredOverload
     nonisolated public init(_ title: String? = nil) {
@@ -733,6 +835,21 @@ public struct ProgressView: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let label = customLabel.map { _StyleContent($0) } ?? title.map { _StyleContent(Text(verbatim: $0)) }
+        let fraction = value.map { min(max($0 / (total ?? 1), 0), 1) }
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: ProgressViewStyleConfiguration(
+            fractionCompleted: fraction, label: label, currentValueLabel: currentValueLabel.map { _StyleContent($0) }
+        )) { return }
+        if let currentValueLabel {
+            var plain = self
+            plain.currentValueLabel = nil
+            let id = node.identity.appending(.slot(91))
+            let child = reconciler.reconcile(
+                view: VStack(alignment: .leading, spacing: 4) { plain; currentValueLabel.font(.caption).foregroundColor(.secondary) },
+                existing: node.childrenByIdentity[id], identity: id, environment: environment, modifiers: modifiers, parent: node)
+            reconciler.releaseWidget(of: node)
+            return reconciler.replaceChildren(of: node, with: [child])
+        }
         var props = WidgetProperties()
         props.title = title
         props.doubleValue = value

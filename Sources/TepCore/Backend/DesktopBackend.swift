@@ -150,12 +150,18 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// "none" (nearest-neighbor), "low", "medium", or "high".
         public var imageInterpolation: String?
         public var nativeViewType: String?
+        /// For `nativeHost`: what its factory gets to show.
+        public var nativeViewData: [String: String]?
         /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
         /// Backends need it because all three share `.group` and an action.
         public var gestureKind: String?
         /// A custom `Layout`'s subview slot: the host lays its content out at its ideal height
         /// (unbounded, as when a layout proposes only a width) and reports that size.
         public var measuresIdealHeight: Bool?
+        /// A `GeometryReader` container: accepts parent-offered space without adopting its child's
+        /// minimum size, preventing layout feedback loops on toolkits whose size requests raise
+        /// ancestor minimums.
+        public var ignoresChildMinSize: Bool?
         /// A `.group` that stands in for rows a lazy container has not built (`LazyRowsSpan`).
         public var lazyRows: LazyRowsSpan?
         public var dragPayload: String?
@@ -271,6 +277,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var minimumScaleFactor: Double?
         /// On a sheet's content: the heights the sheet can have.
         public var presentationDetents: Set<PresentationDetent>?
+        public var presentationSizing: PresentationSizing?
+        /// Controls inside don't show that they have the focus.
+        public var hidesFocusEffect: Bool?
         public var lineSpacing: Double?
         /// `.tracking` / `.kerning`: extra space after each character, in points.
         public var tracking: Double?
@@ -295,12 +304,22 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hidesBackButton: Bool?
         /// For tables.
         public var hidesColumnHeaders: Bool?
+        /// Between the sections of a list or form.
+        public var listSectionSpacing: Double?
+        /// The least height of a list's rows, instead of the host's own.
+        public var minListRowHeight: Double?
+        /// Of a list or table: every other row has a tint.
+        public var alternatesRows: Bool?
+        /// Of a table.
+        public var isBordered: Bool?
         public var hasLargeTitle: Bool?
         public var sensoryFeedback: SensoryFeedbackRequest?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).
         public var menuIndicatorHidden: Bool?
         /// `ScrollView(showsIndicators: false)` / `.scrollIndicators(.hidden)`: scrolls without visible scroll bars.
         public var scrollIndicatorsHidden: Bool?
+        /// The person can't scroll it, but the app still can.
+        public var scrollDisabled: Bool?
         /// `.defaultScrollAnchor(_:)`: where a scroll view starts, and stays as its content or its own
         /// size changes, until someone scrolls away from there.
         public var scrollAnchor: UnitPoint?
@@ -315,6 +334,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?
+        /// The raw value of a `BadgeProminence`, for a view with a badge.
+        public var badgeProminence: String?
         public var navigationTitle: String?
         public var keyboardShortcut: KeyboardShortcutDescriptor?
         public var accessibilityLabel: String?
@@ -326,6 +347,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var allowsHitTesting: Bool?
         public var accessibilityIdentifier: String?
         public var helpText: String?
+        /// The raw value of a `PointerStyle`: how the pointer looks over the view.
+        public var pointerStyle: String?
         public var isPresented: Bool?
         public var alertTitle: String?
         public var alertMessage: String?
@@ -445,11 +468,12 @@ public struct WidgetDescriptor: Equatable, Hashable, Sendable {
 }
 
 /// Structured pointer/touch gesture event delivered by native backends (GTK4, WinUI 3, Android)
-/// for `DragGesture`, `MagnificationGesture`, and `MagnifyGesture`.
+/// for `DragGesture`, `MagnificationGesture`, `MagnifyGesture`, secondary-button drags, and scroll wheels.
 public struct GestureEvent: Equatable, Hashable, Sendable {
     public enum Kind: String, Equatable, Hashable, Sendable {
         case drag
         case magnification
+        case scrollWheel
     }
 
     public enum Phase: String, Equatable, Hashable, Sendable {
@@ -459,6 +483,19 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
         case cancelled
     }
 
+    public enum PointerButton: String, Equatable, Hashable, Sendable {
+        case primary
+        case secondary
+        case tertiary
+    }
+
+    public enum PointerInputKind: String, Equatable, Hashable, Sendable {
+        case touch
+        case mouse
+        case stylus
+        case eraser
+    }
+
     public var kind: Kind
     public var phase: Phase
     public var startX: Double
@@ -466,6 +503,10 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
     public var x: Double
     public var y: Double
     public var scale: Double
+    public var button: PointerButton
+    public var pointerKind: PointerInputKind
+    public var deltaX: Double
+    public var deltaY: Double
 
     nonisolated public init(
         kind: Kind,
@@ -474,7 +515,11 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
         startY: Double = 0,
         x: Double = 0,
         y: Double = 0,
-        scale: Double = 1.0
+        scale: Double = 1.0,
+        button: PointerButton = .primary,
+        pointerKind: PointerInputKind = .touch,
+        deltaX: Double = 0,
+        deltaY: Double = 0
     ) {
         self.kind = kind
         self.phase = phase
@@ -483,6 +528,10 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
         self.x = x
         self.y = y
         self.scale = scale
+        self.button = button
+        self.pointerKind = pointerKind
+        self.deltaX = deltaX
+        self.deltaY = deltaY
     }
 }
 
@@ -547,6 +596,12 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the core animates `.transition`, and keeps a removed view until it has left. If not,
     /// the host does what it can with `transitionName`.
     var showsTransitionFrames: Bool { get }
+    /// Whether one tap on a row does the primary action of its menu, as on a phone. Elsewhere it
+    /// takes two clicks, as one selects the row.
+    var opensRowsOnTap: Bool { get }
+    /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
+    /// can't place all their children together in a larger room.
+    var boxesFramedStacks: Bool { get }
 
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
@@ -575,6 +630,8 @@ public protocol DesktopBackend: AnyObject {
     func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle)
     /// The host reports the rows a `lazyRows` placeholder's `ForEach` should have built.
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle)
+    /// What a `nativeHost` shows, where Swift makes the widgets. Called again with the same view.
+    func setNativeView(_ nativeView: AnyObject, for handle: WidgetHandle)
 
     /// Scrolls the scrolling widgets around `handle` until it shows. The widget may have been made
     /// in this same update, so lay out first. With an anchor, that point of the widget goes to the
@@ -594,6 +651,8 @@ public extension DesktopBackend {
     var buildsRowsLazily: Bool { false }
     var clipsToCircles: Bool { true }
     var showsTransitionFrames: Bool { false }
+    var opensRowsOnTap: Bool { false }
+    var boxesFramedStacks: Bool { false }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
@@ -610,6 +669,7 @@ public extension DesktopBackend {
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {}
     func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {}
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}
+    func setNativeView(_ nativeView: AnyObject, for handle: WidgetHandle) {}
 }
 
 /// Baseline deterministic widget measurement estimator used by headless backends
@@ -674,7 +734,12 @@ public enum DefaultMetricEstimator {
 /// `.accessibilityAction` or `.accessibilityAdjustableAction`. Equal if the host shows it the same
 /// way: the reconciler gives the host the newest handler at every update.
 public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
-    public enum Kind: String, Hashable, Sendable { case `default`, escape, magicTap, named, adjustable }
+    public enum Kind: String, Hashable, Sendable { 
+        case `default`, escape, magicTap, named, adjustable
+        /// `.accessibilityFocused`: whether the view should have the screen reader's focus is in
+        /// `name`, "true" or "false". The flag that comes back says whether it has it.
+        case focus
+    }
 
     public let kind: Kind
     public let name: String

@@ -33,7 +33,7 @@ Your goal as an agent adopting TepUI is to keep the **UI layer minimally branche
 Pick **one** strategy per target:
 
 ### Strategy A — Drop-In `SwiftUI` & Ecosystem Shim Products (Recommended for Libraries & Existing Apps)
-Use when targets are reusable SwiftPM libraries (no `.unsafeFlags` required). TepUI vends 12 drop-in non-Apple shims (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, and `StoreKit` for `requestReview`), plus cross-platform `TepWebKit` (`WebView`) and `TepUIKit` / `TepAppKit`:
+Use when targets are reusable SwiftPM libraries (no `.unsafeFlags` required). TepUI vends 16 drop-in non-Apple shims (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `CoreLocation` for coordinates, `CoreMedia` for `CMTime`, `TipKit`, `MapKit` for maps, and `StoreKit` for `requestReview`), plus cross-platform `TepWebKit` (`WebView`) and `TepUIKit` / `TepAppKit`:
 
 ```swift
 .target(
@@ -190,13 +190,13 @@ TepUI provides SwiftUI, not the rest of Apple's SDK. For each framework, take th
 | Framework | Path |
 | --- | --- |
 | CoreLocation | 4, and own `Coordinate` type in models. Android `LocationManager`, Windows `Windows.Devices.Geolocation`, Linux GeoClue |
-| MapKit | Map behind `#if canImport(MapKit)`; elsewhere a `Link` to a map page, or a web map in `TepWebKit` |
+| MapKit | the `MapKit` product: `import MapKit` stays. Tiles come from OpenStreetMap unless `.mapTileSource` names another server. Ask the developer which provider they want; TepUI favors none. No `MKLocalSearch`, `MKDirections` or `MKMapView` |
 | AuthenticationServices | 4. Browser sign-in through `openURL` and `.onOpenURL` with `--url-scheme` for `tepui init`, `add android` and `package`; on Windows, `linkSchemes` in `tepui-app.json` and a scheme that the installer registers |
 | Security, LocalAuthentication | 4 |
 | UserNotifications | 4. Android `NotificationManager`, Windows `AppNotificationManager`, Linux `GNotification`; push has no Linux counterpart |
 | StoreKit purchases | 4. Google Play Billing, `Windows.Services.Store`; none on Linux. `requestReview` has a stand-in |
 | Firebase, analytics | 4, doing nothing by default. The Swift SDK is for Apple platforms |
-| TipKit | 3: a small view with `@AppStorage` for "closed" |
+| TipKit | the `TipKit` product: `import TipKit` stays |
 | WidgetKit, ActivityKit, AppIntents | 5: Apple-only target; share the models |
 | AVFoundation, Vision, CoreML, Speech, HealthKit, CoreBluetooth | 4 |
 | PDFKit, QuickLook | open the file in the system's viewer; 4 to make a PDF |

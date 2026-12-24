@@ -45,6 +45,7 @@ public protocol ContainerValueKey {
 public struct ContainerValues: @unchecked Sendable {
     private var storage: [ObjectIdentifier: Any] = [:]
     internal var layoutValues: [ObjectIdentifier: Any] = [:]
+    internal var traits: [ObjectIdentifier: Any] = [:]
 
     nonisolated public init() {}
 
@@ -69,10 +70,12 @@ public extension View {
     }
 
     /// Classic SwiftUI alias for `.ignoresSafeArea(edges:)`.
-    nonisolated func edgesIgnoringSafeArea(_ edges: Edge.Set) -> Self {
-        _ = edges
-        _hasNoEffectYet()
-        return self
+    nonisolated func edgesIgnoringSafeArea(_ edges: Edge.Set) -> ModifierView<Self> {
+        let reachesTop = edges.contains(.top)
+        return ModifierView(content: self) {
+            $0.ignoresSafeArea = true
+            if reachesTop { $0.ignoresTopSafeArea = true }
+        }
     }
 
     /// Classic SwiftUI alias for `.preferredColorScheme(_:)`.
@@ -313,18 +316,18 @@ public struct Subview: _BuiltinView, Identifiable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
+    /// Where the view is in the code that made it, with the IDs of the `ForEach` elements it is for.
     public struct ID: Hashable, Sendable {
-        public let rawValue: Int
-        nonisolated public init(_ rawValue: Int) { self.rawValue = rawValue }
+        let path: [IdentityComponent]
     }
 
     public let id: ID
-    public let containerValues: ContainerValues
+    public internal(set) var containerValues: ContainerValues
     private let content: AnyView
 
     @MainActor
-    init<V: View>(id: Int, view: V, containerValues: ContainerValues = ContainerValues()) {
-        self.id = ID(id)
+    init<V: View>(id: ID, view: V, containerValues: ContainerValues = ContainerValues()) {
+        self.id = id
         self.containerValues = containerValues
         self.content = AnyView(view)
     }
@@ -375,8 +378,8 @@ public struct SubviewsCollection: RandomAccessCollection, _BuiltinView {
         modifiers: ModifierContext
     ) {
         var children: [ViewNode] = []
-        for (index, subview) in elements.enumerated() {
-            let childIdentity = node.identity.appending(.slot(index))
+        for subview in elements {
+            let childIdentity = node.identity.appending(.explicit(AnyHashableSendable(subview.id)))
             let existing = node.childrenByIdentity[childIdentity]
             let childNode = reconciler.reconcile(
                 view: subview,
@@ -394,8 +397,7 @@ public struct SubviewsCollection: RandomAccessCollection, _BuiltinView {
 
 public struct SectionConfiguration: Identifiable {
     public struct ID: Hashable, Sendable {
-        public let rawValue: Int
-        nonisolated public init(_ rawValue: Int) { self.rawValue = rawValue }
+        let path: [IdentityComponent]
     }
 
     public let id: ID
@@ -404,14 +406,14 @@ public struct SectionConfiguration: Identifiable {
     public let footer: SubviewsCollection
     public let containerValues: ContainerValues
 
-    nonisolated public init(
-        id: Int,
+    nonisolated init(
+        id: [IdentityComponent],
         header: SubviewsCollection = SubviewsCollection(),
         content: SubviewsCollection = SubviewsCollection(),
         footer: SubviewsCollection = SubviewsCollection(),
         containerValues: ContainerValues = ContainerValues()
     ) {
-        self.id = ID(id)
+        self.id = ID(path: id)
         self.header = header
         self.content = content
         self.footer = footer
@@ -437,11 +439,28 @@ public struct SectionCollection: RandomAccessCollection {
     }
 }
 
+/// Gives subviews and sections their IDs. Views that may come and go count as one, so that those
+/// after them keep theirs.
+struct _PlaceCounter {
+    private let prefix: [IdentityComponent]
+    private var count = 0
+
+    init(_ prefix: [IdentityComponent] = []) { self.prefix = prefix }
+
+    mutating func next() -> [IdentityComponent] {
+        defer { count += 1 }
+        return prefix + [.slot(count)]
+    }
+
+    /// For what is in the next view.
+    mutating func inner(_ part: IdentityComponent) -> _PlaceCounter { _PlaceCounter(next() + [part]) }
+}
+
 @MainActor
 private protocol _SubviewContainerExtractable {
     func _extractSubviews(
         into result: inout [Subview],
-        nextID: inout Int,
+        nextID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     )
 }
@@ -451,8 +470,8 @@ private protocol _SectionContainerExtractable {
     func _extractSections(
         into result: inout [SectionConfiguration],
         pendingContent: inout [Subview],
-        nextSectionID: inout Int,
-        nextSubviewID: inout Int,
+        nextSectionID: inout _PlaceCounter,
+        nextSubviewID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     )
 }
@@ -461,7 +480,7 @@ private protocol _SectionContainerExtractable {
 private func _collectSubviews<V: View>(
     from view: V,
     into result: inout [Subview],
-    nextID: inout Int,
+    nextID: inout _PlaceCounter,
     inheritedValues: ContainerValues
 ) {
     if let extractable = view as? _SubviewContainerExtractable {
@@ -471,9 +490,7 @@ private func _collectSubviews<V: View>(
     if view is EmptyView {
         return
     }
-    let id = nextID
-    nextID += 1
-    result.append(Subview(id: id, view: view, containerValues: inheritedValues))
+    result.append(Subview(id: Subview.ID(path: nextID.next()), view: view, containerValues: inheritedValues))
 }
 
 @MainActor
@@ -481,8 +498,8 @@ private func _collectSections<V: View>(
     from view: V,
     into result: inout [SectionConfiguration],
     pendingContent: inout [Subview],
-    nextSectionID: inout Int,
-    nextSubviewID: inout Int,
+    nextSectionID: inout _PlaceCounter,
+    nextSubviewID: inout _PlaceCounter,
     inheritedValues: ContainerValues
 ) {
     if let sectionExtractable = view as? _SectionContainerExtractable {
@@ -504,7 +521,7 @@ private func _collectSections<V: View>(
 @MainActor
 func _extractSubviewsCollection<V: View>(from view: V) -> SubviewsCollection {
     var result: [Subview] = []
-    var nextID = 0
+    var nextID = _PlaceCounter()
     _collectSubviews(from: view, into: &result, nextID: &nextID, inheritedValues: ContainerValues())
     return SubviewsCollection(result)
 }
@@ -513,8 +530,8 @@ func _extractSubviewsCollection<V: View>(from view: V) -> SubviewsCollection {
 func _extractSectionCollection<V: View>(from view: V) -> SectionCollection {
     var sections: [SectionConfiguration] = []
     var pending: [Subview] = []
-    var nextSectionID = 0
-    var nextSubviewID = 0
+    var nextSectionID = _PlaceCounter()
+    var nextSubviewID = _PlaceCounter()
     _collectSections(
         from: view,
         into: &sections,
@@ -524,7 +541,7 @@ func _extractSectionCollection<V: View>(from view: V) -> SectionCollection {
         inheritedValues: ContainerValues()
     )
     if !pending.isEmpty {
-        sections.append(SectionConfiguration(id: nextSectionID, content: SubviewsCollection(pending)))
+        sections.append(SectionConfiguration(id: nextSectionID.next(), content: SubviewsCollection(pending)))
     }
     return SectionCollection(sections)
 }
@@ -533,7 +550,7 @@ extension TupleView: _SubviewContainerExtractable, _SectionContainerExtractable 
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
-        nextID: inout Int,
+        nextID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
         for child in repeat each value {
@@ -545,8 +562,8 @@ extension TupleView: _SubviewContainerExtractable, _SectionContainerExtractable 
     func _extractSections(
         into result: inout [SectionConfiguration],
         pendingContent: inout [Subview],
-        nextSectionID: inout Int,
-        nextSubviewID: inout Int,
+        nextSectionID: inout _PlaceCounter,
+        nextSubviewID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
         for child in repeat each value {
@@ -566,7 +583,7 @@ extension Group: _SubviewContainerExtractable, _SectionContainerExtractable {
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
-        nextID: inout Int,
+        nextID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
         _collectSubviews(from: content, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
@@ -576,8 +593,8 @@ extension Group: _SubviewContainerExtractable, _SectionContainerExtractable {
     func _extractSections(
         into result: inout [SectionConfiguration],
         pendingContent: inout [Subview],
-        nextSectionID: inout Int,
-        nextSubviewID: inout Int,
+        nextSectionID: inout _PlaceCounter,
+        nextSubviewID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
         _collectSections(
@@ -595,11 +612,12 @@ extension OptionalView: _SubviewContainerExtractable, _SectionContainerExtractab
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
-        nextID: inout Int,
+        nextID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
+        var inner = nextID.inner(.branch(true))
         if let content {
-            _collectSubviews(from: content, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
+            _collectSubviews(from: content, into: &result, nextID: &inner, inheritedValues: inheritedValues)
         }
     }
 
@@ -607,17 +625,18 @@ extension OptionalView: _SubviewContainerExtractable, _SectionContainerExtractab
     func _extractSections(
         into result: inout [SectionConfiguration],
         pendingContent: inout [Subview],
-        nextSectionID: inout Int,
-        nextSubviewID: inout Int,
+        nextSectionID: inout _PlaceCounter,
+        nextSubviewID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
+        var innerSection = nextSectionID.inner(.branch(true)), innerSubview = nextSubviewID.inner(.branch(true))
         if let content {
             _collectSections(
                 from: content,
                 into: &result,
                 pendingContent: &pendingContent,
-                nextSectionID: &nextSectionID,
-                nextSubviewID: &nextSubviewID,
+                nextSectionID: &innerSection,
+                nextSubviewID: &innerSubview,
                 inheritedValues: inheritedValues
             )
         }
@@ -628,14 +647,16 @@ extension ConditionalView: _SubviewContainerExtractable, _SectionContainerExtrac
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
-        nextID: inout Int,
+        nextID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
         switch self {
         case .first(let content):
-            _collectSubviews(from: content, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
+            var inner = nextID.inner(.branch(true))
+            _collectSubviews(from: content, into: &result, nextID: &inner, inheritedValues: inheritedValues)
         case .second(let content):
-            _collectSubviews(from: content, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
+            var inner = nextID.inner(.branch(false))
+            _collectSubviews(from: content, into: &result, nextID: &inner, inheritedValues: inheritedValues)
         }
     }
 
@@ -643,27 +664,29 @@ extension ConditionalView: _SubviewContainerExtractable, _SectionContainerExtrac
     func _extractSections(
         into result: inout [SectionConfiguration],
         pendingContent: inout [Subview],
-        nextSectionID: inout Int,
-        nextSubviewID: inout Int,
+        nextSectionID: inout _PlaceCounter,
+        nextSubviewID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
         switch self {
         case .first(let content):
+            var innerSection = nextSectionID.inner(.branch(true)), innerSubview = nextSubviewID.inner(.branch(true))
             _collectSections(
                 from: content,
                 into: &result,
                 pendingContent: &pendingContent,
-                nextSectionID: &nextSectionID,
-                nextSubviewID: &nextSubviewID,
+                nextSectionID: &innerSection,
+                nextSubviewID: &innerSubview,
                 inheritedValues: inheritedValues
             )
         case .second(let content):
+            var innerSection = nextSectionID.inner(.branch(false)), innerSubview = nextSubviewID.inner(.branch(false))
             _collectSections(
                 from: content,
                 into: &result,
                 pendingContent: &pendingContent,
-                nextSectionID: &nextSectionID,
-                nextSubviewID: &nextSubviewID,
+                nextSectionID: &innerSection,
+                nextSubviewID: &innerSubview,
                 inheritedValues: inheritedValues
             )
         }
@@ -671,14 +694,26 @@ extension ConditionalView: _SubviewContainerExtractable, _SectionContainerExtrac
 }
 
 extension ForEach: _SubviewContainerExtractable, _SectionContainerExtractable {
+    /// The elements' IDs. Elements with the same one are told apart by their order.
+    private func parts() -> [[IdentityComponent]] {
+        var seen: [ID: Int] = [:]
+        return data.map { element in
+            let id = idProvider(element), count = seen[id, default: 0]
+            seen[id] = count + 1
+            return [.explicit(AnyHashableSendable(id))] + (count == 0 ? [] : [.slot(count)])
+        }
+    }
+
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
-        nextID: inout Int,
+        nextID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
-        for element in data {
-            _collectSubviews(from: content(element), into: &result, nextID: &nextID, inheritedValues: inheritedValues)
+        let place = nextID.next()
+        for (element, part) in zip(data, parts()) {
+            var inner = _PlaceCounter(place + part)
+            _collectSubviews(from: content(element), into: &result, nextID: &inner, inheritedValues: inheritedValues)
         }
     }
 
@@ -686,17 +721,19 @@ extension ForEach: _SubviewContainerExtractable, _SectionContainerExtractable {
     func _extractSections(
         into result: inout [SectionConfiguration],
         pendingContent: inout [Subview],
-        nextSectionID: inout Int,
-        nextSubviewID: inout Int,
+        nextSectionID: inout _PlaceCounter,
+        nextSubviewID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
-        for element in data {
+        let section = nextSectionID.next(), subview = nextSubviewID.next()
+        for (element, part) in zip(data, parts()) {
+            var innerSection = _PlaceCounter(section + part), innerSubview = _PlaceCounter(subview + part)
             _collectSections(
                 from: content(element),
                 into: &result,
                 pendingContent: &pendingContent,
-                nextSectionID: &nextSectionID,
-                nextSubviewID: &nextSubviewID,
+                nextSectionID: &innerSection,
+                nextSubviewID: &innerSubview,
                 inheritedValues: inheritedValues
             )
         }
@@ -707,7 +744,7 @@ extension ContainerValueModifierView: _SubviewContainerExtractable, _SectionCont
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
-        nextID: inout Int,
+        nextID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
         var nextValues = inheritedValues
@@ -719,8 +756,8 @@ extension ContainerValueModifierView: _SubviewContainerExtractable, _SectionCont
     func _extractSections(
         into result: inout [SectionConfiguration],
         pendingContent: inout [Subview],
-        nextSectionID: inout Int,
-        nextSubviewID: inout Int,
+        nextSectionID: inout _PlaceCounter,
+        nextSubviewID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
         var nextValues = inheritedValues
@@ -741,13 +778,12 @@ extension Section: _SectionContainerExtractable {
     func _extractSections(
         into result: inout [SectionConfiguration],
         pendingContent: inout [Subview],
-        nextSectionID: inout Int,
-        nextSubviewID: inout Int,
+        nextSectionID: inout _PlaceCounter,
+        nextSubviewID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     ) {
         if !pendingContent.isEmpty {
-            result.append(SectionConfiguration(id: nextSectionID, content: SubviewsCollection(pendingContent)))
-            nextSectionID += 1
+            result.append(SectionConfiguration(id: nextSectionID.next(), content: SubviewsCollection(pendingContent)))
             pendingContent.removeAll()
         }
 
@@ -755,9 +791,7 @@ extension Section: _SectionContainerExtractable {
         if let headerView {
             _collectSubviews(from: headerView, into: &headerSubviews, nextID: &nextSubviewID, inheritedValues: inheritedValues)
         } else if let header, !header.isEmpty {
-            let id = nextSubviewID
-            nextSubviewID += 1
-            headerSubviews.append(Subview(id: id, view: Text(header), containerValues: inheritedValues))
+            headerSubviews.append(Subview(id: Subview.ID(path: nextSubviewID.next()), view: Text(header), containerValues: inheritedValues))
         }
 
         var bodySubviews: [Subview] = []
@@ -768,11 +802,9 @@ extension Section: _SectionContainerExtractable {
             _collectSubviews(from: footerView, into: &footerSubviews, nextID: &nextSubviewID, inheritedValues: inheritedValues)
         }
 
-        let sectionID = nextSectionID
-        nextSectionID += 1
         result.append(
             SectionConfiguration(
-                id: sectionID,
+                id: nextSectionID.next(),
                 header: SubviewsCollection(headerSubviews),
                 content: SubviewsCollection(bodySubviews),
                 footer: SubviewsCollection(footerSubviews),
@@ -891,7 +923,7 @@ private final class AccessibilityFocusLocation<Value: Hashable> {
 @propertyWrapper
 @MainActor
 public struct AccessibilityFocusState<Value: Hashable>: StatePropertyInstallable {
-    @MainActor
+    @MainActor @propertyWrapper
     public struct Binding {
         let get: @MainActor () -> Value
         let set: @MainActor (Value) -> Void
@@ -900,6 +932,8 @@ public struct AccessibilityFocusState<Value: Hashable>: StatePropertyInstallable
             get { get() }
             nonmutating set { set(newValue) }
         }
+
+        public var projectedValue: Self { self }
     }
 
     private let location: AccessibilityFocusLocation<Value>
@@ -1024,19 +1058,22 @@ public extension View {
         return self
     }
 
-    func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> Self {
-        _ = condition
-        _hasNoEffectYet()
-        return self
+    /// Without a screen reader the state goes back to false.
+    func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> ModifierView<Self> {
+        _accessibilityAction(.focus, name: "\(condition.wrappedValue)") { condition.wrappedValue = $0 }
     }
 
     func accessibilityFocused<Value: Hashable>(
         _ binding: AccessibilityFocusState<Value>.Binding,
         equals value: Value
-    ) -> Self {
-        _ = (binding, value)
-        _hasNoEffectYet()
-        return self
+    ) -> ModifierView<Self> {
+        _accessibilityAction(.focus, name: "\(binding.wrappedValue == value)") { isFocused in
+            if isFocused {
+                binding.wrappedValue = value
+            } else if binding.wrappedValue == value, let none = (Value.self as? any ExpressibleByNilLiteral.Type)?.init(nilLiteral: ()) as? Value {
+                binding.wrappedValue = none
+            }
+        }
     }
 
     @_disfavoredOverload
@@ -2047,6 +2084,135 @@ public extension Transition {
     var transitionName: String { String(describing: Self.self) }
 }
 
+public struct IdentityTransition: Transition {
+    nonisolated public init() {}
+    public var transitionName: String { "identity" }
+}
+
+public struct OpacityTransition: Transition {
+    nonisolated public init() {}
+    public var transitionName: String { "opacity" }
+}
+
+public struct SlideTransition: Transition {
+    nonisolated public init() {}
+    public var transitionName: String { "slide" }
+}
+
+public struct MoveTransition: Transition {
+    public let edge: Edge
+    nonisolated public init(edge: Edge) { self.edge = edge }
+    public var transitionName: String { "move(\(edge))" }
+}
+
+/// Comes in from one edge and leaves at the other, fading.
+public struct PushTransition: Transition {
+    public let edge: Edge
+    nonisolated public init(edge: Edge) { self.edge = edge }
+    public var transitionName: String {
+        let other: Edge = switch edge {
+        case .top: .bottom
+        case .bottom: .top
+        case .leading: .trailing
+        case .trailing: .leading
+        }
+        return "asymmetric(move(\(edge))+opacity,move(\(other))+opacity)"
+    }
+}
+
+public struct OffsetTransition: Transition {
+    public let offset: CGSize
+    nonisolated public init(_ offset: CGSize) { self.offset = offset }
+    public var transitionName: String { "offset(\(offset.width),\(offset.height))" }
+}
+
+public struct ScaleTransition: Transition {
+    public let scale: Double
+    public let anchor: UnitPoint
+    nonisolated public init(_ scale: Double, anchor: UnitPoint = .center) {
+        self.scale = scale
+        self.anchor = anchor
+    }
+    public var transitionName: String { "scale(\(scale),\(anchor.x),\(anchor.y))" }
+}
+
+/// Fades and blurs while it grows or shrinks a little.
+public struct BlurReplaceTransition: Transition {
+    public struct Configuration: Equatable, Sendable {
+        let name: String
+        /// Leaves smaller, and comes in growing.
+        nonisolated public static let downUp = Configuration(name: "downUp")
+        /// Leaves larger, and comes in growing.
+        nonisolated public static let upUp = Configuration(name: "upUp")
+    }
+
+    public let configuration: Configuration
+    nonisolated public init(configuration: Configuration) { self.configuration = configuration }
+    public var transitionName: String { "blurReplace(\(configuration.name))" }
+}
+
+public struct AsymmetricTransition<Insertion: Transition, Removal: Transition>: Transition {
+    public let insertion: Insertion
+    public let removal: Removal
+    nonisolated public init(insertion: Insertion, removal: Removal) {
+        self.insertion = insertion
+        self.removal = removal
+    }
+    public var transitionName: String { "asymmetric(\(insertion.transitionName),\(removal.transitionName))" }
+}
+
+/// Two transitions at once.
+public struct _CombinedTransition<First: Transition, Second: Transition>: Transition {
+    let first: First
+    let second: Second
+    public var transitionName: String { "\(first.transitionName)+\(second.transitionName)" }
+}
+
+public extension Transition {
+    nonisolated func combined<T: Transition>(with other: T) -> some Transition { _CombinedTransition(first: self, second: other) }
+}
+
+public extension Transition where Self == IdentityTransition {
+    nonisolated static var identity: IdentityTransition { IdentityTransition() }
+}
+
+public extension Transition where Self == OpacityTransition {
+    nonisolated static var opacity: OpacityTransition { OpacityTransition() }
+}
+
+public extension Transition where Self == SlideTransition {
+    nonisolated static var slide: SlideTransition { SlideTransition() }
+}
+
+public extension Transition where Self == MoveTransition {
+    nonisolated static func move(edge: Edge) -> MoveTransition { MoveTransition(edge: edge) }
+}
+
+public extension Transition where Self == PushTransition {
+    nonisolated static func push(from edge: Edge) -> PushTransition { PushTransition(edge: edge) }
+}
+
+public extension Transition where Self == OffsetTransition {
+    nonisolated static func offset(_ offset: CGSize) -> OffsetTransition { OffsetTransition(offset) }
+    nonisolated static func offset(x: CGFloat = 0, y: CGFloat = 0) -> OffsetTransition { OffsetTransition(CGSize(width: x, height: y)) }
+}
+
+public extension Transition where Self == ScaleTransition {
+    nonisolated static var scale: ScaleTransition { ScaleTransition(0) }
+    nonisolated static func scale(_ scale: Double, anchor: UnitPoint = .center) -> ScaleTransition { ScaleTransition(scale, anchor: anchor) }
+}
+
+public extension Transition where Self == BlurReplaceTransition {
+    nonisolated static var blurReplace: BlurReplaceTransition { BlurReplaceTransition(configuration: .downUp) }
+    nonisolated static func blurReplace(_ configuration: BlurReplaceTransition.Configuration) -> BlurReplaceTransition {
+        BlurReplaceTransition(configuration: configuration)
+    }
+}
+
+public extension View {
+    func transition<T: Transition>(_ transition: T) -> ModifierView<Self> { self.transition(AnyTransition(transition)) }
+}
+
 public struct TransitionSymbolEffect: Equatable, Hashable, Sendable {
     public let name: String
     nonisolated public init(_ name: String) { self.name = name }
@@ -2081,6 +2247,9 @@ public extension AnyTransition {
     nonisolated init<T: Transition>(_ transition: T) {
         self.init(name: transition.transitionName)
     }
+
+    nonisolated static func push(from edge: Edge) -> AnyTransition { AnyTransition(PushTransition(edge: edge)) }
+    nonisolated static var blurReplace: AnyTransition { AnyTransition(BlurReplaceTransition(configuration: .downUp)) }
 }
 
 // MARK: - ToolbarSpacer, toolbarVisibility, PickerStyle structs & LocalizedStringResource Label/Picker/Button
@@ -2112,51 +2281,12 @@ public struct ToolbarSpacer: View, ToolbarContent {
     }
 }
 
-public protocol _ConcretePickerStyle: Sendable {
-    var pickerStyleDescriptor: PickerStyleDescriptor { get }
-}
-
-public struct DefaultPickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .automatic }
-}
-
-public struct SegmentedPickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .segmented }
-}
-
-public struct MenuPickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .menu }
-}
-
-public struct InlinePickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .inline }
-}
-
-public struct WheelPickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .wheel }
-}
-
-public struct PalettePickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .segmented }
-}
-
 public extension View {
     nonisolated func toolbarVisibility(
         _ visibility: Visibility,
         for bars: ToolbarPlacement...
     ) -> ModifierView<Self> {
         _toolbarVisibility(visibility, for: bars)
-    }
-
-    nonisolated func pickerStyle<S: _ConcretePickerStyle>(_ style: S) -> ModifierView<Self> {
-        let name = style.pickerStyleDescriptor.name
-        return ModifierView(content: self) { $0.pickerStyleName = name }
     }
 }
 

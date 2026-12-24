@@ -140,7 +140,7 @@ public extension ShapeStyle where Self == HierarchicalShapeStyle {
 
 public struct TintShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { .accentColor }
+    public var resolvedColorValue: ColorValue? { .tint }
 }
 
 public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
@@ -570,19 +570,21 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let extracted = _extractSubviewsCollection(from: content)
         var childNodes: [ViewNode] = []
         childNodes.reserveCapacity(extracted.count)
-        for (idx, subview) in extracted.enumerated() {
-            let childID = node.identity.appending(.slot(idx))
-            let slotWidth = state.slotWidths[idx] ?? nil
+        let ids = extracted.map(\.id)
+        state.forget(allBut: Set(ids))
+        for (id, subview) in zip(ids, extracted) {
+            let childID = node.identity.appending(.explicit(AnyHashableSendable(id)))
+            let slotWidth = state.slotWidths[id] ?? nil
             let childNode = reconciler.reconcile(
                 view: _LayoutMeasureSlot(content: subview, width: slotWidth) { [weak node, weak state] size in
                     guard let node, let state else { return }
                     let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth)
                     if slotWidth == nil {
-                        state.natural[idx] = _LayoutMeasureState.Natural(size: size, limit: nil)
-                        state.remeasuring.remove(idx)
+                        state.natural[id] = _LayoutMeasureState.Natural(size: size, limit: nil)
+                        state.remeasuring.remove(id)
                     }
-                    if let previous = state.measured[idx], previous.isClose(to: measured) { return }
-                    state.measured[idx] = measured
+                    if let previous = state.measured[id], previous.isClose(to: measured) { return }
+                    state.measured[id] = measured
                     node.markDirty()
                 },
                 existing: node.childrenByIdentity[childID],
@@ -594,10 +596,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             childNodes.append(childNode)
             // New text has a new natural size, which a slot held at the old one cannot show.
             let texts = childNode.layoutTexts()
-            if let previous = state.texts[idx], previous != texts, slotWidth != nil {
-                state.remeasuring.insert(idx)
+            if let previous = state.texts[id], previous != texts, slotWidth != nil {
+                state.remeasuring.insert(id)
             }
-            state.texts[idx] = texts
+            state.texts[id] = texts
         }
         state.resolveNaturalLimits()
 
@@ -617,15 +619,15 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let proposal = ProposedViewSize(width: proposalW, height: proposalH)
 
         var placedOrigins: [Int: (origin: CGPoint, size: CGSize)] = [:]
-        var proposedWidths: [Int: Double?] = [:]
+        var proposedWidths: [Subview.ID: Double?] = [:]
         var layoutProxies: [LayoutSubview] = []
         layoutProxies.reserveCapacity(childNodes.count)
 
         for (idx, childNode) in childNodes.enumerated() {
             let handles = (childNode.children.first ?? childNode).collectWidgetHandles()
             let subviewValues = extracted[idx].containerValues
-            let reported = state.measured[idx]
-            let natural = state.natural[idx]
+            let reported = state.measured[ids[idx]]
+            let natural = state.natural[ids[idx]]
             let measure: (ProposedViewSize) -> CGSize = { subProposal in
                 if let reported {
                     // Asked for its ideal, a view that stretches is not as wide as the room it
@@ -649,7 +651,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 measure: measure,
                 place: { point, anchor, subProposal in
                     let measuredSize = measure(subProposal)
-                    proposedWidths[idx] = subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }
+                    proposedWidths[ids[idx]] = subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }
                     let origin = CGPoint(
                         x: point.x - measuredSize.width * CGFloat(anchor.x),
                         y: point.y - measuredSize.height * CGFloat(anchor.y)
@@ -669,8 +671,8 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         // A slot takes the width its child was proposed, so its next report is at that width. Not
         // before the child has reported its natural size: a slot held at an estimate never would.
         if reconciler.backend.reportsLaidOutSizes {
-            for idx in proposedWidths.keys where state.natural[idx] == nil || state.remeasuring.contains(idx) {
-                proposedWidths[idx] = .some(nil)
+            for id in proposedWidths.keys where state.natural[id] == nil || state.remeasuring.contains(id) {
+                proposedWidths[id] = .some(nil)
             }
         }
         var settles = true
@@ -788,13 +790,22 @@ final class _LayoutMeasureState {
     /// Whether the layout has been shown, which it is from its first pass with measured sizes.
     var hasShown = false
     var passes = 0
-    var measured: [Int: Measured] = [:]
-    var natural: [Int: Natural] = [:]
+    var measured: [Subview.ID: Measured] = [:]
+    var natural: [Subview.ID: Natural] = [:]
     /// Children whose text changed, laid out without a width until they report again.
-    var remeasuring: Set<Int> = []
-    var texts: [Int: [String]] = [:]
-    var slotWidths: [Int: Double?] = [:]
+    var remeasuring: Set<Subview.ID> = []
+    var texts: [Subview.ID: [String]] = [:]
+    var slotWidths: [Subview.ID: Double?] = [:]
     var containerWidth: Double?
+
+    func forget(allBut ids: Set<Subview.ID>) {
+        guard texts.keys.contains(where: { !ids.contains($0) }) else { return }
+        measured = measured.filter { ids.contains($0.key) }
+        natural = natural.filter { ids.contains($0.key) }
+        texts = texts.filter { ids.contains($0.key) }
+        slotWidths = slotWidths.filter { ids.contains($0.key) }
+        remeasuring.formIntersection(ids)
+    }
 }
 
 private extension ViewNode {
@@ -1245,12 +1256,6 @@ public extension View {
         return ModifierView(content: self) { $0.interactiveDismissDisabled = isDisabled }
     }
 
-    func searchSuggestions<S: View>(@ViewBuilder _ suggestions: () -> S) -> Self {
-        _ = suggestions()
-        _hasNoEffectYet()
-        return self
-    }
-
     func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> Self {
         _ = (preferring, allowing)
         return self
@@ -1276,6 +1281,15 @@ public extension View {
         _ = (activityType, element, update)
         return self
     }
+
+    func onContinueUserActivity(
+        _ activityType: String,
+        perform action: @escaping @MainActor (NSUserActivity) -> Void
+    ) -> Self {
+        _ = (activityType, action)
+        _hasNoEffectYet()
+        return self
+    }
     #else
     func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (TepUserActivity) -> Void) -> Self {
         _ = (activityType, isActive, update)
@@ -1288,6 +1302,15 @@ public extension View {
         _ update: @escaping (P, TepUserActivity) -> Void
     ) -> Self {
         _ = (activityType, element, update)
+        return self
+    }
+
+    func onContinueUserActivity(
+        _ activityType: String,
+        perform action: @escaping @MainActor (TepUserActivity) -> Void
+    ) -> Self {
+        _ = (activityType, action)
+        _hasNoEffectYet()
         return self
     }
     #endif
@@ -1322,24 +1345,6 @@ public extension View {
     /// container sets.
     func textCase(_ textCase: Text.Case?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.textCase = .some(textCase) }
-    }
-
-    func progressViewStyle(_ style: ProgressViewStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.progressViewStyleName = style.name }
-    }
-
-    func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> ModifierView<Self> {
-        let styleName: String
-        if let desc = style as? ProgressViewStyleDescriptor {
-            styleName = desc.name
-        } else if style is LinearProgressViewStyle {
-            styleName = "linear"
-        } else if style is CircularProgressViewStyle {
-            styleName = "circular"
-        } else {
-            styleName = "automatic"
-        }
-        return ModifierView(content: self) { $0.progressViewStyleName = styleName }
     }
 
     /// Draws the view over its siblings in a `ZStack` with a lower value.
@@ -1429,15 +1434,18 @@ public extension View {
         ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
-    /// Only colors are drawn, on Android and Linux.
-    func listRowBackground<V: View>(_ view: V?) -> ModifierView<Self> {
-        let color = (view as? Color)?.value
+    func listRowBackground(_ color: Color?) -> ModifierView<Self> {
         #if os(Windows)
         _hasNoEffectYet()
-        #else
-        if view != nil, color == nil { _hasNoEffectYet() }
         #endif
-        return ModifierView(content: self) { $0.listRowBackground = color }
+        return ModifierView(content: self) { $0.listRowBackground = color?.value }
+    }
+
+    /// Behind each of the rows that this view is.
+    func listRowBackground<V: View>(_ view: V?) -> some View {
+        // Also without one, so that the row stays the same view when it changes.
+        nonisolated(unsafe) let background = view.map { AnyView($0) } ?? AnyView(EmptyView())
+        return transformEnvironment(\.rowBackground) { $0 = background }
     }
 
     /// A screen reader offers the action by name. On Android; GTK has no such actions.
@@ -1453,11 +1461,17 @@ public extension View {
         _accessibilityAction(.default, name: "") { _ in handler() }
     }
 
+    func accessibilityActions<Content: View>(@ViewBuilder _ content: () -> Content) -> Self {
+        _hasNoEffectYet()
+        _ = content
+        return self
+    }
+
     nonisolated internal func _accessibilityAction(
         _ kind: AccessibilityActionEntry.Kind, name: String, _ handler: @escaping @MainActor (Bool) -> Void
     ) -> ModifierView<Self> {
         #if !os(Android)
-        _hasNoEffectYet()
+        _hasNoEffectYet(kind == .focus ? "accessibilityFocused" : kind == .adjustable ? "accessibilityAdjustableAction" : "accessibilityAction")
         #endif
         return ModifierView(content: self) {
             // Modifiers apply outermost first; the innermost action comes first in the list.
@@ -1528,14 +1542,26 @@ public extension View {
         return GestureModifierView(content: self, gesture: gesture)
     }
 
+    func gesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
+        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+    }
+
     func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
         _ = mask
         return GestureModifierView(content: self, gesture: gesture)
     }
 
+    func simultaneousGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
+        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+    }
+
     func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
         _ = mask
         return GestureModifierView(content: self, gesture: gesture)
+    }
+
+    func highPriorityGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
+        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
     }
 
     func onGeometryChange<T: Equatable>(
@@ -1682,7 +1708,7 @@ public extension Toggle where LabelView == Text {
     }
 }
 
-public extension TextField {
+public extension TextField where Label == Text {
     nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>) {
         self.init(titleKey.stringValue, text: text)
     }
@@ -1729,16 +1755,26 @@ public struct DragGesture: Gesture, Sendable {
         public var time: Date
         public var location: CGPoint
         public var startLocation: CGPoint
+        public var button: GestureEvent.PointerButton
+        public var pointerKind: GestureEvent.PointerInputKind
         public var translation: CGSize {
             CGSize(width: location.x - startLocation.x, height: location.y - startLocation.y)
         }
         public var predictedEndLocation: CGPoint { location }
         public var predictedEndTranslation: CGSize { translation }
 
-        nonisolated public init(time: Date = Date(), location: CGPoint = .zero, startLocation: CGPoint = .zero) {
+        nonisolated public init(
+            time: Date = Date(),
+            location: CGPoint = .zero,
+            startLocation: CGPoint = .zero,
+            button: GestureEvent.PointerButton = .primary,
+            pointerKind: GestureEvent.PointerInputKind = .touch
+        ) {
             self.time = time
             self.location = location
             self.startLocation = startLocation
+            self.button = button
+            self.pointerKind = pointerKind
         }
     }
 
@@ -1802,38 +1838,6 @@ public extension Gesture {
     func onEnded(_ action: @escaping @MainActor (Self.Value) -> Void) -> GestureCallbackWrapper<Self> {
         GestureCallbackWrapper(base: self, onChangedHandler: nil, onEndedHandler: action)
     }
-}
-
-public protocol ProgressViewStyle: Sendable {}
-
-public struct ProgressViewStyleDescriptor: ProgressViewStyle, Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = ProgressViewStyleDescriptor(name: "automatic")
-    public static let linear = ProgressViewStyleDescriptor(name: "linear")
-    public static let circular = ProgressViewStyleDescriptor(name: "circular")
-}
-
-public struct DefaultProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
-    nonisolated public init() {}
-}
-
-public struct LinearProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
-    public let tint: Color?
-    nonisolated public init() { self.tint = nil }
-    nonisolated public init(tint: Color) { self.tint = tint }
-}
-
-public struct CircularProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
-    public let tint: Color?
-    nonisolated public init() { self.tint = nil }
-    nonisolated public init(tint: Color) { self.tint = tint }
-}
-
-public struct FormStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = FormStyleDescriptor(name: "automatic")
-    public static let grouped = FormStyleDescriptor(name: "grouped")
-    public static let columns = FormStyleDescriptor(name: "columns")
 }
 
 public enum ScrollDismissesKeyboardMode: String, Equatable, Hashable, Sendable {
@@ -2156,13 +2160,6 @@ public struct ButtonBorderShape: Equatable, Hashable, Sendable {
     }
 }
 
-public struct MenuStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = MenuStyleDescriptor(name: "automatic")
-    public static let button = MenuStyleDescriptor(name: "button")
-    public static let borderlessButton = MenuStyleDescriptor(name: "borderlessButton")
-}
-
 public struct PresentationDetent: Equatable, Hashable, Sendable {
     public let description: String
     /// The part of the screen's height it takes, or else `fixedHeight` points.
@@ -2203,6 +2200,9 @@ public struct ContentTransition: Equatable, Hashable, Sendable {
     public static let opacity = ContentTransition(name: "opacity")
     public static func numericText(countsDown: Bool = false) -> ContentTransition {
         ContentTransition(name: "numericText(\(countsDown))")
+    }
+    public static func numericText(value: Double) -> ContentTransition {
+        ContentTransition(name: "numericText(value:\(value))")
     }
     public static let symbolEffect = ContentTransition(name: "symbolEffect")
     public static func symbolEffect(_ effect: ContentTransitionSymbolEffect) -> ContentTransition {
@@ -2665,19 +2665,8 @@ public extension View {
         ModifierView(content: self) { $0.opacity = 0 }
     }
 
-    func searchCompletion(_ completion: String) -> Self {
-        _ = completion
-        _hasNoEffectYet()
-        return self
-    }
-
     func textContentType(_ textContentType: TextContentType?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.textContentType = textContentType?.name }
-    }
-
-    /// Menus also follow `buttonStyle`, unless this says that they have no border.
-    func menuStyle(_ style: MenuStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.menuStyleName = style.name }
     }
 
     func menuIndicator(_ visibility: Visibility) -> ModifierView<Self> {
@@ -2704,10 +2693,12 @@ public extension View {
         return self
     }
 
-    func presentationSizing(_ sizing: PresentationSizing) -> Self {
-        _ = sizing
+    /// Of sheets on Linux. On Android a sheet is as wide as the screen, or as Material allows.
+    func presentationSizing(_ sizing: PresentationSizing) -> ModifierView<Self> {
+        #if !os(Linux)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.presentationSizing = sizing }
     }
 
     func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Self {
@@ -2722,15 +2713,16 @@ public extension View {
     }
 
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
-        _ = (visibility, edges)
-        _hasNoEffectYet()
+        // No platform draws lines around sections, so there is nothing to hide.
+        _ = edges
+        if visibility == .visible { _hasNoEffectYet() }
         return self
     }
 
-    func focusable(_ isFocusable: Bool = true, interactions: FocusInteractions = .automatic) -> Self {
-        _ = (isFocusable, interactions)
-        _hasNoEffectYet()
-        return self
+    /// The view takes the focus, also with Tab. Controls take it without this, and keep it with `false`.
+    func focusable(_ isFocusable: Bool = true, interactions: FocusInteractions = .automatic) -> some View {
+        _ = interactions
+        return _FocusableView(content: self, isFocusable: isFocusable)
     }
 
     func safeAreaInset<V: View>(
@@ -2738,11 +2730,12 @@ public extension View {
         alignment: HorizontalAlignment = .center,
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
-    ) -> VStack<TupleView<Self, V>> {
+    ) -> some View {
         let insetContent = content()
         return VStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .top { insetContent }
             self
-            insetContent
+            if edge == .bottom { insetContent }
         }
     }
 
@@ -2751,11 +2744,41 @@ public extension View {
         alignment: VerticalAlignment = .center,
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
-    ) -> HStack<TupleView<Self, V>> {
+    ) -> some View {
         let insetContent = content()
         return HStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .leading { insetContent }
             self
-            insetContent
+            if edge == .trailing { insetContent }
+        }
+    }
+
+    /// The same as `safeAreaInset`: what scrolls ends at the bar here, so there is nothing to blur behind it.
+    func safeAreaBar<V: View>(
+        edge: VerticalEdge,
+        alignment: HorizontalAlignment = .center,
+        spacing: CGFloat? = nil,
+        @ViewBuilder content: () -> V
+    ) -> some View {
+        let insetContent = content()
+        return VStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .top { insetContent }
+            self
+            if edge == .bottom { insetContent }
+        }
+    }
+
+    func safeAreaBar<V: View>(
+        edge: HorizontalEdge,
+        alignment: VerticalAlignment = .center,
+        spacing: CGFloat? = nil,
+        @ViewBuilder content: () -> V
+    ) -> some View {
+        let insetContent = content()
+        return HStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .leading { insetContent }
+            self
+            if edge == .trailing { insetContent }
         }
     }
 

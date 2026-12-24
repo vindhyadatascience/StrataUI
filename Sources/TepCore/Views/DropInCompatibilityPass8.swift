@@ -93,18 +93,65 @@ public extension Image {
     }
 }
 
-public protocol TableStyle: Sendable {}
+public struct AlternatingRowBackgroundBehavior: Hashable, Sendable {
+    let alternates: Bool?
+    /// As the style of the list or table says.
+    public static let automatic = Self(alternates: nil)
+    public static let enabled = Self(alternates: true)
+    public static let disabled = Self(alternates: false)
+}
+
+struct _RowStyle: Equatable, Sendable {
+    var alternates: Bool?
+    var isBordered = false
+}
+
+private struct RowStyleKey: EnvironmentKey {
+    static var defaultValue: _RowStyle { _RowStyle() }
+}
+
+extension EnvironmentValues {
+    /// Of the lists and tables in this view.
+    var rowStyle: _RowStyle {
+        get { self[RowStyleKey.self] }
+        set { self[RowStyleKey.self] = newValue }
+    }
+}
+
+public protocol TableStyle: Sendable {
+    var _isBordered: Bool { get }
+    var _alternatesRows: Bool? { get }
+}
+public extension TableStyle {
+    var _isBordered: Bool { false }
+    var _alternatesRows: Bool? { nil }
+}
 public struct AutomaticTableStyle: TableStyle { nonisolated public init() {} }
-public struct InsetTableStyle: TableStyle { nonisolated public init() {} }
-public struct BorderedTableStyle: TableStyle { nonisolated public init() {} }
+public struct InsetTableStyle: TableStyle {
+    public let _alternatesRows: Bool?
+    nonisolated public init() { _alternatesRows = nil }
+    nonisolated public init(alternatesRowBackgrounds: Bool) { _alternatesRows = alternatesRowBackgrounds }
+}
+public struct BorderedTableStyle: TableStyle {
+    public let _alternatesRows: Bool?
+    public var _isBordered: Bool { true }
+    nonisolated public init() { _alternatesRows = nil }
+    nonisolated public init(alternatesRowBackgrounds: Bool) { _alternatesRows = alternatesRowBackgrounds }
+}
 public extension TableStyle where Self == AutomaticTableStyle {
     static var automatic: AutomaticTableStyle { AutomaticTableStyle() }
 }
 public extension TableStyle where Self == InsetTableStyle {
     static var inset: InsetTableStyle { InsetTableStyle() }
+    static func inset(alternatesRowBackgrounds: Bool) -> InsetTableStyle {
+        InsetTableStyle(alternatesRowBackgrounds: alternatesRowBackgrounds)
+    }
 }
 public extension TableStyle where Self == BorderedTableStyle {
     static var bordered: BorderedTableStyle { BorderedTableStyle() }
+    static func bordered(alternatesRowBackgrounds: Bool) -> BorderedTableStyle {
+        BorderedTableStyle(alternatesRowBackgrounds: alternatesRowBackgrounds)
+    }
 }
 
 public protocol WindowStyle: Sendable {}
@@ -186,16 +233,22 @@ public extension View {
         return transformEnvironment(\.hidesColumnHeaders) { $0 = visibility == .hidden }
     }
 
-    nonisolated func tableStyle<S: TableStyle>(_ style: S) -> Self {
-        _ = style
+    nonisolated func tableStyle<S: TableStyle>(_ style: S) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.rowStyle) {
+            $0.isBordered = style._isBordered
+            if let alternates = style._alternatesRows { $0.alternates = alternates }
+        }
     }
 
-    nonisolated func alternatingRowBackgrounds(_ behavior: Visibility = .visible) -> Self {
-        _ = behavior
+    /// In lists and tables.
+    nonisolated func alternatingRowBackgrounds(_ behavior: AlternatingRowBackgroundBehavior = .enabled) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.rowStyle) { $0.alternates = behavior.alternates }
     }
 
     nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> ModifierView<Self> {
@@ -243,18 +296,22 @@ public extension View {
         transformEnvironment(\.backgroundStyleColor) { $0 = style.resolvedColorValue }
     }
 
+    /// Outside of the file modifiers it is for. Android's dialogs always use their own words.
     @_disfavoredOverload
-    nonisolated func fileDialogConfirmationLabel(_ label: String) -> Self {
-        _ = label
+    nonisolated func fileDialogConfirmationLabel(_ label: String) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.fileDialogLabels) { $0.confirmation = label }
     }
 
+    /// Outside of the file modifiers it is for. The title of the dialog on Linux; Android's has none.
     @_disfavoredOverload
-    nonisolated func fileDialogMessage(_ message: String) -> Self {
-        _ = message
+    nonisolated func fileDialogMessage(_ message: String) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.fileDialogLabels) { $0.message = message }
     }
 
     nonisolated func accessibilityInputLabels(_ inputLabels: [String]) -> Self {
@@ -268,12 +325,24 @@ public extension View {
         return self
     }
 
-    nonisolated func badgeProminence(_ prominence: BadgeProminence) -> Self {
-        _ = prominence
+    /// How much the badges of rows stand out. Linux shows them as text after the row's own.
+    nonisolated func badgeProminence(_ prominence: BadgeProminence) -> some View {
+        #if os(Windows) || os(Linux)
         _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.badgeProminence) { $0 = prominence }
     }
+}
 
+private struct BadgeProminenceKey: EnvironmentKey {
+    static var defaultValue: BadgeProminence? { nil }
+}
+
+public extension EnvironmentValues {
+    internal(set) var badgeProminence: BadgeProminence? {
+        get { self[BadgeProminenceKey.self] }
+        set { self[BadgeProminenceKey.self] = newValue }
+    }
 }
 
 public extension Scene {

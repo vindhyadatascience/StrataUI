@@ -89,6 +89,9 @@ public final class TepAndroidSessionRegistry {
             self.restoredScene = nil
         }
         let reconciler = Reconciler(backend: backend, environment: environment)
+        backend.onFoldingFeatureChanged = { [weak reconciler] feature in
+            reconciler?.setFoldingFeature(feature)
+        }
         reconciler.mount(rootView())
         sessions[id] = Session(id: id, backend: backend, reconciler: reconciler)
         return id

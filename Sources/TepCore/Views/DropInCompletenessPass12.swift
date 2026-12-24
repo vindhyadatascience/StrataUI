@@ -288,23 +288,75 @@ public extension Gesture {
 
 // MARK: - ListSectionSpacing
 
+private struct ListSectionSpacingKey: EnvironmentKey {
+    static var defaultValue: Double? { nil }
+}
+
+extension EnvironmentValues {
+    /// Between the sections of lists and forms, if not the platform's.
+    var listSectionSpacing: Double? {
+        get { self[ListSectionSpacingKey.self] }
+        set { self[ListSectionSpacingKey.self] = newValue }
+    }
+}
+
+private struct MinListRowHeightKey: EnvironmentKey {
+    static var defaultValue: Double? { nil }
+}
+
+public extension EnvironmentValues {
+    /// The least height of a row in a list.
+    var defaultMinListRowHeight: CGFloat {
+        get {
+            #if os(Android)
+            CGFloat(minListRowHeight ?? 48)
+            #else
+            CGFloat(minListRowHeight ?? 0)
+            #endif
+        }
+        set {
+            #if os(Windows)
+            _hasNoEffectYet("defaultMinListRowHeight")
+            #endif
+            minListRowHeight = max(0, Double(newValue))
+        }
+    }
+
+    /// What the app set, if it did.
+    internal var minListRowHeight: Double? {
+        get { self[MinListRowHeightKey.self] }
+        set { self[MinListRowHeightKey.self] = newValue }
+    }
+}
+
 public enum ListSectionSpacing: Equatable, Hashable, Sendable {
     case `default`
     case compact
     case custom(Double)
+
+    var points: Double? {
+        switch self {
+        case .default: nil
+        case .compact: 8
+        case .custom(let spacing): max(0, spacing)
+        }
+    }
 }
 
 public extension View {
-    func listSectionSpacing(_ spacing: ListSectionSpacing) -> Self {
-        _ = spacing
-        _hasNoEffectYet()
-        return self
+    func listSectionSpacing(_ spacing: ListSectionSpacing) -> some View {
+        sectionSpacing(spacing.points)
     }
 
-    func listSectionSpacing(_ spacing: CGFloat) -> Self {
-        _ = spacing
-        _hasNoEffectYet()
-        return self
+    func listSectionSpacing(_ spacing: CGFloat) -> some View {
+        sectionSpacing(max(0, Double(spacing)))
+    }
+
+    private func sectionSpacing(_ spacing: Double?) -> some View {
+        #if os(Windows)
+        _hasNoEffectYet("listSectionSpacing")
+        #endif
+        return transformEnvironment(\.listSectionSpacing) { $0 = spacing }
     }
 }
 
@@ -391,6 +443,30 @@ public enum HoverEffect: Equatable, Hashable, Sendable {
     case lift
 }
 
+public enum HorizontalDirection: Int8, CaseIterable, Codable, Sendable {
+    case leading, trailing
+
+    public struct Set: OptionSet, Sendable {
+        public let rawValue: Int8
+        nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ direction: HorizontalDirection) { rawValue = 1 << direction.rawValue }
+        public static let leading = Set(.leading), trailing = Set(.trailing)
+        public static let all: Set = [.leading, .trailing]
+    }
+}
+
+public enum VerticalDirection: Int8, CaseIterable, Codable, Sendable {
+    case up, down
+
+    public struct Set: OptionSet, Sendable {
+        public let rawValue: Int8
+        nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ direction: VerticalDirection) { rawValue = 1 << direction.rawValue }
+        public static let up = Set(.up), down = Set(.down)
+        public static let all: Set = [.up, .down]
+    }
+}
+
 public struct PointerStyle: Equatable, Hashable, Sendable {
     public let rawValue: String
     nonisolated public init(_ rawValue: String) { self.rawValue = rawValue }
@@ -406,6 +482,10 @@ public struct PointerStyle: Equatable, Hashable, Sendable {
     public static let frameResize = PointerStyle("frameResize")
     public static let zoomIn = PointerStyle("zoomIn")
     public static let zoomOut = PointerStyle("zoomOut")
+    public static let rectSelection = PointerStyle("rectSelection")
+    /// The arrows say where the column can go; hosts show the ones for both sides.
+    public static func columnResize(directions: HorizontalDirection.Set) -> PointerStyle { .columnResize }
+    public static func rowResize(directions: VerticalDirection.Set) -> PointerStyle { .rowResize }
 }
 
 public enum ScrollBounceBehavior: Equatable, Hashable, Sendable {
@@ -504,10 +584,11 @@ public extension View {
         ModifierView(content: self) { $0.scrollAnchor = .some(anchor) }
     }
 
-    func pointerStyle(_ style: PointerStyle?) -> Self {
-        _ = style
+    func pointerStyle(_ style: PointerStyle?) -> ModifierView<Self> {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.pointerStyle = $0.pointerStyle ?? style?.rawValue }
     }
 
     func scrollBounceBehavior(_ behavior: ScrollBounceBehavior, axes: Axis.Set = .vertical) -> Self {
@@ -515,25 +596,25 @@ public extension View {
         return self
     }
 
-    func containerBackground<S: ShapeStyle>(_ style: S, for placement: ContainerBackgroundPlacement) -> Self {
-        _ = (style, placement)
-        _hasNoEffectYet()
-        return self
+    /// Behind the whole page, window or sheet that this view is the content of, up to its title bar.
+    func containerBackground<S: ShapeStyle>(_ style: S, for placement: ContainerBackgroundPlacement) -> some View {
+        containerBackground(for: placement) { Rectangle().fill(style) }
     }
 
     func containerBackground<V: View>(
         for placement: ContainerBackgroundPlacement,
         alignment: Alignment = .center,
         @ViewBuilder content: () -> V
-    ) -> Self {
-        _ = (placement, alignment, content)
-        _hasNoEffectYet()
-        return self
+    ) -> some View {
+        _ = placement
+        let background = content()
+        return frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(alignment: alignment) { background.ignoresSafeArea() }
     }
 
-    func allowsTightening(_ flag: Bool) -> Self {
-        _ = flag
-        return self
+    /// Only for `@Environment(\.allowsTightening)`: other toolkits don't move letters closer to fit a line.
+    func allowsTightening(_ flag: Bool) -> some View {
+        environment(\.allowsTightening, flag)
     }
 
     func windowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> Self {

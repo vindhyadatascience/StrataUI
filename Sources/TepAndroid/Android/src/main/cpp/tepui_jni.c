@@ -1,4 +1,7 @@
 #include <jni.h>
+#ifdef __ANDROID__
+#include <android/native_window_jni.h>
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -427,6 +430,58 @@ Java_dev_tepui_android_TepJniBridge_nativeCreateSession(
     }
     (*env)->ReleaseStringUTFChars(env, factory_symbol, sym);
     return (jlong)factory();
+}
+
+/*
+ * A renderer in the app's Swift library that draws on a surface has these. `tepui_surface_start`
+ * gets an ANativeWindow, which it must release, and returns what the other two take.
+ */
+typedef int64_t (*tepui_surface_start_fn)(int64_t content, void *window);
+typedef void (*tepui_surface_fn)(int64_t surface);
+
+JNIEXPORT jlong JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeStartSurface(
+    JNIEnv *env,
+    jclass clazz,
+    jlong content,
+    jobject surface
+) {
+    (void)clazz;
+#ifdef __ANDROID__
+    tepui_surface_start_fn start =
+        g_app_lib_handle ? (tepui_surface_start_fn)dlsym(g_app_lib_handle, "tepui_surface_start") : NULL;
+    if (!start) {
+        TEPUI_LOGE("The app's library has no tepui_surface_start");
+        return 0;
+    }
+    ANativeWindow *window = ANativeWindow_fromSurface(env, surface);
+    return window ? (jlong)start((int64_t)content, window) : 0;
+#else
+    (void)env;
+    (void)content;
+    (void)surface;
+    return 0;
+#endif
+}
+
+/* `stops`: Android takes the window away afterwards. Otherwise its size has changed. */
+JNIEXPORT void JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeSurfaceEvent(
+    JNIEnv *env,
+    jclass clazz,
+    jlong surface,
+    jboolean stops
+) {
+    (void)env;
+    (void)clazz;
+    if (!g_app_lib_handle || !surface) {
+        return;
+    }
+    tepui_surface_fn fn =
+        (tepui_surface_fn)dlsym(g_app_lib_handle, stops ? "tepui_surface_stop" : "tepui_surface_resize");
+    if (fn) {
+        fn((int64_t)surface);
+    }
 }
 
 JNIEXPORT jboolean JNICALL

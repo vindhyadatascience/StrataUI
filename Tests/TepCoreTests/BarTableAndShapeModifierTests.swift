@@ -32,6 +32,21 @@ struct BarTableAndShapeModifierTests {
         #expect(table(.visible)?.hidesColumnHeaders == nil)
     }
 
+    @Test("Rows alternate as the style or the modifier says, in lists and tables")
+    func alternatingRows() {
+        func alternates(_ view: some View) -> [Bool?] {
+            widgets(of: view).filter { $0.kind == .list || $0.kind == .table }.map(\.properties.alternatesRows)
+        }
+        let table = Table([Item(id: 1)]) { TableColumn("Number") { (item: Item) in Text(verbatim: "\(item.id)") } }
+        let list = List { Text(verbatim: "a") }
+        #expect(alternates(VStack { table; list }) == [nil, nil])
+        #expect(alternates(VStack { table; list }.alternatingRowBackgrounds()) == [true, true])
+        #expect(alternates(table.tableStyle(.bordered(alternatesRowBackgrounds: true))) == [true])
+        #expect(alternates(table.alternatingRowBackgrounds(.disabled).tableStyle(.inset(alternatesRowBackgrounds: true))) == [false])
+        #expect(alternates(list.listStyle(.inset(alternatesRowBackgrounds: true))) == [true])
+        #expect(widgets(of: table.tableStyle(.bordered)).first { $0.kind == .table }?.properties.isBordered == true)
+    }
+
     @Test("A background style is what .background means inside")
     func backgroundStyle() {
         let views = VStack {

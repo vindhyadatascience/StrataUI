@@ -29,6 +29,9 @@ data class TepTextRun(
     val trackingSp: Float? = null,
     val baselineOffsetSp: Float? = null,
     val link: String? = null,
+    /** What is shown in place of the text. */
+    val materialIcon: String? = null,
+    val imageName: String? = null,
 )
 
 data class TepColor(
@@ -98,13 +101,19 @@ data class TepWidgetNode(
     val isTextSelectable: Boolean = false,
     val interactiveDismissDisabled: Boolean = false,
     val scrollDismissesKeyboard: String? = null,
+    val scrollDisabled: Boolean = false,
     val textContentType: String? = null,
     val listRowBackground: TepColor? = null,
+    val listRowInsets: TepInsets? = null,
     val listRowIndex: Int? = null,
     val listRowIsSelected: Boolean = false,
     val navigationBarHidden: Boolean? = null,
     val hidesBackButton: Boolean? = null,
     val hidesColumnHeaders: Boolean = false,
+    val listSectionSpacing: Double? = null,
+    val minListRowHeight: Double? = null,
+    val alternatesRows: Boolean = false,
+    val isBordered: Boolean = false,
     val hasLargeTitle: Boolean? = null,
     /** What to vibrate as, and a number that changes for each time: "success#3". */
     val sensoryFeedback: String? = null,
@@ -116,6 +125,8 @@ data class TepWidgetNode(
     val tabViewStyle: String? = null,
     val gestureKind: String? = null,
     val nativeViewType: String? = null,
+    /** What a registered native view is to show: `nativeViewData` of the Swift view. */
+    val nativeViewData: Map<String, String> = emptyMap(),
     val spacingDp: Float = 8f,
     val minLengthDp: Float? = null,
     val padding: TepInsets? = null,
@@ -178,6 +189,7 @@ data class TepWidgetNode(
     val accessibilityHidden: Boolean = false,
     val accessibilityIdentifier: String? = null,
     val helpText: String? = null,
+    val pointerStyle: String? = null,
     val navigationTitle: String? = null,
     val canGoBack: Boolean = false,
     val compactColumn: Int = 0,
@@ -205,6 +217,7 @@ data class TepWidgetNode(
     val alertTitle: String? = null,
     val alertMessage: String? = null,
     val badgeText: String? = null,
+    val badgeProminence: String? = null,
     val gradientStops: List<TepGradientStop> = emptyList(),
     val gradientStartX: Float? = null,
     val gradientStartY: Float? = null,
@@ -429,6 +442,13 @@ class TepStore {
                 "keyHandled" -> keyWasHandled = true
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
                 "shareText" -> send(TepHostCommand.ShareText(item.getString("text")))
+                "openWindow" -> send(
+                    TepHostCommand.OpenWindow(
+                        sceneId = item.optString("text", ""),
+                        payload = item.optStringOrNull("payload"),
+                    ),
+                )
+                "setFullscreen" -> send(TepHostCommand.SetFullscreen(item.optBoolean("boolValue", false)))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
                 }
@@ -543,12 +563,25 @@ class TepStore {
             isTextSelectable = obj.optBoolean("isTextSelectable", false),
             interactiveDismissDisabled = obj.optBoolean("interactiveDismissDisabled", false),
             scrollDismissesKeyboard = obj.optStringOrNull("scrollDismissesKeyboard"),
+            scrollDisabled = obj.optBoolean("scrollDisabled", false),
             textContentType = obj.optStringOrNull("textContentType"),
+            listRowInsets = obj.optJSONObject("listRowInsets")?.let {
+                TepInsets(
+                    top = it.optDouble("top", 0.0).toFloat(),
+                    leading = it.optDouble("leading", 0.0).toFloat(),
+                    bottom = it.optDouble("bottom", 0.0).toFloat(),
+                    trailing = it.optDouble("trailing", 0.0).toFloat(),
+                )
+            },
             listRowBackground = parseColor(obj.optJSONObject("listRowBackground")),
             listRowIndex = if (obj.has("listRowIndex")) obj.optInt("listRowIndex") else null,
             listRowIsSelected = obj.optBoolean("listRowIsSelected", false),
             hasLargeTitle = if (obj.has("hasLargeTitle")) obj.optBoolean("hasLargeTitle") else null,
             hidesBackButton = if (obj.has("hidesBackButton")) obj.optBoolean("hidesBackButton") else null,
+            alternatesRows = obj.optBoolean("alternatesRows", false),
+            isBordered = obj.optBoolean("isBordered", false),
+            listSectionSpacing = if (obj.has("listSectionSpacing")) obj.optDouble("listSectionSpacing") else null,
+            minListRowHeight = if (obj.has("minListRowHeight")) obj.optDouble("minListRowHeight") else null,
             hidesColumnHeaders = obj.optBoolean("hidesColumnHeaders", false),
             navigationBarHidden = if (obj.has("navigationBarHidden")) obj.optBoolean("navigationBarHidden") else null,
             sensoryFeedback = obj.optStringOrNull("sensoryFeedback"),
@@ -564,6 +597,7 @@ class TepStore {
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
             gestureKind = obj.optStringOrNull("gestureKind"),
             nativeViewType = obj.optStringOrNull("nativeViewType"),
+            nativeViewData = obj.optJSONObject("nativeViewData")?.let { data -> data.keys().asSequence().associateWith { data.getString(it) } }.orEmpty(),
             spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
             minLengthDp = if (obj.has("minLength")) obj.optDouble("minLength").toFloat() else null,
             padding = padding,
@@ -624,6 +658,7 @@ class TepStore {
             accessibilityHidden = obj.optBoolean("accessibilityHidden", false),
             accessibilityIdentifier = obj.optStringOrNull("accessibilityIdentifier"),
             helpText = obj.optStringOrNull("helpText"),
+            pointerStyle = obj.optStringOrNull("pointerStyle"),
             navigationTitle = obj.optStringOrNull("navigationTitle"),
             canGoBack = obj.optBoolean("canGoBack", false),
             compactColumn = obj.optInt("compactColumn", 0),
@@ -651,6 +686,7 @@ class TepStore {
             alertTitle = obj.optStringOrNull("alertTitle"),
             alertMessage = obj.optStringOrNull("alertMessage"),
             badgeText = obj.optStringOrNull("badgeText"),
+            badgeProminence = obj.optStringOrNull("badgeProminence"),
             gradientStops = stops,
             gradientStartX = if (obj.has("gradientStartX")) obj.optDouble("gradientStartX").toFloat() else null,
             gradientStartY = if (obj.has("gradientStartY")) obj.optDouble("gradientStartY").toFloat() else null,
@@ -761,6 +797,8 @@ class TepStore {
                 trackingSp = number("tracking"),
                 baselineOffsetSp = number("baselineOffset"),
                 link = run.optStringOrNull("link"),
+                materialIcon = run.optStringOrNull("materialIcon"),
+                imageName = run.optStringOrNull("imageName"),
             )
         }
     }

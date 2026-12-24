@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Decoded images, so that a row scrolled back into view does not decode its again. */
 private val bitmaps = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
@@ -48,12 +49,46 @@ internal fun rememberTepBitmap(base64: String?, name: String?): ImageBitmap? {
 private fun cached(key: String, decode: () -> Bitmap?): Bitmap? =
     bitmaps.get(key) ?: decode()?.also { bitmaps.put(key, it) }
 
+internal fun cachedNamedBitmap(context: Context, name: String): Bitmap? =
+    when {
+        name.isEmpty() -> null
+        // A file can be written again.
+        name.startsWith("/") -> cached("file:$name:${File(name).lastModified()}") { BitmapFactory.decodeFile(name) }
+        else -> cached("name:$name") { decodeNamed(context, name) }
+    }
+
+/** Pluggable bitmap decoder hooks for formats outside `BitmapFactory` (e.g., SVG via Coil/AndroidSVG). */
+object TepImageDecoderRegistry {
+    private val byteDecoders = mutableListOf<(ByteArray) -> Bitmap?>()
+    private val namedDecoders = mutableListOf<(Context, String) -> Bitmap?>()
+
+    fun registerByteDecoder(decoder: (ByteArray) -> Bitmap?) {
+        byteDecoders.add(decoder)
+    }
+
+    fun registerNamedDecoder(decoder: (Context, String) -> Bitmap?) {
+        namedDecoders.add(decoder)
+    }
+
+    fun clear() {
+        byteDecoders.clear()
+        namedDecoders.clear()
+    }
+
+    internal fun decodeBytes(bytes: ByteArray): Bitmap? =
+        byteDecoders.firstNotNullOfOrNull { runCatching { it(bytes) }.getOrNull() }
+
+    internal fun decodeNamed(context: Context, name: String): Bitmap? =
+        namedDecoders.firstNotNullOfOrNull { runCatching { it(context, name) }.getOrNull() }
+}
+
 private fun decode(base64: String): Bitmap? = runCatching {
     val bytes = Base64.decode(base64, Base64.DEFAULT)
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: TepImageDecoderRegistry.decodeBytes(bytes)
 }.getOrNull()
 
-private fun decodeNamed(context: Context, name: String): Bitmap? {
+internal fun decodeNamed(context: Context, name: String): Bitmap? {
+    TepImageDecoderRegistry.decodeNamed(context, name)?.let { return it }
     for (path in listOf("$name.png", "$name.jpg", "$name.webp", "Assets/$name.png", name)) {
         runCatching { context.assets.open(path).use(BitmapFactory::decodeStream) }.getOrNull()?.let { return it }
     }

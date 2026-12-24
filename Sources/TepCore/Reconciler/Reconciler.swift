@@ -70,7 +70,7 @@ public final class Reconciler {
     public func setScenePhase(_ phase: ScenePhase) {
         TepAppLifecycle.shared.windowChanged(ObjectIdentifier(self), to: phase)
         // With what the views do about it.
-        defer { if phase != .active { TepDefaultsPersistence.save(.standard) } }
+        defer { if phase != .active { TepDefaultsPersistence.saveAll() } }
         guard rootEnvironment.scenePhase != phase else { return }
         rootEnvironment.scenePhase = phase
         animator.isPaused = phase == .background
@@ -153,6 +153,18 @@ public final class Reconciler {
             }
         }
         flushIfNeeded()
+    }
+
+    /// Dynamically updates `@Environment(\.foldingFeature)` when a foldable host transitions
+    /// between flat, book, and tabletop postures without losing `@State`.
+    public func setFoldingFeature(_ feature: TepFoldingFeature) {
+        guard rootEnvironment.foldingFeature != feature else { return }
+        rootEnvironment.foldingFeature = feature
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
     }
 
     /// Mounts a root SwiftUI view onto the backend, creating its live native widget tree.
@@ -514,6 +526,18 @@ public final class Reconciler {
         node.lastEvaluation = evaluationCount
         let outerWasRead = beginReadingWindowSize()
         defer { endReadingWindowSize(node, outerWasRead) }
+        if let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true {
+            let row = _RowWithBackground(
+                content: AnyView(target), background: background,
+                ownModifiers: (target as? any _RowsWrapper)?._rowModifiers() ?? ModifierContext())
+            reconcileBuiltin(row, into: node, environment: environment, modifiers: modifiers)
+            node.reevaluateSelf = { [weak self, weak node] in
+                guard let self, let node else { return }
+                self.render(target, on: node, environment: node.environment, modifiers: modifiers)
+                self.propagateChildAttachmentUpward(from: node)
+            }
+            return
+        }
         let view = animator.shown(target, on: node)
         if let builtin = view as? any _BuiltinView {
             reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
@@ -693,6 +717,7 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        if descriptor.properties.lineLimit == 0 { descriptor.properties.lineLimit = nil }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
         if descriptor.kind == .shape {
             let own = descriptor.properties
@@ -700,6 +725,16 @@ public final class Reconciler {
                 descriptor.properties.color = own.foregroundColor ?? .primary
             }
         }
+        if descriptor.kind == .list || descriptor.kind == .form, let spacing = node.environment.listSectionSpacing {
+            descriptor.properties.listSectionSpacing = spacing
+        }
+        if descriptor.kind == .list { descriptor.properties.minListRowHeight = node.environment.minListRowHeight }
+        if descriptor.kind == .list || descriptor.kind == .table {
+            let style = node.environment.rowStyle
+            if let alternates = style.alternates { descriptor.properties.alternatesRows = alternates }
+            if descriptor.kind == .table, style.isBordered { descriptor.properties.isBordered = true }
+        }
+        if descriptor.properties.badgeText != nil { descriptor.properties.badgeProminence = node.environment.badgeProminence?.rawValue }
         if let style = node.environment.backgroundStyleColor {
             // `.background` as a style means the one that was set.
             func styled(_ color: ColorValue?) -> ColorValue? {
@@ -710,6 +745,13 @@ public final class Reconciler {
             }
             descriptor.properties.backgroundColor = styled(descriptor.properties.backgroundColor)
             if descriptor.kind == .shape { descriptor.properties.color = styled(descriptor.properties.color) }
+        }
+        let tint = node.environment.tintColor
+        for property in [\WidgetProperties.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor] {
+            if let color = descriptor.properties[keyPath: property], color.isTint { descriptor.properties[keyPath: property] = color.tinted(tint) }
+        }
+        if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.usesTint) {
+            descriptor.properties.canvasCommands = commands.map { $0.tinted(tint) }
         }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
@@ -817,7 +859,7 @@ public final class Reconciler {
     /// apart by their places.
     private func childrenWithSeveralWidgets(in container: ViewNode) -> Int {
         switch container.lastDescriptor?.kind {
-        case .navigationStack, .navigationSplitView, .inspector: 0
+        case .navigationStack, .navigationSplitView, .inspector, .searchBar: 0
         case .tabView: container.presentedChildren == nil ? .max : 0 // without tabs, each view is a page
         case .sheet, .popover: 1
         default: .max
@@ -995,10 +1037,13 @@ public struct ModifierContext {
         public var isMonospacedDigit: Bool?
         public var isUnderlined: Bool?
         public var isStruckThrough: Bool?
+        /// 0 is without a limit, whatever a container says.
         public var lineLimit: Int?
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?
         public var presentationDetents: Set<PresentationDetent>?
+        var presentationSizing: PresentationSizing?
+        var hidesFocusEffect: Bool?
         public var lineSpacing: Double?
         public var tracking: Double?
         public var labelsHidden: Bool?
@@ -1034,6 +1079,7 @@ public struct ModifierContext {
         var customToggleStyle: _CustomToggleStyle?
         public var menuIndicatorHidden: Bool?
         public var scrollIndicatorsHidden: Bool?
+        public var scrollDisabled: Bool?
         var scrollAnchor: UnitPoint??
         var scrollSnap: String??
         var blendMode: String?
@@ -1042,6 +1088,7 @@ public struct ModifierContext {
         public var textFieldStyleName: String?
         public var pickerStyleName: String?
         public var listStyleName: String?
+        var alternatesRows: Bool?
         public var tabViewStyleName: String?
         public var searchText: String?
         public var searchPrompt: String?
@@ -1055,6 +1102,7 @@ public struct ModifierContext {
         public var allowsHitTesting: Bool?
         public var accessibilityIdentifier: String?
         public var helpText: String?
+        var pointerStyle: String?
         public var dragPayload: String?
         public var keyboardType: String?
         public var autocapitalization: String?
@@ -1142,6 +1190,8 @@ public struct ModifierContext {
             if let minimumScaleFactor { properties.minimumScaleFactor = minimumScaleFactor }
             if let truncationMode { properties.truncationMode = truncationMode }
             if let presentationDetents { properties.presentationDetents = presentationDetents }
+            if let presentationSizing { properties.presentationSizing = presentationSizing }
+            if let hidesFocusEffect { properties.hidesFocusEffect = hidesFocusEffect }
             if let lineSpacing { properties.lineSpacing = lineSpacing }
             if let tracking { properties.tracking = tracking }
             if let labelsHidden { properties.labelsHidden = labelsHidden }
@@ -1173,10 +1223,12 @@ public struct ModifierContext {
             if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
             if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
             if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
+            if let scrollDisabled { properties.scrollDisabled = scrollDisabled }
             if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
             if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
             if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
             if let listStyleName { properties.listStyleName = listStyleName }
+            if let alternatesRows { properties.alternatesRows = alternatesRows }
             if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
             if let searchText { properties.searchText = searchText }
             if let searchPrompt { properties.searchPrompt = searchPrompt }
@@ -1190,6 +1242,7 @@ public struct ModifierContext {
             if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
             if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
             if let helpText { properties.helpText = helpText }
+            if let pointerStyle { properties.pointerStyle = pointerStyle }
             if let dragPayload { properties.dragPayload = dragPayload }
             if let keyboardType { properties.keyboardType = keyboardType }
             if let autocapitalization { properties.autocapitalization = autocapitalization }

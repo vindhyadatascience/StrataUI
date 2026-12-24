@@ -48,6 +48,8 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let tracking: Double?
     public let baselineOffset: Double?
     public let link: String?
+    public let materialIcon: String?
+    public let imageName: String?
 
     public init(_ run: TextRun) {
         text = run.text
@@ -63,6 +65,11 @@ public struct WireTextRun: Codable, Equatable, Sendable {
         tracking = run.tracking
         baselineOffset = run.baselineOffset
         link = run.link
+        switch run.image {
+        case .systemSymbol(let name): (materialIcon, imageName) = (SemanticSymbol.lookup(name).materialIconName, nil)
+        case .named(let name), .filePath(let name): (materialIcon, imageName) = (nil, name)
+        case .url, .data, nil: (materialIcon, imageName) = (nil, nil)
+        }
     }
 }
 
@@ -116,13 +123,19 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isTextSelectable: Bool?
     public let interactiveDismissDisabled: Bool?
     public let scrollDismissesKeyboard: String?
+    public let scrollDisabled: Bool?
     public let textContentType: String?
     public let listRowBackground: WireRGBA?
+    public let listRowInsets: WireInsets?
     public let listRowIndex: Int?
     public let listRowIsSelected: Bool?
     public let navigationBarHidden: Bool?
     public let hidesBackButton: Bool?
     public let hidesColumnHeaders: Bool?
+    public let listSectionSpacing: Double?
+    public let minListRowHeight: Double?
+    public let alternatesRows: Bool?
+    public let isBordered: Bool?
     public let hasLargeTitle: Bool?
     public let sensoryFeedback: String?
     public let minimumScaleFactor: Double?
@@ -133,6 +146,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let tabViewStyle: String?
     public let gestureKind: String?
     public let nativeViewType: String?
+    public let nativeViewData: [String: String]?
     public let spacing: Double?
     public let minLength: Double?
     public let padding: WireInsets?
@@ -191,6 +205,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityHidden: Bool?
     public let accessibilityIdentifier: String?
     public let helpText: String?
+    public let pointerStyle: String?
+    public let badgeProminence: String?
     public let navigationTitle: String?
     public let canGoBack: Bool?
     public let navigationDepth: Int?
@@ -340,13 +356,19 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isTextSelectable = p.isTextSelectable
         self.interactiveDismissDisabled = p.interactiveDismissDisabled
         self.scrollDismissesKeyboard = p.scrollDismissesKeyboard?.rawValue
+        self.scrollDisabled = p.scrollDisabled
         self.textContentType = p.textContentType
         self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
+        self.listRowInsets = p.listRowInsets.map(WireInsets.init)
         self.listRowIndex = p.listRowIndex
         self.listRowIsSelected = p.listRowIsSelected
         self.navigationBarHidden = p.navigationBarHidden
         self.hidesBackButton = p.hidesBackButton
         self.hidesColumnHeaders = p.hidesColumnHeaders
+        self.listSectionSpacing = p.listSectionSpacing
+        self.minListRowHeight = p.minListRowHeight
+        self.alternatesRows = p.alternatesRows
+        self.isBordered = p.isBordered
         self.hasLargeTitle = p.hasLargeTitle
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView
@@ -360,6 +382,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.tabViewStyle = p.tabViewStyleName
         self.gestureKind = p.gestureKind
         self.nativeViewType = p.nativeViewType
+        self.nativeViewData = p.nativeViewData
         self.spacing = p.spacing
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.padding = p.padding.map(WireInsets.init)
@@ -430,6 +453,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityHidden = p.accessibilityHidden
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.helpText = p.helpText
+        self.pointerStyle = p.pointerStyle
+        self.badgeProminence = p.badgeProminence
         self.navigationTitle = p.navigationTitle
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth
@@ -498,7 +523,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
             [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
                 .filter { (_, trait: AccessibilityTraits) in traits.contains(trait) }.map(\.0)
         }
-        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named ? "named:\($0.name)" : $0.kind.rawValue }
+        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named || $0.kind == .focus ? "\($0.kind.rawValue):\($0.name)" : $0.kind.rawValue }
         self.accessibilityChildren = p.accessibilityChildren?.rawValue
         self.allowsHitTesting = p.allowsHitTesting
         self.isClipped = p.isClipped
@@ -588,8 +613,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
-    /// For `openURL`, `copyText`, `shareText` and `sceneState`.
+    /// For `openURL`, `copyText`, `shareText`, `sceneState`, and `openWindow` (scene ID).
     public var text: String?
+    /// Optional extra payload for `openWindow`.
+    public var payload: String?
+    /// For `setFullscreen`.
+    public var boolValue: Bool?
     /// For `requestFiles`.
     public var files: WireFileRequest?
 
@@ -649,6 +678,19 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.widget = nil
             self.children = nil
             self.files = request
+        case .openWindow(let sceneID, let payload):
+            self.op = "openWindow"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = sceneID
+            self.payload = payload
+        case .setFullscreen(let enabled):
+            self.op = "setFullscreen"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.boolValue = enabled
         }
     }
 }
@@ -681,12 +723,15 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case keyPress
         case drag
         case magnification
+        case scrollWheel
         case sizeChanged
         case positionChanged
         case accessibilityAction
         /// The answer to the `requestFiles` whose id is in `handle`: `files`, an error in
         /// `textValue`, or neither when the person cancelled.
         case filesChosen
+        /// Foldable display hinge update (`textValue` = posture, `startX` = hingeStartDp, `x` = hingeEndDp).
+        case foldingFeature
     }
 
     public let type: EventType
@@ -702,6 +747,10 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let x: Double?
     public let y: Double?
     public let scale: Double?
+    public let button: String?
+    public let pointerKind: String?
+    public let deltaX: Double?
+    public let deltaY: Double?
     public var files: [WireChosenFile]?
 
     public init(
@@ -717,7 +766,11 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         startY: Double? = nil,
         x: Double? = nil,
         y: Double? = nil,
-        scale: Double? = nil
+        scale: Double? = nil,
+        button: String? = nil,
+        pointerKind: String? = nil,
+        deltaX: Double? = nil,
+        deltaY: Double? = nil
     ) {
         self.type = type
         self.handle = handle
@@ -732,6 +785,10 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         self.x = x
         self.y = y
         self.scale = scale
+        self.button = button
+        self.pointerKind = pointerKind
+        self.deltaX = deltaX
+        self.deltaY = deltaY
     }
 }
 
@@ -811,6 +868,8 @@ public extension ComposeBackend {
             }
         case .drag:
             let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed
+            let button = event.button.flatMap(GestureEvent.PointerButton.init(rawValue:)) ?? .primary
+            let pointerKind = event.pointerKind.flatMap(GestureEvent.PointerInputKind.init(rawValue:)) ?? .touch
             dispatchGestureEvent(
                 handle: handle,
                 event: GestureEvent(
@@ -819,7 +878,22 @@ public extension ComposeBackend {
                     startX: event.startX ?? 0,
                     startY: event.startY ?? 0,
                     x: event.x ?? 0,
-                    y: event.y ?? 0
+                    y: event.y ?? 0,
+                    button: button,
+                    pointerKind: pointerKind
+                )
+            )
+        case .scrollWheel:
+            dispatchGestureEvent(
+                handle: handle,
+                event: GestureEvent(
+                    kind: .scrollWheel,
+                    phase: .changed,
+                    x: event.x ?? 0,
+                    y: event.y ?? 0,
+                    pointerKind: .mouse,
+                    deltaX: event.deltaX ?? 0,
+                    deltaY: event.deltaY ?? 0
                 )
             )
         case .magnification:
@@ -842,6 +916,15 @@ public extension ComposeBackend {
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))
             }
+        case .foldingFeature:
+            let posture = event.textValue.flatMap(TepFoldPosture.init(rawValue:)) ?? .flat
+            dispatchFoldingFeature(
+                TepFoldingFeature(
+                    posture: posture,
+                    hingeStart: event.startX ?? 0,
+                    hingeEnd: event.x ?? 0
+                )
+            )
         }
     }
 }

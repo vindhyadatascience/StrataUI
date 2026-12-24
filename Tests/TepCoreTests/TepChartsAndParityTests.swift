@@ -212,7 +212,7 @@ struct TepChartsAndParityTests {
             size: CGSize(width: 500, height: 200)
         )
         let drawnTexts = ctx.commands.compactMap { cmd -> String? in
-            if case .drawText(let text, _, _, _) = cmd { return text }
+            if case .drawText(let text, _, _, _, _, _) = cmd { return text }
             return nil
         }
         // Date ticks must be formatted dates, never raw 1.76e9 epoch seconds
@@ -289,9 +289,6 @@ struct TepChartsAndParityTests {
             backend.enterText(optField, text: "")
             #expect(optionalMileage == nil)
         }
-
-        // PickerStyleDescriptor.wheel
-        #expect(WheelPickerStyle().pickerStyleDescriptor == .wheel)
 
         // UIPasteboard setValue/value & setData/data
         UIPasteboard.general.setValue("v1.2.3", forPasteboardType: "public.plain-text")

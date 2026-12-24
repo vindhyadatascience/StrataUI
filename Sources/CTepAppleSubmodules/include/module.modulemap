@@ -1,0 +1,11 @@
+module CTepAppleSubmodules {
+    header "CTepAppleSubmodules.h"
+    export *
+}
+
+// `import os.log` looks for a Clang module. The Swift module `os` is loaded with it.
+module os {
+    module log {
+        export *
+    }
+}

@@ -57,18 +57,40 @@ public struct StrokeStyle: Equatable, Hashable, Sendable, Codable {
     public var lineWidth: Double
     public var lineCap: LineCap
     public var lineJoin: LineJoin
+    public var miterLimit: Double
     public var dash: [Double]
+    public var dashPhase: Double
 
     nonisolated public init(
         lineWidth: Double = 1,
         lineCap: LineCap = .butt,
         lineJoin: LineJoin = .miter,
-        dash: [Double] = []
+        miterLimit: Double = 10,
+        dash: [Double] = [],
+        dashPhase: Double = 0
     ) {
         self.lineWidth = lineWidth
         self.lineCap = lineCap
         self.lineJoin = lineJoin
+        self.miterLimit = miterLimit
         self.dash = dash
+        self.dashPhase = dashPhase
+    }
+}
+
+/// How a line ends, turns and starts its dashes, where that isn't as usual.
+public struct StrokeEnds: Equatable, Hashable, Sendable, Codable {
+    public let cap: LineCap
+    public let join: LineJoin
+    public let miterLimit: Double
+    public let dashPhase: Double
+
+    nonisolated init?(_ style: StrokeStyle) {
+        guard style.lineCap != .butt || style.lineJoin != .miter || style.miterLimit != 10 || style.dashPhase != 0 else { return nil }
+        cap = style.lineCap
+        join = style.lineJoin
+        miterLimit = style.miterLimit
+        dashPhase = style.dashPhase
     }
 }
 
@@ -520,15 +542,16 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 
 public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case fill(path: [Path.Element], color: ColorValue)
-    case stroke(path: [Path.Element], color: ColorValue, lineWidth: Double, dash: [Double])
-    case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double)
+    case stroke(path: [Path.Element], color: ColorValue, lineWidth: Double, dash: [Double], ends: StrokeEnds? = nil)
+    case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double, anchor: LayoutPoint? = nil, isBold: Bool? = nil)
     case clip(rect: LayoutRect)
     case save
     case restore
     case translate(x: Double, y: Double)
     case rotate(radians: Double)
     case scale(x: Double, y: Double)
-    case drawImage(name: String, at: LayoutPoint)
+    /// Without a size it has its own, and `anchor` is the part of it that is at the point.
+    case drawImage(name: String, at: LayoutPoint, size: LayoutSize? = nil, anchor: LayoutPoint? = nil)
     case fillLinearGradient(path: [Path.Element], stops: [GradientStop], start: LayoutPoint, end: LayoutPoint)
     case fillRadialGradient(path: [Path.Element], stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
 }
@@ -543,7 +566,6 @@ public struct FillStyle: Equatable, Hashable, Sendable {
     }
 }
 
-@MainActor
 public struct GraphicsContext: Sendable {
     public struct ClipOptions: OptionSet, Equatable, Hashable, Sendable {
         public let rawValue: UInt32
@@ -731,47 +753,91 @@ public struct GraphicsContext: Sendable {
         }
     }
 
-    public private(set) var commands: [CanvasDrawCommand] = []
+    /// What a canvas and all copies of its context draw. Each copy has moves and clips of its own.
+    private final class _CommandStorage: @unchecked Sendable {
+        var commands: [CanvasDrawCommand] = []
+        /// Every move or clip of any copy, with the one before it. The first is none at all.
+        private var states: [(before: Int, command: CanvasDrawCommand)] = [(0, .save)]
+        /// What the commands so far leave in effect.
+        private var applied = 0
+        private(set) var isSaved = false
+
+        func add(_ command: CanvasDrawCommand, to state: Int) -> Int {
+            states.append((state, command))
+            if applied == state {
+                commands.append(command)
+                applied = states.count - 1
+            }
+            return states.count - 1
+        }
+
+        func draw(_ command: CanvasDrawCommand, in state: Int) {
+            apply(state)
+            commands.append(command)
+        }
+
+        func apply(_ state: Int) {
+            guard state != applied else { return }
+            var missing: [CanvasDrawCommand] = [], at = state
+            while at != 0, at != applied {
+                missing.append(states[at].command)
+                at = states[at].before
+            }
+            if at != applied {
+                // Another copy has moved. Only going back to the start undoes that.
+                if !isSaved { commands.insert(.save, at: 0) }
+                isSaved = true
+                commands += [.restore, .save]
+            }
+            commands += missing.reversed()
+            applied = state
+        }
+    }
+
+    private let _storage = _CommandStorage()
+    private var _state = 0
+    public var commands: [CanvasDrawCommand] { _storage.commands + (_storage.isSaved ? [.restore] : []) }
     public var opacity: Double = 1.0
 
     nonisolated public init() {}
 
-    public mutating func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
+    public func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
         _ = style
         switch shading.kind {
         case .color(var color):
             color.opacity *= opacity
-            commands.append(.fill(path: path.elements, color: color))
+            _storage.draw(.fill(path: path.elements, color: color), in: _state)
         case .linearGradient(let stops, let start, let end):
             let scaled = stops.map { s -> GradientStop in
                 var c = s.color
                 c.opacity *= opacity
                 return GradientStop(color: c, location: s.location)
             }
-            commands.append(.fillLinearGradient(path: path.elements, stops: scaled, start: start, end: end))
+            _storage.draw(.fillLinearGradient(path: path.elements, stops: scaled, start: start, end: end), in: _state)
         case .radialGradient(let stops, let center, let sr, let er):
             let scaled = stops.map { s -> GradientStop in
                 var c = s.color
                 c.opacity *= opacity
                 return GradientStop(color: c, location: s.location)
             }
-            commands.append(.fillRadialGradient(path: path.elements, stops: scaled, center: center, startRadius: sr, endRadius: er))
+            _storage.draw(.fillRadialGradient(path: path.elements, stops: scaled, center: center, startRadius: sr, endRadius: er), in: _state)
         }
     }
 
-    public mutating func stroke(_ path: Path, with shading: Shading, lineWidth: Double = 1.0) {
+    public func stroke(_ path: Path, with shading: Shading, lineWidth: Double = 1.0) {
         stroke(path, with: shading, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    public mutating func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
+    public func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
         var color = shading.color
         color.opacity *= opacity
-        commands.append(.stroke(
+        _storage.draw(.stroke(
             path: path.elements,
             color: color,
             lineWidth: style.lineWidth,
-            dash: style.dash
-        ))
+            dash: style.dash,
+            ends: StrokeEnds(style)
+        ), in: _state)
     }
 
     public func resolve(_ image: Image) -> ResolvedImage {
@@ -790,74 +856,101 @@ public struct GraphicsContext: Sendable {
         _ = (filter, options)
     }
 
-    public mutating func draw(_ text: Text, at point: LayoutPoint, color: Color = .primary, fontSize: Double = 14) {
+    public func draw(_ text: Text, at point: LayoutPoint, color: Color = .primary, fontSize: Double = 14) {
         var resolved = color.value
         resolved.opacity *= opacity
-        commands.append(.drawText(text: text.content, at: point, color: resolved, fontSize: fontSize))
+        _storage.draw(.drawText(text: text.content, at: point, color: resolved, fontSize: fontSize), in: _state)
     }
 
-    public mutating func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {
-        _ = anchor
-        draw(text, at: LayoutPoint(x: Double(point.x), y: Double(point.y)))
-    }
-
-    public mutating func draw(_ text: Text, in rect: CGRect) {
-        draw(text, at: LayoutPoint(x: Double(rect.midX), y: Double(rect.midY)))
-    }
-
-    public mutating func draw(_ text: ResolvedText, at point: CGPoint, anchor: UnitPoint = .center) {
-        _ = anchor
-        draw(text.text, at: LayoutPoint(x: Double(point.x), y: Double(point.y)))
-    }
-
-    public mutating func draw(_ text: ResolvedText, in rect: CGRect) {
-        draw(text.text, at: LayoutPoint(x: Double(rect.midX), y: Double(rect.midY)))
-    }
-
-    public mutating func draw(_ image: Image, at point: CGPoint, anchor: UnitPoint = .center) {
-        _ = anchor
-        let name: String
-        switch image.source {
-        case .filePath(let p): name = p
-        case .named(let n): name = n
-        case .systemSymbol(let s): name = s
-        case .url(let u): name = u
-        case .data: name = ""
+    public func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {
+        var resolved = text.style.color ?? Color.primary.value
+        resolved.opacity *= opacity
+        let fontSize = text.style.font?.pointSize ?? 14
+        let effectiveWeight = text.style.weight ?? text.style.font?.fontWeight
+        let isBold: Bool? = if let explicit = text.style.isBold {
+            explicit
+        } else if let effectiveWeight, [.semibold, .bold, .heavy, .black].contains(effectiveWeight) {
+            true
+        } else {
+            nil
         }
-        commands.append(.drawImage(name: name, at: LayoutPoint(x: Double(point.x), y: Double(point.y))))
+        let anchorPoint: LayoutPoint? = (anchor.x == 0 && anchor.y == 0)
+            ? nil
+            : LayoutPoint(x: anchor.x, y: anchor.y)
+        _storage.draw(.drawText(
+            text: text.content,
+            at: LayoutPoint(x: Double(point.x), y: Double(point.y)),
+            color: resolved,
+            fontSize: fontSize,
+            anchor: anchorPoint,
+            isBold: isBold
+        ), in: _state)
     }
 
-    public mutating func draw(_ image: Image, in rect: CGRect, style: FillStyle = FillStyle()) {
+    public func draw(_ text: Text, in rect: CGRect) {
+        draw(text, at: rect.origin, anchor: .topLeading)
+    }
+
+    public func draw(_ text: ResolvedText, at point: CGPoint, anchor: UnitPoint = .center) {
+        draw(text.text, at: point, anchor: anchor)
+    }
+
+    public func draw(_ text: ResolvedText, in rect: CGRect) {
+        draw(text.text, in: rect)
+    }
+
+    private func _imageName(_ image: Image) -> String {
+        switch image.source {
+        case .filePath(let p): return p
+        case .named(let n): return n
+        case .systemSymbol(let s): return s
+        case .url(let u): return u
+        case .data: return ""
+        }
+    }
+
+    public func draw(_ image: Image, at point: CGPoint, anchor: UnitPoint = .center) {
+        _storage.draw(.drawImage(
+            name: _imageName(image),
+            at: LayoutPoint(x: Double(point.x), y: Double(point.y)),
+            anchor: LayoutPoint(x: anchor.x, y: anchor.y)
+        ), in: _state)
+    }
+
+    public func draw(_ image: Image, in rect: CGRect, style: FillStyle = FillStyle()) {
         _ = style
-        draw(image, at: CGPoint(x: rect.minX, y: rect.minY))
+        _storage.draw(.drawImage(
+            name: _imageName(image),
+            at: LayoutPoint(x: Double(rect.minX), y: Double(rect.minY)),
+            size: LayoutSize(width: Double(rect.width), height: Double(rect.height))
+        ), in: _state)
     }
 
-    public mutating func draw(_ image: ResolvedImage, in rect: CGRect, style: FillStyle = FillStyle()) {
-        _ = style
-        draw(image.image, at: CGPoint(x: rect.minX, y: rect.minY))
+    public func draw(_ image: ResolvedImage, in rect: CGRect, style: FillStyle = FillStyle()) {
+        draw(image.image, in: rect, style: style)
     }
 
-    public mutating func draw(_ image: ResolvedImage, at point: CGPoint, anchor: UnitPoint = .center) {
+    public func draw(_ image: ResolvedImage, at point: CGPoint, anchor: UnitPoint = .center) {
         draw(image.image, at: point, anchor: anchor)
     }
 
-    public mutating func draw(_ symbol: ResolvedSymbol, at point: CGPoint, anchor: UnitPoint = .center) {
+    public func draw(_ symbol: ResolvedSymbol, at point: CGPoint, anchor: UnitPoint = .center) {
         _ = (symbol, point, anchor)
     }
 
-    public mutating func draw(_ symbol: ResolvedSymbol, in rect: CGRect) {
+    public func draw(_ symbol: ResolvedSymbol, in rect: CGRect) {
         _ = (symbol, rect)
     }
 
     public mutating func clip(to rect: LayoutRect) {
-        commands.append(.clip(rect: rect))
+        _state = _storage.add(.clip(rect: rect), to: _state)
     }
 
     public mutating func clip(to rect: CGRect) {
-        commands.append(.clip(rect: LayoutRect(
+        _state = _storage.add(.clip(rect: LayoutRect(
             origin: LayoutPoint(x: Double(rect.origin.x), y: Double(rect.origin.y)),
             size: LayoutSize(width: Double(rect.size.width), height: Double(rect.size.height))
-        )))
+        )), to: _state)
     }
 
     public mutating func clip(to path: Path, style: FillStyle = FillStyle(), options: ClipOptions = ClipOptions()) {
@@ -869,24 +962,24 @@ public struct GraphicsContext: Sendable {
     }
 
     public mutating func translateBy(x: CGFloat, y: CGFloat) {
-        commands.append(.translate(x: Double(x), y: Double(y)))
+        _state = _storage.add(.translate(x: Double(x), y: Double(y)), to: _state)
     }
 
     public mutating func rotate(by angle: Angle) {
-        commands.append(.rotate(radians: angle.radians))
+        _state = _storage.add(.rotate(radians: angle.radians), to: _state)
     }
 
     public mutating func scaleBy(x: CGFloat, y: CGFloat) {
-        commands.append(.scale(x: Double(x), y: Double(y)))
+        _state = _storage.add(.scale(x: Double(x), y: Double(y)), to: _state)
     }
 
-    public mutating func drawLayer(content: (inout GraphicsContext) -> Void) {
-        commands.append(.save)
+    public func drawLayer(content: (inout GraphicsContext) -> Void) {
+        _storage.draw(.save, in: _state)
         var sub = GraphicsContext()
         sub.opacity = opacity
         content(&sub)
-        commands.append(contentsOf: sub.commands)
-        commands.append(.restore)
+        _storage.commands.append(contentsOf: sub.commands)
+        _storage.commands.append(.restore)
     }
 }
 

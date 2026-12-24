@@ -349,7 +349,7 @@ struct AnimationEngineTests {
                 for command in canvas.descriptor.properties.canvasCommands ?? [] {
                     switch command {
                     case .fill(let path, let own) where own == color: return bounds(path)
-                    case .stroke(let path, let own, _, _) where own == color: return bounds(path)
+                    case .stroke(let path, let own, _, _, _) where own == color: return bounds(path)
                     default: break
                     }
                 }

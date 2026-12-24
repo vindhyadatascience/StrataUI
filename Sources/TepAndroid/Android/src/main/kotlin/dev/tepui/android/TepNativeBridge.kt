@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import android.view.Surface
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
@@ -30,16 +31,31 @@ interface TepEventBridge {
     fun onLongPress(handle: Long) {}
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
     fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
+    fun onDrag(
+        handle: Long,
+        phase: String,
+        startX: Double,
+        startY: Double,
+        x: Double,
+        y: Double,
+        button: String,
+        pointerKind: String,
+    ) = onDrag(handle, phase, startX, startY, x, y)
+    fun onScrollWheel(handle: Long, deltaX: Double, deltaY: Double, xDp: Double = 0.0, yDp: Double = 0.0) {}
     fun onMagnification(handle: Long, phase: String, scale: Double) {}
     fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
     fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String? = null) {}
+    /** Sends a message from a view of [TepNativeViewRegistry] to `nativeViewSent` of the Swift view. */
+    fun sendToSwift(handle: Long, message: String) = onTextChanged(handle, message)
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 
     /** Whether the window is in front, for `scenePhase`. */
     fun setScenePhase(phase: TepScenePhase) {}
+    /** Updates `@Environment(\.foldingFeature)` when a foldable display changes posture. */
+    fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {}
 }
 
 /** In the order of the numbers that Swift takes. */
@@ -96,6 +112,22 @@ class TepJniBridge(
 
         @JvmStatic
         private external fun nativeInvokeVoid(symbolName: String): Boolean
+
+        @JvmStatic
+        private external fun nativeStartSurface(content: Long, surface: Surface): Long
+
+        @JvmStatic
+        private external fun nativeSurfaceEvent(surface: Long, stops: Boolean)
+
+        // Not the external functions themselves, as Kotlin changes the names of internal ones.
+
+        /** Lets the renderer that the app's library knows as [content] draw on [surface], until [stopSurface]. */
+        internal fun startSurface(content: Long, surface: Surface): Long = nativeStartSurface(content, surface)
+
+        internal fun resizeSurface(surface: Long) = nativeSurfaceEvent(surface, stops = false)
+
+        /** Nothing draws on it any more when this returns. */
+        internal fun stopSurface(surface: Long) = nativeSurfaceEvent(surface, stops = true)
 
         /**
          * Configures POSIX environment variables (`HOME`, `XDG_*`, `TMPDIR`, `TEPUI_ASSETS_DIR`,
@@ -441,6 +473,17 @@ class TepJniBridge(
         sendEvent(event)
     }
 
+    override fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {
+        sendEvent(
+            JSONObject()
+                .put("type", "foldingFeature")
+                .put("handle", 0L)
+                .put("textValue", posture)
+                .put("startX", hingeStartDp)
+                .put("x", hingeEndDp),
+        )
+    }
+
     override fun onKeyPress(handle: Long, key: String, modifiers: Int) {
         sendEvent(
             JSONObject()
@@ -452,6 +495,19 @@ class TepJniBridge(
     }
 
     override fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {
+        onDrag(handle, phase, startX, startY, x, y, "primary", "touch")
+    }
+
+    override fun onDrag(
+        handle: Long,
+        phase: String,
+        startX: Double,
+        startY: Double,
+        x: Double,
+        y: Double,
+        button: String,
+        pointerKind: String,
+    ) {
         sendEvent(
             JSONObject()
                 .put("type", "drag")
@@ -460,7 +516,21 @@ class TepJniBridge(
                 .put("startX", startX)
                 .put("startY", startY)
                 .put("x", x)
-                .put("y", y),
+                .put("y", y)
+                .put("button", button)
+                .put("pointerKind", pointerKind),
+        )
+    }
+
+    override fun onScrollWheel(handle: Long, deltaX: Double, deltaY: Double, xDp: Double, yDp: Double) {
+        sendEvent(
+            JSONObject()
+                .put("type", "scrollWheel")
+                .put("handle", handle)
+                .put("deltaX", deltaX)
+                .put("deltaY", deltaY)
+                .put("x", xDp)
+                .put("y", yDp),
         )
     }
 

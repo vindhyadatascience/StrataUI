@@ -1,8 +1,11 @@
 package dev.tepui.android
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -18,6 +21,7 @@ import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertFalse
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performImeAction
@@ -26,6 +30,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -1388,6 +1393,167 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aFixedFrameLargerThanItsStackSticksOut() {
+        val (_, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "zStack", "alignment": "top_leading", "width": 100.0, "height": 100.0, "accessibilityIdentifier": "room" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "group" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "hStack", "width": 160.0, "height": 140.0 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "spacer" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "color", "width": 10.0, "height": 140.0, "accessibilityIdentifier": "end" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5, 6] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val room = composeRule.onNodeWithTag("room").getUnclippedBoundsInRoot()
+        val end = composeRule.onNodeWithTag("end", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(100f, (room.right - room.left).value, 1f)
+        assertEquals("from the top leading corner of the stack", 160f, (end.right - room.left).value, 1f)
+        assertEquals(0f, (end.top - room.top).value, 1f)
+        assertEquals(140f, (end.bottom - end.top).value, 1f)
+    }
+
+    @Test
+    fun aLinkIsAsLargeAsItsLabel() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "link", "urlString": "https://example.com", "accessibilityIdentifier": "link" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", "width": 50.0, "height": 12.0 } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val link = composeRule.onNodeWithTag("link").getUnclippedBoundsInRoot()
+        assertEquals(50f, (link.right - link.left).value, 1f)
+        assertEquals(12f, (link.bottom - link.top).value, 1f)
+        composeRule.onNodeWithTag("link").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(2L), bridge.clicks)
+    }
+
+    @Test
+    fun aBarInARowLeavesRoomForWhatFollows() {
+        val bars = listOf(
+            """"kind": "slider", "doubleValue": 0.4, "rangeLower": 0.0, "rangeUpper": 1.0""",
+            """"kind": "gauge", "doubleValue": 0.4, "rangeLower": 0.0, "rangeUpper": 1.0""",
+            """"kind": "progress", "doubleValue": 0.4, "rangeLower": 0.0, "rangeUpper": 1.0""",
+        )
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300.0 } }""",
+            *bars.flatMapIndexed { i, bar ->
+                val row = 10L + i * 10
+                listOf(
+                    """{ "op": "create", "handle": $row, "widget": { "kind": "hStack" } }""",
+                    """{ "op": "create", "handle": ${row + 1}, "widget": { $bar } }""",
+                    """{ "op": "create", "handle": ${row + 2}, "widget": { "kind": "color", "width": 40.0, "height": 20.0, "accessibilityIdentifier": "end $i" } }""",
+                    """{ "op": "setChildren", "handle": $row, "children": [${row + 1}, ${row + 2}] }""",
+                )
+            }.toTypedArray(),
+            """{ "op": "setChildren", "handle": 1, "children": [10, 20, 30] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        for (i in bars.indices) {
+            val end = composeRule.onNodeWithTag("end $i").getUnclippedBoundsInRoot()
+            assertEquals("$i $end", 40f, (end.right - end.left).value, 1f)
+        }
+    }
+
+    private fun placeAfterSwipe(kind: String, disabled: Boolean): Float {
+        val rows = (10..60).toList()
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "height": 300.0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "$kind", "height": 200.0, "accessibilityIdentifier": "area", "scrollDisabled": $disabled } }""",
+            *rows.map { """{ "op": "create", "handle": $it, "widget": { "kind": "text", "text": "row $it" } }""" }.toTypedArray(),
+            """{ "op": "setChildren", "handle": 2, "children": $rows }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithTag("area").performTouchInput { swipe(Offset(20f, 150f), Offset(20f, 100f), 300) }
+        composeRule.waitForIdle()
+        return composeRule.onNodeWithText("row 12", useUnmergedTree = true).getUnclippedBoundsInRoot().top.value
+    }
+
+    @Test
+    fun aSwipeScrolls() = assertTrue(placeAfterSwipe("scrollView", disabled = false) < 30f)
+
+    @Test
+    fun scrollDisabledKeepsAScrollViewStill() = assertTrue(placeAfterSwipe("scrollView", disabled = true) > 30f)
+
+    @Test
+    fun aSwipeScrollsAForm() = assertTrue(placeAfterSwipe("form", disabled = false) < 100f)
+
+    @Test
+    fun scrollDisabledKeepsAFormStill() = assertTrue(placeAfterSwipe("form", disabled = true) > 100f)
+
+    @Test
+    fun scrollDisabledKeepsAListStill() = assertTrue(placeAfterSwipe("list", disabled = true) > 30f)
+
+    @Test
+    fun emptyRoomOfAStackLetsTouchesThrough() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "zStack", "width": 200.0, "height": 200.0, "accessibilityIdentifier": "both" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "tap", "doubleValue": 1.0 } },
+                { "op": "create", "handle": 3, "widget": { "kind": "color", "width": 200.0, "height": 200.0 } },
+                { "op": "create", "handle": 4, "widget": { "kind": "vStack", "width": 200.0, "height": 200.0 } },
+                { "op": "create", "handle": 5, "widget": { "kind": "spacer" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "text", "text": "in front" } },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "setChildren", "handle": 4, "children": [5, 6] },
+                { "op": "setChildren", "handle": 1, "children": [2, 4] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+        composeRule.setContent { MaterialTheme { TepComposeHost(store = store, bridge = bridge) } }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("both").performTouchInput { click(Offset(width / 2f, height / 2f - 60f)) }
+        composeRule.waitForIdle()
+        assertEquals("the tap goes to what is behind the spacer", listOf(2L), bridge.clickPlaces.map { it.first })
+    }
+
+    @Test
+    fun viewThatFitsReportsTheOfferedWidthAlsoInsideIntrinsicSizes() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "proposal", "accessibilityIdentifier": "fits" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "color", "width": 80.0, "height": 20.0 } },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                // As in a menu, which is as wide as its widest item.
+                Box(Modifier.width(300.dp)) {
+                    Box(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+                        TepRenderNode(1L, store, bridge)
+                    }
+                    TepRenderNode(1L, store, bridge)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val widths = bridge.sizeChanges.filter { it.first == 1L }.map { it.second }
+        assertTrue("80 dp from the intrinsic size and all 300 dp beside it, got $widths", 80.0 in widths && 300.0 in widths)
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
     fun customLayoutHoistsSlotOffsetAndPreservesClickHitTesting() {
         val store = TepStore()
@@ -1612,6 +1778,13 @@ class TepComposeConformanceTest {
     }
 
     private fun rowBounds(handle: Long) = composeRule.onNodeWithText("row $handle").getUnclippedBoundsInRoot()
+
+    @Test
+    fun listRowsAreAsHighAsAsked() {
+        scrollFixture("list", """, "minListRowHeight": 90.0""")
+        // Plain rows are 4 dp apart.
+        assertEquals(94f, rowBounds(101).top.value - rowBounds(100).top.value, 1.5f)
+    }
 
     @Test
     fun scrollViewScrollsToAnchorsAndAsLittleAsItTakes() {
@@ -1977,6 +2150,47 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aRowWithAMenuIsStillSelectedByATapAndOpensItWhenHeld() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "contextMenu", "listRowIndex": 7 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Row" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Delete" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4] }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "contextMenu", "gestureKind": "tap", "doubleValue": 1, "listRowIndex": 8 } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "text", "text": "Opens" } }""",
+            """{ "op": "setChildren", "handle": 5, "children": [6] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 5] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Row").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L to 7), bridge.selectionChanges)
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+        composeRule.onNodeWithText("Row").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        assertEquals("holding selects nothing", listOf(1L to 7), bridge.selectionChanges)
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.onNodeWithText("Opens").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(4L, 5L), bridge.clicks)
+    }
+
+    @Test
+    fun negativeSpacingMakesViewsOverlap() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "hStack", "spacing": -10 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "shape", "shapeKind": "rectangle", "width": 30, "height": 30, "accessibilityIdentifier": "one" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "shape", "shapeKind": "rectangle", "width": 30, "height": 30, "accessibilityIdentifier": "two" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val one = composeRule.onNodeWithTag("one", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val two = composeRule.onNodeWithTag("two", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(20f, (two.left - one.left).value, 0.6f)
+    }
+
+    @Test
     fun aDoubleTapNeedsTwoTaps() {
         val (_, bridge) = show(*gestureBox("tap", 2))
         composeRule.onNodeWithText("Target").performTouchInput { click() }
@@ -2072,6 +2286,46 @@ class TepComposeConformanceTest {
         row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(0f) }
         row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)
         assertEquals(listOf(0 to false, 1 to false, 2 to true, 2 to false, 3 to false), bridge.accessibilityActions)
+    }
+
+    @Test
+    fun theScreenReadersFocusMovesAndIsReported() {
+        val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
+        val manager = activity.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
+        fun turnOn(isOn: Boolean) = org.robolectric.Shadows.shadowOf(manager).run {
+            // Compose wants a service that speaks, too.
+            setEnabledAccessibilityServiceList(if (isOn) listOf(android.accessibilityservice.AccessibilityServiceInfo()) else emptyList())
+            setTouchExplorationEnabled(isOn)
+            setEnabled(isOn)
+        }
+        fun text(handle: Int, focus: Boolean) =
+            """{ "op": "%s", "handle": $handle, "widget": { "kind": "text", "text": "text $handle", "accessibilityActions": ["focus:$focus"] } }"""
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            text(2, false).format("create"), text(3, false).format("create"),
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun update(handle: Int, focus: Boolean) = composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${text(handle, focus).format("update")} ] }""")
+        }
+        // Nobody has the focus without a screen reader.
+        update(2, true)
+        composeRule.waitUntil(5000) { composeRule.waitForIdle(); bridge.accessibilityActions.isNotEmpty() }
+        assertEquals(listOf(0 to false), bridge.accessibilityActions)
+        update(2, false)
+        turnOn(true)
+        try {
+            update(2, true)
+            composeRule.waitUntil(5000) { composeRule.waitForIdle(); bridge.accessibilityActions.size == 2 }
+            update(3, true)
+            composeRule.waitUntil(5000) { composeRule.waitForIdle(); bridge.accessibilityActions.size == 4 }
+            // The other lost it.
+            assertEquals(0 to true, bridge.accessibilityActions[1])
+            assertEquals(setOf(0 to false, 0 to true), bridge.accessibilityActions.drop(2).toSet())
+        } finally {
+            turnOn(false)
+        }
     }
 
     private fun rows(first: Long, count: Int) = (first until first + count).map {
@@ -2245,6 +2499,20 @@ class TepComposeConformanceTest {
         assertEquals(5L to null, saved.first to saved.third)
         assertEquals("saved", place.readText())
         assertEquals("Notes.txt", java.io.File(saved.second.single().path).name)
+
+        // The kinds with dialogs of their own.
+        for ((request, action) in listOf(
+            """"folder", "mimeTypes": []""" to android.content.Intent.ACTION_OPEN_DOCUMENT_TREE,
+            """"photos", "mimeTypes": ["image/*"]""" to null,
+        )) {
+            val before = bridge.chosenFiles.size
+            ask("""{ "id": 9, "kind": $request, "suffixes": [], "allowsMultiple": true }""")
+            val asked = shadow.nextStartedActivityForResult.intent
+            if (action != null) assertEquals(action, asked.action) else assertEquals("image/*", asked.type)
+            answer(asked, android.app.Activity.RESULT_CANCELED, null)
+            chosen(before + 1)
+            composeRule.runOnIdle { bridge.chosenFiles.removeAt(before) }
+        }
 
         ask("""{ "id": 6, "kind": "write", "mimeTypes": [], "suffixes": [], "allowsMultiple": false,
             "path": "${ours.path}", "uri": "content://nobody/1" }""")
@@ -2514,5 +2782,85 @@ class TepComposeConformanceTest {
         assertEquals("kept", store.sceneState)
         apply("")
         assertEquals(null, store.sceneState)
+    }
+
+    /** Lays out `widgets` in 300 x 200 dp and gives the size of a tagged one. */
+    private fun sizeIn(widgets: String): (String) -> Pair<Float, Float> {
+        val store = TepStore()
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ $widgets, { "op": "setRoot", "handle": 1 } ] }""")
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                Box(Modifier.size(300.dp, 200.dp)) { TepComposeHost(store = store, bridge = RecordingBridge()) }
+            }
+        }
+        composeRule.waitForIdle()
+        return { tag ->
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            (bounds.right - bounds.left).value to (bounds.bottom - bounds.top).value
+        }
+    }
+
+    private fun widget(handle: Int, kind: String, children: List<Int> = emptyList(), more: String = ""): String =
+        """{ "op": "create", "handle": $handle, "widget": { "kind": "$kind", "spacing": 0.0, "accessibilityIdentifier": "w$handle"$more } }""" +
+            if (children.isEmpty()) "" else """, { "op": "setChildren", "handle": $handle, "children": $children }"""
+
+    @Test
+    fun colorsShareTheRoomOfTheirRowOrColumn() {
+        val size = sizeIn(
+            listOf(
+                widget(3, "color"), widget(4, "color"), widget(2, "hStack", listOf(3, 4)),
+                widget(5, "color", more = """, "height": 40.0"""), widget(1, "vStack", listOf(2, 5)),
+            ).joinToString(),
+        )
+        for ((tag, width, height) in listOf(Triple("w3", 150f, 160f), Triple("w4", 150f, 160f), Triple("w5", 300f, 40f))) {
+            val (w, h) = size(tag)
+            assertTrue("$tag is $w x $h", abs(w - width) <= 1f && abs(h - height) <= 1f)
+        }
+    }
+
+    @Test
+    fun aRowOfColorsBehindAViewDoesNotSizeIt() {
+        val size = sizeIn(
+            listOf(
+                widget(5, "color"), widget(6, "color"), widget(4, "hStack", listOf(5, 6)),
+                widget(7, "text", more = """, "text": "front", "width": 100.0, "height": 50.0"""),
+                widget(3, "zStack", listOf(4, 7), """, "stackSizedBy": "last""""), widget(1, "vStack", listOf(3)),
+            ).joinToString(),
+        )
+        for ((tag, width) in listOf("w3" to 100f, "w5" to 50f, "w6" to 50f)) {
+            val (w, h) = size(tag)
+            assertTrue("$tag is $w x $h", abs(w - width) <= 1f && abs(h - 50f) <= 1f)
+        }
+    }
+
+    @Test
+    fun colorsInAScrollViewKeepASize() {
+        val size = sizeIn(
+            listOf(
+                widget(4, "color"), widget(3, "color"), widget(2, "hStack", listOf(3, 4)),
+                widget(1, "scrollView", listOf(2), """, "scrollAxes": "both""""),
+            ).joinToString(),
+        )
+        val (w, h) = size("w3")
+        assertTrue("$w x $h", w >= 10f && h >= 10f && w < 100f)
+    }
+
+    @Test
+    fun aNativeViewGetsItsDataAndAnswers() {
+        TepNativeViewRegistry.register("Place") { node, _, bridge ->
+            Text("at ${node.nativeViewData["name"]}", Modifier.clickable { bridge.sendToSwift(node.handle, "tapped") })
+        }
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        fun send(op: String, name: String, more: String = "") = store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "$op", "handle": 1, "widget":
+                { "kind": "nativeHost", "nativeViewType": "Place", "nativeViewData": { "name": "$name" } } } $more ] }""",
+        )
+        send("create", "Oslo", """, { "op": "setRoot", "handle": 1 }""")
+        composeRule.setContent { MaterialTheme { TepComposeHost(store = store, bridge = bridge) } }
+        composeRule.onNodeWithText("at Oslo").performClick()
+        assertEquals(listOf(1L to "tapped"), bridge.textChanges.toList())
+        composeRule.runOnIdle { send("update", "Lima") }
+        composeRule.onNodeWithText("at Lima").assertIsDisplayed()
     }
 }

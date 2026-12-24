@@ -167,6 +167,8 @@ public enum TepDefaultsPersistence {
         defaults.synchronize()
         #endif
     }
+    /// Called when a window is no longer in front, for what was set without `@AppStorage`.
+    public static var saveAll: () -> Void = { save(.standard) }
 }
 
 /// Cross-platform JSON-backed `PreferencesStore` persisting atomically to a file URL

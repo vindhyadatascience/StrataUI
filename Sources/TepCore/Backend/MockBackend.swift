@@ -37,6 +37,7 @@ public final class MockBackend: DesktopBackend {
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
+    public private(set) var nativeViews: [WidgetHandle: AnyObject] = [:]
     private var pendingFlushes: [@MainActor () -> Void] = []
 
     /// When `true` (default), `scheduleFlush` executes immediately for ergonomic synchronous tests.
@@ -88,6 +89,7 @@ public final class MockBackend: DesktopBackend {
         keyPressHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
+        nativeViews.removeValue(forKey: handle)
     }
 
     public func setChildren(_ children: [WidgetHandle], of parent: WidgetHandle) {
@@ -137,6 +139,8 @@ public final class MockBackend: DesktopBackend {
 
     public var reportsPositions = false
     public var showsTransitionFrames = true
+    public var opensRowsOnTap = false
+    public var boxesFramedStacks = false
 
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
 
@@ -171,6 +175,10 @@ public final class MockBackend: DesktopBackend {
 
     public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {
         gestureHandlers[handle] = handler
+    }
+
+    public func setNativeView(_ nativeView: AnyObject, for handle: WidgetHandle) {
+        nativeViews[handle] = nativeView
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {

@@ -1,7 +1,7 @@
 // The rows of a `Table(…) { columns } rows: { … }`, as in SwiftUI: `TableRow`s, on their own or in a
 // `ForEach` or `Section`.
 import Foundation
-#if canImport(UniformTypeIdentifiers)
+#if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(UniformTypeIdentifiers)
 import UniformTypeIdentifiers
 #endif
 
