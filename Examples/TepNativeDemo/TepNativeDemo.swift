@@ -1538,6 +1538,13 @@ public struct TepStylesDemoView: View {
                         .aspectRatio(contentMode: .fill)
                         .frame(width: 80, height: 60)
                 }
+                HStack(spacing: 12) {
+                    Text("A bit too wide").frame(width: 70)
+                    Text("Wide even at half its size").frame(width: 70)
+                    Text("Fits").frame(width: 70)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             }
             .padding(16)
             .tabItem { Label("Controls", systemImage: "slider.horizontal.3") }

@@ -191,6 +191,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let fluentFontFamily: String?
     public let isItalic: Bool?
     public let lineLimit: Int?
+    public let minimumScaleFactor: Double?
     public let lineSpacing: Double?
     public let tracking: Double?
     public let labelsHidden: Bool?
@@ -364,6 +365,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
         self.isItalic = p.isItalic
         self.lineLimit = p.lineLimit
+        self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
         self.lineSpacing = p.lineSpacing
         self.tracking = p.tracking
         self.labelsHidden = p.labelsHidden
