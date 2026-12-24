@@ -1050,7 +1050,7 @@ public struct ModifierContext {
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?
         public var presentationDetents: Set<PresentationDetent>?
-        var presentationSizing: PresentationSizing?
+        var presentationSizing: PresentationSize?
         var hidesFocusEffect: Bool?
         public var lineSpacing: Double?
         public var tracking: Double?
@@ -1200,7 +1200,7 @@ public struct ModifierContext {
             if let lineLimit { properties.lineLimit = lineLimit }
             if let minimumScaleFactor { properties.minimumScaleFactor = minimumScaleFactor }
             if let truncationMode { properties.truncationMode = truncationMode }
-            if let presentationDetents { properties.presentationDetents = presentationDetents }
+            if let presentationDetents { properties.presentationDetents = Set(presentationDetents.compactMap { $0.resolved(in: environment) }) }
             if let presentationSizing { properties.presentationSizing = presentationSizing }
             if let hidesFocusEffect { properties.hidesFocusEffect = hidesFocusEffect }
             if let lineSpacing { properties.lineSpacing = lineSpacing }

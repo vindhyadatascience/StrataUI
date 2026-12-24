@@ -2946,7 +2946,9 @@ internal fun TepRenderNode(
             val baseChild = node.children.getOrNull(0)
             val actionChildren = filterAlertActionChildren(node, store)
             val cancelActions = actionChildren.filter { store.nodes[it]?.buttonRole == "cancel" }
-            val primaryActions = actionChildren.filter { store.nodes[it]?.buttonRole != "cancel" }
+            val primaryActions = actionChildren.filter { store.nodes[it]?.let { child -> child.kind == "button" && child.buttonRole != "cancel" } == true }
+            // Fields and toggles go below the message, not between the buttons.
+            val controls = actionChildren.filter { store.nodes[it]?.kind != "button" }
             Box(modifier = baseModifier) {
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
@@ -2956,7 +2958,17 @@ internal fun TepRenderNode(
                         onDismissRequest = { bridge.onClick(handle) },
                         modifier = Modifier.tepImmediateEsc(handle, bridge),
                         title = { Text(node.alertTitle.orEmpty()) },
-                        text = node.alertMessage?.let { { Text(it) } },
+                        icon = node.materialIcon?.let { symbol -> { Icon(resolveMaterialIcon(symbol), contentDescription = null) } },
+                        text = if (node.alertMessage != null || controls.isNotEmpty()) {
+                            {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    node.alertMessage?.let { Text(it) }
+                                    controls.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         confirmButton = {
                             if (primaryActions.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

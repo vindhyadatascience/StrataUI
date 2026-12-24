@@ -298,6 +298,8 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
         props.isPresented = nowPresented
         props.alertTitle = title
         props.alertMessage = resolvedMessage
+        let options = environment.dialogOptions
+        if nowPresented { props.systemImage = options.symbolName }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -324,6 +326,7 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
             let binding = isPresented
             alertEnv.dismiss = DismissAction { binding.wrappedValue = false }
             alertEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
+            alertEnv.dialogOptions = _DialogOptions()
 
             let actionsID = node.identity.appending(.slot(1))
             let actionsNode = reconciler.reconcile(
@@ -347,6 +350,19 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
                     parent: node
                 )
                 children.append(messageNode)
+            }
+            if options.suppression != nil {
+                let toggleID = node.identity.appending(.slot(3))
+                var toggleEnv = alertEnv
+                toggleEnv.autoDismissOnButtonAction = nil
+                children.append(reconciler.reconcile(
+                    view: options.suppressionToggle,
+                    existing: node.childrenByIdentity[toggleID],
+                    identity: toggleID,
+                    environment: toggleEnv,
+                    modifiers: ModifierContext(),
+                    parent: node
+                ))
             }
         }
 
@@ -385,6 +401,8 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
         props.isPresented = nowPresented
         props.alertTitle = titleVisibility == .hidden ? nil : title
         props.alertMessage = resolvedMessage
+        let options = environment.dialogOptions
+        if nowPresented { props.systemImage = options.symbolName }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -411,6 +429,7 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
             let binding = isPresented
             dialogEnv.dismiss = DismissAction { binding.wrappedValue = false }
             dialogEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
+            dialogEnv.dialogOptions = _DialogOptions()
 
             let actionsID = node.identity.appending(.slot(1))
             let actionsNode = reconciler.reconcile(
@@ -434,6 +453,19 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
                     parent: node
                 )
                 children.append(messageNode)
+            }
+            if options.suppression != nil {
+                let toggleID = node.identity.appending(.slot(3))
+                var toggleEnv = dialogEnv
+                toggleEnv.autoDismissOnButtonAction = nil
+                children.append(reconciler.reconcile(
+                    view: options.suppressionToggle,
+                    existing: node.childrenByIdentity[toggleID],
+                    identity: toggleID,
+                    environment: toggleEnv,
+                    modifiers: ModifierContext(),
+                    parent: node
+                ))
             }
         }
 
@@ -777,6 +809,46 @@ public extension View {
         @ViewBuilder message: @escaping @MainActor (T) -> Message
     ) -> AlertPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
         alert(title.content, isPresented: isPresented, presenting: data, actions: actions, message: message)
+    }
+
+    func confirmationDialog<Actions: View>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        @ViewBuilder actions: @escaping @MainActor () -> Actions
+    ) -> ConfirmationDialogPresentationView<Self, Actions, EmptyView> {
+        confirmationDialog(title.content, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions)
+    }
+
+    func confirmationDialog<Actions: View, Message: View>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        @ViewBuilder actions: @escaping @MainActor () -> Actions,
+        @ViewBuilder message: @escaping @MainActor () -> Message
+    ) -> ConfirmationDialogPresentationView<Self, Actions, Message> {
+        confirmationDialog(title.content, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions, message: message)
+    }
+
+    func confirmationDialog<Actions: View, T>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        presenting data: T?,
+        @ViewBuilder actions: @escaping @MainActor (T) -> Actions
+    ) -> ConfirmationDialogPresentationView<Self, OptionalView<Actions>, EmptyView> {
+        confirmationDialog(title.content, isPresented: isPresented, titleVisibility: titleVisibility, presenting: data, actions: actions)
+    }
+
+    func confirmationDialog<Actions: View, Message: View, T>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        presenting data: T?,
+        @ViewBuilder actions: @escaping @MainActor (T) -> Actions,
+        @ViewBuilder message: @escaping @MainActor (T) -> Message
+    ) -> ConfirmationDialogPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
+        confirmationDialog(title.content, isPresented: isPresented, titleVisibility: titleVisibility, presenting: data, actions: actions, message: message)
     }
 
     @_disfavoredOverload

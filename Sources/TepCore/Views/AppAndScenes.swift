@@ -616,6 +616,8 @@ public final class TepHostWindow {
     /// Asks about what isn't saved. Set by a document scene, as is `onStartOver`.
     var onCloses: (@MainActor (_ proceed: @escaping @MainActor () -> Void) -> Bool)?
     var onStartOver: (@MainActor () -> Void)?
+    /// What views ask before the window closes. Each gets what to do if the person lets it go.
+    var closeQuestions: [UUID: @MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void] = [:]
 
     private init() {
         setTitle = { _ in }
@@ -635,7 +637,14 @@ public final class TepHostWindow {
     /// For a window that is about to close: whether it can. If not, the person is being asked
     /// about unsaved changes, and `proceed` is called if they let the window go.
     public func canClose(orLater proceed: @escaping @MainActor () -> Void) -> Bool {
-        onCloses?(proceed) ?? true
+        if let question = closeQuestions.first?.value {
+            // The one that was answered is gone by then; there can be others.
+            question { [weak self] in
+                if self?.canClose(orLater: proceed) ?? true { proceed() }
+            }
+            return false
+        }
+        return onCloses?(proceed) ?? true
     }
 
     /// For a window that was hidden rather than closed, because other documents needed the app:
@@ -650,6 +659,7 @@ public final class TepHostWindow {
         documentURL = nil
         onCloses = nil
         onStartOver = nil
+        closeQuestions = [:]
         documentCommands.reset()
     }
 }

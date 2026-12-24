@@ -352,12 +352,14 @@ public struct Button<LabelView: View>: _BuiltinView {
         let isDisabled = props.isDisabled ?? false
         let actionClosure = action
         let autoDismiss = environment.autoDismissOnButtonAction
+        let chosen = autoDismiss == nil ? nil : environment.dialogOptions.chosen, role = role
         let combinedAction: (@MainActor () -> Void)? = if isDisabled {
             nil
         } else {
             { @MainActor in
                 actionClosure()
                 autoDismiss?()
+                chosen?(role)
             }
         }
         let styled = environment.inheritedStyles.customButtonStyle.map { style in

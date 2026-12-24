@@ -3848,9 +3848,9 @@ struct GTK4LiveBackendTests {
     }
 
     @Test("GTK4: a sheet has the size its content asks for", arguments: [
-        (PresentationSizing.automatic, 560...560), (.form, 560...560), (.page, 760...760), (.fitted, 20...150),
+        (AutomaticPresentationSizing() as any PresentationSizing & Sendable, 560...560), (FormPresentationSizing(), 560...560), (PagePresentationSizing(), 760...760), (FittedPresentationSizing(), 20...150),
     ])
-    func sheetSizes(sizing: PresentationSizing, heights: ClosedRange<Int>) throws {
+    func sheetSizes(sizing: any PresentationSizing & Sendable, heights: ClosedRange<Int>) throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
@@ -5594,6 +5594,50 @@ struct GTK4LiveBackendTests {
     }
 
     #if os(Linux) && canImport(CGTK4Adwaita)
+    @Test("The fields of an alert are in it, and its button waits for them")
+    func alertFields() throws {
+        let session = GTK4HarnessSession(title: "AlertProbe", width: 500, height: 400)
+        defer { session.close() }
+        let backend = session.backend
+        guard backend.isLiveDisplayActive else { return }
+        final class Model: ObservableObject {
+            @Published var name = ""
+            @Published var isSuppressed = false
+            @Published var isShown = true
+            var renamed: String?
+        }
+        struct Root: View {
+            @ObservedObject var model: Model
+            var body: some View {
+                Text(verbatim: "base").alert("Rename", isPresented: $model.isShown) {
+                    TextField("Name", text: $model.name)
+                    Button("Rename") { model.renamed = model.name }.disabled(model.name.isEmpty)
+                    Button("Cancel", role: .cancel) {}
+                } message: { Text("Give it a name") }
+                    .dialogSuppressionToggle("Never ask", isSuppressed: $model.isSuppressed)
+            }
+        }
+        let model = Model()
+        session.mountAndPresent(Root(model: model))
+        session.pump(ticks: 30)
+        func handle(_ kind: WidgetKind) throws -> WidgetHandle { try #require(backend.liveWidgets.first { $0.value.kind == kind }?.key) }
+        let alert = try handle(.alert)
+        let field = try handle(.textField), toggle = try handle(.toggle)
+        #expect(backend.liveAlertShows(field, in: alert) && backend.liveAlertShows(toggle, in: alert))
+        #expect(backend.liveAlertButtonIsEnabled("Rename", in: alert) == false)
+        backend.emitNativeTextEdit(for: field, text: "new")
+        session.pump(ticks: 10)
+        #expect(model.name == "new" && backend.liveAlertButtonIsEnabled("Rename", in: alert) == true)
+        backend.emitNativeAlertChoice(for: alert, label: "Rename")
+        session.pump(ticks: 10)
+        #expect(model.renamed == "new" && !model.isShown)
+        // Its fields can be shown again.
+        model.isShown = true
+        session.pump(ticks: 30)
+        let again = try handle(.textField)
+        #expect(backend.liveAlertShows(again, in: alert))
+    }
+
     @Test("A view that tells its size takes no room from a Spacer beside it")
     func measuredBesideSpacer() throws {
         let session = GTK4HarnessSession(title: "MeasuredProbe", width: 500, height: 200)

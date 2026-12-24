@@ -1258,6 +1258,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = nativePointers[handle] {
             applyNativeProperties(descriptor, handle: handle, to: ptr)
+            if descriptor.kind == .button {
+                for (alert, buttons) in presentedAlertButtonMap where buttons["btn-\(handle.rawValue)"] != nil {
+                    tepui_adw_alert_dialog_set_response_enabled(
+                        presentedDialogs[alert], "btn-\(handle.rawValue)", descriptor.properties.isDisabled == true ? 0 : 1)
+                }
+            }
             if descriptor.properties.listRowIsSelected != wasSelectedRow, let list = parentMap[handle] { showListSelection(of: list) }
             if descriptor.properties.selectedIndices != hadSelectedIndices { showListSelection(of: handle) }
             if let span = descriptor.properties.lazyRows { updatePlaceholderHeight(handle, span) }
@@ -3480,6 +3486,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return String(cString: tepui_adw_alert_dialog_get_default_response(dialog))
     }
 
+    /// Whether a control is in an alert that is open.
+    public func liveAlertShows(_ control: WidgetHandle, in handle: WidgetHandle) -> Bool {
+        guard let dialog = presentedDialogs[handle], let widget = nativePointers[control] else { return false }
+        return tepui_adw_alert_dialog_shows(dialog, widget) != 0
+    }
+
+    public func liveAlertButtonIsEnabled(_ label: String, in handle: WidgetHandle) -> Bool? {
+        guard let dialog = presentedDialogs[handle],
+              let entry = presentedAlertOrderedLabels[handle]?.first(where: { $0.label == label }) else { return nil }
+        return tepui_adw_alert_dialog_response_is_enabled(dialog, entry.id) != 0
+    }
+
     /// Simulates choosing a named action button on an active `AdwAlertDialog` / confirmation dialog.
     public func emitNativeAlertChoice(for handle: WidgetHandle, label: String) {
         guard let dialog = presentedDialogs[handle],
@@ -4398,11 +4416,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// 0 is the size of the content.
     private func sheetSize(for content: WidgetHandle) -> (width: Int32, height: Int32) {
         let sizing = properties(inside: content) { $0.presentationSizing != nil }?.presentationSizing
-        var size: (width: Int32, height: Int32) = switch sizing {
-        case .fitted?: (0, 0)
-        case .page?: (840, 760)
-        default: (520, 560)
-        }
+        var size: (width: Int32, height: Int32) = (520, 560)
+        if let sizing { size = (Int32(sizing.width ?? 0), Int32(sizing.height ?? 0)) }
         let detents = properties(inside: content) { $0.presentationDetents != nil }?.presentationDetents ?? []
         if let height = detents.compactMap(\.fixedHeight).max() { size.height = Int32(max(1, min(height, 10_000))) }
         return size
@@ -5839,6 +5854,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return result
     }
 
+    /// The fields, toggles and other controls of an alert, which are between its text and its buttons.
+    private func collectControls(from handles: [WidgetHandle]) -> [WidgetHandle] {
+        handles.flatMap { handle -> [WidgetHandle] in
+            switch liveWidgets[handle]?.kind {
+            case .textField, .secureField, .textEditor, .toggle, .picker, .slider, .stepper, .datePicker, .progress: [handle]
+            case .button, nil: []
+            default: collectControls(from: childMap[handle] ?? [])
+            }
+        }
+    }
+
     private func extractFirstText(in handles: [WidgetHandle]) -> String? {
         for h in handles {
             if let text = liveWidgets[h]?.properties.text, !text.isEmpty {
@@ -5936,6 +5962,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }) else { return }
 
+            let controls = collectControls(from: trailingChildren).map { nativePointers[$0] }
+            if !controls.isEmpty {
+                controls.withUnsafeBufferPointer { tepui_adw_alert_dialog_set_controls(dialog, $0.baseAddress, Int32($0.count)) }
+            }
             let actionButtons = collectButtonHandles(from: trailingChildren)
             // GNOME HIG order: cancel buttons first, regular actions next, destructive actions last.
             let cancelButtons = actionButtons.filter { liveWidgets[$0]?.properties.buttonRole == "cancel" }
@@ -5968,6 +5998,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     id.withCString { idPtr in
                         label.withCString { lblPtr in
                             tepui_adw_alert_dialog_add_response(dialog, idPtr, lblPtr, appearance)
+                            tepui_adw_alert_dialog_set_response_enabled(dialog, idPtr, props?.isDisabled == true ? 0 : 1)
                         }
                     }
                     btnMap[id] = btnHandle
@@ -5976,6 +6007,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             // Escape emits "__tepui_escape__" so it dismisses isPresented without firing any action button.
             tepui_adw_alert_dialog_set_close_response(dialog, "__tepui_escape__")
+            // Return in a field is a click on the button that isn't for cancelling.
+            if !controls.isEmpty, let button = normalButtons.last {
+                tepui_adw_alert_dialog_set_default_response(dialog, "btn-\(button.rawValue)")
+            }
 
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()

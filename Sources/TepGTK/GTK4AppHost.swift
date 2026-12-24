@@ -831,9 +831,18 @@ public final class GTK4FileDialogHandler: FileDialogHandler {
             request.allowsMultipleSelection ? TEPUI_FILES_OPEN_MULTIPLE : TEPUI_FILES_OPEN
         }
         let filter = request.typeFilter
+        // The folder that the last dialog of this name was left in comes before the one the app asks for.
+        let key = request.customizationID.map { "TepUI.fileDialogFolder." + $0 }
+        let folder = key.flatMap { UserDefaults.standard.string(forKey: $0) } ?? request.directory?.path
+        let completion: @MainActor (Result<[URL], any Error>) -> Void = { result in
+            if let key, let url = try? result.get().first {
+                UserDefaults.standard.set(kind == TEPUI_FILES_FOLDER ? url.path : url.deletingLastPathComponent().path, forKey: key)
+            }
+            completion(result)
+        }
         tepui_gtk_file_dialog_show(
             parentWindow, kind, request.defaultFilename, filter.suffixes.joined(separator: "\n"),
-            filter.mimeTypes.joined(separator: "\n"), request.confirmationLabel, request.message,
+            filter.mimeTypes.joined(separator: "\n"), request.confirmationLabel, request.message, folder,
             { userdata, paths, count, error in
                 let answer = Unmanaged<Answer>.fromOpaque(userdata!).takeRetainedValue()
                 let urls = (0..<Int(count)).compactMap { paths?[$0].map { URL(fileURLWithPath: String(cString: $0)) } }

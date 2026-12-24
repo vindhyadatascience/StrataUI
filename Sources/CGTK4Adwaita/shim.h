@@ -2925,6 +2925,41 @@ static inline void tepui_adw_alert_dialog_add_response(
     }
 }
 
+static inline void tepui_adw_alert_dialog_set_response_enabled(GtkWidget *dialog, const char *id, gboolean enabled) {
+    if (dialog && adw_alert_dialog_has_response(ADW_ALERT_DIALOG(dialog), id)) {
+        adw_alert_dialog_set_response_enabled(ADW_ALERT_DIALOG(dialog), id, enabled);
+    }
+}
+
+/// For tests.
+static inline gboolean tepui_adw_alert_dialog_response_is_enabled(GtkWidget *dialog, const char *id) {
+    return adw_alert_dialog_get_response_enabled(ADW_ALERT_DIALOG(dialog), id);
+}
+
+/// For tests.
+static inline gboolean tepui_adw_alert_dialog_shows(GtkWidget *dialog, GtkWidget *control) {
+    return gtk_widget_is_ancestor(control, dialog) && gtk_widget_get_mapped(control);
+}
+
+static inline void tepui_adw_alert_dialog_set_default_response(GtkWidget *dialog, const char *id) {
+    if (dialog) adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(dialog), id);
+}
+
+/// Puts controls between the text and the buttons.
+static inline void tepui_adw_alert_dialog_set_controls(GtkWidget *dialog, GtkWidget *const *controls, int count) {
+    if (!dialog) return;
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+    for (int n = 0; n < count; n++) {
+        if (!controls[n]) continue;
+        tepui_detach_from_parent(controls[n]);
+        gtk_widget_set_hexpand(controls[n], TRUE);
+        if (GTK_IS_ENTRY(controls[n])) gtk_entry_set_activates_default(GTK_ENTRY(controls[n]), TRUE);
+        if (GTK_IS_PASSWORD_ENTRY(controls[n])) g_object_set(controls[n], "activates-default", TRUE, NULL);
+        gtk_box_append(GTK_BOX(box), controls[n]);
+    }
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(dialog), box);
+}
+
 static inline void tepui_adw_alert_dialog_set_close_response(GtkWidget *dialog, const char *id) {
     if (!dialog || !id) return;
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(dialog), id);
@@ -5668,12 +5703,17 @@ static inline void tepui_on_file_dialog_done(GObject *source, GAsyncResult *res,
 /// `suffixes` and `mime_types` are separated by newlines; with neither, all files show.
 static inline void tepui_gtk_file_dialog_show(
     GtkWidget *parent_window, TepuiFileDialogKind kind, const char *default_name,
-    const char *suffixes, const char *mime_types, const char *accept_label, const char *message,
+    const char *suffixes, const char *mime_types, const char *accept_label, const char *message, const char *folder,
     TepuiFilesChosen chosen, gpointer userdata
 ) {
     GtkFileDialog *dialog = gtk_file_dialog_new();
     if (accept_label && accept_label[0]) gtk_file_dialog_set_accept_label(dialog, accept_label);
     if (message && message[0]) gtk_file_dialog_set_title(dialog, message);
+    if (folder && g_file_test(folder, G_FILE_TEST_IS_DIR)) {
+        GFile *file = g_file_new_for_path(folder);
+        gtk_file_dialog_set_initial_folder(dialog, file);
+        g_object_unref(file);
+    }
     if (default_name && default_name[0] && kind == TEPUI_FILES_SAVE) {
         gtk_file_dialog_set_initial_name(dialog, default_name);
     }

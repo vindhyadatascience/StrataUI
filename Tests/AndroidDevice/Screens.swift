@@ -45,6 +45,7 @@ struct Screens: View {
         case "commands": CommandsScreen()
         case "textDetails": TextDetailsScreen()
         case "smallControls": SmallControlsScreen()
+        case "dialogOptions": DialogOptionsScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -988,6 +989,30 @@ private struct LockedScreen: View {
             .scrollDisabled(isLocked)
         }
         .alert(item: $problem) { Alert(title: Text("Broken " + $0.id)) }
+    }
+}
+
+/// An alert with a field, an icon and a box to tick.
+private struct DialogOptionsScreen: View {
+    @State private var isShown = true
+    @State private var name = ""
+    @State private var isSuppressed = false
+    @State private var renamed = "nothing"
+
+    var body: some View {
+        VStack {
+            Text("renamed \(renamed)")
+            Text(isSuppressed ? "never again" : "ask again")
+        }
+        .alert("Rename it", isPresented: $isShown) {
+            TextField("New name", text: $name)
+            Button("Do it") { renamed = name }.disabled(name.isEmpty)
+            Button("Leave it", role: .cancel) {}
+        } message: {
+            Text("Give it a name")
+        }
+        .dialogSeverity(.critical)
+        .dialogSuppressionToggle("Never ask", isSuppressed: $isSuppressed)
     }
 }
 

@@ -101,6 +101,10 @@ public struct FileDialogRequest: Equatable, Sendable {
     public var confirmationLabel: String?
     /// What the dialog is for.
     public var message: String?
+    /// The folder it opens in.
+    public var directory: URL?
+    /// Dialogs with the same one open where the last was left.
+    public var customizationID: String?
 
     nonisolated public init(
         mode: Mode, allowedContentTypes: [UTType], defaultFilename: String? = nil, allowsMultipleSelection: Bool = false
@@ -160,6 +164,8 @@ public protocol FileDialogHandler: AnyObject {
     func present(_ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void)
     /// Asks where to save, and saves there.
     func save(_ data: Data, _ request: FileDialogRequest, completion: @escaping @MainActor (Result<URL, any Error>) -> Void)
+    /// Whether a chosen folder is the real one, which files can be moved into.
+    var movesIntoFolders: Bool { get }
     /// Saves to a place that a dialog gave earlier.
     func write(_ data: Data, to url: URL, completion: @escaping @MainActor (Result<Void, any Error>) -> Void)
 }
@@ -192,6 +198,8 @@ public extension FileDialogHandler {
 struct _FileDialogLabels: Equatable, Sendable {
     var confirmation: String?
     var message: String?
+    var directory: URL?
+    var customizationID: String?
 }
 
 private struct FileDialogLabelsKey: EnvironmentKey {
@@ -260,6 +268,8 @@ struct FileDialogModifierView<Content: View>: _BuiltinView {
             var request = request
             request.confirmationLabel = environment.fileDialogLabels.confirmation
             request.message = environment.fileDialogLabels.message
+            request.directory = environment.fileDialogLabels.directory
+            request.customizationID = environment.fileDialogLabels.customizationID
             present(handler, request, finish)
         } else {
             finish()
