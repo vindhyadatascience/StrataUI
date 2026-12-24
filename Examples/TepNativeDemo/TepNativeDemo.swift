@@ -3118,6 +3118,15 @@ public struct TepPaddedFramesDemoView: View {
                 Button("Add \(count)") { count += 1 }.padding(10).frame(width: 120, height: 60)
                 Text("End 2")
             }
+            HStack(alignment: .top, spacing: 10) {
+                Text("A").frame(width: 40, height: 20).padding(2).background(Color.gray)
+                Color.red.accessibilityIdentifier("padded color").frame(width: 40, height: 20).padding(2).background(Color.gray)
+                VStack(spacing: 0) { Color.red.accessibilityIdentifier("in padded stack") }
+                    .frame(width: 40, height: 20).padding(5).background(Color.gray)
+                VStack(spacing: 0) { Text("B") }
+                    .frame(minWidth: 60, minHeight: 20).padding(5).background(Color.gray)
+                Text("End 3")
+            }
         }
         .padding()
     }

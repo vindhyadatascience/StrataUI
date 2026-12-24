@@ -3058,6 +3058,13 @@ public static class Scenarios
         ctx.Expect(Math.Abs(end.Left - origin.Left - 350) <= 1.5, $"layout.frame.padding: the first row's end should be at 350, not {end.Left - origin.Left:F0}");
         ctx.Expect(Math.Abs(end2.Left - origin.Left - 420) <= 1.5, $"layout.frame.padding: the second row's end should be at 420, not {end2.Left - origin.Left:F0}");
         ctx.Expect(Math.Abs(wide.Left + wide.Width / 2 - origin.Left - 180) <= 1.5, $"layout.frame.padding: the text should be in the middle of its frame, not at {wide.Left + wide.Width / 2 - origin.Left:F0}");
+        // Padding after the frame is around it: these are 44, 44, 50 and 70 wide with their backgrounds.
+        At("padded color", 26, 162, 40, 20);
+        At("in padded stack", 83, 165, 40, 20);
+        var end3 = ctx.BoundsOfText("End 3") ?? default;
+        ctx.Expect(Math.Abs(end3.Left - origin.Left - 218) <= 1.5, $"layout.frame.padding: the third row's end should be at 218, not {end3.Left - origin.Left:F0}");
+        var under = ctx.Find<Border>(b => b.Background is not null && b.Child is Border color && Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(color) == "padded color");
+        ctx.Expect(under is not null && Math.Abs(ctx.BoundsOf(under).Width - 44) <= 1.5, "layout.frame.padding: the background should show under the padding around a color");
         await ctx.InvokeButtonAsync("Add 0");
         var button = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Add 1");
         ctx.Expect(button is not null, "layout.frame.padding: the button should still work");

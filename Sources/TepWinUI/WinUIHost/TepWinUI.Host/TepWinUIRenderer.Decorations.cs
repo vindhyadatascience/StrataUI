@@ -60,6 +60,20 @@ public sealed partial class TepWinUIRenderer
         node is { PaddingInsideFrame: true, Padding: { } padding } && ToThickness(padding) != default &&
         (node.PaddingInsideBackground || !WantsDecoration(node));
 
+    /// <summary>
+    /// The room of padding that came after a frame and before a background: the element that draws the background
+    /// is larger than the frame by that much. Nothing after a frame with only a maximum, which looks the same as one
+    /// that came after the background.
+    /// </summary>
+    private static Windows.Foundation.Size PaddingAroundFrame(TepWinUIWidgetNode node) =>
+        node is { PaddingInsideBackground: true, PaddingInsideFrame: false, Padding: { } padding } &&
+        (node.Width is not null || node.Height is not null || node.MinWidth is > 0 || node.MinHeight is > 0)
+            ? new(Math.Max(0, padding.Left + padding.Right), Math.Max(0, padding.Top + padding.Bottom)) : new(0, 0);
+
+    /// <summary>A color or shape paints only itself, so a background under the padding around it needs a wrapper.</summary>
+    private static bool WantsBackgroundWrapper(TepWinUIWidgetNode node, UIElement content) =>
+        content is Border && node is { PaddingInsideBackground: true, BackgroundHex: not null, Padding: { } padding } && ToThickness(padding) != default;
+
     /// <summary>One line that gets smaller to fit, in a <see cref="TepShrinkHost"/> inside its wrapper.</summary>
     private static bool WantsShrinking(TepWinUIWidgetNode node, UIElement content) =>
         node is { MinimumScaleFactor: not null, LineLimit: 1, FixedSizeHorizontal: false } && content is TextBlock;
@@ -82,7 +96,7 @@ public sealed partial class TepWinUIRenderer
         var hasWrapper = _decorations.TryGetValue(node.Handle, out var decoration);
         var content = hasWrapper ? decoration!.Content : element;
 
-        if (!hasWrapper && (WantsOverlay(node) || WantsActionHost(node, content) || WantsFrameWrapper(node, content) || WantsShrinking(node, content) || (WantsDecoration(node) && !CanDecorateNatively(content))))
+        if (!hasWrapper && (WantsOverlay(node) || WantsActionHost(node, content) || WantsFrameWrapper(node, content) || WantsBackgroundWrapper(node, content) || WantsShrinking(node, content) || (WantsDecoration(node) && !CanDecorateNatively(content))))
         {
             var wrapper = new Border();
             decoration = new Decoration(wrapper, content);
@@ -237,12 +251,13 @@ public sealed partial class TepWinUIRenderer
         if (content is FrameworkElement fe)
         {
             fe.Margin = new Thickness(0);
-            MoveSize(fe, wrapper, FrameworkElement.WidthProperty, node.Width);
-            MoveSize(fe, wrapper, FrameworkElement.HeightProperty, node.Height);
-            MoveSize(fe, wrapper, FrameworkElement.MinWidthProperty, node.MinWidth);
-            MoveSize(fe, wrapper, FrameworkElement.MaxWidthProperty, node.MaxWidth);
-            MoveSize(fe, wrapper, FrameworkElement.MinHeightProperty, node.MinHeight);
-            MoveSize(fe, wrapper, FrameworkElement.MaxHeightProperty, node.MaxHeight);
+            var room = PaddingAroundFrame(node);
+            MoveSize(fe, wrapper, FrameworkElement.WidthProperty, node.Width + room.Width);
+            MoveSize(fe, wrapper, FrameworkElement.HeightProperty, node.Height + room.Height);
+            MoveSize(fe, wrapper, FrameworkElement.MinWidthProperty, node.MinWidth + room.Width);
+            MoveSize(fe, wrapper, FrameworkElement.MaxWidthProperty, node.MaxWidth + room.Width);
+            MoveSize(fe, wrapper, FrameworkElement.MinHeightProperty, node.MinHeight + room.Height);
+            MoveSize(fe, wrapper, FrameworkElement.MaxHeightProperty, node.MaxHeight + room.Height);
             // A leaf centers in a frame larger than itself, as in SwiftUI; a container fills the
             // wrapper so its own alignment and greedy children keep working.
             var fills = content is Panel or Border; // shapes and colors fill their frame
