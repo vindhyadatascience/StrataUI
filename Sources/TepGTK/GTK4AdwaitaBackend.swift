@@ -4795,11 +4795,22 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     } == true ? 1 : 0
                 }
             },
+            { raw, x, y in
+                guard let raw else { return 1 }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                return MainActor.assumeIsolated {
+                    let event = GestureEvent(kind: .drop, phase: .changed, startX: x, startY: y, x: x, y: y)
+                    box.backend?.gestureHandlers[box.handle]?(event)
+                    return _DragCenter.isRefused ? 0 : 1
+                }
+            },
             { raw, hovering in
                 guard let raw else { return }
                 let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                 MainActor.assumeIsolated {
-                    box.backend?.handleNativeHoverChange(box.handle, isHovering: hovering != 0)
+                    box.backend?.withEventLocation(in: box.handle) {
+                        box.backend?.handleNativeHoverChange(box.handle, isHovering: hovering != 0)
+                    }
                 }
             },
             rawCtx
@@ -7475,7 +7486,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         // Keyboard shortcuts (.keyboardShortcut) & Drag-and-Drop (.draggable / .dropDestination).
         syncKeyboardShortcut(for: handle, ptr: ptr, shortcut: props.keyboardShortcut)
         if let dragPayload = props.dragPayload, !dragPayload.isEmpty {
-            tepui_attach_drag_source(ptr, dragPayload)
+            tepui_attach_drag_source(ptr, dragPayload, { payload, x, y in
+                let payload = payload.map { String(cString: $0) } ?? ""
+                return tepui_copy_text(MainActor.assumeIsolated { _DragCenter.began(payload, at: CGPoint(x: x, y: y)) })
+            }, { accepted in
+                MainActor.assumeIsolated { _DragCenter.ended(accepted: accepted != 0) }
+            })
         } else {
             tepui_detach_drag_source(ptr)
         }

@@ -108,7 +108,7 @@ final class _GestureSession {
     func wake(at time: Double) { deadlines.append(time) }
 
     func takes(_ event: GestureEvent, spaces: [CoordinateSpace], source: PositionSource) {
-        guard event.kind != .scrollWheel else { return }
+        guard event.kind != .scrollWheel, event.kind != .drop else { return }
         let isPinch = event.kind == .magnification
         let isFirst = isPinch ? !isPinching : !isDown
         if isFirst {

@@ -9,6 +9,7 @@ Platform-neutral cases using `TepMotionDemoView` (`Examples/TepNativeDemo`).
 | `motion.transition` | `if showDetails { Text("Details panel").transition(.scale) }` | Inserted under an animation, the view grows from its center; removed under one, it shrinks away before it disappears. `.opacity` fades, `.slide` moves in from the leading edge and out to the trailing edge. Without an animation it appears and disappears at once. | harness `motion` (insert and remove; the animation itself is not measured) | harness `motion` (insert/remove with transition CSS) | verified on device (insert `.scale`/`.opacity`/`.slide` via `Animatable`) |
 | `motion.drag-source` | `Text("Drag me").draggable("tepui payload")` | The view can be dragged to other views and apps, carrying the text. | harness `motion` (`CanDrag`) | harness `motion` (`GtkDragSource`) | verified on device (`Modifier.dragAndDropSource` OS touch drag) |
 | `motion.drop-destination` | `.dropDestination(for: String.self) { items, _ in … } isTargeted: { … }` | The view, including the views inside it such as its label, accepts dropped text, links and files. `isTargeted` follows the drag in and out, and the action gets the dropped items. | harness `motion` (`AllowDrop`; items delivered through the renderer's drop path) | harness `motion` (`GtkDropTarget`) | verified on device (`Modifier.dragAndDropTarget` → `Dropped: tepui payload`) |
+| `motion.drag-items` | `.draggable(item)`, `.draggable(containerItemID:)` in a `.dragContainer(for:)` with `.dragContainerSelection`; `.dropDestination(for: Card.self) { items, session in … }`, `.onDragSessionUpdated`, `.onDropSessionUpdated`, `.dropConfiguration` | Items of the app's own types arrive as themselves, the selected ones together. An item that its container has no answer for can't be dragged. Sessions tell where the drag is over a view and how it ended. A forbidden drop does nothing. | shared `DragAndDropTests`; the host doesn't tell of a drag's start, movement and end yet | test `liveDragSessions` (real mouse) | `device_test.py` (screen `dragItems`) |
 
 Entry points: `tepui_demo_create_winui_motion_session`, `tepui_demo_create_android_motion_session`.
 
@@ -47,6 +48,12 @@ value to the new one a frame at a time, and hosts only show the frames.
   animation's own duration, without its delay, speed or repeats.
 - **Not animated:** font sizes, text contents, changes between a system color such as `.primary` and
   another color, and what `@Animatable` (the macro) would synthesize: write `animatableData`.
+
+Drag and drop:
+
+- **Other apps** get a text: a `String` or `URL` as it is, of other items their description. What they drop is read as the wanted type if its representation can read text or the file.
+- **Not there yet:** a picture other than the view's own (`preview:`), how the pictures of several items lie together, `DropSession.size`, and buttons that open when something is held over them (`springLoadingBehavior`). `DragSession.location` is where the drag began.
+- **`reorderable()`:** an item dropped on a child with a `dropDestination` of its own is combined with it, wherever on the child it falls; without one it takes the child's place.
 
 WinUI notes:
 - The animation of a `withAnimation` call goes with the next batch of changes (`animationName` on the batch). `.animation(_:value:)` goes on the view (`animationName` on the node).

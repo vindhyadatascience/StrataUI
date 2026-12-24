@@ -428,7 +428,8 @@ fun TepComposeHost(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding()
-                    .onPreviewKeyEvent(onKey),
+                    .onPreviewKeyEvent(onKey)
+                    .tepDragEnds(store, bridge),
             ) {
                 if (root != null) {
                     // The surface clips, so what ignores the safe area has to be able to leave it in there.
@@ -694,7 +695,7 @@ internal fun TepRenderNode(
         }
     }
     // A row that can be moved is dragged as a whole.
-    if (!node.isMovable || LocalTepMovingRow.current != handle) baseModifier = baseModifier.then(tepDragAndDrop(node, handle, bridge))
+    if (!node.isMovable || LocalTepMovingRow.current != handle) baseModifier = baseModifier.then(tepDragAndDrop(node, handle, store, bridge))
 
     val renderNodeContent: @Composable () -> Unit = {
     when (node.kind) {
@@ -7141,12 +7142,12 @@ private val LocalTepMovingRow = compositionLocalOf<Long?> { null }
 /** Lets a view be dragged, and others be dropped on it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun tepDragAndDrop(node: TepWidgetNode, handle: Long, bridge: TepEventBridge): Modifier {
+private fun tepDragAndDrop(node: TepWidgetNode, handle: Long, store: TepStore, bridge: TepEventBridge): Modifier {
     if (node.dragPayload.isNullOrEmpty() && !node.acceptsDrop) return Modifier
     val context = LocalContext.current
     var baseModifier: Modifier = Modifier
     node.dragPayload?.takeIf { it.isNotEmpty() }?.let { payload ->
-        baseModifier = baseModifier.tepDraggableSource(payload)
+        baseModifier = baseModifier.tepDraggableSource(payload, store, bridge)
     }
     if (node.acceptsDrop) {
         val dropOrigin = remember(handle) { mutableStateOf(Offset.Zero) }
@@ -7156,9 +7157,19 @@ private fun tepDragAndDrop(node: TepWidgetNode, handle: Long, bridge: TepEventBr
         baseModifier = baseModifier.onGloballyPositioned { dropOrigin.value = it.positionInRoot() }
         val dropTarget = remember(handle, context) {
             object : DragAndDropTarget {
+                private var last = Offset.Unspecified
+
                 override fun onEntered(event: DragAndDropEvent) {
                     isTarget.value = true
                     bridge.onHoverChanged(handle, true)
+                }
+
+                override fun onMoved(event: DragAndDropEvent) {
+                    val drag = event.toAndroidDragEvent()
+                    val place = (Offset(drag.x, drag.y) - dropOrigin.value) / dropDensity
+                    if (last != Offset.Unspecified && (place - last).getDistance() < 1f) return
+                    last = place
+                    bridge.onDropMoved(handle, place.x.toDouble(), place.y.toDouble())
                 }
 
                 override fun onExited(event: DragAndDropEvent) {
@@ -7173,7 +7184,6 @@ private fun tepDragAndDrop(node: TepWidgetNode, handle: Long, bridge: TepEventBr
 
                 override fun onDrop(event: DragAndDropEvent): Boolean {
                     val items = extractDroppedItems(context, event)
-                    bridge.onHoverChanged(handle, false)
                     if (items.isEmpty()) return false
                     val drop = event.toAndroidDragEvent()
                     val origin = dropOrigin.value
@@ -7181,6 +7191,7 @@ private fun tepDragAndDrop(node: TepWidgetNode, handle: Long, bridge: TepEventBr
                         handle, items,
                         ((drop.x - origin.x) / dropDensity).toDouble(), ((drop.y - origin.y) / dropDensity).toDouble(),
                     )
+                    bridge.onHoverChanged(handle, false)
                     return true
                 }
             }
@@ -7209,7 +7220,7 @@ private fun TepListRowContent(
     child: Long, handle: Long, next: Long?, place: Int, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge,
 ) {
     val movable = store.nodes[handle]?.takeIf { it.isMovable }
-    val moves = if (movable != null) tepDragAndDrop(movable, handle, bridge) else Modifier
+    val moves = if (movable != null) tepDragAndDrop(movable, handle, store, bridge) else Modifier
     CompositionLocalProvider(LocalTepMovingRow provides if (movable != null) handle else LocalTepMovingRow.current) {
         TepListRowBody(child, handle, next, place, isInsetCard, moves, store, bridge)
     }

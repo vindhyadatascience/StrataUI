@@ -16,6 +16,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
 import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.clip
@@ -679,7 +681,7 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
  * exporting cross-window `DRAG_FLAG_GLOBAL | DRAG_FLAG_GLOBAL_URI_READ` transfer flags.
  */
 @OptIn(ExperimentalFoundationApi::class)
-internal fun Modifier.tepDraggableSource(payload: String): Modifier =
+internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridge: TepEventBridge): Modifier =
     dragAndDropSource {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -716,15 +718,38 @@ internal fun Modifier.tepDraggableSource(payload: String): Modifier =
             }
 
             if (shouldStart) {
+                store.dragAnswer = null
+                bridge.onDragBegan(payload, (down.position.x / density).toDouble(), (down.position.y / density).toDouble())
+                val answer = store.dragAnswer ?: TepDragAnswer(payload)
+                if (answer.text == null) return@awaitEachGesture
+                store.isDragging = true
                 startTransfer(
                     DragAndDropTransferData(
-                        clipData = ClipData.newPlainText("tepui", payload),
+                        clipData = ClipData.newPlainText("tepui", answer.text),
                         flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ,
                     )
                 )
             }
         }
     }
+
+/** Around everything: tells Swift when a drag of this app is over, wherever it ended. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.tepDragEnds(store: TepStore, bridge: TepEventBridge): Modifier {
+    val target = remember(store, bridge) {
+        object : DragAndDropTarget {
+            override fun onDrop(event: DragAndDropEvent) = false
+
+            override fun onEnded(event: DragAndDropEvent) {
+                if (!store.isDragging) return
+                store.isDragging = false
+                bridge.onDragEnded(event.toAndroidDragEvent().result)
+            }
+        }
+    }
+    return dragAndDropTarget(shouldStartDragAndDrop = { store.isDragging }, target = target)
+}
 
 /**
  * Extracts dropped plain text and cross-window `content://` URI payloads, requesting temporary

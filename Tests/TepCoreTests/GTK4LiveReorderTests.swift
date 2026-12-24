@@ -85,4 +85,91 @@ extension GTK4LiveBackendTests {
         }
     }
 }
+
+private struct Card: Codable, Identifiable, Transferable {
+    var id: Int
+    static var transferRepresentation: some TransferRepresentation { CodableRepresentation(contentType: .json) }
+}
+
+@MainActor
+private final class Table {
+    var got: [Int] = []
+    var refused = 0
+    var drags: [String] = []
+    var drops: [String] = []
+}
+
+private struct CardsView: View {
+    let table: Table
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(1..<4) { Text("\($0)").frame(width: 60, height: 40).draggable(containerItemID: $0) }
+            }
+            .dragContainer(for: Card.self) { (ids: [Int]) in ids.filter { $0 != 2 }.map { Card(id: $0) } }
+            .dragContainerSelection([1, 3])
+            .onDragSessionUpdated { table.drags.append("\($0.phase)") }
+            Color.blue.frame(width: 180, height: 60)
+                .dropDestination(for: Card.self) { items, _ in table.got = items.map(\.id) }
+                .onDropSessionUpdated { table.drops.append("\($0.phase)") }
+            Color.red.frame(width: 180, height: 60)
+                .dropDestination(for: Card.self) { _, _ in table.refused += 1 }
+                .dropConfiguration { _ in DropConfiguration(operation: .forbidden) }
+        }
+    }
+}
+
+extension GTK4LiveBackendTests {
+    @Test("Several items of a type of the app's are dragged with the mouse, and sessions tell of it")
+    func liveDragSessions() async throws {
+        let mouse = "/usr/bin/xdotool"
+        try #require(FileManager.default.isExecutableFile(atPath: mouse), "install xdotool")
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend), table = Table()
+        reconciler.mount(CardsView(table: table))
+        defer { reconciler.unmount() }
+        @MainActor func drag(_ x1: Int, _ y1: Int, _ x2: Int, _ y2: Int) async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: mouse)
+            process.arguments = """
+                mousemove \(x1) \(y1) mousedown 1 sleep 0.05 mousemove \((x1 * 2 + x2) / 3) \((y1 * 2 + y2) / 3) sleep 0.1 \
+                mousemove \((x1 + x2 * 2) / 3) \((y1 + y2 * 2) / 3) sleep 0.1 mousemove \(x2) \(y2) sleep 0.1 \
+                mousemove \(x2 + 1) \(y2) sleep 0.1 mousemove \(x2) \(y2) sleep 0.15 mouseup 1
+                """.split(separator: " ").map(String.init)
+            try? process.run()
+            var rounds = 30
+            while rounds > 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+                if !process.isRunning { rounds -= 1 }
+            }
+        }
+        await backend.withLiveTestWindow(width: 180, height: 160) {
+            // On a busy computer the button can be up again before GTK has begun the drag.
+            for _ in 0..<4 where table.got.isEmpty {
+                table.drags = []
+                table.drops = []
+                await drag(20, 20, 90, 60)
+            }
+            #expect(table.got == [1, 3])
+            #expect(table.drags.first == "initial")
+            #expect(table.drags.last == "dataTransferCompleted")
+            #expect(table.drops.first == "entering")
+            #expect(table.drops.contains("active"))
+            #expect(table.drops.last == "dataTransferCompleted")
+
+            table.drags = []
+            await drag(90, 20, 90, 60)
+            #expect(table.drags.isEmpty)
+
+            for _ in 0..<4 where table.drags.isEmpty { await drag(20, 20, 90, 130) }
+            #expect(table.refused == 0)
+            #expect(table.drags.last?.hasPrefix("ended") == true)
+            #expect(table.drags.last?.contains("cancel") == true)
+        }
+    }
+}
 #endif

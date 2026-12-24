@@ -724,6 +724,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.handle = nil
             self.widget = nil
             self.children = nil
+        case .dragBegins(let text):
+            self.op = "dragBegins"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = text
         case .requestFiles(let request):
             self.op = "requestFiles"
             self.handle = nil
@@ -781,6 +787,12 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case selectionChanged
         case focusChanged
         case drop
+        /// Something is dragged over a view that takes drops, to `x` and `y`.
+        case dropMoved
+        /// The view with the payload in `textValue` is about to be dragged.
+        case dragBegan
+        /// The drag is over; `boolValue` if something took it.
+        case dragEnded
         case hoverChanged
         case longPress
         case keyPress
@@ -919,6 +931,13 @@ public extension ComposeBackend {
             }
         case .drop:
             dispatchDrop(handle: handle, items: event.textValues ?? [])
+        case .dropMoved:
+            let x = event.x ?? 0, y = event.y ?? 0
+            dispatchGestureEvent(handle: handle, event: GestureEvent(kind: .drop, phase: .changed, startX: x, startY: y, x: x, y: y))
+        case .dragBegan:
+            dispatchDragBegan(payload: event.textValue ?? "", at: CGPoint(x: event.x ?? 0, y: event.y ?? 0))
+        case .dragEnded:
+            _DragCenter.ended(accepted: event.boolValue ?? false)
         case .hoverChanged:
             if let value = event.boolValue {
                 dispatchHoverChange(handle: handle, isHovering: value)

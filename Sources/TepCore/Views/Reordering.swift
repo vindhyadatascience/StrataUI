@@ -62,6 +62,7 @@ final class _ReorderContainer {
 
     func add(_ row: _MovableRow) -> String {
         lastRow += 1
+        _DragCenter.add(row, as: prefix + String(lastRow))
         // Rows of long lists come and go.
         if lastRow % 500 == 0 { rows = rows.filter { $0.value.row != nil } }
         rows[lastRow] = Row(row: row)
@@ -81,6 +82,7 @@ final class _ReorderCollection {
     let id: AnyHashable
     var ids: () -> [AnyHashable] = { [] }
     var isSelected: (AnyHashable) -> Bool = { _ in false }
+    var dragContext = _DragContext()
     private var rows: [AnyHashable: _MovableRow] = [:]
 
     init(container: _ReorderContainer, id: AnyHashable) {
@@ -95,13 +97,18 @@ final class _ReorderCollection {
         return row
     }
 
+    /// The row, and with it the selected ones if it is one of them.
+    func moving(with row: _MovableRow) -> [AnyHashable] {
+        isSelected(row.id) ? ids().filter { isSelected($0) || $0 == row.id } : [row.id]
+    }
+
     func keep(_ ids: Set<AnyHashable>) {
         if rows.count > ids.count { rows = rows.filter { ids.contains($0.key) } }
     }
 }
 
 /// One item: what is dragged, and what others are dropped on.
-public final class _MovableRow: Hashable, @unchecked Sendable {
+public final class _MovableRow: Hashable, _DragProviding, @unchecked Sendable {
     let id: AnyHashable
     @MainActor private(set) var payload = ""
     @MainActor private weak var collection: _ReorderCollection?
@@ -117,26 +124,37 @@ public final class _MovableRow: Hashable, @unchecked Sendable {
     public static func == (a: _MovableRow, b: _MovableRow) -> Bool { a === b }
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
 
+    @MainActor var draggedID: AnyHashable? { id }
+    @MainActor var dragContext: _DragContext { collection?.dragContext ?? _DragContext() }
+
+    /// The items if there is a `dragContainer` that has them; without one, rows only move.
+    @MainActor
+    func dragged() -> (ids: [AnyHashable], items: [Any])? {
+        guard let collection else { return nil }
+        let moving = collection.moving(with: self)
+        guard let found = collection.dragContext.dragged(id, in: nil, orAll: moving) else { return (moving, []) }
+        return found.items.isEmpty ? nil : found
+    }
+
     /// Whether what was dropped is an item of the same container. It takes the place of this one, so that every place
     /// can be reached in rows, columns and grids alike.
     @MainActor
     func receive(_ items: [String], at point: CGPoint) -> Bool {
-        guard let collection, let dragged = items.first.flatMap(collection.container.row(for:)), let from = dragged.collection else { return false }
-        let all = from.ids()
-        var moving = [dragged.id]
-        if from.isSelected(dragged.id) { moving = all.filter { from.isSelected($0) || $0 == dragged.id } }
-        guard !moving.contains(id) else { return false }
-        let ids = from === collection ? all : collection.ids()
+        guard let collection else { return false }
+        let drag = _DragCenter.drag(for: items)
+        let ids = collection.ids()
         guard let place = ids.firstIndex(of: id) else { return false }
-        let goesAfter: Bool
-        if from === collection {
-            goesAfter = all.firstIndex(of: dragged.id).map { $0 < place } ?? false
-        } else {
-            // Only the end of another collection has no item to take the place of.
-            goesAfter = place == ids.count - 1 && size.width > 0 && size.height > 0
-                && point.x / size.width + point.y / size.height > 1
+        // Only the end of a collection that it isn't in has no item to take the place of.
+        let isPastEnd = place == ids.count - 1 && size.width > 0 && size.height > 0
+            && point.x / size.width + point.y / size.height > 1
+        guard let dragged = (drag?.payload ?? items.first).flatMap(collection.container.row(for:)), let from = dragged.collection else {
+            return collection.dragContext.target?.receive(items, at: point, destination: (isPastEnd ? nil : id, collection.id)) ?? false
         }
+        let moving = drag?.ids ?? from.moving(with: dragged)
+        guard !moving.contains(id) else { return false }
+        let goesAfter = from === collection ? ids.firstIndex(of: dragged.id).map { $0 < place } ?? false : isPastEnd
         let next = goesAfter ? ids[(place + 1)...].first { !moving.contains($0) } : id
+        drag?.operation = .move
         collection.container.move(moving, next, collection.id)
         return true
     }
@@ -179,6 +197,7 @@ extension ForEach {
         }
         collection.ids = ids
         collection.isSelected = environment.listIsSelected ?? { _ in false }
+        collection.dragContext = environment.dragContext
         node.stateBackings[107] = collection
         return collection
     }

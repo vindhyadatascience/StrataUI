@@ -144,6 +144,39 @@ struct SlidersScreen: View {
     }
 }
 
+private struct DraggedCard: Codable, Identifiable, Transferable {
+    var id: Int
+    static var transferRepresentation: some TransferRepresentation { CodableRepresentation(contentType: .json) }
+}
+
+struct DragItemsScreen: View {
+    @State private var got = "nothing"
+    @State private var drag = "none"
+    @State private var drop = "none"
+    @State private var refused = 0
+
+    var body: some View {
+        VStack(spacing: 16) {
+            HStack {
+                ForEach(1..<4) { Text("card \($0)").frame(width: 90, height: 60).draggable(containerItemID: $0) }
+            }
+            .dragContainer(for: DraggedCard.self) { (ids: [Int]) in ids.filter { $0 != 2 }.map { DraggedCard(id: $0) } }
+            .dragContainerSelection([1, 3])
+            .onDragSessionUpdated { drag = "\($0.phase)" }
+            Text("drop here").frame(width: 300, height: 90)
+                .dropDestination(for: DraggedCard.self) { items, _ in got = items.map { "\($0.id)" }.joined(separator: " and ") }
+                .onDropSessionUpdated { if $0.phase == .active { drop = $0.location.y > 0 && $0.location.y < 90 ? "inside" : "outside" } }
+            Text("not here").frame(width: 300, height: 90)
+                .dropDestination(for: DraggedCard.self) { _, _ in refused += 1 }
+                .dropConfiguration { _ in DropConfiguration(operation: .forbidden) }
+            Text(verbatim: "got \(got)")
+            Text(verbatim: "drag \(drag.contains("cancel") ? "cancelled" : drag)")
+            Text(verbatim: "over \(drop)")
+            Text(verbatim: "refused \(refused)")
+        }
+    }
+}
+
 struct ReorderScreen: View {
     private struct Letter: Identifiable { var id: String }
     @State private var rows = ["Ape", "Bee", "Cat"].map(Letter.init(id:))

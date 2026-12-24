@@ -308,48 +308,6 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
     }
 }
 
-public struct DropDestinationModifierView<Content: View>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    let content: Content
-    let onDrop: @MainActor ([String], LayoutPoint) -> Bool
-    let isTargeted: (@MainActor (Bool) -> Void)?
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        props.acceptsDrop = true
-        modifiers.applying(to: &props, environment: environment)
-
-        let dropHandler = onDrop
-        let targetedHandler = isTargeted
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .group, properties: props),
-            hoverChanged: targetedHandler,
-            dropReceived: { [weak reconciler] items in
-                let location = reconciler?.backend.eventLocation ?? .zero
-                return dropHandler(items, LayoutPoint(x: location.x, y: location.y))
-            }
-        )
-        let childID = node.identity.appending(.slot(0))
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[childID],
-            identity: childID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        reconciler.attachChildren([childNode], to: node)
-    }
-}
-
 // MARK: - View Extension Gesture & DnD Modifiers
 
 public extension View {
@@ -434,40 +392,6 @@ public extension View {
     ) -> KeyPressModifierView<Self> {
         _ = phases
         return KeyPressModifierView(content: self, action: action)
-    }
-
-    func draggable(_ payload: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.dragPayload = payload }
-    }
-
-    func draggable(_ url: URL) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.dragPayload = url.absoluteString }
-    }
-
-    func dropDestination(
-        for payloadType: String.Type,
-        action: @escaping @MainActor ([String], LayoutPoint) -> Bool,
-        isTargeted: (@MainActor (Bool) -> Void)? = nil
-    ) -> DropDestinationModifierView<Self> {
-        _ = payloadType
-        return DropDestinationModifierView(content: self, onDrop: action, isTargeted: isTargeted)
-    }
-
-    func dropDestination(
-        for payloadType: URL.Type,
-        action: @escaping @MainActor ([URL], LayoutPoint) -> Bool,
-        isTargeted: (@MainActor (Bool) -> Void)? = nil
-    ) -> DropDestinationModifierView<Self> {
-        _ = payloadType
-        return DropDestinationModifierView(
-            content: self,
-            onDrop: { strings, point in
-                let urls = strings.compactMap { URL(string: $0) }
-                guard !urls.isEmpty else { return false }
-                return action(urls, point)
-            },
-            isTargeted: isTargeted
-        )
     }
 }
 
