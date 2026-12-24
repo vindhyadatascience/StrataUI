@@ -2567,21 +2567,21 @@ public static class Scenarios
 
         // An app may answer a wish by closing the window. The wish's timer must end with it.
         var store = new TepWinUIStore();
-        var window = new TepWinUIWindow("Second", store, new SentMessages());
+        var other = new TepWinUIWindow("Second", store, new SentMessages());
         store.ApplyMutationBatchJson("""
             { "abiVersion": 1, "mutations": [
                 { "op": "create", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": false, "canMove": false, "selected": "a",
                     "tabs": [ { "key": "a", "title": "Only", "isClosable": true } ] } } },
                 { "op": "setRoot", "handle": 1 }] }
             """);
-        window.Activate();
+        other.Activate();
         await Task.Delay(500);
-        DependencyObject second = window.Content;
+        DependencyObject second = other.Content;
         while (VisualTreeHelper.GetParent(second) is { } above) second = above;
         var last = VisualTreeDump.Walk(second).OfType<TabViewItem>().FirstOrDefault();
         ctx.Expect(last is not null, "scenes.window-tabs: a second window should have its own tabs");
         if (last is not null) await PressAsync(last, "CloseButton");
-        window.Close();
+        other.Close();
         await Task.Delay(3000);
     }
 
