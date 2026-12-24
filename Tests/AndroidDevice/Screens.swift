@@ -993,6 +993,11 @@ private struct LockedScreen: View {
 
 /// Settings of labels and buttons.
 private struct SmallControlsScreen: View {
+    private enum Title: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[VerticalAlignment.top] }
+    }
+    private static let title = VerticalAlignment(Title.self)
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("small controls")
@@ -1000,6 +1005,13 @@ private struct SmallControlsScreen: View {
             Label("far", systemImage: "star").labelIconToTitleSpacing(60)
             Button("wide") {}.buttonSizing(.flexible)
             Button("small") {}
+            HStack(alignment: Self.title) {
+                VStack {
+                    Text("above").frame(height: 60)
+                    Text("left").alignmentGuide(Self.title) { $0[VerticalAlignment.center] }
+                }
+                Text("right").font(.largeTitle).alignmentGuide(Self.title) { $0[VerticalAlignment.center] }
+            }
         }
         .padding()
     }

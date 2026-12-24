@@ -395,20 +395,18 @@ public struct ViewDimensions: Equatable, Sendable {
     }
 
     public subscript(guide: HorizontalAlignment) -> CGFloat {
-        switch guide {
-        case .leading, .listRowSeparatorLeading: return 0
-        case .center: return width / 2
-        case .trailing, .listRowSeparatorTrailing: return width
-        }
+        guide.value(in: self)
     }
 
+    /// Views don\'t tell the guides that they were given.
+    public subscript(explicit guide: HorizontalAlignment) -> CGFloat? { nil }
+
     public subscript(guide: VerticalAlignment) -> CGFloat {
-        switch guide {
-        case .top: return 0
-        case .center: return height / 2
-        case .bottom, .firstTextBaseline, .lastTextBaseline: return height
-        }
+        guide.value(in: self)
     }
+
+    /// Views don\'t tell the guides that they were given.
+    public subscript(explicit guide: VerticalAlignment) -> CGFloat? { nil }
 }
 
 public struct LayoutSubviews: RandomAccessCollection, Sendable {

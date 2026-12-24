@@ -5593,6 +5593,59 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    @Test("A view that tells its size takes no room from a Spacer beside it")
+    func measuredBesideSpacer() throws {
+        let session = GTK4HarnessSession(title: "MeasuredProbe", width: 500, height: 200)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        var told = CGSize.zero
+        session.mountAndPresent(HStack {
+            Text(verbatim: "left").onGeometryChange(for: CGSize.self, of: { $0.size }) { told = $0 }
+            Spacer()
+            Text(verbatim: "right")
+        }.frame(width: 400))
+        session.pump(ticks: 20)
+        #expect(told.width > 0 && told.width < 60, "\(told)")
+    }
+
+    private enum MiddleOfTitle: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.top] }
+    }
+
+    @Test("Views deep inside of two columns line up by an alignment of the app's")
+    func customAlignment() throws {
+        let middle = VerticalAlignment(MiddleOfTitle.self)
+        let session = GTK4HarnessSession(title: "AlignmentProbe", width: 500, height: 400)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(HStack(alignment: middle) {
+            VStack {
+                Text(verbatim: "above").frame(height: 70)
+                Text(verbatim: "left").alignmentGuide(middle) { $0[VerticalAlignment.center] }
+            }
+            Spacer()
+            VStack {
+                Text(verbatim: "right").font(.largeTitle).alignmentGuide(middle) { $0[VerticalAlignment.center] }
+                Text(verbatim: "below")
+            }
+            Text(verbatim: "plain")
+        }.frame(width: 400))
+        session.pump(ticks: 20)
+        func box(_ text: String) throws -> CGRect {
+            let handle = try #require(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
+            let bounds = try #require(session.bounds(of: handle))
+            return CGRect(x: bounds.origin.x, y: bounds.origin.y, width: bounds.size.width, height: bounds.size.height)
+        }
+        let left = try box("left"), right = try box("right"), plain = try box("plain")
+        #expect(abs(left.midY - right.midY) < 2, "\(left) \(right)")
+        #expect(abs(plain.minY - left.midY) < 2, "\(plain) \(left)")
+        // The spacer still takes what is left of the 400.
+        let above = try box("above")
+        #expect(abs(plain.maxX - min(above.minX, left.minX) - 400) < 3, "\(plain) \(above) \(left)")
+    }
+    #endif
+
     @Test("The selection of a field and of an editor is told and set", arguments: [false, true])
     func textSelectionBothWays(inEditor: Bool) async throws {
         let backend = GTK4AdwaitaBackend()

@@ -869,6 +869,8 @@ def screens():
     show("smallControls", "small controls")
     near, far = bounds(find("near"))[0], bounds(find("far"))[0]
     check("a label's space can be set", far - near > 60, (near, far))
+    left, right = bounds(find("left")), bounds(find("right"))
+    check("views in two stacks line up by the app's alignment", abs(left[1] + left[3] - right[1] - right[3]) < 12, (left, right))
     # Its title is in the middle of the screen, and that of the small one at the left.
     wide, small = bounds(find("wide")), bounds(find("small"))
     check("a flexible button takes the width", wide[0] + wide[2] > small[0] + small[2] + 200, (wide, small))

@@ -312,11 +312,13 @@ public struct Subview: _BuiltinView, Identifiable {
     public let id: ID
     public internal(set) var containerValues: ContainerValues
     private let content: AnyView
+    let isSpacer: Bool
 
     @MainActor
     init<V: View>(id: ID, view: V, containerValues: ContainerValues = ContainerValues()) {
         self.id = id
         self.containerValues = containerValues
+        self.isSpacer = view is Spacer
         self.content = AnyView(view)
     }
 

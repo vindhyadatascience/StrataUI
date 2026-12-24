@@ -7503,6 +7503,8 @@ static inline void tepui_clip_box_take_path(GtkWidget *w, cairo_t *cr) {
 static inline GtkWidget *tepui_geometry_clamp_new(void) {
     GtkWidget *clamp = adw_clamp_new();
     gtk_widget_set_layout_manager(clamp, gtk_bin_layout_new());
+    // Else the clamp expands as the box does, and takes room from a Spacer beside it.
+    gtk_widget_set_hexpand(clamp, FALSE);
     GtkWidget *box = tepui_clip_box_new();
     gtk_widget_set_hexpand(box, TRUE);
     adw_clamp_set_child(ADW_CLAMP(clamp), box);

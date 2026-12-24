@@ -602,7 +602,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     }
 
     static func wireAlignment(_ a: HorizontalAlignment) -> String {
-        switch a {
+        switch a.kind {
         case .leading, .listRowSeparatorLeading: "leading"
         case .center: "center"
         case .trailing, .listRowSeparatorTrailing: "trailing"
@@ -610,7 +610,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     }
 
     static func wireAlignment(_ a: VerticalAlignment) -> String {
-        switch a {
+        switch a.kind {
         case .top, .firstTextBaseline: "top"
         case .center: "center"
         case .bottom, .lastTextBaseline: "bottom"

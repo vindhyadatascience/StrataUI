@@ -1528,12 +1528,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             layoutLazyGrid(parent: parent, parentPtr: parentPtr, descriptor: descriptor, children: children)
         case .zStack:
             let zAlign = descriptor.properties.alignment ?? .center
-            let defaultH: Int32 = switch zAlign.horizontal {
+            let defaultH: Int32 = switch zAlign.horizontal.kind {
             case .leading, .listRowSeparatorLeading: 1
             case .center: 2
             case .trailing, .listRowSeparatorTrailing: 3
             }
-            let defaultV: Int32 = switch zAlign.vertical {
+            let defaultV: Int32 = switch zAlign.vertical.kind {
             case .top, .firstTextBaseline: 1
             case .center: 2
             case .bottom, .lastTextBaseline: 3
@@ -1704,7 +1704,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             syncPresentation(for: parent)
         case .vStack:
-            let crossAlign: Int32 = switch descriptor.properties.horizontalAlignment ?? .center {
+            let crossAlign: Int32 = switch descriptor.properties.horizontalAlignment?.kind ?? .center {
             case .leading, .listRowSeparatorLeading: 1
             case .center: 2
             case .trailing, .listRowSeparatorTrailing: 3
@@ -1752,7 +1752,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
         case .hStack:
-            let crossAlign: Int32 = switch descriptor.properties.verticalAlignment ?? .center {
+            let crossAlign: Int32 = switch descriptor.properties.verticalAlignment?.kind ?? .center {
             case .top, .firstTextBaseline: 1
             case .center: 2
             case .bottom, .lastTextBaseline: 3
@@ -1813,12 +1813,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     let childExpV = childExpV || pushesApart(childHandle)
                     // The frame's alignment places what is smaller than it.
                     let fillsH = childExpH || shouldFillHorizontallyInVStack(childHandle)
-                    let hCode: Int32 = switch frame.alignment.horizontal {
+                    let hCode: Int32 = switch frame.alignment.horizontal.kind {
                     case .leading, .listRowSeparatorLeading: 1
                     case .center: 2
                     case .trailing, .listRowSeparatorTrailing: 3
                     }
-                    let vCode: Int32 = switch frame.alignment.vertical {
+                    let vCode: Int32 = switch frame.alignment.vertical.kind {
                     case .top, .firstTextBaseline: 1
                     case .center: 2
                     case .bottom, .lastTextBaseline: 3
@@ -4671,12 +4671,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         keepOnlyChildren(children.flatMap { liveWidgets[$0]?.kind == .gridRow ? childMap[$0] ?? [] : [$0] }, inGrid: parentPtr)
 
         let gridAlign = descriptor.properties.alignment ?? .center
-        let cellHCode: Int32 = switch gridAlign.horizontal {
+        let cellHCode: Int32 = switch gridAlign.horizontal.kind {
         case .leading, .listRowSeparatorLeading: 1
         case .center: 2
         case .trailing, .listRowSeparatorTrailing: 3
         }
-        let cellVCode: Int32 = switch gridAlign.vertical {
+        let cellVCode: Int32 = switch gridAlign.vertical.kind {
         case .top, .firstTextBaseline: 1
         case .center: 2
         case .bottom, .lastTextBaseline: 3
@@ -4697,7 +4697,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         for (rowIdx, childHandle) in children.enumerated() {
             if liveWidgets[childHandle]?.kind == .gridRow {
                 let rowCells = childMap[childHandle] ?? []
-                let rowVCode: Int32 = switch liveWidgets[childHandle]?.properties.verticalAlignment {
+                let rowVCode: Int32 = switch liveWidgets[childHandle]?.properties.verticalAlignment?.kind {
                 case nil: cellVCode
                 case .top, .firstTextBaseline: 1
                 case .center: 2
@@ -4713,7 +4713,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                             stackPlaces[cellHandle] = (code(anchor.x), code(anchor.y))
                             tepui_widget_set_align(cellPtr, code(anchor.x), code(anchor.y))
                         } else {
-                            let columnCode: Int32 = switch columnAlignments[column] {
+                            let columnCode: Int32 = switch columnAlignments[column]?.kind {
                             case nil: cellHCode
                             case .leading, .listRowSeparatorLeading: 1
                             case .center: 2
@@ -7021,7 +7021,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             let align = frame.alignment
             if descriptor.kind == .text && props.textAlignment == nil && (finiteW > 0 || finiteH > 0 || expandH) {
-                let labelCode: Int32 = switch align.horizontal {
+                let labelCode: Int32 = switch align.horizontal.kind {
                 case .leading, .listRowSeparatorLeading: 0
                 case .center: 1
                 case .trailing, .listRowSeparatorTrailing: 2
@@ -7036,7 +7036,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else if let place, place.horizontal >= 0 {
                 place.horizontal
             } else {
-                switch align.horizontal {
+                switch align.horizontal.kind {
                 case .leading, .listRowSeparatorLeading: 1
                 case .center: 2
                 case .trailing, .listRowSeparatorTrailing: 3
@@ -7049,7 +7049,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else if isDirectChildOfVerticalScroll(handle) {
                 1
             } else {
-                switch align.vertical {
+                switch align.vertical.kind {
                 case .top, .firstTextBaseline: 1
                 case .center: 2
                 case .bottom, .lastTextBaseline: 3

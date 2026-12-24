@@ -272,12 +272,12 @@ extension GridItem {
         }
         // The cells' alignment in this track's slots, e.g. "flexible:10:inf@leading,top".
         guard let alignment else { return track }
-        let horizontal: String = switch alignment.horizontal {
+        let horizontal: String = switch alignment.horizontal.kind {
         case .leading, .listRowSeparatorLeading: "leading"
         case .trailing, .listRowSeparatorTrailing: "trailing"
         case .center: "center"
         }
-        let vertical: String = switch alignment.vertical {
+        let vertical: String = switch alignment.vertical.kind {
         case .top, .firstTextBaseline: "top"
         case .bottom, .lastTextBaseline: "bottom"
         case .center: "center"
