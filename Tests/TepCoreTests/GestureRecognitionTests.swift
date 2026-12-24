@@ -198,6 +198,62 @@ struct GestureRecognitionTests {
         #expect(log.take() == ["c9", "own 9"])
     }
 
+    @Test("A mask turns off the gesture, or those of the views inside, and the views stay")
+    func masks() throws {
+        struct Card: View {
+            let mask: GestureMask
+            let log: Log
+            var body: some View {
+                Button("Inside") { log.add("inside") }.gesture(TapGesture().onEnded { log.add("card") }, including: mask)
+            }
+        }
+        struct Screen: View {
+            @State private var step = 0
+            let log: Log
+            var body: some View {
+                VStack {
+                    Card(mask: [.all, .gesture, .subviews, .none][step], log: log)
+                    Button("Next") { step += 1 }
+                }
+            }
+        }
+        let log = Log(), backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(Screen(log: log))
+        defer { reconciler.unmount() }
+        func button(_ title: String) throws -> MockBackend.WidgetRecord {
+            try #require(backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.first)
+        }
+        let inside = try button("Inside").handle
+        var seen: [String] = []
+        for step in 0..<4 {
+            let card = try #require(backend.findWidgets { $0.children == [inside] }.first)
+            backend.tap(card.handle)
+            seen.append("\(card.descriptor.properties.gestureKind ?? "none") \(log.take()) \(try button("Inside").descriptor.properties.allowsHitTesting ?? true)")
+            if step < 3 { backend.tap(try button("Next").handle); reconciler.flushIfNeeded() }
+        }
+        #if os(Windows) // It keeps the kind, and has no handler.
+        #expect(seen == [#"tap ["card"] true"#, #"tap ["card"] false"#, "tap [] true", "tap [] false"])
+        #else
+        #expect(seen == [#"tap ["card"] true"#, #"tap ["card"] false"#, "none [] true", "none [] false"])
+        #endif
+    }
+
+    @Test("The host is told which gestures go before those inside")
+    func priority() {
+        func isFirst(_ view: some View) -> [Bool?] {
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            defer { reconciler.unmount() }
+            return backend.findWidgets { $0.descriptor.properties.gestureKind != nil }.map(\.descriptor.properties.gestureGoesFirst)
+        }
+        #expect(isFirst(Text("A").highPriorityGesture(TapGesture())) == [true])
+        #if !os(Windows)
+        #expect(isFirst(Text("A").highPriorityGesture(TapGesture(), isEnabled: false)) == [])
+        #endif
+        #expect(isFirst(Text("A").simultaneousGesture(TapGesture())) == [nil])
+        #expect(isFirst(Text("A").gesture(DragGesture())) == [nil])
+    }
+
     @Test("A long press alone is the host's own, but not one of another length")
     func hostsOwn() async throws {
         let log = Log()

@@ -133,6 +133,7 @@ class TepComposeConformanceTest {
         }
 
         val positions = mutableMapOf<Long, Pair<Double, Double>>()
+        val longPresses = mutableListOf<Long>()
         val clickPlaces = mutableListOf<Triple<Long, Double, Double>>()
         val drags = mutableListOf<Pair<String, List<Double>>>()
         val accessibilityActions = mutableListOf<Pair<Int, Boolean>>()
@@ -147,6 +148,7 @@ class TepComposeConformanceTest {
             hoverPlaces += xDp to yDp
         }
 
+        override fun onLongPress(handle: Long) { longPresses += handle }
         override fun onClickAt(handle: Long, xDp: Double, yDp: Double) {
             clickPlaces += Triple(handle, xDp, yDp)
             onClick(handle)
@@ -1596,6 +1598,98 @@ class TepComposeConformanceTest {
         assertEquals(8 + 40 * 30 * 4, bytes.size)
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aGradientColorsATextAndASymbol() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        fun colors(widget: String): Pair<Int, Int> {
+            val store = TepStore()
+            fun color(r: Int, b: Int) = """{ "semantic": "custom", "r": $r, "g": 0, "b": $b, "a": 1 }"""
+            val paint = """{ "isElliptical": false, "paint": { "kind": "linear", "radius": 0, "yScale": 1, "angle": 0,
+                "start": { "x": 0, "y": 0.5 }, "end": { "x": 1, "y": 0.5 },
+                "stops": [ { "location": 0, "color": ${color(1, 0)} }, { "location": 1, "color": ${color(0, 1)} } ] } }"""
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                    { "op": "create", "handle": 1, "widget": { $widget, "foregroundPaint": $paint } }, { "op": "setRoot", "handle": 1 } ] }""",
+            )
+            val picture = composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), -1.0, -1.0, 2.0) }!!
+            // The first and the last place that is drawn.
+            val row = (0 until picture.width).flatMap { x -> (0 until picture.height).map { picture.getPixel(x, it) } }
+                .filter { android.graphics.Color.alpha(it) > 250 }
+            return row.first() to row.last()
+        }
+        for (widget in listOf(""""kind": "text", "text": "HHHHHH", "fontSize": 30""", """"kind": "image", "materialIcon": "star", "systemImage": "star"""")) {
+            val (first, last) = colors(widget)
+            fun red(color: Int) = android.graphics.Color.red(color) - android.graphics.Color.blue(color)
+            assertTrue("$widget ${Integer.toHexString(first)} ${Integer.toHexString(last)}", red(first) > 150 && red(last) < -150)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anImageKeepsItsCapsAndRepeatsItsTiles() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        val bitmap = android.graphics.Bitmap.createBitmap(12, 12, android.graphics.Bitmap.Config.ARGB_8888)
+        for (y in 0 until 12) for (x in 0 until 12) bitmap.setPixel(x, y, android.graphics.Color.rgb(20 * y, 20 * x, 0))
+        val data = java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val base64 = android.util.Base64.encodeToString(data.toByteArray(), android.util.Base64.NO_WRAP)
+        /** The column of the image in each column of the view, and the same of rows. */
+        fun parts(resizing: String?): Pair<List<Int>, List<Int>> {
+            val store = TepStore()
+            val how = if (resizing == null) "" else """, "imageResizing": { $resizing }"""
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ { "op": "create", "handle": 1, "widget": { "kind": "image", "imageDataBase64": "$base64",
+                    "imageResizable": true, "imageInterpolation": "none", "width": 30, "height": 20 $how } }, { "op": "setRoot", "handle": 1 } ] }""",
+            )
+            val picture = composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), -1.0, -1.0, 1.0) }!!
+            assertEquals(30 to 20, picture.width to picture.height)
+            return (0 until 30).map { (android.graphics.Color.green(picture.getPixel(it, 10)) + 10) / 20 } to
+                (0 until 20).map { (android.graphics.Color.red(picture.getPixel(15, it)) + 10) / 20 }
+        }
+        // All of these are what SwiftUI draws on macOS 27.
+        val caps = """"top": 2, "leading": 3, "bottom": 4, "trailing": 5"""
+        assertEquals((0 until 30).map { it % 12 } to (0 until 20).map { it % 12 }, parts(""""isTiled": true"""))
+        assertEquals(
+            listOf(0, 1, 2) + (0 until 22).map { 3 + it % 4 } + listOf(7, 8, 9, 10, 11) to listOf(0, 1) + (0 until 14).map { 2 + it % 6 } + listOf(8, 9, 10, 11),
+            parts("""$caps, "isTiled": true"""),
+        )
+        val (columns, rows) = parts(caps)
+        val stretched = listOf(0, 1, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 7, 8, 9, 10, 11)
+        // Of these, some pixels' middles are just between two of the image.
+        assertTrue("$columns", columns.zip(stretched).count { (found, wanted) -> found != wanted } <= 3)
+        assertEquals(listOf(0, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 6, 6, 7, 7, 8, 9, 10, 11), rows)
+        assertEquals(
+            (0 until 30).map { 3 + (it + 3) % 6 } to (0 until 20).map { 6 + it % 6 },
+            parts(""""isTiled": true, "x": 0.25, "y": 0.5, "width": 0.5, "height": 0.5"""),
+        )
+        assertEquals((0 until 30).map { it / 2 % 12 } to (0 until 20).map { it / 2 }, parts(""""isTiled": true, "scale": 2"""))
+        // Without any it is stretched, and doesn't keep its proportions.
+        val (across, down) = parts(null)
+        assertEquals(listOf(0, 11, 0, 11), listOf(across.first(), across.last(), down.first(), down.last()))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aMeshHasItsColorsAtItsCorners() {
+        show()
+        val activity = TepPictures.activity!!.get()!!
+        fun color(r: Int, b: Int) = """{ "semantic": "custom", "r": $r, "g": 0, "b": $b, "a": 1 }"""
+        // Two columns of one patch, the middle at a fifth of the width.
+        val corners = listOf(0, 0, 10, 0, 20, 0, 60, 0, 100, 0, 0, 25, 10, 25, 20, 25, 60, 25, 100, 25, 0, 50, 10, 50, 20, 50, 60, 50, 100, 50)
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "create", "handle": 1, "widget": { "kind": "canvas", "width": 100, "height": 50,
+                "canvasCommands": [ { "mesh": { "_0": { "columns": 3, "rows": 2, "steps": 2, "isSmooth": false, "corners": $corners,
+                "colors": [ ${listOf(color(1, 0), color(0, 1), color(1, 0), color(1, 0), color(0, 1), color(1, 0)).joinToString()} ] } } } ] } },
+                { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        val picture = composeRule.runOnIdle { TepPictures.draw(activity, store, RecordingBridge(), -1.0, -1.0, 1.0) }!!
+        val blue = listOf(1, 10, 20, 60, 98).map { android.graphics.Color.blue(picture.getPixel(it, 25)) * 100 / 255 }
+        assertTrue("$blue", blue.zip(listOf(7, 52, 99, 50, 2)).all { (found, wanted) -> kotlin.math.abs(found - wanted) < 6 })
+    }
+
     private fun placeAfterSwipe(kind: String, disabled: Boolean): Float {
         val rows = (10..60).toList()
         show(
@@ -2425,6 +2519,46 @@ class TepComposeConformanceTest {
             }
             composeRule.onNodeWithContentDescription("Page 2").assertExists()
         }
+    }
+
+    /// A button in a wrapper with a gesture that goes first.
+    private fun buttonIn(gesture: String): RecordingBridge = show(
+        """{ "op": "create", "handle": 1, "widget": { "kind": "button", "title": "Inside" } }""",
+        """{ "op": "create", "handle": 2, "widget": { "kind": "group", $gesture, "gestureGoesFirst": true } }""",
+        """{ "op": "setChildren", "handle": 2, "children": [1] }""",
+        """{ "op": "setRoot", "handle": 2 }""",
+    ).second
+
+    @Test
+    fun aTapOfHighPriorityTakesTheButtonsClick() {
+        val bridge = buttonIn(""""gestureKind": "tap", "doubleValue": 1""")
+        composeRule.onNodeWithText("Inside").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.clickPlaces.count { it.first == 2L })
+        assertEquals(0, bridge.clicks.count { it == 1L })
+    }
+
+    @Test
+    fun aDragOfHighPriorityLeavesTheClickToTheButton() {
+        val bridge = buttonIn(""""gestureKind": "drag", "doubleValue": 10""")
+        composeRule.onNodeWithText("Inside").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.clicks.count { it == 1L })
+        composeRule.onNodeWithText("Inside").performTouchInput { down(center); moveBy(Offset(40f, 0f)); moveBy(Offset(-40f, 0f)); up() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.clicks.count { it == 1L })
+    }
+
+    @Test
+    fun aLongPressOfHighPriorityTakesTheTouchOnlyOnceItIsLong() {
+        val bridge = buttonIn(""""gestureKind": "longPress"""")
+        composeRule.onNodeWithText("Inside").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.clicks.count { it == 1L })
+        composeRule.onNodeWithText("Inside").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.clicks.count { it == 1L })
+        assertEquals(listOf(2L), bridge.longPresses)
     }
 
     @Test

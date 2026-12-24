@@ -150,12 +150,18 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// Sampling quality from `Image.interpolation(_:)` or `CGImage.shouldInterpolate`:
         /// "none" (nearest-neighbor), "low", "medium", or "high".
         public var imageInterpolation: String?
+        public var imageResizing: ImageResizing?
+        /// Whether the image is drawn as a shape in the foreground color.
+        public var isTemplateImage: Bool?
         public var nativeViewType: String?
         /// For `nativeHost`: what its factory gets to show.
         public var nativeViewData: [String: String]?
         /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
         /// Backends need it because all three share `.group` and an action.
         public var gestureKind: String?
+        /// `.highPriorityGesture`: the wrapper gets touches before the views in it, and takes them away
+        /// from those once it has recognized its gesture.
+        public var gestureGoesFirst: Bool?
         /// A custom `Layout`'s subview slot: the host lays its content out at its ideal height
         /// (unbounded, as when a layout proposes only a width) and reports that size.
         public var measuresIdealHeight: Bool?
@@ -213,6 +219,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var frame: FrameConstraints?
         public var font: Font?
         public var foregroundColor: ColorValue?
+        /// What a text or a symbol is painted with in place of `foregroundColor`, which is then its first color.
+        public var foregroundPaint: ForegroundPaint?
         public var backgroundColor: ColorValue?
         public var tintColor: ColorValue?
         public var borderColor: ColorValue?

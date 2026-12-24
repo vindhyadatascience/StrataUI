@@ -820,11 +820,9 @@ public final class UIImage: Equatable, Hashable, @unchecked Sendable {
     ) {
         _ = traitCollection
         guard !name.isEmpty else { return nil }
-        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle),
-           let data = try? Data(contentsOf: URL(fileURLWithPath: resolved)) {
-            let dims = _tepParseImagePixelSize(from: data)
-            let pointSize = dims.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) } ?? .zero
-            self.init(size: pointSize, scale: 1.0, assetName: name, encodedData: data)
+        if let file = TepAssetCatalog.image(named: name, bundle: bundle)?.light, let data = try? Data(contentsOf: URL(fileURLWithPath: file.path)) {
+            let pointSize = file.size.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
+            self.init(size: pointSize, scale: CGFloat(file.scale), assetName: name, encodedData: data)
         } else {
             self.init(size: .zero, scale: 1.0, assetName: name)
         }

@@ -526,9 +526,10 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
-        let fillColor = modifiers.foregroundColor ?? ColorValue.primary
+        let fillColor = modifiers.foregroundColor ?? environment.foregroundColor ?? .primary
         props.canvasCommands = [.fill(path: elements, color: fillColor)]
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
@@ -556,6 +557,7 @@ public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case fillRadialGradient(path: [Path.Element], stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
     /// Fills the path, or with a stroke draws its outline. Made by `painting`.
     case paint(path: [Path.Element], paint: CanvasPaint, stroke: CanvasStroke?, eoFill: Bool? = nil)
+    case mesh(CanvasMesh)
 }
 
 public struct FillStyle: Equatable, Hashable, Sendable {
@@ -828,6 +830,12 @@ public struct GraphicsContext: Sendable {
         }
     }
 
+    func draw(_ mesh: CanvasMesh) {
+        var mesh = mesh
+        if opacity != 1 { for index in mesh.colors.indices { mesh.colors[index].opacity *= opacity } }
+        _storage.draw(.mesh(mesh), in: _state)
+    }
+
     public func stroke(_ path: Path, with shading: Shading, lineWidth: Double = 1.0) {
         stroke(path, with: shading, style: StrokeStyle(lineWidth: lineWidth))
     }
@@ -909,6 +917,10 @@ public struct GraphicsContext: Sendable {
     }
 
     public func draw(_ image: Image, at point: CGPoint, anchor: UnitPoint = .center) {
+        if let size = image.assetSize {
+            let origin = CGPoint(x: Double(point.x) - anchor.x * size.width, y: Double(point.y) - anchor.y * size.height)
+            return draw(image, in: CGRect(origin: origin, size: CGSize(width: size.width, height: size.height)))
+        }
         _storage.draw(.drawImage(
             name: _imageName(image),
             at: LayoutPoint(x: Double(point.x), y: Double(point.y)),

@@ -39,3 +39,9 @@ WinUI notes:
 - `.tint` sets the Fluent lightweight-styling accent keys (switch, slider, check box, radio, accent button, hyperlink, progress) on the view, so the controls inside it use the tint too.
 - A non-numeric `.badge("New")` shows as a dot, because `InfoBadge` can't display text.
 - `Image(_ name:)` looks for `Assets/<name>` with an image extension next to the app. `Image(filePath:)` and URL images load from that location.
+
+Asset catalogs, everywhere: of an image set the file with the highest scale is used, in the size in points that the
+scale gives it, and the one for the dark appearance in the dark (not for images inside a `Text` or a `Canvas`). A set
+that Xcode renders as a template, or `.renderingMode(.template)`, is drawn in the foreground color on Linux and Android,
+and as it is on Windows. PDF files aren't drawn: export them as SVG or PNG. Next to a catalog, `name@2x.png` and
+`name@3x.png` count as in Xcode.

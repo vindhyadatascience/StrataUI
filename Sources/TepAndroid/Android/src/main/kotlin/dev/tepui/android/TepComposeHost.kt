@@ -136,6 +136,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.constrain
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
@@ -752,8 +757,11 @@ internal fun TepRenderNode(
             val measurer = if (node.minimumScaleFactor < 1f) rememberTextMeasurer() else null
             val baseSize = if (resolvedFontSize.isSp) resolvedFontSize.value else 16f
             val typography = MaterialTheme.typography
-            val shownText = remember(node.text, node.textRuns, baseSize, colorScheme, typography) {
-                tepAnnotatedText(node, baseSize, colorScheme, typography) { link -> bridge.onTextChanged(handle, link) }
+            val paint = tepForegroundBrush(node, colorScheme)
+            val shownText = remember(node.text, node.textRuns, baseSize, colorScheme, typography, paint) {
+                val text = tepAnnotatedText(node, baseSize, colorScheme, typography) { link -> bridge.onTextChanged(handle, link) }
+                // Around the parts, so that their own colors stay. As a style, the text's color would hide it.
+                if (paint == null) text else buildAnnotatedString { withStyle(SpanStyle(brush = paint)) { append(text) } }
             }
             val textBody: @Composable (Modifier) -> Unit = { mod ->
                 val label: @Composable () -> Unit = { Text(
@@ -3175,6 +3183,23 @@ internal fun TepRenderNode(
     }
 }
 
+/** This size in points, or a smaller one in the same proportions where that doesn't fit. */
+private fun Modifier.sizeUpTo(width: Float, height: Float): Modifier = layout { measurable, constraints ->
+    val across = width.dp.toPx().coerceAtLeast(1f)
+    val down = height.dp.toPx().coerceAtLeast(1f)
+    val fits = minOf(1f, constraints.maxWidth / across, constraints.maxHeight / down)
+    val size = constraints.constrain(IntSize((across * fits).roundToInt(), (down * fits).roundToInt()))
+    val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
+    layout(size.width, size.height) { placeable.place(0, 0) }
+}
+
+/** A resizable image is stretched, unless it is to fit or to fill. */
+private fun resizableScale(node: TepWidgetNode): ContentScale = when (node.imageContentMode ?: node.aspectRatioContentMode) {
+    "fill" -> ContentScale.Crop
+    "fit" -> ContentScale.Fit
+    else -> if (node.imageResizable) ContentScale.FillBounds else ContentScale.Fit
+}
+
 @Composable
 private fun TepImageNode(
     node: TepWidgetNode,
@@ -3191,42 +3216,51 @@ private fun TepImageNode(
             "high" -> FilterQuality.High
             else -> FilterQuality.Low
         }
-        val intrinsicPointModifier = if (!node.imageResizable && !hasFixedFrame &&
-            node.imagePointWidthDp != null && node.imagePointHeightDp != null &&
-            node.imagePointWidthDp > 0f && node.imagePointHeightDp > 0f
-        ) {
-            modifier.size(node.imagePointWidthDp.dp, node.imagePointHeightDp.dp)
-        } else {
-            modifier
-        }
+        val points = bitmap.asAndroidBitmap().pointsPerPixel
+        // Only the shape of a template counts.
+        val colorFilter = if (node.isTemplateImage) ColorFilter.tint(
+            node.foregroundColor?.resolve(colorScheme) ?: node.tintColor?.resolve(colorScheme) ?: LocalContentColor.current,
+        ) else null
+        val hasSize = node.imagePointWidthDp != null && node.imagePointHeightDp != null && node.imagePointWidthDp > 0f && node.imagePointHeightDp > 0f
+        val ownSize = Modifier.sizeUpTo(
+            if (hasSize) node.imagePointWidthDp!! else bitmap.width * points, if (hasSize) node.imagePointHeightDp!! else bitmap.height * points,
+        )
         if (hasFixedFrame && !node.imageResizable) {
             Box(
                 modifier = modifier,
                 contentAlignment = resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment),
             ) {
-                val innerModifier = if (
-                    node.imagePointWidthDp != null && node.imagePointHeightDp != null &&
-                    node.imagePointWidthDp > 0f && node.imagePointHeightDp > 0f
-                ) {
-                    Modifier.size(node.imagePointWidthDp.dp, node.imagePointHeightDp.dp)
-                } else {
-                    Modifier
-                }
                 Image(
                     bitmap = bitmap,
                     contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                    colorFilter = colorFilter,
                     contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
                     filterQuality = filterQuality,
-                    modifier = innerModifier,
+                    modifier = ownSize,
                 )
             }
+        } else if (node.imageResizable && node.imageResizing != null) {
+            val pixel = LocalDensity.current.density * (if (hasSize) node.imagePointWidthDp!! / bitmap.width else points)
+            val density = LocalDensity.current.density
+            val painter = remember(bitmap, node.imageResizing, pixel, filterQuality) {
+                TepResizedImagePainter(bitmap.asAndroidBitmap(), node.imageResizing, pixel, filterQuality != FilterQuality.None)
+                    .also { it.pixelsPerPoint = (density / pixel).toDouble() }
+            }
+            Image(
+                painter = painter,
+                contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                colorFilter = colorFilter,
+                contentScale = resizableScale(node),
+                modifier = modifier,
+            )
         } else {
             Image(
                 bitmap = bitmap,
                 contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
-                contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
+                colorFilter = colorFilter,
+                contentScale = resizableScale(node),
                 filterQuality = filterQuality,
-                modifier = intrinsicPointModifier,
+                modifier = if (node.imageResizable) modifier else modifier.then(ownSize),
             )
         }
     } else if (node.imageDataBase64 != null) {
@@ -3254,6 +3288,7 @@ private fun TepImageNode(
             ?: node.tintColor?.resolve(colorScheme)
             ?: LocalContentColor.current
         val iconVector = resolveMaterialIcon(node.materialIcon ?: "help_outline")
+        val paint = tepForegroundBrush(node, colorScheme)
         val iconDesc = node.accessibilityLabel ?: node.title
         if (hasFixedFrame) {
             Box(
@@ -3263,7 +3298,7 @@ private fun TepImageNode(
                 Icon(
                     imageVector = iconVector,
                     contentDescription = iconDesc,
-                    modifier = if (iconSizeDp != null) Modifier.size(iconSizeDp.dp) else Modifier,
+                    modifier = (if (iconSizeDp != null) Modifier.size(iconSizeDp.dp) else Modifier).paintedOver(paint),
                     tint = iconTint,
                 )
             }
@@ -3276,7 +3311,7 @@ private fun TepImageNode(
             Icon(
                 imageVector = iconVector,
                 contentDescription = iconDesc,
-                modifier = sizedMod,
+                modifier = sizedMod.paintedOver(paint),
                 tint = iconTint,
             )
         }
@@ -4294,12 +4329,13 @@ private fun TepGroupNode(
             node.isDisabled -> modifier
             // Without a gesture, touches go to what is behind.
             !node.allowsHitTesting && node.gestureKind != "keyPress" -> modifier
-            node.gestureKind == "tap" -> modifier.tepTap(handle, tapCount, bridge)
+            node.gestureKind == "tap" -> modifier.tepTap(handle, tapCount, bridge, node.gestureGoesFirst)
             node.gestureKind == "hover" && node.doubleValue == 1.0 -> modifier.tepPointerTracking(handle, bridge)
-            node.gestureKind == "drag" -> modifier.tepDrag(handle, node.doubleValue.toFloat(), bridge)
+            node.gestureKind == "drag" -> modifier.tepDrag(handle, node.doubleValue.toFloat(), bridge, node.gestureGoesFirst)
             node.gestureKind == "secondaryDrag" -> modifier.tepSecondaryDrag(handle, node.doubleValue.toFloat(), bridge)
             node.gestureKind == "scrollWheel" -> modifier.tepScrollWheel(handle, bridge)
-            node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge)
+            node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge, node.gestureGoesFirst)
+            node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepFirstLongPress(handle, bridge)
             node.gestureKind == "longPress" -> modifier.combinedClickable(
                 onClick = {},
                 onLongClick = { bridge.onLongPress(handle) },
@@ -5591,8 +5627,8 @@ private fun TepCanvasNode(
                     if (bmp != null) {
                         val size = drawImageObj.optJSONObject("size")
                         val anchor = drawImageObj.optJSONObject("anchor")
-                        val width = (size?.optDouble("width")?.toFloat() ?: bmp.width.toFloat()) * scale
-                        val height = (size?.optDouble("height")?.toFloat() ?: bmp.height.toFloat()) * scale
+                        val width = (size?.optDouble("width")?.toFloat() ?: (bmp.width * bmp.pointsPerPixel)) * scale
+                        val height = (size?.optDouble("height")?.toFloat() ?: (bmp.height * bmp.pointsPerPixel)) * scale
                         val x = at.optDouble("x").toFloat() * scale - (anchor?.optDouble("x")?.toFloat() ?: 0f) * width
                         val y = at.optDouble("y").toFloat() * scale - (anchor?.optDouble("y")?.toFloat() ?: 0f) * height
                         drawImage(
@@ -5642,6 +5678,11 @@ private fun TepCanvasNode(
                         ),
                     )
                 }
+                continue
+            }
+            val mesh = cmd.optJSONObject("mesh")
+            if (mesh != null) {
+                drawMesh(mesh.optJSONObject("_0") ?: continue, scale, colorScheme)
                 continue
             }
             val painting = cmd.optJSONObject("paint")
@@ -5713,6 +5754,91 @@ private fun canvasStroke(stroke: JSONObject, scale: Float): Stroke {
         },
         pathEffect = dashEffect,
     )
+}
+
+/** The gradient of a text or a symbol, laid over its size. */
+@Composable
+private fun tepForegroundBrush(node: TepWidgetNode, colorScheme: ColorScheme): ShaderBrush? {
+    val json = node.foregroundPaint ?: return null
+    val density = LocalDensity.current.density
+    return remember(json, colorScheme, density) {
+        object : ShaderBrush() {
+            override fun createShader(size: Size): Shader {
+                val painted = JSONObject(json)
+                val paint = painted.getJSONObject("paint")
+                for (name in listOf("start", "end")) {
+                    val point = paint.optJSONObject(name) ?: continue
+                    point.put("x", point.optDouble("x") * size.width / density)
+                    point.put("y", point.optDouble("y") * size.height / density)
+                }
+                if (painted.optBoolean("isElliptical")) {
+                    paint.put("radius", paint.optDouble("radius") * size.width / density)
+                    paint.put("yScale", (size.height / size.width.coerceAtLeast(0.001f)).toDouble())
+                }
+                return (canvasBrush(paint, density, colorScheme) as ShaderBrush).createShader(size)
+            }
+        }
+    }
+}
+
+/** Paints over what is drawn inside, and only there. */
+private fun Modifier.paintedOver(brush: Brush?): Modifier = if (brush == null) this else
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        drawRect(brush, blendMode = BlendMode.SrcIn)
+    }
+
+/** A `CanvasMesh` of Swift. */
+private fun DrawScope.drawMesh(mesh: JSONObject, scale: Float, colorScheme: ColorScheme) {
+    val columns = mesh.optInt("columns")
+    val rows = mesh.optInt("rows")
+    val steps = mesh.optInt("steps").coerceAtLeast(1)
+    val isSmooth = mesh.optBoolean("isSmooth")
+    val given = mesh.optJSONArray("colors") ?: return
+    val corners = mesh.optJSONArray("corners") ?: return
+    val across = (columns - 1) * steps + 1
+    val down = (rows - 1) * steps + 1
+    if (columns < 2 || rows < 2 || given.length() < columns * rows || corners.length() < across * down * 2) return
+    val colors = List(given.length()) { parseCanvasColor(given.optJSONObject(it), colorScheme) }
+    val places = FloatArray(across * down * 2) { corners.optDouble(it).toFloat() * scale }
+    fun part(index: Int): Float = ((index % steps).toFloat() / steps).let { if (isSmooth) it * it * (3 - 2 * it) else it }
+    fun mix(a: Color, b: Color, part: Float) = Color(
+        a.red + (b.red - a.red) * part, a.green + (b.green - a.green) * part, a.blue + (b.blue - a.blue) * part, a.alpha + (b.alpha - a.alpha) * part,
+    )
+    // As many as there are numbers in `places`: older systems ask for that.
+    val mixed = IntArray(places.size)
+    for (y in 0 until down) for (x in 0 until across) {
+        val c0 = x / steps
+        val c1 = (c0 + 1).coerceAtMost(columns - 1)
+        val r0 = y / steps * columns
+        val r1 = (y / steps + 1).coerceAtMost(rows - 1) * columns
+        mixed[y * across + x] = mix(mix(colors[r0 + c0], colors[r0 + c1], part(x)), mix(colors[r1 + c0], colors[r1 + c1], part(x)), part(y)).toArgb()
+    }
+    val canvas = drawContext.canvas.nativeCanvas
+    val paint = android.graphics.Paint()
+    if (Build.VERSION.SDK_INT >= 29) {
+        val triangles = ShortArray((across - 1) * (down - 1) * 6)
+        var next = 0
+        for (y in 0 until down - 1) for (x in 0 until across - 1) {
+            val at = y * across + x
+            for (corner in intArrayOf(at, at + 1, at + across, at + 1, at + across + 1, at + across)) triangles[next++] = corner.toShort()
+        }
+        canvas.drawVertices(
+            android.graphics.Canvas.VertexMode.TRIANGLES, places.size, places, 0, null, 0, mixed, 0, triangles, 0, triangles.size, paint,
+        )
+        return
+    }
+    // The graphics processor draws no vertices there: cells of one color.
+    val path = android.graphics.Path()
+    for (y in 0 until down - 1) for (x in 0 until across - 1) {
+        val at = y * across + x
+        path.rewind()
+        for ((index, corner) in intArrayOf(at, at + 1, at + across + 1, at + across).withIndex()) {
+            if (index == 0) path.moveTo(places[corner * 2], places[corner * 2 + 1]) else path.lineTo(places[corner * 2], places[corner * 2 + 1])
+        }
+        paint.color = mixed[at]
+        canvas.drawPath(path, paint)
+    }
 }
 
 /** A `CanvasPaint` of Swift. */
@@ -6926,8 +7052,8 @@ private fun tepTextImages(node: TepWidgetNode, baseSizeSp: Float, typography: Ty
         } else if (run.imageName != null) {
             val bitmap = remember(run.imageName) { cachedNamedBitmap(context, run.imageName) } ?: return@forEachIndexed
             // In its own size, as SwiftUI has it.
-            val width = (bitmap.width / baseSizeSp).em
-            val height = (bitmap.height / baseSizeSp).em
+            val width = ((run.imageWidth ?: (bitmap.width * bitmap.pointsPerPixel)) / baseSizeSp).em
+            val height = ((run.imageHeight ?: (bitmap.height * bitmap.pointsPerPixel)) / baseSizeSp).em
             images["image$index"] = InlineTextContent(Placeholder(width, height, PlaceholderVerticalAlign.AboveBaseline)) {
                 Image(bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
             }

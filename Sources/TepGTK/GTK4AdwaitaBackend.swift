@@ -2269,6 +2269,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         } else if kind == .group || kind == .tableRow || kind == .contextMenu {
             tepui_disconnect_tap_gesture(ptr)
         }
+        syncGestureOrder(of: handle, ptr)
         // Re-sync keyboard shortcut controller if one is attached to this widget.
         if let shortcut = liveWidgets[handle]?.properties.keyboardShortcut {
             syncKeyboardShortcut(for: handle, ptr: ptr, shortcut: shortcut)
@@ -2582,6 +2583,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
 
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    private func syncGestureOrder(of handle: WidgetHandle, _ ptr: UnsafeMutablePointer<GtkWidget>) {
+        guard let descriptor = liveWidgets[handle], descriptor.kind == .group else { return }
+        tepui_widget_set_gestures_go_first(ptr, descriptor.properties.gestureGoesFirst == true ? 1 : 0)
+    }
+    #endif
+
     public func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
         longPressHandlers[handle] = action
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -2600,6 +2608,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         } else {
             tepui_detach_long_press(ptr)
         }
+        syncGestureOrder(of: handle, ptr)
         #endif
     }
 
@@ -2714,6 +2723,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_detach_scroll_wheel_controller(ptr)
             tepui_detach_zoom_gesture(ptr)
         }
+        syncGestureOrder(of: handle, ptr)
         #endif
     }
 
@@ -5923,11 +5933,35 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return (0, 0)
     }
 
+    /// Whether the image has caps or tiles, stretches without smoothing, or is a shape in the foreground color.
+    private func drawsResized(_ props: WidgetProperties) -> Bool {
+        props.isTemplateImage == true || props.isOn == true && (props.imageResizing != nil || props.imageInterpolation == "none")
+    }
+
+    private func showResized(_ props: WidgetProperties, in picture: UnsafeMutablePointer<GtkWidget>) -> Bool {
+        guard drawsResized(props) else { return false }
+        let resizing = props.imageResizing ?? ImageResizing()
+        let path: String? = switch props.imageSource {
+        case .filePath(let path): path
+        case .named(let name): Self.resolveNamedImagePath(name)
+        default: nil
+        }
+        let caps = [resizing.top, resizing.leading, resizing.bottom, resizing.trailing]
+        let part = [resizing.x, resizing.y, resizing.width, resizing.height]
+        return (props.imageData ?? Data()).withUnsafeBytes { data in
+            tepui_picture_set_resized(
+                picture, path, data.bindMemory(to: UInt8.self).baseAddress, gsize(data.count), props.imagePointWidth ?? 0,
+                caps, part, resizing.scale, resizing.isTiled ? 1 : 0, props.imageInterpolation == "none" ? 0 : 1,
+                props.isTemplateImage == true ? 1 : 0
+            ) != 0
+        }
+    }
+
     private func refreshScaledPicturesRecursively(under handle: WidgetHandle, depth: Int = 0) {
         guard depth < 6, let desc = liveWidgets[handle] else { return }
         if desc.kind == .image, let ptr = nativePointers[handle] {
             let typeName = String(cString: tepui_widget_get_type_name(ptr))
-            if typeName == "GtkPicture" {
+            if typeName == "GtkPicture", !drawsResized(desc.properties) {
                 let (tw, th) = resolvePictureTargetSize(for: handle, props: desc.properties)
                 if tw > 0 || th > 0 {
                     if let rawData = desc.properties.imageData, !rawData.isEmpty {
@@ -6446,9 +6480,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             switch run.image {
-            case .systemSymbol(let name): _ = tepui_label_add_image(ptr, start, end, Self.freedesktopIconName(for: name), nil, size, color)
-            case .named(let name): _ = tepui_label_add_image(ptr, start, end, nil, Self.resolveNamedImagePath(name), size, nil)
-            case .filePath(let path): _ = tepui_label_add_image(ptr, start, end, nil, path, size, nil)
+            case .systemSymbol(let name): _ = tepui_label_add_image(ptr, start, end, Self.freedesktopIconName(for: name), nil, size, 0, 0, color)
+            case .named(let name): _ = tepui_label_add_image(ptr, start, end, nil, Self.resolveNamedImagePath(name), size, run.imageSize?.width ?? 0, run.imageSize?.height ?? 0, nil)
+            case .filePath(let path): _ = tepui_label_add_image(ptr, start, end, nil, path, size, run.imageSize?.width ?? 0, run.imageSize?.height ?? 0, nil)
             case .url, .data, nil: break
             }
         }
@@ -6671,6 +6705,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         defer { isApplyingProperties = false }
 
         let props = descriptor.properties
+        if descriptor.kind == .text || descriptor.kind == .image { applyForegroundPaint(props, to: ptr) }
         switch descriptor.kind {
         case .text:
             let baseText = props.text ?? ""
@@ -7028,38 +7063,25 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 default: props.isOn == true ? 2 : 3
                 }
                 tepui_picture_set_content_fit(ptr, fitCode)
-                if let rawData = props.imageData, !rawData.isEmpty {
+                if showResized(props, in: ptr) {
+                    // It is made for its size when it draws.
+                } else {
                     let (frameW, frameH) = resolvePictureTargetSize(for: handle, props: props)
-                    let targetW: Int32 = if frameW > 0 {
-                        frameW
-                    } else if let pw = props.imagePointWidth, pw > 0 {
-                        Int32(pw.rounded())
-                    } else {
-                        0
-                    }
-                    let targetH: Int32 = if frameH > 0 {
-                        frameH
-                    } else if let ph = props.imagePointHeight, ph > 0 {
-                        Int32(ph.rounded())
-                    } else {
-                        0
-                    }
-                    rawData.withUnsafeBytes { rawBuf in
-                        if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
-                            if targetW > 0 || targetH > 0 {
+                    // Its size in points, if its pixels aren't points.
+                    func own(_ length: Double?) -> Int32 { length.flatMap { $0 > 0 ? Int32($0.rounded()) : nil } ?? 0 }
+                    let hasFrame = frameW > 0 || frameH > 0
+                    let targetW = hasFrame ? frameW : own(props.imagePointWidth), targetH = hasFrame ? frameH : own(props.imagePointHeight)
+                    if let rawData = props.imageData, !rawData.isEmpty {
+                        rawData.withUnsafeBytes { rawBuf in
+                            if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
                                 _ = tepui_picture_set_from_bytes_scaled(ptr, base, gsize(rawBuf.count), targetW, targetH)
-                            } else {
-                                _ = tepui_picture_set_from_bytes(ptr, base, gsize(rawBuf.count))
                             }
                         }
+                    } else if case .filePath(let path) = props.imageSource {
+                        _ = tepui_picture_set_from_file_scaled(ptr, path, targetW, targetH)
+                    } else if case .named(let name) = props.imageSource {
+                        _ = tepui_picture_set_from_file_scaled(ptr, Self.resolveNamedImagePath(name), targetW, targetH)
                     }
-                } else if case .filePath(let path) = props.imageSource {
-                    let (targetW, targetH) = resolvePictureTargetSize(for: handle, props: props)
-                    _ = tepui_picture_set_from_file_scaled(ptr, path, targetW, targetH)
-                } else if case .named(let name) = props.imageSource {
-                    let resolved = Self.resolveNamedImagePath(name)
-                    let (targetW, targetH) = resolvePictureTargetSize(for: handle, props: props)
-                    _ = tepui_picture_set_from_file_scaled(ptr, resolved, targetW, targetH)
                 }
             } else if let rawData = props.imageData, !rawData.isEmpty {
                 rawData.withUnsafeBytes { rawBuf in
@@ -7677,6 +7699,21 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    private func applyForegroundPaint(_ props: WidgetProperties, to widget: UnsafeMutablePointer<GtkWidget>) {
+        // The gradient would hide the colors that parts of a text have of their own.
+        let hasColors = props.textRuns?.contains { $0.foregroundColor != nil || $0.link != nil || $0.image != nil } == true
+        guard let painted = props.foregroundPaint, !hasColors else {
+            tepui_widget_set_foreground_paint(widget, 0, 0, 0, 0, 0, 0, 0, 0, nil, nil, nil, nil, nil, 0)
+            return
+        }
+        let paint = painted.paint, colors = paint.stops.map { resolvedCanvasRGBA($0.color, widget: widget) }
+        tepui_widget_set_foreground_paint(
+            widget, paint.kind == .linear ? 1 : paint.kind == .radial ? 2 : 3,
+            paint.start.x, paint.start.y, paint.end.x, paint.end.y, paint.radius, painted.isElliptical ? 1 : 0, paint.angle,
+            paint.stops.map(\.location), colors.map(\.0), colors.map(\.1), colors.map(\.2), colors.map(\.3), Int32(colors.count)
+        )
+    }
+
     private func resolvedCanvasRGBA(_ color: ColorValue, widget: UnsafeMutablePointer<GtkWidget>?) -> (Double, Double, Double, Double) {
         let isDark = tepui_is_dark_mode() != 0
         switch color.semantic {
@@ -7745,6 +7782,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_cairo_fill(cr)
                     tepui_cairo_set_even_odd(cr, 0)
                 }
+            case .mesh(let mesh):
+                let colors = mesh.colors.map { resolvedCanvasRGBA($0, widget: widgetPtr) }
+                let mixes = (0..<max(mesh.cornersInRow, mesh.cornersInColumn)).map(mesh.mix)
+                tepui_cairo_paint_mesh(
+                    cr, Int32(mesh.columns), Int32(mesh.rows), Int32(mesh.cornersInRow), Int32(mesh.cornersInColumn), mesh.corners,
+                    mixes.map { Int32($0.from) }, mixes.map(\.part), colors.flatMap { [$0.0, $0.1, $0.2, $0.3] }
+                )
             case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold):
                 let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
                 tepui_cairo_set_rgba(cr, r, g, b, a)

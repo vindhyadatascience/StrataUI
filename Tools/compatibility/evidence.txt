@@ -607,9 +607,10 @@ winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
 android works device: an angular gradient goes around
 [MeshGradient]
 shared works MeshGradient renders real vector Canvas draw commands
-gtk shown drawing.canvas-and-gradients
+gtk works test: A mesh gradient follows its points
 winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
 android works device: a mesh gradient has its corners' colors
+gap winui the colors are cells of one color (strata-9r6d.39)
 [Canvas / GraphicsContext / Path]
 shared works Canvas + GraphicsContext + Path emit
 gtk shown drawing.canvas-bounds
@@ -826,6 +827,9 @@ android works device: dark mode reaches the views
 [Asset Catalog (.xcassets)]
 shared works TepAssetCatalog parses Xcode AccentColor
 shared works A catalog's symbols: namespaces
+shared works The sharpest file is used
+gtk works test: An asset has its size in points
+android works device: an asset has another file in the dark
 [NativeRepresentable Escape Hatch]
 shared works PasteButton, TepClipboard, Gauge
 gtk shown scenes.descriptors-and-media

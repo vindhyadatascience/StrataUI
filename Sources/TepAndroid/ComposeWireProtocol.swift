@@ -50,8 +50,12 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let link: String?
     public let materialIcon: String?
     public let imageName: String?
+    public let imageWidth: Double?
+    public let imageHeight: Double?
 
     public init(_ run: TextRun) {
+        imageWidth = run.imageSize?.width
+        imageHeight = run.imageSize?.height
         text = run.text
         fontTextStyle = run.textStyle?.rawValue
         fontSize = run.pointSize
@@ -147,6 +151,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let tabViewStyle: String?
     public let pageDots: String?
     public let gestureKind: String?
+    public let gestureGoesFirst: Bool?
+    public let foregroundPaint: ForegroundPaint?
     public let nativeViewType: String?
     public let nativeViewData: [String: String]?
     public let spacing: Double?
@@ -250,6 +256,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let imagePointWidth: Double?
     public let imagePointHeight: Double?
     public let imageInterpolation: String?
+    public let imageResizing: ImageResizing?
+    public let isTemplateImage: Bool?
     public let animationName: String?
     public let transitionName: String?
     public let dragPayload: String?
@@ -400,6 +408,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.tabViewStyle = p.tabViewStyleName
         self.pageDots = p.pageDots
         self.gestureKind = p.gestureKind
+        self.gestureGoesFirst = p.gestureGoesFirst
+        self.foregroundPaint = p.foregroundPaint
         self.nativeViewType = p.nativeViewType
         self.nativeViewData = p.nativeViewData
         self.spacing = p.spacing
@@ -519,6 +529,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.imagePointWidth = p.imagePointWidth
         self.imagePointHeight = p.imagePointHeight
         self.imageInterpolation = p.imageInterpolation
+        self.imageResizing = p.imageResizing
+        self.isTemplateImage = p.isTemplateImage
         self.animationName = p.animationName
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload

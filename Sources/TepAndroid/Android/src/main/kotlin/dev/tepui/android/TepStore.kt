@@ -32,6 +32,9 @@ data class TepTextRun(
     /** What is shown in place of the text. */
     val materialIcon: String? = null,
     val imageName: String? = null,
+    /** In points, if a pixel of the image isn't one. */
+    val imageWidth: Float? = null,
+    val imageHeight: Float? = null,
 )
 
 data class TepWindowTab(
@@ -141,6 +144,10 @@ data class TepWidgetNode(
     /// "never", "always" or "background", for pages.
     val pageDots: String? = null,
     val gestureKind: String? = null,
+    /// Before the gestures of the views inside.
+    val gestureGoesFirst: Boolean = false,
+    /** A gradient for a text or a symbol, as JSON (`ForegroundPaint` of Swift). */
+    val foregroundPaint: String? = null,
     val nativeViewType: String? = null,
     /** What a registered native view is to show: `nativeViewData` of the Swift view. */
     val nativeViewData: Map<String, String> = emptyMap(),
@@ -248,6 +255,8 @@ data class TepWidgetNode(
     val imagePointWidthDp: Float? = null,
     val imagePointHeightDp: Float? = null,
     val imageInterpolation: String? = null,
+    val imageResizing: TepImageResizing? = null,
+    val isTemplateImage: Boolean = false,
     val animationName: String? = null,
     val transitionName: String? = null,
     val dragPayload: String? = null,
@@ -632,6 +641,8 @@ class TepStore {
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
             pageDots = obj.optStringOrNull("pageDots"),
             gestureKind = obj.optStringOrNull("gestureKind"),
+            gestureGoesFirst = obj.optBoolean("gestureGoesFirst", false),
+            foregroundPaint = obj.optJSONObject("foregroundPaint")?.toString(),
             nativeViewType = obj.optStringOrNull("nativeViewType"),
             nativeViewData = obj.optJSONObject("nativeViewData")?.let { data -> data.keys().asSequence().associateWith { data.getString(it) } }.orEmpty(),
             spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
@@ -736,6 +747,8 @@ class TepStore {
             imagePointWidthDp = if (obj.has("imagePointWidth")) obj.optDouble("imagePointWidth").toFloat() else null,
             imagePointHeightDp = if (obj.has("imagePointHeight")) obj.optDouble("imagePointHeight").toFloat() else null,
             imageInterpolation = obj.optStringOrNull("imageInterpolation"),
+            isTemplateImage = obj.optBoolean("isTemplateImage", false),
+            imageResizing = obj.optJSONObject("imageResizing")?.let(::TepImageResizing),
             animationName = obj.optStringOrNull("animationName"),
             transitionName = obj.optStringOrNull("transitionName"),
             dragPayload = obj.optStringOrNull("dragPayload"),
@@ -840,6 +853,8 @@ class TepStore {
                 link = run.optStringOrNull("link"),
                 materialIcon = run.optStringOrNull("materialIcon"),
                 imageName = run.optStringOrNull("imageName"),
+                imageWidth = number("imageWidth"),
+                imageHeight = number("imageHeight"),
             )
         }
     }

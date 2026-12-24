@@ -34,6 +34,14 @@ value to the new one a frame at a time, and hosts only show the frames.
   is zero until the view has been laid out.
 - **`CustomAnimation`** gives the part of the way at each time. `velocity` and `shouldMerge` aren't asked for: what
   interrupts another animation starts from where that is.
+- **Texts that count by themselves** need no timer of the app's: `Text(date, style: .timer / .relative / .offset)`,
+  `Text(timerInterval:pauseTime:countsDown:showsHours:)`, `Text(.currentDate, format: .stopwatch(startingAt:))` and the
+  other `SystemFormatStyle`s, `Text(.durationOffset(to:), format:)`, and any of them within another text; also
+  `ProgressView(timerInterval:)`. They change when what they show does, at most about 30 times a second. The words are
+  those of SwiftUI, compared with its output in `ClockTextTests`. Differences: years and months have words in English,
+  German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Turkish, Japanese, Korean and Chinese, and other languages
+  count weeks and days instead; attributes that an app's own format gives to parts of its text are left out; a title given
+  as a string, as in `Button("\(date, style: .timer)")`, doesn't count on, but a `Text` in a button's label does.
 - **`TimelineView`** follows any `TimelineSchedule`, also an app's own.
 - **By the host:** views that slide because others changed. These have an ease-in-out curve and the
   animation's own duration, without its delay, speed or repeats.

@@ -4,7 +4,7 @@
 
 // Conforms to View in an extension, as in SwiftUI, so that apps can extend it outside the main actor.
 public struct Text: Sendable {
-    public enum DateStyle: String, Equatable, Hashable, Sendable {
+    public enum DateStyle: String, Codable, Hashable, Sendable {
         case time
         case date
         case relative
@@ -38,20 +38,20 @@ public struct Text: Sendable {
     }
 
     /// Its parts with their own styles, without `style`. They are looked up again for `locale`, if given.
-    nonisolated func pieces(for locale: Locale? = nil) -> [TextPiece] {
+    nonisolated func pieces(for locale: Locale? = nil, at now: Date = Date()) -> [TextPiece] {
         switch source {
         case nil: [TextPiece(text: content)]
-        case .localized(let text): text.pieces(for: locale)
-        case .pieces(let pieces): pieces
+        case .localized(let text): text.pieces(for: locale).map { $0.at(now, locale) }
+        case .pieces(let pieces): pieces.map { $0.at(now, locale) }
         case .joined(let parts):
             TextPiece.merged(parts.flatMap { part in
-                part.pieces(for: locale).map { TextPiece(text: $0.text, style: $0.style.filled(from: part.style)) }
+                part.pieces(for: locale, at: now).map { $0.filled(from: part.style) }
             })
         }
     }
 
     nonisolated var styledPieces: [TextPiece] {
-        pieces().map { TextPiece(text: $0.text, style: $0.style.filled(from: style)) }
+        pieces().map { $0.filled(from: style) }
     }
 
     @_disfavoredOverload
@@ -76,23 +76,6 @@ public struct Text: Sendable {
         self.content = formatter.string(for: subject) ?? String(describing: subject)
     }
 
-    nonisolated public init(_ date: Date, style: Text.DateStyle) {
-        let formatter = DateFormatter()
-        switch style {
-        case .time:
-            formatter.dateStyle = .none
-            formatter.timeStyle = .short
-            self.content = formatter.string(from: date)
-        case .date:
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
-            self.content = formatter.string(from: date)
-        case .relative, .offset, .timer:
-            let seconds = Int(date.timeIntervalSinceNow.rounded())
-            self.content = "\(seconds)s"
-        }
-    }
-
     nonisolated public init(_ image: Image) {
         switch image.source {
         case .systemSymbol(""), .named(""), .filePath(""), .url, .data:
@@ -102,6 +85,7 @@ public struct Text: Sendable {
             self.content = "•"
             var piece = TextPiece(text: "•")
             piece.style.image = image.source
+            piece.style.imageSize = image.assetSize
             self.source = .pieces([piece])
         }
     }
@@ -119,7 +103,9 @@ extension Text: _BuiltinView {
     ) {
         var props = WidgetProperties()
         var style = style
-        var pieces = pieces(for: environment.locale == Localization.locale ? nil : environment.locale)
+        let now = Date()
+        var pieces = pieces(for: environment.locale == Localization.locale ? nil : environment.locale, at: now)
+        node.refresh(at: pieces.lazy.compactMap { $0.clock?.nextChange(now, environment.locale) }.min())
         if pieces.count == 1 {
             // One style is that of the whole widget.
             style = pieces[0].style.filled(from: style)
@@ -144,7 +130,10 @@ extension Text: _BuiltinView {
         drawn.link = style.link
         if pieces.count > 1 || drawn.needsRun || style.image != nil {
             props.textRuns = pieces.map { TextRun(TextPiece(text: $0.text, style: $0.style.filled(from: drawn))) }
-            if let image = style.image { props.textRuns?[0].image = image }
+            if let image = style.image {
+                props.textRuns?[0].image = image
+                props.textRuns?[0].imageSize = style.imageSize
+            }
         }
         var linkPressed: (@MainActor (String) -> Void)?
         if props.textRuns?.contains(where: { $0.link != nil }) == true {
@@ -805,6 +794,8 @@ public struct ProgressView: _BuiltinView {
     public let total: Double?
     private let customLabel: AnyView?
     private var currentValueLabel: AnyView?
+    /// Where the value comes from, if from the time.
+    var timer: ProgressTimer?
 
     nonisolated public init<L: View, C: View>(
         value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L, @ViewBuilder currentValueLabel: () -> C
@@ -857,6 +848,8 @@ public struct ProgressView: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let now = Date(), value = timer?.value(at: now) ?? value
+        node.refresh(at: timer?.nextChange(after: now))
         let label = customLabel.map { _StyleContent($0) } ?? title.map { _StyleContent(Text(verbatim: $0)) }
         let fraction = value.map { min(max($0 / (total ?? 1), 0), 1) }
         if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: ProgressViewStyleConfiguration(

@@ -32,9 +32,6 @@ public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleBySt
         nonisolated public mutating func appendInterpolation<Subject>(_ subject: Subject, formatter: Formatter) {
             format.append(text: formatter.string(for: subject) ?? String(describing: subject))
         }
-        nonisolated public mutating func appendInterpolation(_ date: Date, style: Text.DateStyle) {
-            format.append(text: Text(date, style: style).content)
-        }
         nonisolated public mutating func appendInterpolation(_ resource: LocalizedStringResource) {
             format.append(text: String(localized: resource))
         }

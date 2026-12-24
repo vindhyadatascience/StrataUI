@@ -1055,12 +1055,15 @@ public extension View {
     }
 
     func foregroundStyle<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.foregroundColor = style.resolvedColorValue }
+        ModifierView(content: self) {
+            $0.foregroundColor = style.resolvedColorValue
+            $0.foregroundPaint = style.gradientPaint
+        }
     }
 
     func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> ModifierView<Self> {
         _ = secondary
-        return ModifierView(content: self) { $0.foregroundColor = primary.resolvedColorValue }
+        return foregroundStyle(primary)
     }
 
     func tint(_ color: Color?) -> EnvironmentModifierView<ModifierView<Self>> {
@@ -1521,30 +1524,27 @@ public extension View {
     }
 
     func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask)
     }
 
     func gesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews)
     }
 
     func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask)
     }
 
     func simultaneousGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews)
     }
 
     func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask, goesFirst: true)
     }
 
     func highPriorityGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews, goesFirst: true)
     }
 
     func onGeometryChange<T: Equatable>(
@@ -2890,8 +2890,10 @@ public extension View {
 public struct AnyShapeStyle: ShapeStyle, Sendable {
     public let resolvedColorValue: ColorValue?
     let paint: _ShapePaint?
+    let viewStyle: (any _ViewPaintingStyle)?
 
     nonisolated public init<S: ShapeStyle>(_ style: S) {
+        self.viewStyle = style as? any _ViewPaintingStyle
         self.resolvedColorValue = style.resolvedColorValue
         self.paint = (style as? any _PaintingStyle)?.paint
     }

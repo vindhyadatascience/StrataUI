@@ -1503,6 +1503,58 @@ struct GTK4LiveBackendTests {
         reconciler.unmount()
     }
 
+    @Test("Live GTK4 gestures of high priority take clicks from the views inside, and masks leave them out")
+    func liveGesturePriorityAndMasks() async throws {
+        // Real clicks: a gesture's own signals would pass by what this is about.
+        let clicker = "/usr/bin/xdotool"
+        try #require(FileManager.default.isExecutableFile(atPath: clicker), "install xdotool")
+        @MainActor final class Log { var entries: [String] = [] }
+        struct Screen: View {
+            let log: Log
+            func button(_ name: String) -> some View {
+                Button(name) { log.entries.append("button") }.frame(width: 200, height: 60)
+            }
+            var tap: some Gesture<Void> { TapGesture().onEnded { log.entries.append("tap") } }
+            var body: some View {
+                VStack(spacing: 0) {
+                    button("plain").highPriorityGesture(tap)
+                    button("only").gesture(tap, including: .gesture)
+                    button("inside").highPriorityGesture(tap, including: .subviews)
+                    button("none").highPriorityGesture(tap, including: .none)
+                    button("drag").highPriorityGesture(DragGesture().onEnded { _ in log.entries.append("drag") })
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let log = Log(), reconciler = Reconciler(backend: backend)
+        reconciler.mount(Screen(log: log))
+        @MainActor func run(_ arguments: String) async -> [String] {
+            log.entries = []
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: clicker)
+            process.arguments = arguments.split(separator: " ").map(String.init)
+            try? process.run()
+            var rounds = 12
+            while rounds > 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+                if !process.isRunning { rounds -= 1 }
+            }
+            return log.entries
+        }
+        await backend.withLiveTestWindow(width: 200, height: 300) {
+            _ = await run("mousemove 5 5")
+            #expect(await run("mousemove 100 30 click 1") == ["tap"])
+            #expect(await run("mousemove 100 90 click 1") == ["tap"])
+            #expect(await run("mousemove 100 150 click 1") == ["button"])
+            #expect(await run("mousemove 100 210 click 1") == [])
+            #expect(await run("mousemove 100 270 click 1") == ["button"])
+            #expect(await run("mousemove 60 270 mousedown 1 mousemove 80 270 sleep 0.05 mousemove 120 270 sleep 0.05 mouseup 1") == ["drag"])
+        }
+        reconciler.unmount()
+    }
+
     @Test("Live GTK4 controls: segmented/inline Picker, GtkPicture Image, TextEditor, Stepper, DisclosureGroup, SplitView, and List selection")
     func liveGTK4ControlsPickerStylesPictureTextEditorStepperDisclosureSplitAndList() {
         let png1x1 = Data([
@@ -4704,6 +4756,168 @@ struct GTK4LiveBackendTests {
             #expect([0.1, 0.9].map { color("stretched", 0.8, $0) } == [0x0000FF, 0x0000FF])
             #expect(color("centered", 0.35, 0.25) == 0xFF0000 && color("centered", 0.65, 0.75) == 0xFF0000)
             #expect(color("centered", 0.25, 0.5) != 0xFF0000 && color("centered", 0.75, 0.5) != 0xFF0000)
+        }
+    }
+
+    @Test("A gradient colors a text and a symbol, and only them")
+    func gradientForegrounds() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        func fade(_ start: UnitPoint, _ end: UnitPoint) -> LinearGradient { LinearGradient(colors: [.red, .blue], startPoint: start, endPoint: end) }
+        reconciler.mount(VStack(spacing: 0) {
+            Text("██████").foregroundStyle(fade(.leading, .trailing)).accessibilityIdentifier("text")
+            // The gradient is as wide as the text, and not as its frame.
+            Text("███").foregroundStyle(fade(.leading, .trailing)).frame(width: 200).accessibilityIdentifier("framed")
+            Text("██████").foregroundStyle(EllipticalGradient(colors: [.red, .blue])).accessibilityIdentifier("ellipse")
+            Text("██████").foregroundStyle(AngularGradient(colors: [.red, .blue], center: .center)).accessibilityIdentifier("sweep")
+            Image(systemName: "stop.fill").font(.system(size: 40)).foregroundStyle(fade(.top, .bottom)).accessibilityIdentifier("symbol")
+            Text("██").foregroundColor(.green).accessibilityIdentifier("plain")
+        }.font(.system(size: 30)))
+        await backend.withLiveTestWindow(width: 240, height: 360) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            /// How red and how blue, from 0 to 9.
+            @MainActor func color(_ name: String, _ x: Double, _ y: Double = 0.5) -> String {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.flatMap { backend.liveColor(of: $0.key, x: x, y: y) }
+                    .map { $0 >> 16 > 2 * ($0 & 0xFF) ? "red" : $0 & 0xFF > 2 * ($0 >> 16) ? "blue" : "\(String($0, radix: 16))" } ?? "none"
+            }
+            #expect([color("text", 0.05), color("text", 0.95)] == ["red", "blue"])
+            let framed = stride(from: 0.02, to: 1, by: 0.04).map { color("framed", $0) }
+            #expect(framed.first == framed.last && framed.first != "red" && framed.contains("red") && framed.contains("blue"), "\(framed)")
+            #expect([color("ellipse", 0.5), color("ellipse", 0.03), color("ellipse", 0.97)] == ["red", "blue", "blue"])
+            #expect([color("sweep", 0.9, 0.55), color("sweep", 0.9, 0.45)] == ["red", "blue"])
+            let symbol = stride(from: 0.05, to: 1, by: 0.05).map { color("symbol", 0.5, $0) }
+            #expect((symbol.firstIndex(of: "red") ?? 99) < (symbol.lastIndex(of: "blue") ?? -1), "\(symbol)")
+        }
+    }
+
+    @Test("The caps of an image keep their size, and tiles repeat from the corner")
+    func resizedImages() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        // Green says the column, red the row.
+        func pixels(_ scale: Int) -> Data {
+            var data = Data()
+            for y in 0..<12 * scale { for x in 0..<12 * scale { data.append(contentsOf: [UInt8(20 * (y / scale)), UInt8(20 * (x / scale)), 0, 255]) } }
+            return data
+        }
+        let image = Image(decorativeRGBA: pixels(1), width: 12, height: 12).interpolation(.none)
+        let sharp = Image(decorativeRGBA: pixels(2), width: 24, height: 24, scale: 2).interpolation(.none)
+        let caps = EdgeInsets(top: 2, leading: 3, bottom: 4, trailing: 5)
+        reconciler.mount(VStack(spacing: 0) {
+            image.resizable(resizingMode: .tile).frame(width: 30, height: 20).accessibilityIdentifier("tile")
+            image.resizable(capInsets: caps).frame(width: 30, height: 20).accessibilityIdentifier("caps")
+            sharp.resizable(capInsets: caps, resizingMode: .tile).frame(width: 30, height: 20).accessibilityIdentifier("both")
+            Rectangle().fill(ImagePaint(image: image, sourceRect: CGRect(x: 0.25, y: 0.5, width: 0.5, height: 0.5)))
+                .frame(width: 30, height: 20).accessibilityIdentifier("part")
+            Rectangle().fill(ImagePaint(image: image, scale: 2)).frame(width: 30, height: 20).accessibilityIdentifier("large")
+        })
+        await backend.withLiveTestWindow(width: 100, height: 140) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            /// The column of the image that is in each column of the view, and the same of rows.
+            @MainActor func parts(_ name: String) -> [[Int]] {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else { return [] }
+                @MainActor func part(_ x: Double, _ y: Double, _ shift: Int) -> Int {
+                    backend.liveColor(of: handle, x: x, y: y).map { (($0 >> shift & 0xFF) + 10) / 20 } ?? -1
+                }
+                let across = (0..<30).map { part((Double($0) + 0.5) / 30, 0.51, 8) }
+                return [across, (0..<20).map { part(0.51, (Double($0) + 0.5) / 20, 16) }]
+            }
+            // All of these are what SwiftUI draws on macOS 27.
+            func expected(_ across: (Int) -> Int, _ down: (Int) -> Int) -> [[Int]] { [(0..<30).map(across), (0..<20).map(down)] }
+            #expect(parts("tile") == expected({ $0 % 12 }, { $0 % 12 }))
+            // Of these, one pixel's middle is just between two of the image.
+            let stretched = [0, 1, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 7, 8, 9, 10, 11]
+            let caps = parts("caps")
+            #expect(zip(caps.first ?? [], stretched).filter { $0 != $1 }.count <= 3, "\(caps)")
+            #expect(caps.last == [0, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 6, 6, 7, 7, 8, 9, 10, 11])
+            #expect(parts("both") == expected(
+                { $0 < 3 ? $0 : $0 < 25 ? 3 + ($0 - 3) % 4 : $0 - 18 }, { $0 < 2 ? $0 : $0 < 16 ? 2 + ($0 - 2) % 6 : $0 - 8 }
+            ))
+            #expect(parts("part") == expected({ 3 + ($0 + 3) % 6 }, { 6 + $0 % 6 }))
+            #expect(parts("large") == expected({ $0 / 2 % 12 }, { $0 / 2 }))
+        }
+    }
+
+    @Test("An asset has its size in points and its file for the appearance, and a template the foreground color")
+    func assetImages() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend), assets = AssetImageTests.Assets()
+        try assets.picture("Assets.xcassets/logo.imageset/light.png", 60, [255, 0, 0, 255])
+        try assets.picture("Assets.xcassets/logo.imageset/dark.png", 60, [0, 0, 255, 255])
+        try assets.set("logo", [
+            ["idiom": "universal", "scale": "3x", "filename": "light.png"],
+            ["idiom": "universal", "scale": "3x", "filename": "dark.png", "appearances": [["appearance": "luminosity", "value": "dark"]]],
+        ])
+        let logo = Image("logo", bundle: assets.bundle)
+        reconciler.mount(VStack(spacing: 0) {
+            logo.accessibilityIdentifier("logo")
+            logo.environment(\.colorScheme, .dark).accessibilityIdentifier("dark")
+            logo.renderingMode(.template).foregroundStyle(Color(red: 0, green: 1, blue: 0)).accessibilityIdentifier("template")
+            logo.renderingMode(.template).resizable().frame(width: 40, height: 30).foregroundStyle(Color(red: 0, green: 1, blue: 0))
+                .accessibilityIdentifier("large")
+        })
+        await backend.withLiveTestWindow(width: 200, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            for (name, width, height, color) in [
+                ("logo", 20.0, 20.0, 0xFF0000), ("dark", 20, 20, 0x0000FF), ("template", 20, 20, 0x00FF00), ("large", 40, 30, 0x00FF00),
+            ] {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else {
+                    Issue.record("no \(name)")
+                    continue
+                }
+                let size = backend.liveSize(of: handle)
+                #expect(size == CGSize(width: width, height: height), "\(name): \(size)")
+                #expect(backend.liveColor(of: handle, x: 0.5, y: 0.5) == color, "\(name)")
+            }
+        }
+    }
+
+    @Test("A mesh gradient follows its points, also as the fill of a shape")
+    func meshGradients() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        func mesh(_ middle: Float) -> MeshGradient {
+            MeshGradient(width: 3, height: 2, points: [[0, 0], [middle, 0], [1, 0], [0, 1], [middle, 1], [1, 1]], colors: [red, blue, red, red, blue, red])
+        }
+        reconciler.mount(VStack(spacing: 0) {
+            mesh(0.2).frame(width: 100, height: 60).accessibilityIdentifier("left")
+            mesh(0.8).frame(width: 100, height: 60).accessibilityIdentifier("right")
+            Circle().fill(mesh(0.5)).frame(width: 100, height: 100).accessibilityIdentifier("circle")
+        })
+        await backend.withLiveTestWindow(width: 100, height: 220) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            /// How blue, in percent.
+            @MainActor func blue(_ name: String, _ x: Double, _ y: Double = 0.5) -> Int? {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.flatMap { backend.liveColor(of: $0.key, x: x, y: y) }
+                    .map { ($0 & 0xFF) * 100 / 255 }
+            }
+            func isNear(_ value: Int?, _ expected: Int) -> Bool { value.map { abs($0 - expected) < 6 } ?? false }
+            // What SwiftUI has at each tenth: 53, 100, 96, 84, 68, 50, 32, 16, 4.
+            let left = stride(from: 0.105, to: 1, by: 0.2).map { blue("left", $0) }
+            #expect(zip(left, [54, 96, 68, 32, 4]).allSatisfy(isNear), "\(left)")
+            #expect(isNear(blue("right", 0.8), 100) && isNear(blue("right", 0.5), 68))
+            #expect(isNear(blue("circle", 0.5), 100) && blue("circle", 0.02, 0.02) == blue("circle", 0.98, 0.98))
         }
     }
 

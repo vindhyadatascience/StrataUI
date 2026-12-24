@@ -794,6 +794,16 @@ public final class Reconciler {
         for property in [\WidgetProperties.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor] {
             if let color = descriptor.properties[keyPath: property], color.isTint { descriptor.properties[keyPath: property] = color.tinted(tint) }
         }
+        if var painted = descriptor.properties.foregroundPaint {
+            if descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
+                for index in painted.paint.stops.indices { painted.paint.stops[index].color = painted.paint.stops[index].color.tinted(tint) }
+                descriptor.properties.foregroundPaint = painted
+                // Hosts may cut the gradient out with the text.
+                descriptor.properties.foregroundColor?.opacity = 1
+            } else {
+                descriptor.properties.foregroundPaint = nil
+            }
+        }
         if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.usesTint) {
             descriptor.properties.canvasCommands = commands.map { $0.tinted(tint) }
         }
@@ -1003,6 +1013,8 @@ public final class Reconciler {
     func unmountNode(_ node: ViewNode) {
         node.activeTask?.cancel()
         node.activeTask = nil
+        node.clockTask?.cancel()
+        node.clockTask = nil
         node.lastTaskID = nil
         for child in node.children + node.leaving.map(\.node) {
             unmountNode(child)
@@ -1062,7 +1074,9 @@ public struct ModifierContext {
         public var toolbarPlacement: String?
         public var frame: FrameConstraints?
         public var font: Font?
-        public var foregroundColor: ColorValue?
+        public var foregroundColor: ColorValue? { didSet { foregroundPaint = nil } }
+        /// Set after its first color.
+        var foregroundPaint: _ShapePaint?
         public var backgroundColor: ColorValue?
         public var tintColor: ColorValue?
         public var borderColor: ColorValue?
@@ -1224,6 +1238,7 @@ public struct ModifierContext {
             if let resolvedFG {
                 properties.foregroundColor = applyActiveTint(resolvedFG)
             }
+            properties.foregroundPaint = ForegroundPaint(foregroundColor == nil ? environment.foregroundPaint : foregroundPaint)
             if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
             if let resolvedTint { properties.tintColor = resolvedTint }
             if let borderColor { properties.borderColor = applyActiveTint(borderColor) }

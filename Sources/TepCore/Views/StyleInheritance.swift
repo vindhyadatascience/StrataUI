@@ -107,7 +107,10 @@ extension EnvironmentValues {
     /// Passes the styles a modifier sets (`own`, with their final values in `resolved`) down.
     mutating func inheritStyles(set own: ModifierContext, resolved: ModifierContext) {
         if own.font != nil { font = resolved.font }
-        if own.foregroundColor != nil { foregroundColor = own.foregroundColor }
+        if own.foregroundColor != nil {
+            foregroundColor = own.foregroundColor
+            foregroundPaint = own.foregroundPaint
+        }
         if own.buttonStyleName != nil {
             inheritedStyles.buttonStyleName = own.buttonStyleName
             inheritedStyles.customButtonStyle = own.customButtonStyle
