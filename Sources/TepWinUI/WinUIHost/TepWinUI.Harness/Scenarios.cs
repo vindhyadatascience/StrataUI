@@ -1195,6 +1195,18 @@ public static class Scenarios
         ctx.Expect(Accel(Item("Tools", "Run Tool")) == "Control, Shift+R", $"commands.shortcut: Run Tool should be Ctrl+Shift+R (was {Accel(Item("Tools", "Run Tool"))})");
         ctx.Expect(bar.Items.FirstOrDefault(i => i.Title == "Tools")?.Items.OfType<MenuFlyoutSeparator>().Any() == true,
             "commands.menubar: a Divider in a menu is a separator");
+
+        // commands.open: every menu opens, whatever keys its items have.
+        foreach (var menu in bar.Items)
+        {
+            var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(menu);
+            var opener = peer?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.ExpandCollapse) as Microsoft.UI.Xaml.Automation.Provider.IExpandCollapseProvider;
+            opener?.Expand();
+            await Task.Delay(500);
+            ctx.Expect(opener?.ExpandCollapseState == Microsoft.UI.Xaml.Automation.ExpandCollapseState.Expanded, $"commands.open: {menu.Title} should open");
+            opener?.Collapse();
+            await Task.Delay(200);
+        }
         await ctx.CaptureAsync("commands");
     }
 

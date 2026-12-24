@@ -1430,6 +1430,7 @@ struct TepCommandsDemoApp: App {
             }
             CommandGroup(replacing: .help) {
                 Button("Tep Help") { lastCommand = "Help" }
+                    .keyboardShortcut("?")
             }
             CommandGroup(after: .newItem) {
                 Button("New Item") { lastCommand = "New Item" }
