@@ -787,6 +787,67 @@ struct WindowAndSplitViewShimTests {
         #expect(hasText("dx=45 live=0", in: backend))
     }
 
+    @Test("DragGesture .onEnded runs before @GestureState reset notifies .onChange observers")
+    func dragGestureOnEndedRunsBeforeGestureStateResetOnChange() {
+        final class ScratchBox: @unchecked Sendable {
+            var startX: Double?
+        }
+        struct TapOrDragSurface: View {
+            @GestureState private var isTouching = false
+            @State private var committedText = "idle"
+            let box: ScratchBox
+
+            var body: some View {
+                Text(committedText)
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .updating($isTouching) { _, state, _ in
+                                state = true
+                            }
+                            .onChanged { value in
+                                if box.startX == nil {
+                                    box.startX = value.startLocation.x
+                                }
+                            }
+                            .onEnded { value in
+                                if let startX = box.startX {
+                                    committedText = "committed:\(Int(startX))->\(Int(value.location.x))"
+                                } else {
+                                    committedText = "lost-start"
+                                }
+                                box.startX = nil
+                            }
+                    )
+                    .onChange(of: isTouching) { _, active in
+                        if !active {
+                            box.startX = nil
+                        }
+                    }
+            }
+        }
+
+        let box = ScratchBox()
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(TapOrDragSurface(box: box))
+
+        let dragHost = backend.widgets.first { $0.value.descriptor.kind == .group && $0.value.descriptor.properties.gestureKind == "drag" }?.key
+        #expect(dragHost != nil)
+
+        backend.sendGestureEvent(dragHost!, event: GestureEvent(kind: .drag, phase: .changed, startX: 20, startY: 30, x: 20, y: 30))
+        #expect(box.startX == 20)
+
+        backend.sendGestureEvent(dragHost!, event: GestureEvent(kind: .drag, phase: .ended, startX: 20, startY: 30, x: 80, y: 30))
+        #expect(hasText("committed:20->80", in: backend))
+        #expect(box.startX == nil)
+
+        // Cancelled gesture still resets @GestureState and triggers onChange cleanup.
+        backend.sendGestureEvent(dragHost!, event: GestureEvent(kind: .drag, phase: .changed, startX: 15, startY: 15, x: 15, y: 15))
+        #expect(box.startX == 15)
+        backend.sendGestureEvent(dragHost!, event: GestureEvent(kind: .drag, phase: .cancelled, startX: 15, startY: 15, x: 15, y: 15))
+        #expect(box.startX == nil)
+    }
+
     @Test("MagnificationGesture & MagnifyGesture dispatch across WinUI 3 and Android Compose inbound JSON events")
     func magnificationAndDragInboundWireEvents() throws {
         struct ZoomableCanvas: View {
