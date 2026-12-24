@@ -875,16 +875,99 @@ static inline void tepui_box_clear_and_append(GtkWidget *box, GtkWidget *const *
     }
 }
 
-// GTK's boxes can't have negative spacing, so a stack whose views overlap has a layout of its own.
+// A box for a view of a fixed ratio, which gets the largest size of that ratio in what the box is
+// offered. Without a ratio it is a box like any other.
+static inline double tepui_ratio_of(GtkWidget *w) {
+    double *ratio = (double *)g_object_get_data(G_OBJECT(w), "tepui-ratio");
+    return ratio ? *ratio : 0;
+}
+
+static inline void tepui_ratio_box_measure(
+    GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
+) {
+    double ratio = tepui_ratio_of(w);
+    int width = 10; // of a shape that is offered no size at all
+    GtkWidget *child = gtk_widget_get_first_child(w);
+    if (for_size < 0 && child) gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &width, NULL, NULL);
+    if (width <= 0) width = 10;
+    double across = orientation == GTK_ORIENTATION_HORIZONTAL ? ratio : 1 / ratio;
+    *minimum = 0;
+    *natural = for_size >= 0 ? (int)round(for_size * across) : orientation == GTK_ORIENTATION_HORIZONTAL ? width : (int)round(width / ratio);
+    // In a frame it wants only that.
+    int framed_width = -1, framed_height = -1;
+    gtk_widget_get_size_request(w, &framed_width, &framed_height);
+    if ((orientation == GTK_ORIENTATION_HORIZONTAL ? framed_width : framed_height) > 0) *natural = 0;
+    if (minimum_baseline) *minimum_baseline = -1;
+    if (natural_baseline) *natural_baseline = -1;
+}
+
+static inline void tepui_ratio_box_allocate(GtkWidget *w, int width, int height, int baseline) {
+    (void)baseline;
+    double ratio = tepui_ratio_of(w);
+    int fitted_width = MIN(width, (int)round(height * ratio)), fitted_height = MIN(height, (int)round(width / ratio));
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        if (!gtk_widget_should_layout(child)) continue;
+        int least_width = 0, least_height = 0;
+        gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &least_width, NULL, NULL, NULL);
+        int own_width = MAX(fitted_width, least_width);
+        gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, own_width, &least_height, NULL, NULL, NULL);
+        int own_height = MAX(fitted_height, least_height);
+        GtkAllocation frame = { (width - own_width) / 2, (height - own_height) / 2, own_width, own_height };
+        gtk_widget_size_allocate(child, &frame, -1);
+    }
+}
+
+static inline GtkSizeRequestMode tepui_ratio_box_mode(GtkWidget *w) {
+    (void)w;
+    return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+/// 0 for a view that has a size of its own.
+static inline void tepui_ratio_box_set_ratio(GtkWidget *box, double ratio) {
+    double old = tepui_ratio_of(box);
+    if (old == ratio) return;
+    double *stored = NULL;
+    if (ratio > 0) {
+        stored = g_new(double, 1);
+        *stored = ratio;
+    }
+    g_object_set_data_full(G_OBJECT(box), "tepui-ratio", stored, stored ? g_free : NULL);
+    if (ratio > 0 && old <= 0) {
+        gtk_widget_set_layout_manager(box, gtk_custom_layout_new(tepui_ratio_box_mode, tepui_ratio_box_measure, tepui_ratio_box_allocate));
+    } else if (ratio <= 0) {
+        gtk_widget_set_layout_manager(box, gtk_box_layout_new(GTK_ORIENTATION_VERTICAL));
+    }
+    gtk_widget_queue_resize(box);
+}
+
+// GTK's boxes can't have negative spacing, nor offer a view of a fixed ratio its share of the room,
+// so a stack whose views overlap or have a ratio has a layout of its own.
 // (Its orientation is kept apart, as a box asks its box layout for it.)
-static inline GtkOrientation tepui_overlap_axis(GtkWidget *w) {
-    return (GtkOrientation)GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-overlap-axis"));
+static inline gboolean tepui_stack_has_own_layout(GtkWidget *w) {
+    return g_object_get_data(G_OBJECT(w), "tepui-own-layout") != NULL;
+}
+
+static inline GtkOrientation tepui_stack_axis(GtkWidget *w) {
+    return (GtkOrientation)GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-stack-axis"));
+}
+
+static inline int tepui_stack_spacing(GtkWidget *w) {
+    return GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-stack-spacing"));
+}
+
+/// How a view takes part in sharing the room of a stack: 0 keeps its size, 1 is of a fixed ratio,
+/// 2 fills what it gets, 3 is a Spacer, which gets what the others leave.
+static inline int tepui_stack_part(GtkWidget *child, GtkOrientation axis) {
+    if (tepui_ratio_of(child) > 0) return 1;
+    if (g_object_get_data(G_OBJECT(child), "tepui-spacer")) return 3;
+    return gtk_widget_compute_expand(child, axis) ? 2 : 0;
 }
 
 /// The lengths of the visible children in `room`, or the ones they want if it is negative. To be freed.
-static inline GtkRequestedSize *tepui_overlap_lengths(GtkWidget *w, int across, int room, int *count, int *least, int *wanted) {
-    GtkOrientation axis = tepui_overlap_axis(w);
-    int spacing = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-overlap"));
+static inline GtkRequestedSize *tepui_stack_lengths(GtkWidget *w, int across, int room, int *count, int *least, int *wanted) {
+    GtkOrientation axis = tepui_stack_axis(w);
+    int spacing = tepui_stack_spacing(w);
+    gboolean shares = g_object_get_data(G_OBJECT(w), "tepui-stack-shares") != NULL;
     int n = 0, expanding = 0;
     for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) if (gtk_widget_should_layout(c)) n++;
     GtkRequestedSize *sizes = g_new0(GtkRequestedSize, n + 1);
@@ -901,12 +984,39 @@ static inline GtkRequestedSize *tepui_overlap_lengths(GtkWidget *w, int across, 
         i++;
     }
     int spare = room < 0 ? *wanted - *least : MAX(room - *least, 0);
-    spare = gtk_distribute_natural_allocation(spare, (guint)n, sizes);
-    for (i = 0; i < n && room >= 0 && expanding > 0; i++) {
-        if (!gtk_widget_compute_expand(GTK_WIDGET(sizes[i].data), axis)) continue;
-        int share = spare / expanding--;
-        sizes[i].minimum_size += share;
-        spare -= share;
+    if (shares && room >= 0) {
+        // First what keeps its size, then from the least flexible on: each is offered an equal part of what is left.
+        GtkRequestedSize *kept = g_new0(GtkRequestedSize, n + 1);
+        int left = 0, parts[4] = { 0, 0, 0, 0 };
+        for (i = 0; i < n; i++) {
+            int part = tepui_stack_part(GTK_WIDGET(sizes[i].data), axis);
+            parts[part]++;
+            kept[i] = sizes[i];
+            if (part) kept[i].natural_size = kept[i].minimum_size;
+        }
+        left = gtk_distribute_natural_allocation(spare, (guint)n, kept);
+        for (i = 0; i < n; i++) sizes[i].minimum_size = kept[i].minimum_size;
+        g_free(kept);
+        for (int part = 1; part <= 3; part++) {
+            int others = part == 1 ? parts[2] : 0;
+            for (i = 0; i < n; i++) {
+                if (tepui_stack_part(GTK_WIDGET(sizes[i].data), axis) != part) continue;
+                // Its least length is taken from the room already.
+                int share = (left + sizes[i].minimum_size) / (parts[part]-- + others);
+                if (part == 1 && across >= 0) share = MIN(share, sizes[i].natural_size);
+                int more = CLAMP(share - sizes[i].minimum_size, 0, left);
+                sizes[i].minimum_size += more;
+                left -= more;
+            }
+        }
+    } else {
+        spare = gtk_distribute_natural_allocation(spare, (guint)n, sizes);
+        for (i = 0; i < n && room >= 0 && expanding > 0; i++) {
+            if (!gtk_widget_compute_expand(GTK_WIDGET(sizes[i].data), axis)) continue;
+            int share = spare / expanding--;
+            sizes[i].minimum_size += share;
+            spare -= share;
+        }
     }
     *least = MAX(*least, 0);
     *wanted = MAX(*wanted, *least);
@@ -914,24 +1024,24 @@ static inline GtkRequestedSize *tepui_overlap_lengths(GtkWidget *w, int across, 
     return sizes;
 }
 
-static inline GtkSizeRequestMode tepui_overlap_mode(GtkWidget *w) {
+static inline GtkSizeRequestMode tepui_stack_mode(GtkWidget *w) {
     (void)w;
     return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
 }
 
-static inline void tepui_overlap_measure(
+static inline void tepui_stack_measure(
     GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
 ) {
-    GtkOrientation axis = tepui_overlap_axis(w);
+    GtkOrientation axis = tepui_stack_axis(w);
     int n = 0;
     if (minimum_baseline) *minimum_baseline = -1;
     if (natural_baseline) *natural_baseline = -1;
     if (orientation == axis) {
-        g_free(tepui_overlap_lengths(w, for_size, -1, &n, minimum, natural));
+        g_free(tepui_stack_lengths(w, for_size, -1, &n, minimum, natural));
         return;
     }
     int least = 0, wanted = 0;
-    GtkRequestedSize *sizes = tepui_overlap_lengths(w, -1, for_size, &n, &least, &wanted);
+    GtkRequestedSize *sizes = tepui_stack_lengths(w, -1, for_size, &n, &least, &wanted);
     *minimum = 0;
     *natural = 0;
     for (int i = 0; i < n; i++) {
@@ -941,15 +1051,23 @@ static inline void tepui_overlap_measure(
         *natural = MAX(*natural, high);
     }
     g_free(sizes);
+    // A frame around it offers no more than its size, which GTK takes for the least.
+    GtkWidget *framed[2] = { w, gtk_widget_get_parent(w) };
+    for (int i = 0; i < 2 && framed[i] && g_object_get_data(G_OBJECT(w), "tepui-stack-shares"); i++) {
+        int width = -1, height = -1;
+        gtk_widget_get_size_request(framed[i], &width, &height);
+        int offered = orientation == GTK_ORIENTATION_HORIZONTAL ? width : height;
+        if (offered > 0) *natural = MAX(MIN(*natural, offered), *minimum);
+    }
 }
 
-static inline void tepui_overlap_allocate(GtkWidget *w, int width, int height, int baseline) {
+static inline void tepui_stack_allocate(GtkWidget *w, int width, int height, int baseline) {
     (void)baseline;
-    gboolean across = tepui_overlap_axis(w) == GTK_ORIENTATION_HORIZONTAL;
+    gboolean across = tepui_stack_axis(w) == GTK_ORIENTATION_HORIZONTAL;
     gboolean mirrored = across && gtk_widget_get_direction(w) == GTK_TEXT_DIR_RTL;
-    int spacing = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-overlap"));
+    int spacing = tepui_stack_spacing(w);
     int n = 0, least = 0, wanted = 0, place = 0;
-    GtkRequestedSize *sizes = tepui_overlap_lengths(w, across ? height : width, across ? width : height, &n, &least, &wanted);
+    GtkRequestedSize *sizes = tepui_stack_lengths(w, across ? height : width, across ? width : height, &n, &least, &wanted);
     for (int i = 0; i < n; i++) {
         int length = sizes[i].minimum_size;
         GtkAllocation frame = across ? (GtkAllocation){ mirrored ? width - place - length : place, 0, length, height } : (GtkAllocation){ 0, place, width, length };
@@ -959,21 +1077,39 @@ static inline void tepui_overlap_allocate(GtkWidget *w, int width, int height, i
     g_free(sizes);
 }
 
+/// Gives the box the layout that its spacing and children need.
+static inline void tepui_stack_update_layout(GtkWidget *box) {
+    int spacing = tepui_stack_spacing(box);
+    gboolean own = spacing < 0 || g_object_get_data(G_OBJECT(box), "tepui-stack-shares");
+    gboolean had = tepui_stack_has_own_layout(box);
+    if (own && !had) {
+        g_object_set_data(G_OBJECT(box), "tepui-stack-axis", GINT_TO_POINTER(gtk_orientable_get_orientation(GTK_ORIENTABLE(box))));
+        g_object_set_data(G_OBJECT(box), "tepui-own-layout", GINT_TO_POINTER(1));
+        gtk_widget_set_layout_manager(box, gtk_custom_layout_new(tepui_stack_mode, tepui_stack_measure, tepui_stack_allocate));
+    } else if (own) {
+        gtk_widget_queue_resize(box);
+    } else {
+        if (had) gtk_widget_set_layout_manager(box, gtk_box_layout_new(tepui_stack_axis(box)));
+        g_object_set_data(G_OBJECT(box), "tepui-own-layout", NULL);
+        gtk_box_set_spacing(GTK_BOX(box), spacing);
+    }
+}
+
 static inline void tepui_box_set_spacing(GtkWidget *box, int spacing) {
     if (!box || !GTK_IS_BOX(box)) return;
-    gboolean overlaps = g_object_get_data(G_OBJECT(box), "tepui-overlap") != NULL;
-    g_object_set_data(G_OBJECT(box), "tepui-overlap", spacing < 0 ? GINT_TO_POINTER(spacing) : NULL);
-    if (spacing < 0) {
-        if (overlaps) {
-            gtk_widget_queue_resize(box);
-            return;
-        }
-        g_object_set_data(G_OBJECT(box), "tepui-overlap-axis", GINT_TO_POINTER(gtk_orientable_get_orientation(GTK_ORIENTABLE(box))));
-        gtk_widget_set_layout_manager(box, gtk_custom_layout_new(tepui_overlap_mode, tepui_overlap_measure, tepui_overlap_allocate));
-        return;
-    }
-    if (overlaps) gtk_widget_set_layout_manager(box, gtk_box_layout_new(tepui_overlap_axis(box)));
-    gtk_box_set_spacing(GTK_BOX(box), spacing);
+    g_object_set_data(G_OBJECT(box), "tepui-stack-spacing", GINT_TO_POINTER(spacing));
+    tepui_stack_update_layout(box);
+}
+
+/// Whether there is a view of a fixed ratio in this stack.
+static inline void tepui_stack_set_shares(GtkWidget *box, gboolean shares) {
+    if (!shares && !g_object_get_data(G_OBJECT(box), "tepui-stack-shares")) return;
+    g_object_set_data(G_OBJECT(box), "tepui-stack-shares", GINT_TO_POINTER(shares ? 1 : 0));
+    tepui_stack_update_layout(box);
+}
+
+static inline void tepui_widget_mark_spacer(GtkWidget *w) {
+    g_object_set_data(G_OBJECT(w), "tepui-spacer", GINT_TO_POINTER(1));
 }
 
 static inline void tepui_box_set_orientation(GtkWidget *box, gboolean horizontal) {
@@ -984,7 +1120,7 @@ static inline void tepui_box_set_orientation(GtkWidget *box, gboolean horizontal
 }
 
 static inline gboolean tepui_box_is_horizontal(GtkWidget *box) {
-    if (g_object_get_data(G_OBJECT(box), "tepui-overlap")) return tepui_overlap_axis(box) == GTK_ORIENTATION_HORIZONTAL;
+    if (tepui_stack_has_own_layout(box)) return tepui_stack_axis(box) == GTK_ORIENTATION_HORIZONTAL;
     return gtk_orientable_get_orientation(GTK_ORIENTABLE(box)) == GTK_ORIENTATION_HORIZONTAL ? TRUE : FALSE;
 }
 
@@ -7697,7 +7833,7 @@ static inline double tepui_slot_measure(GtkWidget *w, double width) {
 static inline double tepui_slot_get_spacing(GtkWidget *w) {
     GtkWidget *slot = tepui_slot(w);
     GtkWidget *panel = slot ? gtk_widget_get_parent(slot) : NULL;
-    return panel && GTK_IS_BOX(panel) && !g_object_get_data(G_OBJECT(panel), "tepui-overlap") ? gtk_box_get_spacing(GTK_BOX(panel)) : 0;
+    return panel && GTK_IS_BOX(panel) && !tepui_stack_has_own_layout(panel) ? gtk_box_get_spacing(GTK_BOX(panel)) : 0;
 }
 
 static inline GtkWidget *tepui_slot_get_panel(GtkWidget *w) {

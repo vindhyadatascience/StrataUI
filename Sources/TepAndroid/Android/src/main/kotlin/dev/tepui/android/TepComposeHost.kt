@@ -4759,6 +4759,10 @@ private fun Modifier.applyTepWidgetModifiers(
             max = maxHeightDp?.dp ?: androidx.compose.ui.unit.Dp.Unspecified,
         )
     }
+    if (hasFitAspectRatio && widthDp != null && heightDp != null) {
+        // The largest size of that ratio in the frame, not the frame's own.
+        mod = mod.wrapContentSize(resolveFrameAlignment(frameHorizontalAlignment, frameVerticalAlignment))
+    }
     if (aspectRatio != null && aspectRatio > 0f) {
         mod = mod.aspectRatio(
             ratio = aspectRatio,

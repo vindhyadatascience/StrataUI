@@ -611,6 +611,9 @@ public protocol DesktopBackend: AnyObject {
     /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
     /// can't place all their children together in a larger room.
     var boxesFramedStacks: Bool { get }
+    /// Whether `.aspectRatio(_, contentMode: .fit)` needs a group around the view, with the
+    /// `gestureKind` "ratio", because the host's views can't take less than they are offered.
+    var boxesFixedRatios: Bool { get }
 
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
@@ -664,6 +667,7 @@ public extension DesktopBackend {
     var showsTransitionFrames: Bool { false }
     var opensRowsOnTap: Bool { false }
     var boxesFramedStacks: Bool { false }
+    var boxesFixedRatios: Bool { false }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
