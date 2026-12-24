@@ -2911,4 +2911,31 @@ class TepComposeConformanceTest {
             referenceWidth > 0f && tabLabelWidth >= referenceWidth - 1f,
         )
     }
+
+    @Test
+    fun commandMenuFlattensSectionChildrenIntoMenuItems() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "commandMenuRole": "bar" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "menu", "title": "File", "commandMenuRole": "menu" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "section" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "title": "New Item" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Close Item" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "section" } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "button", "title": "Save" } }""",
+            """{ "op": "create", "handle": 8, "widget": { "kind": "text", "text": "Workspace" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4, 5] }""",
+            """{ "op": "setChildren", "handle": 6, "children": [7] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 6] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 8] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("File").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("New Item").assertIsDisplayed()
+        composeRule.onNodeWithText("Close Item").assertIsDisplayed()
+        composeRule.onNodeWithText("Save").assertIsDisplayed()
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected menu item click inside Section to forward handle 7", bridge.clicks.contains(7L))
+    }
 }
