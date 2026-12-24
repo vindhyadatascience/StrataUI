@@ -99,6 +99,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let isExpanded: Bool?
     public let menuIndicatorHidden: Bool?
     public let scrollIndicatorsHidden: Bool?
+    public let scrollDisabled: Bool?
     public let sectionHasHeaderView: Bool?
     public let isCollapsible: Bool?
     public let buttonRole: String?
@@ -302,6 +303,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isExpanded = p.isExpanded
         self.menuIndicatorHidden = p.menuIndicatorHidden
         self.scrollIndicatorsHidden = p.scrollIndicatorsHidden
+        self.scrollDisabled = p.scrollDisabled
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.isCollapsible = p.isCollapsible
         self.buttonRole = p.buttonRole
@@ -588,6 +590,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case drag
         /// Pinch/scale magnification gesture event (`textValue` = "changed"/"ended", scale).
         case magnification
+        /// The wheel turned over an .onScrollWheel host (deltaX/deltaY in notches, x/y).
+        case scrollWheel
         /// A .onGeometryChange host was laid out (`doubleValue` = width, `heightValue` = height).
         case sizeChanged
         /// Rows of a lazily built `ForEach` came near the viewport (`intValue` ..< `endValue`).
@@ -608,6 +612,11 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let scale: Double?
     public let heightValue: Double?
     public let endValue: Int?
+    /// `GestureEvent.PointerButton` and `PointerInputKind` of a `drag`.
+    public let button: String?
+    public let pointerKind: String?
+    public let deltaX: Double?
+    public let deltaY: Double?
 
     public init(
         type: EventType,
@@ -623,8 +632,16 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         y: Double? = nil,
         scale: Double? = nil,
         heightValue: Double? = nil,
-        endValue: Int? = nil
+        endValue: Int? = nil,
+        button: String? = nil,
+        pointerKind: String? = nil,
+        deltaX: Double? = nil,
+        deltaY: Double? = nil
     ) {
+        self.button = button
+        self.pointerKind = pointerKind
+        self.deltaX = deltaX
+        self.deltaY = deltaY
         self.textValues = textValues
         self.heightValue = heightValue
         self.endValue = endValue

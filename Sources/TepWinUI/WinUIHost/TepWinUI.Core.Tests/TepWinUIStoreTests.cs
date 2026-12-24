@@ -39,6 +39,19 @@ public sealed class TepWinUIStoreTests
     }
 
     [Fact]
+    public void ScrollDisabled_IsRead()
+    {
+        var store = new TepWinUIStore();
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "scrollView" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "scrollView", "scrollDisabled": true } }] }
+            """);
+        Assert.False(store.Nodes[1].ScrollDisabled);
+        Assert.True(store.Nodes[2].ScrollDisabled);
+    }
+
+    [Fact]
     public void ABatchWithoutMutationsRaisesNothing()
     {
         var store = new TepWinUIStore();

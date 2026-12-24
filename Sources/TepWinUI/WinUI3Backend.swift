@@ -343,7 +343,21 @@ public final class WinUI3Backend: TepBackend {
                     startX: event.startX ?? 0,
                     startY: event.startY ?? 0,
                     x: event.x ?? 0,
-                    y: event.y ?? 0
+                    y: event.y ?? 0,
+                    button: event.button.flatMap(GestureEvent.PointerButton.init(rawValue:)) ?? .primary,
+                    pointerKind: event.pointerKind.flatMap(GestureEvent.PointerInputKind.init(rawValue:)) ?? .touch
+                )
+            )
+        case .scrollWheel:
+            gestureHandlers[handle]?(
+                GestureEvent(
+                    kind: .scrollWheel,
+                    phase: .changed,
+                    x: event.x ?? 0,
+                    y: event.y ?? 0,
+                    pointerKind: .mouse,
+                    deltaX: event.deltaX ?? 0,
+                    deltaY: event.deltaY ?? 0
                 )
             )
         case .magnification:

@@ -107,6 +107,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_vector_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_pointer_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_windowtoolbar_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -149,6 +151,7 @@ public static class Scenarios
         ["motion"] = new Scenario("motion", tepui_demo_create_winui_motion_session, CheckMotionAsync),
         ["presentation"] = new Scenario("presentation", tepui_demo_create_winui_presentation_session, CheckPresentationAsync),
         ["controls"] = new Scenario("controls", tepui_demo_create_winui_controls_session, CheckControlsAsync),
+        ["pointer"] = new Scenario("pointer", tepui_demo_create_winui_pointer_session, CheckPointerAsync),
         ["drawing"] = new Scenario("drawing", tepui_demo_create_winui_drawing_session, CheckDrawingAsync),
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
@@ -221,6 +224,51 @@ public static class Scenarios
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "tepui-styled.svg"),
             """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 60"><style type="text/css">.st0{fill:#20C040;}</style><rect class="st0" width="80" height="60"/></svg>""");
+    }
+
+    /// <summary>TepPointerDemoView: with the mouse itself, where the window is in front.</summary>
+    private static async Task CheckPointerAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("initial");
+        var drag = ctx.BoundsOfText("Drag here")!.Value;
+        var from = new Windows.Foundation.Point(drag.Left + 5, drag.Top + 5);
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "gestures: the harness window is not in the foreground, so the mouse was not used"); return; }
+
+        await mouse.MoveAsync(from);
+        await mouse.RightAsync(down: true);
+        await mouse.MoveAsync(new(from.X + 20, from.Y + 5));
+        ctx.ExpectText("Drag: moving");
+        await mouse.MoveAsync(new(from.X + 40, from.Y + 10));
+        await mouse.RightAsync(down: false);
+        ctx.ExpectText("Drag: secondary 40,10");
+        ctx.Expect(!ctx.PopupHasText("Menu item"), "gestures.secondary-drag: the end of a drag should open no menu");
+
+        await mouse.MoveAsync(from);
+        await mouse.RightAsync(down: true);
+        await mouse.RightAsync(down: false);
+        await Task.Delay(300);
+        ctx.Expect(ctx.PopupHasText("Menu item"), "gestures.secondary-drag: a right click should still open the menu");
+        ctx.ExpectText("Drag: secondary 40,10");
+        await ctx.LightDismissAsync();
+
+        var wheel = ctx.BoundsOfText("Turn here")!.Value;
+        await mouse.MoveAsync(new(wheel.Left + 5, wheel.Top + 5));
+        await mouse.WheelAsync(-2);
+        ctx.ExpectText("Wheel: 2");
+        await mouse.WheelAsync(1);
+        ctx.ExpectText("Wheel: 1");
+
+        var scroller = ctx.TepElements().OfType<ScrollViewer>().First(s => s.ScrollableHeight > 0);
+        var list = ctx.BoundsOf(scroller);
+        await mouse.MoveAsync(new(list.Left + 40, list.Top + 40));
+        await mouse.WheelAsync(-2);
+        await Task.Delay(300);
+        ctx.Expect(scroller.VerticalOffset == 0, $"scroll.disabled: the wheel should do nothing (moved to {scroller.VerticalOffset:F0})");
+        await ctx.InvokeButtonAsync("Unlock");
+        await mouse.WheelAsync(-2);
+        await Task.Delay(500);
+        ctx.Expect(scroller.VerticalOffset > 0, "scroll.disabled: the wheel should scroll again");
     }
 
     private static async Task CheckVectorAsync(HarnessContext ctx)

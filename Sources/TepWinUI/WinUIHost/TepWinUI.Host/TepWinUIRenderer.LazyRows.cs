@@ -149,7 +149,8 @@ public sealed partial class TepWinUIRenderer
 
     private static ScrollViewer? ScrollerAround(DependencyObject? element)
     {
-        while (element is not null and not ScrollViewer { VerticalScrollMode: not ScrollMode.Disabled })
+        // By its bar: the mode is also off where the app has disabled scrolling.
+        while (element is not null and not ScrollViewer { VerticalScrollBarVisibility: not ScrollBarVisibility.Disabled })
             element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element);
         return element as ScrollViewer;
     }
