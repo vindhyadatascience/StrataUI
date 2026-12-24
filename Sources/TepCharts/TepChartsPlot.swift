@@ -90,7 +90,7 @@ struct TepChartLayout {
                     xValues += [.numeric(from), .numeric(to)]
                     xHasZero = xHasZero || start == nil
                 } else {
-                    yValues += [.numeric(from), .numeric(to)]
+                    yValues += [from, to].map { value in .numeric(entry.yLimit.map { min(max(value, $0.lowerBound), $0.upperBound) } ?? value) }
                     yHasZero = yHasZero || start == nil
                 }
             default:
@@ -99,7 +99,7 @@ struct TepChartLayout {
             // What the marks themselves say, except for the lengths of bars, which are above.
             let isLong = entry.kind == .bar || entry.kind == .area
             if !(isLong && isHorizontal(entry)) { xValues += Self.ends(of: entry.x, unit: entry.xUnit, isWide: entry.kind == .bar) }
-            if !(isLong && !isHorizontal(entry)) { yValues += Self.ends(of: entry.y, unit: entry.yUnit, isWide: entry.kind == .bar) }
+            if !(isLong && !isHorizontal(entry)) { yValues += Self.ends(of: Self.limited(entry), unit: entry.yUnit, isWide: entry.kind == .bar) }
             if !isLong {
                 xValues += [entry.xStart, entry.xEnd].compactMap { $0 }
                 yValues += [entry.yStart, entry.yEnd].compactMap { $0 }
@@ -107,8 +107,8 @@ struct TepChartLayout {
         }
 
         let hasUpright = bars.values.contains { !$0.isHorizontal }, hasHorizontal = bars.values.contains(where: \.isHorizontal)
-        x = TepChartScale(values: xValues, fixed: configuration.xDomain, order: configuration.xCategories, includesZero: xHasZero || configuration.xIncludesZero, rounds: hasHorizontal)
-        y = TepChartScale(values: yValues, fixed: configuration.yDomain, order: configuration.yCategories, includesZero: yHasZero || configuration.yIncludesZero, rounds: !(hasHorizontal && !hasUpright))
+        x = TepChartScale(values: xValues, fixed: configuration.xDomain, order: configuration.xCategories, includesZero: xHasZero || configuration.xIncludesZero, rounds: hasHorizontal, type: configuration.xScale.type)
+        y = TepChartScale(values: yValues, fixed: configuration.yDomain, order: configuration.yCategories, includesZero: yHasZero || configuration.yIncludesZero, rounds: !(hasHorizontal && !hasUpright), type: configuration.yScale.type)
         // Room for half of the first and the last bar, where they are at a number.
         if hasUpright, configuration.xDomain == nil, !x.isCategorical, !entries.contains(where: { $0.kind == .bar && $0.xUnit != nil }) {
             x.widen(by: Self.gap(between: xValues) / 2)
@@ -157,6 +157,22 @@ struct TepChartLayout {
         (x.start, x.end) = (plot.minX, plot.maxX)
         // Categories go down, as in a list. Numbers go up.
         (y.start, y.end) = y.isCategorical ? (plot.minY, plot.maxY) : (plot.maxY, plot.minY)
+        Self.fit(&x, configuration.xScale)
+        Self.fit(&y, configuration.yScale)
+    }
+
+    /// Turns an axis around, and leaves room at its ends.
+    private static func fit(_ scale: inout TepChartScale, _ wanted: TepChartAxisScale) {
+        if wanted.isReversed { swap(&scale.start, &scale.end) }
+        let sign = scale.end < scale.start ? -1.0 : 1
+        guard abs(scale.end - scale.start) > wanted.startPadding + wanted.endPadding else { return }
+        scale.start += sign * wanted.startPadding
+        scale.end -= sign * wanted.endPadding
+    }
+
+    private static func limited(_ entry: TepChartMarkEntry) -> TepChartAxisValue? {
+        guard let limit = entry.yLimit, let y = entry.y?.numericValue else { return entry.y }
+        return .numeric(min(max(y, limit.lowerBound), limit.upperBound))
     }
 
     /// A date with a unit is that whole day, month or so.
@@ -297,7 +313,7 @@ extension TepChartScale {
 }
 
 extension TepChartMarkEntry {
-    var group: String { series ?? foregroundGroup ?? "" }
+    var group: String { part ?? series ?? foregroundGroup ?? "" }
 }
 
 extension TepChartRenderer {
@@ -322,6 +338,13 @@ extension TepChartRenderer {
             guard let window else { return true }
             return window.insetBy(dx: -4, dy: -4).intersects(CGRect(x: frame.minX, y: frame.minY, width: max(frame.width, 1), height: max(frame.height, 1)))
         }
+        /// Functions go on beyond the axes.
+        func clipped(_ entry: TepChartMarkEntry) -> TepCore.GraphicsContext {
+            guard entry.isSampled else { return context }
+            var inner = context
+            inner.clip(to: plot.insetBy(dx: -1, dy: -1))
+            return inner
+        }
         /// The part of a line from left to right that shows.
         func seen(_ points: [CGPoint]) -> [CGPoint] {
             guard let window, points.count > 2 else { return points }
@@ -343,7 +366,7 @@ extension TepChartRenderer {
                 members[item.element.group, default: []].append(item)
             }
             return order.map { name in
-                members[name]!.sorted { ($0.element.x?.numericValue ?? 0, $0.offset) < ($1.element.x?.numericValue ?? 0, $1.offset) }
+                members[name]![0].element.keepsOrder ? members[name]! : members[name]!.sorted { ($0.element.x?.numericValue ?? 0, $0.offset) < ($1.element.x?.numericValue ?? 0, $1.offset) }
             }
         }
 
@@ -360,7 +383,7 @@ extension TepChartRenderer {
             path.closeSubpath()
             // Areas on each other are solid. One alone lets the lines of the axes through.
             let isStacked = first.element.yStart == nil && first.element.color == nil && first.element.foregroundGroup != nil
-            context.fill(path, with: .color(colorFor(first.element, first.offset).opacity(first.element.opacity * (isStacked ? 0.8 : first.element.color == nil ? 0.4 : 1))))
+            clipped(first.element).fill(path, with: .color(colorFor(first.element, first.offset).opacity(first.element.opacity * (isStacked ? 0.8 : first.element.color == nil ? 0.4 : 1))))
             if let top = points.min(by: { $0.to < $1.to }) { note(first.element, CGRect(x: top.x, y: top.to, width: 0, height: 0)) }
         }
 
@@ -392,8 +415,8 @@ extension TepChartRenderer {
                 var path = TepCore.Path()
                 let line = TepChartLayout.curve(points.map(\.1), first.element.interpolation)
                 // Dashes are counted from the start of the line.
-                path.addLines(first.element.stroke.dash.isEmpty ? seen(line) : line)
-                context.stroke(path, with: .color(color), style: first.element.stroke)
+                path.addLines(first.element.stroke.dash.isEmpty && !first.element.keepsOrder ? seen(line) : line)
+                clipped(first.element).stroke(path, with: .color(color), style: first.element.stroke)
             }
             for (entry, point) in points {
                 if entry.symbol != nil || points.count == 1, isSeen(CGRect(x: point.x - 8, y: point.y - 8, width: 16, height: 16)) {

@@ -100,12 +100,14 @@ struct ChartTouchScreen: View {
             .chartXAxis(.hidden).chartYAxis(.hidden).chartXScale(domain: 0.0...40.0)
             .chartScrollableAxes(.horizontal).chartXVisibleDomain(length: 10.0).chartScrollPosition(x: $place)
             .chartScrollTargetBehavior(.valueAligned(unit: 5.0))
-            .frame(height: 160).named("scrolling")
+            .frame(height: 130).named("scrolling")
             Button("Go to 5") { place = 5 }
             Text(verbatim: "value \(last)")
             Text(verbatim: "range \(range.map { "\($0.lowerBound) to \($0.upperBound)" } ?? "nothing")")
-            chart.chartXSelection(value: $value).frame(height: 160).named("values")
-            chart.chartXSelection(range: $range).frame(height: 160).named("ranges")
+            chart.chartXSelection(value: $value).frame(height: 130).named("values")
+            chart.chartXSelection(range: $range).frame(height: 130).named("ranges")
+            Chart { AreaPlot(x: "x", y: "y") { x in x < 0 ? 1 : 10 }.foregroundStyle(red) }
+                .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 100).named("function")
         }
         .onChange(of: value) { _, new in last = new.map { "\($0)" } ?? "\(last) and gone" }
         .padding()

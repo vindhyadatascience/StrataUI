@@ -390,10 +390,10 @@ public extension ChartContent {
     }
 
     nonisolated func foregroundStyle<V: Plottable & Sendable>(by value: PlottableValue<V>) -> AnyChartContent {
-        let group = value.axisValue.labelText
+        let key = value.axisValue
         return AnyChartContent(_tepChartEntries.map { entry in
             var copy = entry
-            copy.foregroundGroup = group
+            copy.setForeground(key)
             return copy
         })
     }
@@ -496,16 +496,6 @@ public extension ChartContent {
 }
 
 // MARK: - Axes, Proxy & Chart View
-
-/// The range of an axis that follows from the values.
-public struct AutomaticScaleDomain: Sendable {
-    let includesZero: Bool
-
-    nonisolated public static var automatic: AutomaticScaleDomain { automatic() }
-    nonisolated public static func automatic(includesZero: Bool? = nil, reversed: Bool? = nil) -> AutomaticScaleDomain {
-        AutomaticScaleDomain(includesZero: includesZero ?? true)
-    }
-}
 
 /// What is in `.chartXAxis { }`, and what is in an `AxisMarks { }`.
 public protocol ChartAxisContent {
@@ -997,6 +987,7 @@ public struct Chart<Content: ChartContent>: View {
     public var body: some View {
         var configuration = configuration
         for edit in outer.edits + own.edits { edit(&configuration) }
+        let entries = TepChartRenderer.expanded(entries, configuration)
         let layers = outer.overlays + own.overlays, selection = outer.selection
         // A pie has no axes to scroll along.
         let scrolls = (configuration.scrollsX || configuration.scrollsY) && !entries.isEmpty && !entries.contains { $0.kind == .sector }
@@ -1078,30 +1069,36 @@ public struct Chart<Content: ChartContent>: View {
          }
     }
 
-    public func chartXScale<P: Plottable & Comparable>(domain: ClosedRange<P>) -> Chart<Content> {
-        let range = _chartRange(domain)
-        return edited { $0.xDomain = range }
+    public func chartXScale<D: ScaleDomain>(domain: D, range: PlotDimensionScaleRange, type: ScaleType? = nil) -> Chart<Content> {
+        edited { $0.setScale(.horizontal, domain, range, type) }
     }
 
-    public func chartYScale<P: Plottable & Comparable>(domain: ClosedRange<P>) -> Chart<Content> {
-        let range = _chartRange(domain)
-        return edited { $0.yDomain = range }
+    public func chartXScale<D: ScaleDomain>(domain: D, type: ScaleType? = nil) -> Chart<Content> {
+        edited { $0.setScale(.horizontal, domain, nil, type) }
     }
 
-    public func chartXScale(domain: AutomaticScaleDomain) -> Chart<Content> {
-        edited { $0.xIncludesZero = domain.includesZero }
+    public func chartXScale(range: PlotDimensionScaleRange, type: ScaleType? = nil) -> Chart<Content> {
+        edited { $0.setScale(.horizontal, nil, range, type) }
     }
 
-    public func chartYScale(domain: AutomaticScaleDomain) -> Chart<Content> {
-        edited { $0.yIncludesZero = domain.includesZero }
+    public func chartXScale(type: ScaleType?) -> Chart<Content> {
+        edited { $0.setScale(.horizontal, nil, nil, type) }
     }
 
-    public func chartXScale<P: Plottable>(domain: [P]) -> Chart<Content> {
-        edited { _chartSet(domain, &$0.xDomain, &$0.xCategories) }
+    public func chartYScale<D: ScaleDomain>(domain: D, range: PlotDimensionScaleRange, type: ScaleType? = nil) -> Chart<Content> {
+        edited { $0.setScale(.vertical, domain, range, type) }
     }
 
-    public func chartYScale<P: Plottable>(domain: [P]) -> Chart<Content> {
-        edited { _chartSet(domain, &$0.yDomain, &$0.yCategories) }
+    public func chartYScale<D: ScaleDomain>(domain: D, type: ScaleType? = nil) -> Chart<Content> {
+        edited { $0.setScale(.vertical, domain, nil, type) }
+    }
+
+    public func chartYScale(range: PlotDimensionScaleRange, type: ScaleType? = nil) -> Chart<Content> {
+        edited { $0.setScale(.vertical, nil, range, type) }
+    }
+
+    public func chartYScale(type: ScaleType?) -> Chart<Content> {
+        edited { $0.setScale(.vertical, nil, nil, type) }
     }
 
     public func chartForegroundStyleScale<P: Plottable, S: ShapeStyle>(_ mapping: KeyValuePairs<P, S>) -> Chart<Content> {
@@ -1166,16 +1163,6 @@ private func _chartColors<P: Plottable, S: ShapeStyle>(_ pairs: [(P, S)]) -> [St
     }) { $1 }
 }
 
-private func _chartRange<P: Plottable & Comparable>(_ range: ClosedRange<P>) -> ClosedRange<Double>? {
-    guard let low = range.lowerBound.tepChartAxisValue.numericValue, let high = range.upperBound.tepChartAxisValue.numericValue else { return nil }
-    return low...max(low, high)
-}
-
-private func _chartSet<P: Plottable>(_ values: [P], _ domain: inout ClosedRange<Double>?, _ categories: inout [String]?) {
-    let numbers = values.compactMap(\.tepChartAxisValue.numericValue)
-    if let low = numbers.min(), let high = numbers.max() { domain = low...high } else { categories = values.map(\.tepChartAxisValue.labelText) }
-}
-
 /// The modifiers of charts for the charts in any view.
 public extension View {
     private func editedCharts(_ edit: @escaping (inout TepChartConfiguration) -> Void) -> EnvironmentModifierView<Self> {
@@ -1212,30 +1199,36 @@ public extension View {
          }
     }
 
-    func chartXScale<P: Plottable & Comparable>(domain: ClosedRange<P>) -> EnvironmentModifierView<Self> {
-        let range = _chartRange(domain)
-        return editedCharts { $0.xDomain = range }
+    func chartXScale<D: ScaleDomain>(domain: D, range: PlotDimensionScaleRange, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+        editedCharts { $0.setScale(.horizontal, domain, range, type) }
     }
 
-    func chartYScale<P: Plottable & Comparable>(domain: ClosedRange<P>) -> EnvironmentModifierView<Self> {
-        let range = _chartRange(domain)
-        return editedCharts { $0.yDomain = range }
+    func chartXScale<D: ScaleDomain>(domain: D, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+        editedCharts { $0.setScale(.horizontal, domain, nil, type) }
     }
 
-    func chartXScale(domain: AutomaticScaleDomain) -> EnvironmentModifierView<Self> {
-        editedCharts { $0.xIncludesZero = domain.includesZero }
+    func chartXScale(range: PlotDimensionScaleRange, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+        editedCharts { $0.setScale(.horizontal, nil, range, type) }
     }
 
-    func chartYScale(domain: AutomaticScaleDomain) -> EnvironmentModifierView<Self> {
-        editedCharts { $0.yIncludesZero = domain.includesZero }
+    func chartXScale(type: ScaleType?) -> EnvironmentModifierView<Self> {
+        editedCharts { $0.setScale(.horizontal, nil, nil, type) }
     }
 
-    func chartXScale<P: Plottable>(domain: [P]) -> EnvironmentModifierView<Self> {
-        editedCharts { _chartSet(domain, &$0.xDomain, &$0.xCategories) }
+    func chartYScale<D: ScaleDomain>(domain: D, range: PlotDimensionScaleRange, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+        editedCharts { $0.setScale(.vertical, domain, range, type) }
     }
 
-    func chartYScale<P: Plottable>(domain: [P]) -> EnvironmentModifierView<Self> {
-        editedCharts { _chartSet(domain, &$0.yDomain, &$0.yCategories) }
+    func chartYScale<D: ScaleDomain>(domain: D, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+        editedCharts { $0.setScale(.vertical, domain, nil, type) }
+    }
+
+    func chartYScale(range: PlotDimensionScaleRange, type: ScaleType? = nil) -> EnvironmentModifierView<Self> {
+        editedCharts { $0.setScale(.vertical, nil, range, type) }
+    }
+
+    func chartYScale(type: ScaleType?) -> EnvironmentModifierView<Self> {
+        editedCharts { $0.setScale(.vertical, nil, nil, type) }
     }
 
     func chartForegroundStyleScale<P: Plottable, S: ShapeStyle>(_ mapping: KeyValuePairs<P, S>) -> EnvironmentModifierView<Self> {

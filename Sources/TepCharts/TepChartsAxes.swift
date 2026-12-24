@@ -84,22 +84,33 @@ struct TepChartScale {
     var domain: ClosedRange<Double> = 0...1
     var start = 0.0
     var end = 1.0
+    var type = ScaleType.linear
 
     /// `rounds` widens the domain to round numbers, unless `fixed` is given.
-    init(values: [TepChartAxisValue], fixed: ClosedRange<Double>?, order: [String]?, includesZero: Bool, rounds: Bool) {
+    init(values: [TepChartAxisValue], fixed: ClosedRange<Double>?, order: [String]?, includesZero: Bool, rounds: Bool, type: ScaleType = .linear) {
+        self.type = type
+        let isLog = type == .log
         var numbers: [Double] = []
         for value in values {
             switch value {
             case .categorical(let name): if !categories.contains(name) { categories.append(name) }
             case .date(let date): isDate = true; numbers.append(date.timeIntervalSince1970)
-            case .numeric(let number): if number.isFinite { numbers.append(number) }
+            case .numeric(let number): if number.isFinite, !isLog || number > 0 { numbers.append(number) }
             }
         }
         if let order { categories = order + categories.filter { !order.contains($0) } }
-        if includesZero, !isDate { numbers.append(0) }
+        if includesZero, !isDate, !isLog { numbers.append(0) }
         var low = fixed?.lowerBound ?? numbers.min() ?? 0, high = fixed?.upperBound ?? numbers.max() ?? 1
+        if isLog {
+            if high <= 0 { high = 1 }
+            if low <= 0 { low = min(1, high / 10) }
+            if fixed == nil {
+                (low, high) = (pow(10, log10(low).rounded(.down)), pow(10, log10(high).rounded(.up)))
+                if high <= low { high = low * 10 }
+            }
+        }
         if high <= low { high = low + 1 }
-        if rounds, fixed == nil, !isDate {
+        if rounds, fixed == nil, !isDate, !isLog {
             let step = Self.step(from: low, to: high, count: 5)
             low = (low / step).rounded(.down) * step
             high = (high / step).rounded(.up) * step
@@ -112,7 +123,10 @@ struct TepChartScale {
     var band: Double { abs(end - start) / Double(max(1, categories.count)) }
 
     func place(_ number: Double) -> Double {
-        start + (number - domain.lowerBound) / (domain.upperBound - domain.lowerBound) * (end - start)
+        // Nothing is so small that a logarithm would have a place for zero.
+        let number = type == .log ? max(number, domain.lowerBound / 1000) : number
+        let low = type.bent(domain.lowerBound), high = type.bent(domain.upperBound)
+        return start + (type.bent(number) - low) / (high - low) * (end - start)
     }
 
     func place(_ value: TepChartAxisValue) -> Double? {
@@ -126,7 +140,8 @@ struct TepChartScale {
         let part = (place - start) / (end - start)
         guard part.isFinite, !isCategorical || (part >= 0 && part <= 1) else { return nil }
         if isCategorical { return .categorical(categories[min(Int(part * Double(categories.count)), categories.count - 1)]) }
-        let number = domain.lowerBound + part * (domain.upperBound - domain.lowerBound)
+        let low = type.bent(domain.lowerBound), high = type.bent(domain.upperBound)
+        let number = type == .linear ? domain.lowerBound + part * (domain.upperBound - domain.lowerBound) : type.straight(low + part * (high - low))
         return isDate ? .date(Date(timeIntervalSince1970: number)) : .numeric(number)
     }
 
@@ -167,6 +182,11 @@ struct TepChartScale {
                 return (stride(from: 0, to: categories.count, by: every).map { .categorical(categories[$0]) }, nil)
             }
             let wanted = Int(Double(max(1, count ?? 5)) * zoom)
+            if type == .log, high / low >= 10 {
+                let first = log10(low).rounded(.up), last = (log10(high) + 1e-9).rounded(.down)
+                let every = max(1, ((last - first) / Double(wanted)).rounded(.up))
+                return (stride(from: first, through: last, by: every).map { .numeric(pow(10, $0)) }, nil)
+            }
             guard isDate else { return (multiples(of: Self.step(from: low, to: high, count: wanted)), nil) }
             let steps: [(Calendar.Component, Int, Double)] = [
                 (.second, 1, 1), (.second, 5, 5), (.second, 15, 15), (.second, 30, 30),

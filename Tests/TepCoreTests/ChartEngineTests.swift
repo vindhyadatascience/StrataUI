@@ -231,7 +231,103 @@ struct ChartEngineTests {
         #expect((5...7).contains(second.shapes), "\(second.shapes)")
     }
 
+    @Test("Axes can be logarithmic, bent, reversed, and end before the plot")
+    func scaleTypes() throws {
+        let entries = [2.0, 50].map { TepChartMarkEntry(kind: .point, x: .numeric($0), y: .numeric($0)) }
+        func part(_ scale: TepChartScale, _ value: Double) -> Double { (scale.place(value) - scale.start) / (scale.end - scale.start) }
+        let log = layout(entries) { $0.xScale.type = .log; $0.yScale.type = .log }
+        #expect(log.x.domain == 1...100 && log.y.domain == 1...100)
+        #expect(abs(part(log.x, 10) - 0.5) < 0.001 && log.x.value(at: log.x.place(10))?.numericValue.map { abs($0 - 10) < 0.001 } == true)
+        #expect(log.y.ticks(.automatic(count: nil)).values == [.numeric(1), .numeric(10), .numeric(100)])
+        let wide = [-100.0, 100].map { TepChartMarkEntry(kind: .point, x: .numeric($0), y: .numeric($0)) }
+        let bent = layout(wide) { $0.xScale.type = .symmetricLog; $0.yScale.type = .symmetricLog(slopeAtZero: 2) }
+        #expect(abs(part(bent.x, 1) - (0.5 + 0.0751)) < 0.001 && abs(part(bent.y, 1) - (0.5 + 0.1036)) < 0.001)
+        let root = layout(entries + [TepChartMarkEntry(kind: .point, x: .numeric(100), y: .numeric(100))]) { $0.xScale.type = .squareRoot }
+        #expect(abs(part(root.x, 10) - 0.316) < 0.001)
+        let turned = layout(entries) { $0.xScale.isReversed = true; $0.xScale.startPadding = 10; $0.xScale.endPadding = 30 }
+        #expect(abs(turned.x.place(0) - (turned.plot.maxX - 10)) < 0.01 && abs(turned.x.place(50) - (turned.plot.minX + 30)) < 0.01)
+        // A bar can't begin at zero there, but it is drawn.
+        let bars = layout([bar(.categorical("A"), .numeric(500))]) { $0.yScale.type = .log }
+        #expect(bars.y.domain.lowerBound > 0 && bars.rect(ofBar: 0, bar(.categorical("A"), .numeric(500)), gap: 1).map { $0.height.isFinite } == true)
+    }
+
+    @Test("Functions are drawn over the axis, end at gaps and poles, and don't stretch the chart by them")
+    func functions() {
+        func function(_ domain: ClosedRange<Double>? = nil, _ body: @escaping @Sendable (Double) -> Double) -> TepChartMarkEntry {
+            var entry = TepChartMarkEntry(kind: .line)
+            entry.function = TepChartFunction(body: .line(body), domain: domain)
+            return entry
+        }
+        func axes(_ entries: [TepChartMarkEntry], x: ClosedRange<Double>? = nil) -> (x: ClosedRange<Double>, y: ClosedRange<Double>, parts: Int) {
+            var configuration = TepChartConfiguration()
+            configuration.xDomain = x
+            let all = TepChartRenderer.expanded(entries, configuration)
+            let layout = TepChartRenderer.layout(entries: all, configuration: configuration, size: size)
+            return (layout.x.domain, layout.y.domain, Set(all.compactMap(\.part)).count)
+        }
+        let square = axes([function { $0 * $0 }])
+        #expect(square.x == -10...10 && square.y == 0...100 && square.parts == 1)
+        #expect(axes([function(0...3) { $0 * $0 }]).x == 0...3)
+        #expect(axes([function(0...3) { $0 * $0 }], x: -2...10).y == 0...10)
+        let points = [2.0, 7].map { TepChartMarkEntry(kind: .point, x: .numeric($0), y: .numeric($0)) }
+        #expect(axes(points + [function { $0 * $0 }]).x == 0...7)
+        let inverse = axes([function { 1 / $0 }], x: -2...2)
+        #expect(inverse.parts == 2 && inverse.y.upperBound <= 6 && inverse.y.lowerBound >= -6, "\(inverse)")
+        #expect(axes([function { tan($0) }], x: -2...2).parts == 3)
+        #expect(axes([function { $0 > 5 && $0 < 5.2 ? 1000 : 1 }], x: 0...10).y == 0...1000)
+        #expect(axes([function { sqrt($0) }], x: -4...4).y == 0...2)
+        var circle = TepChartMarkEntry(kind: .line)
+        circle.function = TepChartFunction(body: .curve { (cos($0), sin($0)) }, domain: 0...6.28)
+        let round = axes([circle])
+        #expect(abs(round.x.lowerBound + 1) < 0.001 && round.y == -1...1)
+    }
+
+    @Test("Numbers have colors and sizes by how large they are, names in turn")
+    func stylesByValue() {
+        func entries(_ values: [TepChartAxisValue]) -> [TepChartMarkEntry] {
+            values.map { value in
+                var entry = TepChartMarkEntry(kind: .point, x: .numeric(1), y: .numeric(1))
+                entry.setForeground(value)
+                entry.sizeKey = value
+                entry.lineStyleGroup = value.labelText
+                return entry
+            }
+        }
+        let red = TepCore.Color(red: 1, green: 0, blue: 0), blue = TepCore.Color(red: 0, green: 0, blue: 1)
+        var configuration = TepChartConfiguration()
+        configuration.styles.colors = [red, blue]
+        let numbers = entries((0..<5).map { .numeric(Double($0)) })
+        func colors(_ entries: [TepChartMarkEntry]) -> [TepCore.Color] {
+            let colors = TepChartColors(entries, configuration)
+            return entries.enumerated().map { colors.color($1, $0) }
+        }
+        #expect(colors(numbers) == [red, red, blue, blue, blue])
+        #expect(colors(entries(["a", "b", "c"].map { .categorical($0) })) == [red, blue, red])
+        configuration.styles.isGradient = true
+        #expect(colors(numbers)[2] == TepCore.Color(red: 0.5, green: 0, blue: 0.5))
+        let sized = TepChartStyles().applied(to: numbers)
+        #expect(abs(sized[4].symbolSize * sized[4].symbolSize - 1200) < 0.01 && abs(sized[2].symbolSize * sized[2].symbolSize - 600) < 0.01)
+        #expect(sized[0].lineStyle?.dash == [] && sized[1].lineStyle?.dash != [])
+    }
+
     #if !((os(macOS) || os(iOS)) && canImport(Charts))
+    private struct Sale { var month: String; var amount: Double; var isGood: Bool; var kind: String }
+
+    @Test("Plots have a mark for each element of a collection")
+    func plotsOfData() {
+        let sales = [Sale(month: "Jan", amount: 3, isGood: true, kind: "A"), Sale(month: "Feb", amount: 5, isGood: false, kind: "B")]
+        let chart = Chart {
+            BarPlot(sales, x: .value("Month", \.month), y: .value("Amount", \.amount)).foregroundStyle(by: .value("Kind", \.kind)).cornerRadius(2)
+            LinePlot(sales, x: .value("Month", \.month), y: .value("Amount", \.amount)).foregroundStyle(.red)
+            LinePlot(x: "x", y: "y") { x in x * 2 }
+            RulePlot(sales, y: .value("Amount", \.amount))
+        }
+        .chartYScale(domain: .automatic(includesZero: false)).chartXScale(range: .plotDimension(padding: 5)).chartYScale(domain: 1...10, type: .log)
+        #expect(chart.entries.map(\.kind) == [.bar, .bar, .line, .line, .line, .rule, .rule])
+        #expect(chart.entries[1].x == .categorical("Feb") && chart.entries[1].foregroundGroup == "B" && chart.entries[1].cornerRadius == 2)
+        #expect(chart.configuration.xScale.startPadding == 5 && chart.configuration.yScale.type == .log && chart.configuration.yDomain == 1...10)
+    }
+
     private final class Picked { var x: Double?; var whole: Int?; var name: String?; var range: ClosedRange<Double>?; var angle: Double?; var names: ClosedRange<String>? }
 
     @Test("Selection goes on beyond the ends, rounds whole numbers, and adds up sectors from the top")

@@ -876,6 +876,7 @@ def screens():
     time.sleep(1)
     picture = Picture()
     picture.shows("a chart starts scrolled to where the app wants it", "scrolling", (0.2, 0.6, "red"), (0.8, 0.6, "blue"))
+    picture.shows("the plot of a function covers the axis", "function", (0.25, 0.4, "white"), (0.75, 0.4, "red"))
     left, top, right, bottom = picture.places["scrolling"]
     y, width = (top + bottom) // 2, right - left
     shell(f"input swipe {right - width // 5} {y} {left + width // 5} {y} 900")

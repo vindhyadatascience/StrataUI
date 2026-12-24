@@ -174,6 +174,18 @@ public struct TepChartMarkEntry: Equatable, Sendable {
     var lineStyle: TepCore.StrokeStyle?
     var hasLineStyle: Bool { lineStyle != nil || !dash.isEmpty || lineWidth != 2 }
     var hasCornerRadius = false
+    /// What `foregroundStyle(by:)`, `symbolSize(by:)` and `lineStyle(by:)` were given.
+    var foregroundKey: TepChartAxisValue?
+    var sizeKey: TepChartAxisValue?
+    var lineStyleGroup: String?
+    /// The plot of a function, until it is laid out. Then it is many entries.
+    var function: TepChartFunction?
+    var isSampled = false
+    /// Lines are drawn through the entries of one part.
+    var part: String?
+    var keepsOrder = false
+    /// What an axis has to show of the values.
+    var yLimit: ClosedRange<Double>?
     var stroke: TepCore.StrokeStyle { lineStyle ?? TepCore.StrokeStyle(lineWidth: max(1, lineWidth), dash: dash) }
 
     enum Stacking: Equatable, Sendable { case standard, unstacked, normalized, center }
@@ -251,6 +263,9 @@ public struct TepChartConfiguration: Equatable, Sendable {
     var scrollsY = false
     var xVisible: Double?
     var yVisible: Double?
+    var xScale = TepChartAxisScale()
+    var yScale = TepChartAxisScale()
+    var styles = TepChartStyles()
 
     nonisolated public init() {}
 }
@@ -278,6 +293,7 @@ public enum TepChartRenderer {
     ) {
         let width = max(40.0, Double(size.width))
         let height = max(40.0, Double(size.height))
+        let entries = expanded(entries, configuration)
         guard !entries.isEmpty else { return }
         let colors = TepChartColors(entries, configuration)
         let showLegend = colors.showsLegend(configuration)
@@ -350,7 +366,7 @@ public enum TepChartRenderer {
         into context: inout TepCore.GraphicsContext
     ) {
         let colors = TepChartColors(entries, configuration)
-        drawPlot(layout, entries: withSymbols(entries), configuration: configuration, part: part, color: colors.color, into: &context)
+        drawPlot(layout, entries: configuration.styles.applied(to: entries), configuration: configuration, part: part, color: colors.color, into: &context)
         if part.hasFixed, colors.showsLegend(configuration) { drawLegend(colors, configuration, size, into: &context) }
     }
 
@@ -358,19 +374,6 @@ public enum TepChartRenderer {
         let groups = Set(entries.compactMap { $0.foregroundGroup ?? $0.series })
         let hasLegend = configuration.showLegend ?? (groups.count > 1) && !groups.isEmpty
         return TepChartLayout(entries: entries, configuration: configuration, size: size, legend: hasLegend ? 22 : 0)
-    }
-
-    /// Gives every group of `symbol(by:)` its own shape.
-    private static func withSymbols(_ entries: [TepChartMarkEntry]) -> [TepChartMarkEntry] {
-        let shapes = ["circle", "square", "triangle", "diamond", "pentagon", "plus", "cross", "asterisk"]
-        var order: [String] = []
-        return entries.map { entry in
-            guard let group = entry.symbolGroup else { return entry }
-            if !order.contains(group) { order.append(group) }
-            var entry = entry
-            entry.symbol = shapes[order.firstIndex(of: group)! % shapes.count]
-            return entry
-        }
     }
 
     @MainActor
@@ -394,6 +397,7 @@ public enum TepChartRenderer {
 struct TepChartColors {
     private(set) var groups: [String] = []
     private(set) var byGroup: [String: TepCore.Color]
+    private var numbers: [String: Double] = [:]
 
     init(_ entries: [TepChartMarkEntry], _ configuration: TepChartConfiguration) {
         byGroup = configuration.foregroundStyleMapping
@@ -401,7 +405,21 @@ struct TepChartColors {
         for entry in entries {
             guard let group = entry.foregroundGroup ?? entry.series, !groups.contains(group) else { continue }
             groups.append(group)
-            if byGroup[group] == nil { byGroup[group] = palette[(groups.count - 1) % palette.count] }
+            if let key = entry.foregroundKey, let color = configuration.styles.color?.value(key) { byGroup[group] = color }
+            if let number = entry.foregroundKey?.numericValue { numbers[group] = number }
+            if byGroup[group] == nil, entry.foregroundKey?.numericValue == nil {
+                let colors = configuration.styles.colors.isEmpty ? palette : configuration.styles.colors
+                byGroup[group] = colors[(groups.count - numbers.count - 1) % colors.count]
+            }
+        }
+        // Numbers have a color by how large they are, and dates by how late.
+        if let low = numbers.values.min(), let high = numbers.values.max() {
+            let isDate = entries.contains { if case .date? = $0.foregroundKey { true } else { false } }
+            let from = isDate ? low : min(0, low), length = max(high, from) - from
+            for (group, number) in numbers where byGroup[group] == nil {
+                byGroup[group] = configuration.styles.color(at: length > 0 ? (number - from) / length : 1)
+            }
+            groups.sort { (numbers[$0] ?? -.infinity) < (numbers[$1] ?? -.infinity) }
         }
     }
 
