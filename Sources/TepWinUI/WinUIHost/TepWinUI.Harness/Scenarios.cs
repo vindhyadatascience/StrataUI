@@ -2980,7 +2980,7 @@ public static class Scenarios
         At("greedy", "what is over a view that fills", Box("over greedy"), greedy.Left, greedy.Top, greedy.Width, 30);
 
         // Nothing is cut off: the corners of what reaches past its view are drawn.
-        var frame = (FrameworkElement)ctx.Root.XamlRoot.Content;
+        var frame = ((TepWinUIWindow)ctx.Window).RootHost;
         var origin = ctx.Root.TransformToVisual(frame).TransformPoint(default);
         var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
         await bitmap.RenderAsync(frame);
