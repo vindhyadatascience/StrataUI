@@ -26,6 +26,8 @@ namespace TepWinUI.Host;
 /// positions itself with its own HorizontalAlignment/VerticalAlignment, which the renderer sets
 /// from the stack's alignment. A child that fills the axis up to a maximum size also sits at the
 /// stack's alignment, where WinUI would center it.
+/// In a frame wider than its children need (<see cref="CrossFramePosition"/>), they line up with each
+/// other in a box as wide as the widest of them, and the frame's alignment places that box.
 /// </summary>
 public sealed class TepStackLayoutPanel : Panel
 {
@@ -81,6 +83,7 @@ public sealed class TepStackLayoutPanel : Panel
     private double _spacing;
     private double _mainPosition;
     private double _crossPosition = 0.5;
+    private double? _crossFramePosition;
 
     /// <summary>
     /// Where the children sit in a frame longer than they need: 0 at its start, 0.5 in the middle,
@@ -97,6 +100,16 @@ public sealed class TepStackLayoutPanel : Panel
     {
         get => _crossPosition;
         set { if (_crossPosition != value) { _crossPosition = value; InvalidateArrange(); } }
+    }
+
+    /// <summary>
+    /// Where the box around all children sits across the axis in the stack's frame, as a fraction like
+    /// <see cref="MainPosition"/>; null without such a frame.
+    /// </summary>
+    public double? CrossFramePosition
+    {
+        get => _crossFramePosition;
+        set { if (_crossFramePosition != value) { _crossFramePosition = value; InvalidateArrange(); } }
     }
 
     public Orientation Orientation
@@ -258,11 +271,15 @@ public sealed class TepStackLayoutPanel : Panel
         var shares = ShareOut(finalMain - fixedMain - spacingTotal, flexible);
 
         var position = flexible.Count > 0 ? 0 : Math.Max(0, finalMain - fixedMain - spacingTotal) * MainPosition;
+        var box = finalCross;
+        if (_crossFramePosition is not null && children.Count > 0)
+            box = Math.Min(finalCross, children.Max(c => FillsCross(c) ? MaxCross(c) : Cross(c.DesiredSize)));
+        var boxStart = (finalCross - box) * (_crossFramePosition ?? 0);
         foreach (var child in children)
         {
             var length = shares.TryGetValue(child, out var share) ? share : FixedLength(child);
-            var cross = Math.Min(finalCross, MaxCross(child));
-            var crossStart = (finalCross - cross) * CrossPosition;
+            var cross = Math.Min(box, MaxCross(child));
+            var crossStart = boxStart + (box - cross) * CrossPosition;
             child.Arrange(IsVertical
                 ? new Rect(crossStart, position, cross, length)
                 : new Rect(position, crossStart, length, cross));
@@ -270,6 +287,9 @@ public sealed class TepStackLayoutPanel : Panel
         }
         return finalSize;
     }
+
+    private bool FillsCross(UIElement child) => child is FrameworkElement e &&
+        (IsVertical ? e.HorizontalAlignment == HorizontalAlignment.Stretch : e.VerticalAlignment == VerticalAlignment.Stretch);
 
     /// <summary>The most a child that fills the cross axis takes of it, its margin included.</summary>
     private double MaxCross(UIElement child) => child switch

@@ -3046,6 +3046,45 @@ public struct TepPaddedFramesDemoView: View {
     }
 }
 
+/// layout.frame.stack: in a frame wider than it needs, a stack's children stay lined up with each other,
+/// and the frame's alignment places them as one block.
+public struct TepStackFramesDemoView: View {
+    public init() {}
+
+    private func lines(_ name: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.red.frame(width: 40, height: 20).accessibilityIdentifier("\(name) short")
+            Color.blue.frame(width: 80, height: 20).accessibilityIdentifier("\(name) long")
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Color.gray.frame(width: 10, height: 40).accessibilityIdentifier("start")
+                lines("centered").frame(width: 200)
+                lines("trailing").frame(width: 200, alignment: .trailing)
+                lines("corner").frame(width: 200, height: 60, alignment: .topLeading)
+            }
+            HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 0) {
+                    Color.red.frame(width: 20, height: 20).accessibilityIdentifier("row short")
+                    Color.blue.frame(width: 20, height: 40).accessibilityIdentifier("row long")
+                }
+                .frame(height: 100)
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.red.frame(width: 40, height: 20).accessibilityIdentifier("filled short")
+                    Color.blue.frame(height: 20).accessibilityIdentifier("filled long")
+                }
+                .frame(width: 200)
+                lines("widest").frame(maxWidth: .infinity)
+            }
+            .frame(width: 650)
+        }
+        .padding()
+    }
+}
+
 /// drawing.canvas-paint: gradients on outlines, around a point and in an ellipse, and holes.
 public struct TepPaintDemoView: View {
     public init() {}
@@ -3137,6 +3176,13 @@ public func tepui_demo_create_winui_windowtabs_session() -> UInt64 {
 public func tepui_demo_create_winui_paddedframes_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepPaddedFramesDemoView() }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_stackframes_session")
+public func tepui_demo_create_winui_stackframes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepStackFramesDemoView() }
     } ?? 0
 }
 

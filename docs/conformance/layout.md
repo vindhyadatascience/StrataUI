@@ -25,6 +25,7 @@ Every case sits inside `VStack(alignment: .leading, spacing: 16) { ... }.padding
 | `layout.frame.center` | `Text("Framed center").padding(8).frame(width: 220, height: 60)` | The frame is 220×60 with the padding inside it, and the text is centered in it. |
 | `layout.frame.alignment` | `Text("Framed leading").frame(width: 220, height: 40, alignment: .leading)` | The text starts at the frame's leading edge and is centered vertically. |
 | `layout.frame.padding` | `VStack { … }.padding(.leading, 30).frame(width: 150)` | 150 wide with the padding in it: the content has 120. The same for colors, controls and `minWidth`. |
+| `layout.frame.stack` | `VStack(alignment: .leading) { … }.frame(width: 200)` with narrower children | The children line up with each other, and the frame's alignment places them as one block: centered here. The same for `maxWidth: .infinity` and for an `HStack` in a higher frame. |
 | `layout.spacer.priority` | `VStack(spacing: 0) { Color.red; Spacer(minLength: 20) }.frame(width: 40, height: 100)` | The color is 80 tall: a Spacer gets only what the other views leave, and at least its minimum. Two colors share those 80. A view with a maximum width leaves the rest to the Spacer. Measured on macOS 15.8.2, apart from the maximum. |
 | `layout.aspect-ratio.spacer` | `VStack { Canvas { … }.aspectRatio(1, contentMode: .fit); Spacer() }.frame(width: 120, height: 200)` | The canvas is 120×120 and the Spacer has the rest. The same in an HStack, and around a GeometryReader or a container of such a view. |
 | `layout.aspect-ratio.share` | `VStack { Color.green.aspectRatio(1, contentMode: .fit); Color.orange }.frame(width: 120, height: 200)` | The first view fits its half: 100×100. |
@@ -52,6 +53,7 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.spacer.priority` | pass (`TepWinUI.Harness --scenario spacerpriority`) | not checked | not checked | not checked | not checked |
 | `layout.aspect-ratio.*` | pass (`TepWinUI.Harness --scenario aspectratio`) | pass (`GTK4LiveBackendTests`, `aspectRatios`) | pass (device, screen `ratios`) | not checked | not checked |
 | `layout.frame.padding` | pass (`TepWinUI.Harness --scenario paddedframes`) | not checked | not checked | not checked | not checked |
+| `layout.frame.stack` | pass (`TepWinUI.Harness --scenario stackframes`) | not checked | not checked | not checked | not checked |
 
 WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). GTK4 results come
 from `GTK4Harness --scenario spacer` and `--scenario layout` under `G_DEBUG=fatal-criticals xvfb-run`
