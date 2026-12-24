@@ -15,27 +15,36 @@ internal sealed class TepModifiedViewPanel : Grid
 
     private UIElement? View => Children.Count == 0 ? null : IsViewLast ? Children[^1] : Children[0];
 
+    // What the others were last offered, and the view's size by then: a view can take more than it asked for.
+    private readonly Dictionary<UIElement, Size> _offers = new();
+    private (Size Available, Size Desired, Size Final)? _settled;
+    private Size _available;
+
     protected override Size MeasureOverride(Size available)
     {
+        _offers.Clear();
+        _available = available;
         if (View is not { } view) return default;
         view.Measure(available);
-        var size = view.DesiredSize;
+        var size = _settled is { } last && last.Available == available && last.Desired == view.DesiredSize ? last.Final : view.DesiredSize;
         foreach (var other in Children)
-            if (other != view) Measure(other, size);
-        return size;
+            if (other != view) Offer(other, size);
+        return view.DesiredSize;
     }
 
     protected override Size ArrangeOverride(Size final)
     {
         if (View is not { } view) return final;
         view.Arrange(new Rect(0, 0, final.Width, final.Height));
-        // Where the view is by now: it can be smaller than its slot, or take more than it asked for.
-        var (box, margin) = (new Rect(view.ActualOffset.X, view.ActualOffset.Y, view.RenderSize.Width, view.RenderSize.Height), (view as FrameworkElement)?.Margin ?? default);
-        box = new Rect(box.X - margin.Left, box.Y - margin.Top, box.Width + margin.Left + margin.Right, box.Height + margin.Top + margin.Bottom);
+        var margin = (view as FrameworkElement)?.Margin ?? default;
+        var box = new Rect(view.ActualOffset.X - margin.Left, view.ActualOffset.Y - margin.Top,
+            view.RenderSize.Width + margin.Left + margin.Right, view.RenderSize.Height + margin.Top + margin.Bottom);
+        var size = new Size(box.Width, box.Height);
+        _settled = (_available, view.DesiredSize, size);
         foreach (var other in Children)
         {
             if (other == view) continue;
-            Measure(other, new Size(box.Width, box.Height));
+            Offer(other, size);
             // One with a larger size of its own reaches past the view, on the sides that its alignment leaves.
             double width = Math.Max(box.Width, other.DesiredSize.Width), height = Math.Max(box.Height, other.DesiredSize.Height);
             var (x, y) = other is FrameworkElement fe ? (Fraction(fe.HorizontalAlignment), Fraction(fe.VerticalAlignment)) : (0.5, 0.5);
@@ -45,12 +54,11 @@ internal sealed class TepModifiedViewPanel : Grid
     }
 
     /// <summary>Offers the view's size, or the fixed sizes in the other if they need more: WinUI would cut them off.</summary>
-    private static void Measure(UIElement other, Size size)
+    private void Offer(UIElement other, Size size)
     {
-        other.Measure(size);
-        if (other.DesiredSize.Width < size.Width - 0.5 && other.DesiredSize.Height < size.Height - 0.5) return;
-        double width = Math.Max(size.Width, Fixed(other, horizontal: true)), height = Math.Max(size.Height, Fixed(other, horizontal: false));
-        if (width > size.Width || height > size.Height) other.Measure(new Size(width, height));
+        if (_offers.TryGetValue(other, out var last) && Math.Abs(last.Width - size.Width) < 0.5 && Math.Abs(last.Height - size.Height) < 0.5) return;
+        _offers[other] = size;
+        other.Measure(new Size(Math.Max(size.Width, Fixed(other, horizontal: true)), Math.Max(size.Height, Fixed(other, horizontal: false))));
     }
 
     /// <summary>The length that the fixed frames in a view come to; texts and views that fill have none.</summary>
