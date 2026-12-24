@@ -7,6 +7,7 @@ public struct GradientStop: Equatable, Hashable, Sendable, Codable {
     public var color: ColorValue
     public var location: Double
 
+    @_disfavoredOverload // so .red is a Color
     nonisolated public init(color: ColorValue, location: Double) {
         self.color = color
         self.location = location
