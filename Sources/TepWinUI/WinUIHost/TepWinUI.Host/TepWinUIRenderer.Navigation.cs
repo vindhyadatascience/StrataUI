@@ -144,7 +144,11 @@ public sealed partial class TepWinUIRenderer
             }
         }
 
-        return node.SafeChildren.Skip(1).All(Walk) && footer.Count > 0 ? (node.SafeChildren[0], footer) : null;
+        if (!node.SafeChildren.Skip(1).All(Walk) || footer.Count == 0) return null;
+        // The list may have a toolbar of its own inside the inset; those buttons come last.
+        if (SplitSidebarFooter(node.SafeChildren[0]) is not { } list) return null;
+        footer.AddRange(list.Footer);
+        return (list.List, footer);
     }
 
     private readonly HashSet<ulong> _sidebarFooterClicks = new();
