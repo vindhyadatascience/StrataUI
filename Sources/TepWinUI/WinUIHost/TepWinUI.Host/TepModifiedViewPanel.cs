@@ -13,6 +13,10 @@ internal sealed class TepModifiedViewPanel : Grid
     /// <summary>Whether the view is the last child, over its background, rather than the first, under its overlay.</summary>
     public bool IsViewLast { get; init; }
 
+    /// <summary>Marks a GeometryReader: what is in it is made for the size it had, and says nothing about the one it needs.</summary>
+    public static readonly DependencyProperty ReportsSizeProperty =
+        DependencyProperty.RegisterAttached("ReportsSize", typeof(bool), typeof(TepModifiedViewPanel), new PropertyMetadata(false));
+
     private UIElement? View => Children.Count == 0 ? null : IsViewLast ? Children[^1] : Children[0];
 
     // What the others were last offered, and the view's size by then: a view can take more than it asked for.
@@ -70,6 +74,7 @@ internal sealed class TepModifiedViewPanel : Grid
         if (!double.IsNaN(length)) return length + margins;
         double inner = fe switch
         {
+            _ when (bool)fe.GetValue(ReportsSizeProperty) => 0,
             TepModifiedViewPanel { View: { } view } => Fixed(view, horizontal),
             TepStackLayoutPanel stack when horizontal == (stack.Orientation == Orientation.Horizontal) =>
                 stack.Children.Sum(c => Fixed(c, horizontal)) + stack.Spacing * Math.Max(0, stack.Children.Count(c => c.Visibility == Visibility.Visible) - 1),

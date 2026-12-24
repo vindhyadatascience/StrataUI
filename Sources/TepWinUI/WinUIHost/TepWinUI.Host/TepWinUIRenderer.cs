@@ -736,6 +736,7 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void ReportLaidOutSize(FrameworkElement element, ulong handle)
     {
+        element.SetValue(TepModifiedViewPanel.ReportsSizeProperty, true);
         var reported = Size.Empty;
         element.SizeChanged += (_, e) =>
         {
