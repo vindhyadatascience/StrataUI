@@ -36,7 +36,8 @@ public sealed partial class TepWinUIRenderer
 
     /// <summary>
     /// Factories for <c>TepNativeViewRepresentable</c> types, keyed by the Swift type name sent
-    /// as <c>nativeViewType</c>. Register before the first sync to host your own WinUI controls.
+    /// as <c>nativeViewType</c>, for this renderer only. Prefer <see cref="TepWinUINativeViews.Register"/>,
+    /// which gives a control its data, takes its messages and serves every window.
     /// </summary>
     public Dictionary<string, Func<TepWinUIWidgetNode, UIElement>> NativeViewFactories { get; } = new();
 
@@ -95,6 +96,7 @@ public sealed partial class TepWinUIRenderer
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
         _tables.Remove(handle);
+        CloseNativeView(handle);
     }
 
     private void OnChildrenChanged(ulong parentHandle, IReadOnlyList<ulong> childHandles)
@@ -1405,6 +1407,7 @@ public sealed partial class TepWinUIRenderer
                 {
                     return factory(node);
                 }
+                if (node.NativeViewType is { } name && MakeNativeView(node, name) is { } nativeView) return nativeView;
                 return UnsupportedPlaceholder(node, $"Native view '{node.NativeViewType ?? "?"}' has no registered WinUI factory");
 
             default:
@@ -1440,6 +1443,7 @@ public sealed partial class TepWinUIRenderer
             if (node.LazyRows is { } lazyRows) SyncLazyRowsPlaceholder(node.Handle, lazyRows, (FrameworkElement)element);
             if (node.Kind == "groupBox" && element is Grid groupBoxHost) SyncGroupBoxTitle(groupBoxHost, node);
             if (node.Kind == "section" && element is StackPanel sectionPanel) SyncSectionHeader(sectionPanel, node);
+            if (node.Kind == "nativeHost") SyncNativeView(node);
 
             if (element is FrameworkElement fe)
             {

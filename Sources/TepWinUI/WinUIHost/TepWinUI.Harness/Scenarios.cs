@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using TepWinUI.Core;
 using TepWinUI.Host;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -100,6 +101,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_nativepage_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sidebar_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_vector_session();
@@ -143,6 +146,7 @@ public static class Scenarios
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
+        ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
@@ -2110,6 +2114,82 @@ public static class Scenarios
             "containers.fullScreenCover: expected ContentDialog showing Full Screen Cover Body");
         ctx.OpenDialog()?.Hide();
         await Task.Delay(200);
+    }
+
+    private sealed class SentMessages : ITepWinUIEventSink
+    {
+        public List<(ulong Handle, string Message)> Sent { get; } = new();
+        public void SendTextChanged(ulong handle, string value) => Sent.Add((handle, value));
+        public void SendClick(ulong handle) { }
+        public void SendBoolChanged(ulong handle, bool value) { }
+        public void SendDoubleChanged(ulong handle, double value) { }
+        public void SendSelectionChanged(ulong handle, int index) { }
+        public void SendFocusChanged(ulong handle, bool isFocused) { }
+    }
+
+    /// <summary>TepNativePageDemoView: a page made in C# (CustomerPage) inside a Swift screen.</summary>
+    private static async Task CheckNativePageAsync(HarnessContext ctx)
+    {
+        CustomerPage? Page() => ctx.Find<CustomerPage>(_ => true);
+        if (Page() is not { } page)
+        {
+            ctx.Expect(false, "native.page: the registered page should show");
+            return;
+        }
+        // native.page.fills: under the row of buttons, to the other three edges (Root is inside the screen's padding).
+        var (place, root, next) = (ctx.BoundsOf(page), ctx.Root, ctx.BoundsOf(ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Next customer")!));
+        ctx.Expect(Math.Abs(place.Left) < 1 && Math.Abs(place.Right - root.ActualWidth) < 1 &&
+            Math.Abs(place.Top - (next.Bottom + 12)) < 1 && Math.Abs(place.Bottom - root.ActualHeight) < 1,
+            $"native.page.fills: {place.Left:F0},{place.Top:F0} to {place.Right:F0},{place.Bottom:F0} in {root.ActualWidth:F0}x{root.ActualHeight:F0}, under {next.Bottom:F0}");
+
+        // native.page.update: new data reaches the same page, which keeps what was typed.
+        ctx.ExpectText("Ada");
+        await ctx.SetTextAsync(page.Note, "Call back", "the note");
+        await ctx.InvokeButtonAsync("Next customer");
+        await Task.Delay(300);
+        ctx.ExpectText("Grace");
+        ctx.Expect(ReferenceEquals(Page(), page) && page.Note.Text == "Call back", $"native.page.update: the page should stay, with its note (was '{Page()?.Note.Text}')");
+
+        // native.page.send: a message reaches the Swift view as it is now, for the new customer.
+        await ctx.InvokeButtonAsync("Save note");
+        await Task.Delay(300);
+        ctx.ExpectText("Saved for Grace: Call back");
+        await ctx.CaptureAsync("page");
+
+        // native.page.close: told when the view goes; shown again, it is a new page.
+        ctx.Expect(page.IsOpen, "native.page.close: the page should be open while it shows");
+        await ctx.InvokeButtonAsync("Close page");
+        await Task.Delay(400);
+        ctx.Expect(Page() is null && !page.IsOpen, $"native.page.close: the page should be told that it is gone (shown {Page() is not null}, open {page.IsOpen})");
+        await ctx.InvokeButtonAsync("Open page");
+        await Task.Delay(400);
+        ctx.Expect(Page() is { IsOpen: true } again && !ReferenceEquals(again, page) && again.Note.Text == "", "native.page.close: opened again, it should be a new page");
+
+        // native.page.windows: one registration serves another window, and closing that one closes its page.
+        var (store, sent) = (new TepWinUIStore(), new SentMessages());
+        var window = new TepWinUIWindow("Second", store, sent);
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "nativeHost", "nativeViewType": "CustomerPage", "nativeViewData": { "name": "Lin" } } },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        window.Renderer.TryGetElement(1, out var second);
+        window.Activate();
+        await Task.Delay(500);
+        if (second is CustomerPage other)
+        {
+            other.Note.Text = "Hello";
+            await ctx.InvokeAsync(VisualTreeDump.Walk(other).OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Save note"), "the second page's button");
+            ctx.Expect(sent.Sent.SequenceEqual([(1UL, "Hello")]), $"native.page.windows: its message should come from its own view ({string.Join(", ", sent.Sent)})");
+            window.Close();
+            await Task.Delay(300);
+            ctx.Expect(!other.IsOpen && Page() is { IsOpen: true }, "native.page.windows: closing a window should close its page only");
+        }
+        else
+        {
+            ctx.Expect(false, $"native.page.windows: a second window should show the page too (was {second?.GetType().Name ?? "nothing"})");
+            window.Close();
+        }
     }
 
     /// <summary>TepLongListsDemoView: a List scrolls, and long lists build only the rows near the viewport.</summary>

@@ -966,7 +966,7 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("speedometer",                           "\u{EC4A}", "power-profile-performance-symbolic", "speed", fluent: 0x0ED9B, filled: 0x0ED9B),
         entry("target",                                "\u{E707}", "mark-location-symbolic", "track_changes", fluent: 0x0F781, filled: 0x0F799),
         entry("text.bubble",                           "\u{E8BD}", "chat-message-new-symbolic", "chat_bubble_outline", fluent: 0xF06F0, filled: 0xF076D),
-        entry("text.bubble.fill",                      "\u{E8BD}", "chat-message-new-symbolic", "chat_bubble", fluent: 0x0F286, filled: 0x0F286, preferFilled: true),
+        entry("text.bubble.fill",                      "\u{E8BD}", "chat-message-new-symbolic", "chat_bubble", fluent: 0xF06F0, filled: 0xF076D, preferFilled: true),
         entry("party.popper",                          "\u{F4A5}", "emoji-activities-symbolic", "celebration", fluent: 0xF0189, filled: 0xF0189),
         entry("figure.fencing",                        "\u{E7FC}", "applications-games-symbolic", "sports", fluent: 0x0EEDC, filled: 0x0EEDC),
         entry("point.topleft.down.to.point.bottomright.curvepath", "\u{E9D2}", "view-wrapped-symbolic", "timeline", fluent: 0x0E637, filled: 0x0E644),
