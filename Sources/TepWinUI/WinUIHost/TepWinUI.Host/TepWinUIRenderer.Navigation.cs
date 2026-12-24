@@ -121,6 +121,8 @@ public sealed partial class TepWinUIRenderer
             var parts = node.SafeChildren.Where(_store.Nodes.ContainsKey).ToLookup(h => _store.Nodes[h].ToolbarPlacement is null);
             if (parts[true].Count() != 1 || SplitSidebarFooter(parts[true].First()) is not { } inner) return null;
             footer.AddRange(inner.Footer);
+            // A main action belongs above the rows, where the hosted list has it.
+            if (parts[false].Any(h => _store.Nodes[h].ToolbarPlacement == "primaryAction")) return null;
             return parts[false].All(Walk) ? (inner.List, footer) : null;
         }
         if (node.Kind != "vStack" || node.SafeChildren.Count < 2) return null;
@@ -135,7 +137,7 @@ public sealed partial class TepWinUIRenderer
                     if (ReadSidebarRow(part) is not { } row) return false;
                     footer.Add(row);
                     return true;
-                case "vStack" or "group":
+                case "vStack" or "hStack" or "group": // a ToolbarItem is a row
                     return part.SafeChildren.All(Walk);
                 case "divider" or "spacer":
                     return true;

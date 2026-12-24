@@ -951,8 +951,10 @@ public struct TepSidebarFooterDemoView: View {
                 } label: {
                     Label("Options", systemImage: "ellipsis.circle")
                 }
-                Button { settingsOpened += 1 } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("Add")
+                ToolbarItem {
+                    Button { settingsOpened += 1 } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("Add")
+                }
             }
             .toolbar(removing: ownToggle ? .sidebarToggle : nil)
             .safeAreaInset(edge: .bottom) {
