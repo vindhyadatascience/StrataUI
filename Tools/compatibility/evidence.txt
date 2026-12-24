@@ -789,6 +789,7 @@ android works test: dragsAreInDpAndZeroDistanceBeginsAtTouchDown
 shared works Pinching and turning at once gives both values
 android works device: a drag after a long press moves the view, not the page
 [.onHover]
+winui works movingrows: gestures.hover: .onHover
 shared works onTapGesture, onLongPressGesture, onHover
 gtk works test: GTK4: only continuous hover hears
 android works test: continuousHoverSaysWhereThePointerIs

@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 120 | 5 | 40 |
 | Linux | 99 | 41 | 25 |
-| Windows | 95 | 31 | 39 |
+| Windows | 96 | 31 | 38 |
 | Android | 145 | 12 | 8 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -310,7 +310,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.onTapGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onLongPressGesture` | ✅ works | ✅ works | untested | ✅ works |
 | `DragGesture / MagnificationGesture` | ✅ works | ✅ works | untested | ✅ works |
-| `.onHover` | ✅ works | ✅ works | untested | ✅ works |
+| `.onHover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onKeyPress / KeyPress` | ✅ works | ✅ works | untested | ✅ works |
 | `.keyboardShortcut` | untested | ✅ works | ✅ works | ✅ works |
 | `.draggable / .dropDestination` | ✅ works | ✅ works | ✅ works | ✅ works |
