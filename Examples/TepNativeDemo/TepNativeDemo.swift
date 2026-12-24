@@ -494,6 +494,7 @@ public struct TepPresentationDemoView: View {
     @State private var showPopover = false
     @State private var showForm = false
     @State private var showOptions = false
+    @State private var showRoomy = false
     @State private var showUntitled = false
     @State private var showRename = false
     @State private var newName = ""
@@ -554,6 +555,10 @@ public struct TepPresentationDemoView: View {
                         .safeAreaInset(edge: .bottom) { Text("Below the page") }
                 }
 
+            // present.sheet.room
+            Button("Show Roomy") { showRoomy = true }
+                .sheet(isPresented: $showRoomy) { TepPresentationRoomy() }
+
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
                 .popover(isPresented: $showPopover) {
@@ -571,6 +576,26 @@ public struct TepPresentationDemoView: View {
                 }
         }
         .padding(16)
+    }
+}
+
+/// Wants to be at least 500 high, which a low window hasn't.
+private struct TepPresentationRoomy: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Text("First line")
+                Spacer()
+                Text("Last line")
+            }
+            .navigationTitle("Roomy")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close roomy") { dismiss() } }
+            }
+        }
+        .frame(minWidth: 460, minHeight: 500)
     }
 }
 
@@ -3135,6 +3160,15 @@ public struct TepPaddedFramesDemoView: View {
                 VStack(spacing: 0) { Text("B") }
                     .frame(minWidth: 60, minHeight: 20).padding(5).background(Color.gray)
                 Text("End 3")
+            }
+            // Only the padding around a button shows the background, whatever the button's width.
+            HStack(alignment: .top, spacing: 10) {
+                Button("Go") {}.buttonStyle(.borderedProminent).padding(10).background(Color.gray)
+                VStack(spacing: 0) {
+                    Button { } label: { Text("Go wide").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).padding(10).background(Color.gray)
+                }
+                .frame(width: 200)
             }
         }
         .padding()

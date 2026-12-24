@@ -1981,6 +1981,30 @@ public static class Scenarios
         await Task.Delay(500);
         ctx.ExpectText("Sheet dismissals: 2");
 
+        // present.sheet.room: at least 500 high where the window has that; in a lower one its end stays above the footer.
+        await ctx.InvokeButtonAsync("Show Roomy");
+        await Task.Delay(600);
+        (double Height, double Clear) Roomy()
+        {
+            var texts = ctx.AllIncludingPopups().OfType<TextBlock>().ToList();
+            var close = ctx.AllIncludingPopups().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Close roomy");
+            var last = ctx.BoundsOf(texts.First(t => t.Text == "Last line"));
+            return (last.Bottom - ctx.BoundsOf(texts.First(t => t.Text == "Roomy")).Top, ctx.BoundsOf(close).Top - 17 - last.Bottom);
+        }
+        var full = ctx.Window.AppWindow.Size;
+        var roomy = Roomy();
+        ctx.Expect(Math.Abs(roomy.Height - 484) < 2 && Math.Abs(roomy.Clear) < 2, $"sheet.room: 500 high, title 16 from the top, and the footer right below (was {roomy.Height + 16:F0}, {roomy.Clear:F0} above the footer)");
+        ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(full.Width, full.Height * 2 / 3));
+        await Task.Delay(600);
+        var low = Roomy();
+        ctx.Expect(low.Height < roomy.Height - 40 && Math.Abs(low.Clear) < 2, $"sheet.room: in a low window it should be lower, its end above the footer (was {low.Height + 16:F0} high, {low.Clear:F0} above the footer)");
+        await ctx.CaptureAsync("sheet-room");
+        ctx.Window.AppWindow.Resize(full);
+        await Task.Delay(600);
+        ctx.Expect(Math.Abs(Roomy().Height - roomy.Height) < 2, $"sheet.room: its height should return with the window's (was {Roomy().Height + 16:F0})");
+        await ctx.InvokePopupButtonAsync("Close roomy");
+        await Task.Delay(500);
+
         // present.sheet.form: the ideal size asked for, buttons in a trailing footer (Cancel last),
         // and the text field stays in place while its text changes.
         await ctx.InvokeButtonAsync("Show Form");
@@ -3316,6 +3340,17 @@ public static class Scenarios
         ctx.Expect(Math.Abs(end3.Left - origin.Left - 218) <= 1.5, $"layout.frame.padding: the third row's end should be at 218, not {end3.Left - origin.Left:F0}");
         var under = ctx.Find<Border>(b => b.Background is not null && b.Child is Border color && Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(color) == "padded color");
         ctx.Expect(under is not null && Math.Abs(ctx.BoundsOf(under).Width - 44) <= 1.5, "layout.frame.padding: the background should show under the padding around a color");
+        // decor.background.button: it is around the button, which keeps its bezel and its height.
+        foreach (var (name, width) in new[] { ("Go", 0.0), ("Go wide", 180.0) })
+        {
+            var go = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == name);
+            var around = go is null ? null : VisualTreeHelper.GetParent(go) as Border;
+            var (inner, outer) = (go is null ? default : ctx.BoundsOf(go), around is null ? default : ctx.BoundsOf(around));
+            ctx.Expect(around?.Background is not null && !Equals((go!.Background as SolidColorBrush)?.Color, (around.Background as SolidColorBrush)?.Color) &&
+                Math.Abs(outer.Width - inner.Width - 20) <= 1.5 && Math.Abs(outer.Height - inner.Height - 20) <= 1.5 && Math.Abs(inner.Height - 32) <= 1.5 &&
+                (width == 0 ? inner.Width < 100 : Math.Abs(inner.Width - width) <= 1.5),
+                $"decor.background.button: '{name}' should have the background around it (button {inner.Width:F0}x{inner.Height:F0}, background {outer.Width:F0}x{outer.Height:F0})");
+        }
         await ctx.InvokeButtonAsync("Add 0");
         var button = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Add 1");
         ctx.Expect(button is not null, "layout.frame.padding: the button should still work");

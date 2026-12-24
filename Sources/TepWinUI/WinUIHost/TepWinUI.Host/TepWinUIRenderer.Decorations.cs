@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using TepWinUI.Core;
 
@@ -70,9 +71,12 @@ public sealed partial class TepWinUIRenderer
         (node.Width is not null || node.Height is not null || node.MinWidth is > 0 || node.MinHeight is > 0)
             ? new(Math.Max(0, padding.Left + padding.Right), Math.Max(0, padding.Top + padding.Bottom)) : new(0, 0);
 
-    /// <summary>A color or shape paints only itself, so a background under the padding around it needs a wrapper.</summary>
+    /// <summary>
+    /// A color, a shape or a button with a bezel paints only itself, so a background under the padding
+    /// around it needs a wrapper.
+    /// </summary>
     private static bool WantsBackgroundWrapper(TepWinUIWidgetNode node, UIElement content) =>
-        content is Border && node is { PaddingInsideBackground: true, BackgroundHex: not null, Padding: { } padding } && ToThickness(padding) != default;
+        (content is Border || (content is ButtonBase && node.FluentButtonStyle != PlainButtonStyleKey)) && node is { PaddingInsideBackground: true, BackgroundHex: not null, Padding: { } padding } && ToThickness(padding) != default;
 
     /// <summary>One line that gets smaller to fit, in a <see cref="TepShrinkHost"/> inside its wrapper.</summary>
     private static bool WantsShrinking(TepWinUIWidgetNode node, UIElement content) =>
@@ -262,8 +266,11 @@ public sealed partial class TepWinUIRenderer
             // wrapper so its own alignment and greedy children keep working.
             var fills = content is Panel or Border; // shapes and colors fill their frame
             // It sits at the frame's alignment (.frame(…, alignment:)).
-            fe.HorizontalAlignment = node.FillMaxWidth || fills ? FillHorizontal(node, fe) : ToHorizontal(node.FrameHorizontalAlignment);
-            fe.VerticalAlignment = node.FillMaxHeight || fills ? FillVertical(node, fe) : ToVertical(node.FrameVerticalAlignment);
+            // A button without a frame is as large as its wrapper, which has the size its label asks for.
+            var bezel = content is ButtonBase && WantsBackgroundWrapper(node, content);
+            var (fillsWidth, fillsHeight) = (fills || (bezel && !FramesWidth(node)), fills || (bezel && !FramesHeight(node)));
+            fe.HorizontalAlignment = node.FillMaxWidth || fillsWidth ? FillHorizontal(node, fe) : ToHorizontal(node.FrameHorizontalAlignment);
+            fe.VerticalAlignment = node.FillMaxHeight || fillsHeight ? FillVertical(node, fe) : ToVertical(node.FrameVerticalAlignment);
             if (node.FillMaxWidth) wrapper.HorizontalAlignment = HorizontalAlignment.Stretch;
             if (node.FillMaxHeight) wrapper.VerticalAlignment = VerticalAlignment.Stretch;
             // The outermost of the hosts around it sits there instead.
