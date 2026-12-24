@@ -135,7 +135,7 @@ public sealed partial class TepWinUIRenderer
                     if (ReadSidebarRow(part) is not { } row) return false;
                     footer.Add(row);
                     return true;
-                case "vStack" or "hStack" or "group": // a ToolbarItem is a row
+                case "vStack" or "group":
                     return part.SafeChildren.All(Walk);
                 case "divider" or "spacer":
                     return true;
