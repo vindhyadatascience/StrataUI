@@ -505,6 +505,23 @@ public sealed partial class TepWinUIRenderer
                sizes.Any(c => ChildMakesContainerGreedy(node, c, horizontal, depth));
     }
 
+    /// <summary>
+    /// The most that a greedy view takes of what it is offered: its .frame(maxWidth: 200), or that of
+    /// the views stacked across the axis in it. Its other content can still be longer.
+    /// </summary>
+    private double LongestLength(ulong handle, bool horizontal, int depth = 0)
+    {
+        if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return 0;
+        var padding = node.Padding is not { } p ? 0 : horizontal ? p.Left + p.Right : p.Top + p.Bottom;
+        if ((horizontal ? node.MaxWidth : node.MaxHeight) is double most) return most + padding;
+        if ((horizontal ? node.FillMaxWidth : node.FillMaxHeight) || node.SafeChildren.Count == 0) return double.PositiveInfinity;
+        if (node.Kind is not ("group" or "zStack") && node.Kind != (horizontal ? "vStack" : "hStack")) return double.PositiveInfinity;
+        if (node.StackSizedBy is { } sizedBy)
+            return LongestLength(sizedBy == "last" ? node.SafeChildren[^1] : node.SafeChildren[0], horizontal, depth + 1) + padding;
+        return node.SafeChildren.Where(c => IsGreedy(c, horizontal)).Select(c => LongestLength(c, horizontal, depth + 1))
+            .DefaultIfEmpty(double.PositiveInfinity).Max() + padding;
+    }
+
     /// <summary>The label view of a button, link or custom-label menu (a menu's is its last child).</summary>
     private static ulong? LabelOf(TepWinUIWidgetNode node) => node.Kind switch
     {
@@ -652,6 +669,7 @@ public sealed partial class TepWinUIRenderer
                 var greedyAlongAxis = IsGreedy(childHandle, horizontalStack);
                 TepStackLayoutPanel.SetFlexible(childEl, isSpacer || greedyAlongAxis);
                 TepStackLayoutPanel.SetIsSpacer(childEl, isSpacer);
+                TepStackLayoutPanel.SetMaxLength(childEl, greedyAlongAxis && !isSpacer ? LongestLength(childHandle, horizontalStack) : double.PositiveInfinity);
                 TepStackLayoutPanel.SetFits(childEl, !isSpacer && Fits(childHandle, horizontalStack));
                 // A flexible child fills its share: a control's own default alignment (a Button's
                 // is Left) would otherwise keep it at its natural length inside that share.

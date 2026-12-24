@@ -2845,11 +2845,6 @@ public struct TepAspectRatioDemoView: View {
                     Color.orange.accessibilityIdentifier("color")
                 }
                 .frame(width: 120, height: 200)
-                VStack(spacing: 0) {
-                    Color.orange.accessibilityIdentifier("plain")
-                    Spacer(minLength: 0)
-                }
-                .frame(width: 40, height: 100)
             }
             HStack(alignment: .top, spacing: 8) {
                 HStack(spacing: 0) {
@@ -2915,6 +2910,72 @@ public func tepui_demo_create_winui_aspectratio_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession {
             TepAspectRatioDemoView()
+        }
+    } ?? 0
+}
+
+/// Spacers beside views that take all the space they are offered.
+public struct TepSpacerPriorityDemoView: View {
+    @State private var name = ""
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(spacing: 0) {
+                    Color.red.accessibilityIdentifier("over spacer")
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 40, height: 100)
+                VStack(spacing: 0) {
+                    Color.red.accessibilityIdentifier("over minimum")
+                    Spacer(minLength: 20)
+                }
+                .frame(width: 40, height: 100)
+                VStack(spacing: 0) {
+                    Color.red.accessibilityIdentifier("first of two")
+                    Color.blue.accessibilityIdentifier("second of two")
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 40, height: 100)
+                HStack(spacing: 0) {
+                    Color.red.accessibilityIdentifier("beside spacer")
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 100, height: 40)
+            }
+            HStack(spacing: 0) {
+                TextField("Whole row", text: $name)
+                Spacer(minLength: 0)
+            }
+            .frame(width: 200)
+            // A view with a maximum leaves the rest to the spacer.
+            HStack(spacing: 0) {
+                TextField("Capped", text: $name).frame(maxWidth: 120)
+                Spacer(minLength: 0)
+                Text("End")
+            }
+            .frame(width: 300)
+            HStack(spacing: 0) {
+                VStack(alignment: .leading) {
+                    Text("Title")
+                    TextField("Capped in a stack", text: $name).frame(maxWidth: 120)
+                }
+                Spacer(minLength: 0)
+                Text("Stack end")
+            }
+            .frame(width: 300)
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_spacerpriority_session")
+public func tepui_demo_create_winui_spacerpriority_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepSpacerPriorityDemoView()
         }
     } ?? 0
 }

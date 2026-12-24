@@ -12,7 +12,8 @@ namespace TepWinUI.Host;
 /// <item>Fixed children (text, buttons, ...) get their natural length.</item>
 /// <item>Flexible children (<c>Spacer()</c>, views that take all offered space along the axis
 /// such as a TextField in an HStack, or <c>.frame(maxWidth: .infinity)</c>) split what is left
-/// equally, each at least its <see cref="GetMinLength"/>.</item>
+/// equally. <c>Spacer()</c>s come last: beside other flexible children they get what those
+/// leave, and at least their <see cref="GetMinLength"/>.</item>
 /// <item>A fitting child (one with an <c>.aspectRatio</c>) is offered an equal share too, but
 /// takes only its fitted size and comes first: Spacers have what it leaves.</item>
 /// <item>A stack with a flexible child takes the whole length it is offered; otherwise it hugs
@@ -59,6 +60,14 @@ public sealed class TepStackLayoutPanel : Panel
     /// <summary>Whether a flexible child is a <c>Spacer</c>, which takes only what fitting children leave.</summary>
     public static bool GetIsSpacer(UIElement element) => (bool)element.GetValue(IsSpacerProperty);
     public static void SetIsSpacer(UIElement element, bool value) => element.SetValue(IsSpacerProperty, value);
+
+    public static readonly DependencyProperty MaxLengthProperty = DependencyProperty.RegisterAttached(
+        "MaxLength", typeof(double), typeof(TepStackLayoutPanel),
+        new PropertyMetadata(double.PositiveInfinity, OnChildLayoutPropertyChanged));
+
+    /// <summary>The most a flexible child takes along the axis, if a view in it has a maximum: Spacers get the rest.</summary>
+    public static double GetMaxLength(UIElement element) => (double)element.GetValue(MaxLengthProperty);
+    public static void SetMaxLength(UIElement element, double value) => element.SetValue(MaxLengthProperty, value);
 
     private static void OnChildLayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -183,22 +192,17 @@ public sealed class TepStackLayoutPanel : Panel
         }
 
         double flexibleMain = 0;
-        var share = bounded && flexible.Count > 0
-            ? Math.Max(0, mainAvailable - fixedMain - spacingTotal) / flexible.Count
-            : 0;
+        if (bounded)
+        {
+            flexibleMain = ShareOut(mainAvailable - fixedMain - spacingTotal, flexible,
+                (child, offer) => child.Measure(MakeSize(offer, crossAvailable))).Values.Sum();
+        }
         foreach (var child in flexible)
         {
-            var minLength = GetMinLength(child);
-            if (bounded)
-            {
-                var length = Math.Max(share, minLength);
-                child.Measure(MakeSize(length, crossAvailable));
-                flexibleMain += length;
-            }
-            else
+            if (!bounded)
             {
                 child.Measure(MakeSize(double.PositiveInfinity, crossAvailable));
-                flexibleMain += Math.Max(Main(child.DesiredSize), minLength);
+                flexibleMain += Math.Max(Main(child.DesiredSize), GetMinLength(child));
             }
             cross = Math.Max(cross, Cross(child.DesiredSize));
         }
@@ -206,6 +210,35 @@ public sealed class TepStackLayoutPanel : Panel
         var contentMain = fixedMain + flexibleMain + spacingTotal;
         var desiredMain = bounded && flexible.Count > 0 ? Math.Max(mainAvailable, contentMain) : contentMain;
         return MakeSize(desiredMain, cross);
+    }
+
+    /// <summary>
+    /// Divides the length that fixed children leave. As in SwiftUI, a Spacer has the lowest
+    /// priority: the other views share the length first, up to their maximums.
+    /// </summary>
+    private Dictionary<UIElement, double> ShareOut(double space, List<UIElement> flexible, Action<UIElement, double>? measure = null)
+    {
+        var lengths = new Dictionary<UIElement, double>();
+        var spacers = flexible.Where(GetIsSpacer).ToList();
+        var filling = flexible.Where(c => !GetIsSpacer(c)).OrderBy(GetMaxLength).ToList();
+        space = Math.Max(0, space - (filling.Count > 0 ? spacers.Sum(GetMinLength) : 0));
+        for (var i = 0; i < filling.Count; i++)
+        {
+            var child = filling[i];
+            var offer = space / (filling.Count - i);
+            measure?.Invoke(child, offer);
+            // What is in the child beside the view with a maximum can still be longer than that.
+            var length = spacers.Count == 0 ? offer : Math.Min(offer, Math.Max(GetMaxLength(child), Main(child.DesiredSize)));
+            lengths[child] = length;
+            space -= length;
+        }
+        foreach (var spacer in spacers)
+        {
+            var share = space / spacers.Count;
+            lengths[spacer] = filling.Count > 0 ? GetMinLength(spacer) + share : Math.Max(share, GetMinLength(spacer));
+            measure?.Invoke(spacer, lengths[spacer]);
+        }
+        return lengths;
     }
 
     protected override Size ArrangeOverride(Size finalSize)
@@ -216,22 +249,18 @@ public sealed class TepStackLayoutPanel : Panel
         var spacingTotal = _spacing * Math.Max(0, children.Count - 1);
 
         double fixedMain = 0;
-        var flexibleCount = 0;
+        var flexible = new List<UIElement>();
         foreach (var child in children)
         {
-            if (GetFlexible(child)) flexibleCount++;
+            if (GetFlexible(child)) flexible.Add(child);
             else fixedMain += FixedLength(child);
         }
-        var share = flexibleCount > 0
-            ? Math.Max(0, finalMain - fixedMain - spacingTotal) / flexibleCount
-            : 0;
+        var shares = ShareOut(finalMain - fixedMain - spacingTotal, flexible);
 
-        var position = flexibleCount > 0 ? 0 : Math.Max(0, finalMain - fixedMain - spacingTotal) * MainPosition;
+        var position = flexible.Count > 0 ? 0 : Math.Max(0, finalMain - fixedMain - spacingTotal) * MainPosition;
         foreach (var child in children)
         {
-            var length = GetFlexible(child)
-                ? Math.Max(share, GetMinLength(child))
-                : FixedLength(child);
+            var length = shares.TryGetValue(child, out var share) ? share : FixedLength(child);
             var cross = Math.Min(finalCross, MaxCross(child));
             var crossStart = (finalCross - cross) * CrossPosition;
             child.Arrange(IsVertical
