@@ -1767,40 +1767,56 @@ internal fun TepRenderNode(
                     verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
                 ) {
                     val inVerticalScroll = LocalTepInVerticalScroll.current
-                    node.children.forEachKeyed { child ->
-                        val childNode = store.nodes[child]
-                        when {
-                            childNode?.kind == "spacer" -> {
-                                val minLen = childNode.minLengthDp
-                                val spacerMod = if (minLen != null && minLen > 0f) {
-                                    Modifier.weight(1f).heightIn(min = minLen.dp)
-                                } else {
-                                    Modifier.weight(1f)
+                    val hasWeightedContentSibling = !inVerticalScroll && node.children.any { id ->
+                        val c = store.nodes[id] ?: return@any false
+                        c.kind != "spacer" && (
+                            tepFills(id, store, horizontal = false) ||
+                                (c.heightDp == null && (c.fillMaxHeight || containsVerticalExpandingChild(id, store) || containsAspectRatioFitChild(id, store)))
+                            )
+                    }
+                    CompositionLocalProvider(LocalTepInHorizontalRow provides false) {
+                        node.children.forEachKeyed { child ->
+                            val childNode = store.nodes[child]
+                            when {
+                                childNode?.kind == "spacer" -> {
+                                    val minLen = childNode.minLengthDp
+                                    val spacerWeight = if (hasWeightedContentSibling) 0.001f else 1f
+                                    val spacerMod = if (minLen != null && minLen > 0f) {
+                                        Modifier.weight(spacerWeight).heightIn(min = minLen.dp)
+                                    } else {
+                                        Modifier.weight(spacerWeight)
+                                    }
+                                    Spacer(modifier = spacerMod)
                                 }
-                                Spacer(modifier = spacerMod)
-                            }
-                            tepFills(child, store, horizontal = true) || tepFills(child, store, horizontal = false) -> {
-                                val fillsHeight = (!inVerticalScroll || node.heightDp != null) && tepFills(child, store, horizontal = false)
-                                Box(
-                                    modifier = (if (fillsHeight) Modifier.weight(1f) else Modifier)
-                                        .then(if (tepFills(child, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier),
-                                    propagateMinConstraints = true,
-                                ) {
-                                    TepRenderNode(child, store, bridge)
+                                tepFills(child, store, horizontal = true) || tepFills(child, store, horizontal = false) -> {
+                                    val fillsHeight = (!inVerticalScroll || node.heightDp != null) && tepFills(child, store, horizontal = false)
+                                    Box(
+                                        modifier = (if (fillsHeight) Modifier.weight(1f) else Modifier)
+                                            .then(if (tepFills(child, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier),
+                                        propagateMinConstraints = true,
+                                    ) {
+                                        TepRenderNode(child, store, bridge)
+                                    }
                                 }
-                            }
-                            !inVerticalScroll && childNode != null && childNode.heightDp == null &&
-                                (childNode.fillMaxHeight || containsVerticalExpandingChild(child, store)) -> {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    TepRenderNode(child, store, bridge)
+                                !inVerticalScroll && childNode != null && childNode.heightDp == null &&
+                                    (childNode.fillMaxHeight || containsVerticalExpandingChild(child, store)) -> {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        TepRenderNode(child, store, bridge)
+                                    }
                                 }
-                            }
-                            hasWeightedUnavailable && childNode?.kind == "contentUnavailable" -> {
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    TepRenderNode(child, store, bridge)
+                                !inVerticalScroll && childNode != null && childNode.heightDp == null &&
+                                    containsAspectRatioFitChild(child, store) -> {
+                                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                                        TepRenderNode(child, store, bridge)
+                                    }
                                 }
+                                hasWeightedUnavailable && childNode?.kind == "contentUnavailable" -> {
+                                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                        TepRenderNode(child, store, bridge)
+                                    }
+                                }
+                                else -> TepRenderNode(child, store, bridge)
                             }
-                            else -> TepRenderNode(child, store, bridge)
                         }
                     }
                 }
@@ -6234,6 +6250,24 @@ private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth:
         "group", "zStack", "vStack" -> {
             if (node.kind == "zStack" && node.gestureKind == "geometry") return false
             node.children.any { containsVerticalExpandingChild(it, store, depth + 1) }
+        }
+        else -> false
+    }
+}
+
+private fun containsAspectRatioFitChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {
+    if (depth > 96) return false
+    val node = store.nodes[handle] ?: return false
+    if (node.heightDp != null || node.fixedSizeVertical) return false
+    if (node.aspectRatio != null && node.aspectRatio > 0f && node.aspectRatioContentMode != "fill") {
+        return true
+    }
+    return when (node.kind) {
+        "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
+            node.children.firstOrNull()?.let { containsAspectRatioFitChild(it, store, depth + 1) } ?: false
+        "group", "zStack", "vStack", "hStack" -> {
+            if (node.kind == "zStack" && node.gestureKind == "geometry") return false
+            node.children.any { containsAspectRatioFitChild(it, store, depth + 1) }
         }
         else -> false
     }

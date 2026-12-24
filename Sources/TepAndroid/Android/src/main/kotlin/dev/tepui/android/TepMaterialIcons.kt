@@ -305,6 +305,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "gps_fixed" -> Icons.Rounded.GpsFixed
     "grain" -> Icons.Rounded.Grain
     "graphic_eq" -> Icons.Rounded.GraphicEq
+    "grid_on" -> Icons.Rounded.GridOn
     "grid_view" -> Icons.Rounded.GridView
     "group" -> Icons.Rounded.Group
     "group_off" -> Icons.Rounded.GroupOff
@@ -553,6 +554,13 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "thumb_up" -> Icons.Rounded.ThumbUp
     "thunderstorm" -> Icons.Rounded.Thunderstorm
     "timeline" -> Icons.Rounded.Timeline
+    "celebration" -> Icons.Rounded.Celebration
+    "fast_forward" -> Icons.Rounded.FastForward
+    "fast_rewind" -> Icons.Rounded.FastRewind
+    "subdirectory_arrow_left" -> Icons.AutoMirrored.Rounded.ArrowBack
+    "subdirectory_arrow_right" -> Icons.AutoMirrored.Rounded.ArrowForward
+    "sync_problem" -> Icons.Rounded.SyncProblem
+    "track_changes" -> Icons.Rounded.TrackChanges
     "timer" -> Icons.Rounded.Timer
     "tornado" -> Icons.Rounded.Tornado
     "touch_app" -> Icons.Rounded.TouchApp
