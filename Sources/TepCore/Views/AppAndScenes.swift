@@ -112,8 +112,18 @@ public protocol Commands {
 
 public extension Commands {
     func asCommandDescriptors() -> [CommandMenuDescriptor] {
-        body.asCommandDescriptors()
+        // They are no views, so nothing else gives an app's own type its `@Environment`.
+        for child in Mirror(reflecting: self).children {
+            (child.value as? any EnvironmentPropertyInstallable)?.installEnvironment(_CommandsEnvironment.current)
+        }
+        return body.asCommandDescriptors()
     }
+}
+
+/// What the `@Environment` of commands has while an app's scenes are read.
+@MainActor
+enum _CommandsEnvironment {
+    static var current = EnvironmentValues()
 }
 
 extension Never: Commands {
@@ -1278,6 +1288,12 @@ public struct AppSceneView<A: App>: _BuiltinView {
         windowState.reconciler = reconciler
         windowState.node = node
 
+        var sceneEnv = environment
+        windowState.addActions(to: &sceneEnv)
+        let outer = _CommandsEnvironment.current
+        _CommandsEnvironment.current = sceneEnv
+        defer { _CommandsEnvironment.current = outer }
+
         let nodeID = node.nodeID
         let collected: _CollectedScenes = ObservationBridge.track {
             var bucket = _CollectedScenes()
@@ -1287,9 +1303,6 @@ public struct AppSceneView<A: App>: _BuiltinView {
             reconciler?.enqueueDirtyNodeFromAnyThread(nodeID)
         }
         windowState.registrations = collected.auxiliaryByID
-
-        var sceneEnv = environment
-        windowState.addActions(to: &sceneEnv)
 
         var menus = collected.primaryCommandMenus
         if collected.settingsScene != nil {
