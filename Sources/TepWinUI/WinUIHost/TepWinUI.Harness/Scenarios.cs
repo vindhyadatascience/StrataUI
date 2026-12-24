@@ -116,6 +116,12 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_canvas_session();
 
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_aspectratio_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_spacerpriority_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", tepui_demo_create_winui_session, CheckDemoAsync),
@@ -156,6 +162,8 @@ public static class Scenarios
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
+        ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
+        ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
         ["files"] = new Scenario("files", tepui_demo_create_winui_files_session, CheckFilesAsync),
     };
@@ -2556,6 +2564,68 @@ public static class Scenarios
         ctx.Expect(lines.Count == 3 && IsLine(lines[0].Width) && Math.Abs(lines[0].Height - 20) < 1 && IsLine(lines[1].Width) && Math.Abs(lines[1].Height - 40) < 1 && lines[2].Width > 100,
             $"stacks.divider: expected 1x20, 1x40 and a flat one, got {string.Join("; ", lines.Select(l => $"{l.Width:F0}x{l.Height:F0}"))}");
         ctx.Expect(Math.Abs(two.Left - one.Right - 17) <= 1, $"stacks.divider: 17 between the texts, not {two.Left - one.Right:F0}");
+    }
+
+    /// <summary>TepAspectRatioDemoView: views without a size of their own, held to a ratio.</summary>
+    private static Task CheckAspectRatioAsync(HarnessContext ctx)
+    {
+        Windows.Foundation.Rect Box(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+        void Sized(string rule, string id, double width, double height)
+        {
+            var box = Box(id);
+            ctx.Expect(Math.Abs(box.Width - width) <= 1.5 && Math.Abs(box.Height - height) <= 1.5,
+                $"layout.aspect-ratio.{rule}: '{id}' should be {width}x{height}, not {box.Width:F0}x{box.Height:F0}");
+        }
+
+        Sized("spacer", "reader over spacer", 120, 120);
+        var below = ctx.BoundsOfText("Below") ?? default;
+        ctx.Expect(Math.Abs(below.Top - Box("reader over spacer").Bottom) <= 1.5, "layout.aspect-ratio.spacer: the text should follow the view directly");
+        Sized("spacer", "nested", 120, 120);
+        Sized("spacer", "canvas beside spacer", 120, 60);
+        Sized("spacer", "reader beside spacer", 120, 60);
+        Sized("share", "beside color", 100, 100);
+        Sized("share", "color", 120, 100);
+        Sized("frame", "in frame", 60, 60);
+        // 60 + 8 + 200 + 8 + 200 + 8 points from the row's start to the frame, and 30 to its middle.
+        var row = Box("canvas beside spacer").Left;
+        ctx.Expect(Math.Abs(Box("in frame").Left - row - 446) <= 2, $"layout.aspect-ratio.frame: it should be centered in its frame, not at {Box("in frame").Left - row:F0}");
+        Sized("frame", "capped", 100, 50);
+        Sized("frame", "padded", 100, 100);
+        Sized("frame", "fill", 120, 60);
+        Sized("scroll", "unlimited height", 120, 60);
+        Sized("scroll", "unlimited width", 80, 40);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>TepSpacerPriorityDemoView: layout.spacer.priority, sizes as measured on macOS.</summary>
+    private static Task CheckSpacerPriorityAsync(HarnessContext ctx)
+    {
+        void Sized(string id, double width, double height)
+        {
+            var box = ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+            ctx.Expect(Math.Abs(box.Width - width) <= 1.5 && Math.Abs(box.Height - height) <= 1.5,
+                $"layout.spacer.priority: '{id}' should be {width}x{height}, not {box.Width:F0}x{box.Height:F0}");
+        }
+        Windows.Foundation.Rect Field(string placeholder) =>
+            ctx.Find<TextBox>(t => t.PlaceholderText == placeholder) is { } field ? ctx.BoundsOf(field) : default;
+
+        Sized("over spacer", 40, 100);
+        Sized("over minimum", 40, 80);
+        Sized("first of two", 40, 50);
+        Sized("second of two", 40, 50);
+        Sized("beside spacer", 100, 40);
+        var whole = Field("Whole row");
+        ctx.Expect(Math.Abs(whole.Width - 200) <= 1.5, $"layout.spacer.priority: a field should fill its row, not {whole.Width:F0} of 200");
+        foreach (var (placeholder, end) in new[] { ("Capped", "End"), ("Capped in a stack", "Stack end") })
+        {
+            var field = Field(placeholder);
+            var text = ctx.BoundsOfText(end) ?? default;
+            ctx.Expect(Math.Abs(field.Width - 120) <= 1.5 && Math.Abs(field.Left - whole.Left) <= 1.5,
+                $"layout.spacer.priority: '{placeholder}' should be 120 wide at the start of its row, not {field.Width:F0} at {field.Left - whole.Left:F0}");
+            ctx.Expect(Math.Abs(text.Right - whole.Left - 300) <= 1.5, $"layout.spacer.priority: '{end}' should be at the end of its row, not at {text.Right - whole.Left:F0}");
+        }
+        return Task.CompletedTask;
     }
 
     private static async Task CheckClipboardAsync(HarnessContext ctx)
