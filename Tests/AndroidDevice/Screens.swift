@@ -42,6 +42,8 @@ struct Screens: View {
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
         case "spacers": SpacersScreen()
+        case "commands": CommandsScreen()
+        case "textDetails": TextDetailsScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -976,6 +978,68 @@ private struct LockedScreen: View {
     }
 }
 
+/// What is selected in a field, and suggestions for one.
+private struct TextDetailsScreen: View {
+    @State private var text = "first word"
+    @State private var selection: TextSelection?
+    @State private var fruit = ""
+
+    private var selected: String {
+        guard let selection, case .selection(let range) = selection.indices, range.upperBound <= text.endIndex else { return "nothing" }
+        return selection.isInsertion ? "at \(text.distance(from: text.startIndex, to: range.lowerBound))" : String(text[range])
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("selected \(selected)")
+            Button("Select word") { selection = text.range(of: "word").map(TextSelection.init(range:)) }
+            TextField("text", text: $text, selection: $selection)
+            TextField("fruit", text: $fruit)
+                .textInputSuggestions(["apple", "apricot", "banana"].filter { fruit.isEmpty || $0.hasPrefix(fruit) }, id: \.self) {
+                    Text("try \($0)").textInputCompletion($0)
+                }
+            Text("fruit \(fruit)")
+        }
+    }
+}
+
+/// Focus that a view prefers, copy and paste with a keyboard, and what is submitted.
+private struct CommandsScreen: View {
+    @Namespace private var scope
+    @Environment(\.resetFocus) private var resetFocus
+    @FocusState private var isCardFocused: Bool
+    @FocusState private var isSearching: Bool
+    @State private var first = ""
+    @State private var second = ""
+    @State private var query = ""
+    @State private var pasted = "nothing"
+    @State private var submitted = 0
+    @State private var searches = 0
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("pasted \(pasted), submitted \(submitted), searched \(searches)")
+            Text("search \(isSearching ? "on" : "off")")
+            TextField("first", text: $first)
+            TextField("second", text: $second).prefersDefaultFocus(in: scope)
+            HStack {
+                Button("Reset") { resetFocus(in: scope) }
+                Button("Card") { isCardFocused = true }
+                Button("Find") { isSearching = true }
+            }
+            Text("a card")
+                .padding(12)
+                .focused($isCardFocused)
+                .copyable(["from the card"])
+                .pasteDestination(for: String.self) { pasted = $0.joined() }
+            Text("found").searchable(text: $query)
+        }
+        .searchFocused($isSearching)
+        .onSubmit { submitted += 1 }
+        .onSubmit(of: .search) { searches += 1 }
+    }
+}
+
 /// A `Spacer` beside something that fills.
 private struct SpacersScreen: View {
     @State private var text = ""
@@ -989,6 +1053,13 @@ private struct SpacersScreen: View {
             VStack(spacing: 0) { part(.red, "two"); Spacer(minLength: 20) }.frame(width: 100, height: 100)
             VStack(spacing: 0) { part(.red, "three"); part(.blue, "four"); Spacer(minLength: 0) }.frame(width: 100, height: 100)
             HStack(spacing: 0) { TextField("field", text: $text); Spacer(minLength: 0) }.frame(width: 200)
+            VStack(spacing: 0) {
+                part(.green, "top").frame(height: 10)
+                Color.red.frame(width: 10, height: 10).padding(20).frame(minWidth: 100, minHeight: 80)
+                part(.green, "between").frame(height: 10)
+                Color.red.frame(width: 10, height: 10).frame(minWidth: 100, minHeight: 80).padding(20)
+                part(.green, "bottom").frame(height: 10)
+            }
         }
     }
 }

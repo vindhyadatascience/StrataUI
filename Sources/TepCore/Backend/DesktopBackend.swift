@@ -97,6 +97,7 @@ public struct EventModifiers: OptionSet, Equatable, Hashable, Sendable {
     public static let control = EventModifiers(rawValue: 1 << 1)
     public static let option = EventModifiers(rawValue: 1 << 2)
     public static let command = EventModifiers(rawValue: 1 << 3)
+    public static let all: EventModifiers = [.shift, .control, .option, .command]
 }
 
 /// Equatable snapshot of a widget's visual and semantic properties.
@@ -407,6 +408,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var layoutDirection: LayoutDirection?
         public var accessibilityChildren: AccessibilityChildBehavior?
         public var accessibilityActions: [AccessibilityActionEntry]?
+        public var textSelection: _TextSelectionLink?
         /// `.listRowInsets`: the space around a List row's content, instead of the host's own.
         public var listRowInsets: EdgeInsets?
         /// The `NavigationSplitView` columns sent as children, in order, joined with "+":
@@ -635,6 +637,8 @@ public protocol DesktopBackend: AnyObject {
     /// A screen reader ran the action at this place in `accessibilityActions`. The flag is for
     /// `.adjustable`: whether to increment.
     func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle)
+    /// The person selected text or moved the cursor: start and end in UTF-16 units.
+    func setTextSelectionChanged(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle)
     /// The host reports the rows a `lazyRows` placeholder's `ForEach` should have built.
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle)
     /// What a `nativeHost` shows, where Swift makes the widgets. Called again with the same view.
@@ -676,6 +680,7 @@ public extension DesktopBackend {
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {}
     func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {}
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}
+    func setTextSelectionChanged(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}
     func setNativeView(_ nativeView: AnyObject, for handle: WidgetHandle) {}
 }
 

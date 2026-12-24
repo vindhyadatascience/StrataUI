@@ -307,11 +307,6 @@ public struct ContentShapeKinds: OptionSet, Equatable, Hashable, Sendable {
     public static let accessibility = ContentShapeKinds(rawValue: 1 << 5)
 }
 
-public enum TextSelection: Equatable, Hashable, Sendable {
-    case enabled
-    case disabled
-}
-
 // MARK: - Custom Layout Protocol & LayoutSubviews
 
 public struct ViewSpacing: Equatable, Hashable, Sendable {
@@ -1172,10 +1167,6 @@ public extension View {
         }
     }
 
-    func textSelection(_ selection: TextSelection) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.isTextSelectable = selection == .enabled }
-    }
-
     /// Hosts announce headers, buttons, images and what is selected; other traits have no
     /// counterpart there.
     func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
@@ -1502,9 +1493,8 @@ public extension View {
         OnOpenURLView(content: self, action: action)
     }
 
-    func onSubmit(of triggers: SubmitTriggers, _ action: @escaping @MainActor () -> Void) -> ModifierView<Self> {
-        _ = triggers
-        return ModifierView(content: self) { $0.onSubmit = action }
+    func onSubmit(of triggers: SubmitTriggers, _ action: @escaping @MainActor () -> Void) -> some View {
+        transformEnvironment(\.inheritedStyles.submitActions) { $0 = [_SubmitAction(triggers: triggers, action: action)] + ($0 ?? []) }
     }
 
     func preference<K: PreferenceKey>(key: K.Type = K.self, value: K.Value) -> PreferenceValueModifierView<Self, K> {

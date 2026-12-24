@@ -10,6 +10,8 @@ struct _InheritedStyles {
     var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
     var controlSize: ControlSize?
     var submitLabel: SubmitLabel?
+    var hidesFocusEffect: Bool?
+    var submitActions: [_SubmitAction]?
     var isTextSelectable: Bool?
     var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
     var scrollDisabled: Bool?
@@ -178,7 +180,7 @@ extension ModifierContext {
         }
         if own.padding != nil, self.padding != nil {
             let insideBackground = self.backgroundColor != nil
-            let insideFrame = self.frame?.width != nil || self.frame?.height != nil
+            let insideFrame = self.frame?.countsPadding == true
             if (self.paddingInsideBackground ?? false) != insideBackground || (self.paddingInsideFrame ?? false) != insideFrame {
                 return true
             }

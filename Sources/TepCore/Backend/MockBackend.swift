@@ -34,6 +34,7 @@ public final class MockBackend: DesktopBackend {
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
@@ -87,6 +88,7 @@ public final class MockBackend: DesktopBackend {
         rowsNeededHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
+        textSelectionHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         nativeViews.removeValue(forKey: handle)
@@ -152,6 +154,13 @@ public final class MockBackend: DesktopBackend {
     public func performAccessibilityAction(_ handle: WidgetHandle, at index: Int, increments: Bool = false) {
         accessibilityHandlers[handle]?(index, increments)
     }
+
+    public func setTextSelectionChanged(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
+        textSelectionHandlers[handle] = handler
+    }
+
+    /// Selects text as a person would.
+    public func selectText(_ handle: WidgetHandle, _ range: Range<Int>) { textSelectionHandlers[handle]?(range) }
 
     public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
         positionHandlers[handle] = handler

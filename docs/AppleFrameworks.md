@@ -241,6 +241,7 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 | `UIApplicationDelegate`, `NSApplicationDelegate` | keep it with its adaptor, see below; links go to `.onOpenURL` |
 | `UIHostingController` | works inside a representable, which then shows its SwiftUI view |
 | `sendAction(#selector(UIResponder.resignFirstResponder), …)` to hide the keyboard | `@FocusState`, set to `false` or `nil`. `#selector` needs Objective-C |
+| `.onCommand(#selector(…))` | `.onCopyCommand`, `.onCutCommand`, `.onPasteCommand`, `.onDeleteCommand`, `.onMoveCommand` or `.onExitCommand` for those; `.keyboardShortcut` or `.onKeyPress` for others. There are no selectors without the Objective-C runtime. |
 | `UIViewRepresentable`, `NSViewRepresentable` | rebuild it in SwiftUI if you can, with `Canvas` for custom drawing |
 
 **App delegates.** `@UIApplicationDelegateAdaptor(AppDelegate.self) var delegate` and the AppKit one compile as they are,

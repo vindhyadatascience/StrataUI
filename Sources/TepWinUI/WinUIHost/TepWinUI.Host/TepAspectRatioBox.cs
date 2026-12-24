@@ -40,6 +40,31 @@ public sealed class TepAspectRatioBox : Panel
         InvalidateArrange();
     }
 
+    private Size? _held;
+
+    /// <summary>
+    /// The size the view was drawn for, while the app has yet to draw it for a new one: the view
+    /// keeps it, and is shown scaled to the box. Null lays the view out in the box as it is.
+    /// </summary>
+    public Size? Held
+    {
+        get => _held;
+        set
+        {
+            if (_held == value) return;
+            _held = value;
+            if (value is null) Scale(1);
+            InvalidateMeasure();
+        }
+    }
+
+    // The visual, not the element: layout and hit testing keep the view's own transform.
+    private void Scale(double scale)
+    {
+        if (Child is { } child)
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(child).Scale = new System.Numerics.Vector3((float)scale, (float)scale, 1);
+    }
+
     private static readonly Size IdealSize = new(10, 10); // of a shape that is offered no size at all
 
     private Size Fitted(Size offer, double ratio)
@@ -57,7 +82,7 @@ public sealed class TepAspectRatioBox : Panel
     {
         if (Child is not { } child) return new Size(0, 0);
         var size = Ratio is double ratio ? Fitted(availableSize, ratio) : availableSize;
-        child.Measure(size);
+        child.Measure(Held is { } held && Ratio is not null ? held : size);
         return Ratio is null ? child.DesiredSize : size;
     }
 
@@ -65,7 +90,14 @@ public sealed class TepAspectRatioBox : Panel
     {
         if (Child is not { } child) return finalSize;
         var size = Ratio is double ratio ? Fitted(finalSize, ratio) : finalSize;
-        child.Arrange(new Rect((finalSize.Width - size.Width) * _position.X, (finalSize.Height - size.Height) * _position.Y, size.Width, size.Height));
+        var origin = new Point((finalSize.Width - size.Width) * _position.X, (finalSize.Height - size.Height) * _position.Y);
+        if (Held is { } held && Ratio is not null)
+        {
+            child.Arrange(new Rect(origin, held));
+            Scale(size.Width / held.Width);
+            return finalSize;
+        }
+        child.Arrange(new Rect(origin, size));
         return finalSize;
     }
 }

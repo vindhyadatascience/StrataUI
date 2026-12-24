@@ -496,6 +496,7 @@ public struct TextField<Label: View>: _BuiltinView {
     var promptTitle: String?
     public let isMultiline: Bool
     private let text: Binding<String>
+    var selection: Binding<TextSelection?>?
     /// Set for the field that a style of the app gets.
     private var secure: SecureField?
     private var outer: _FieldModifiers?
@@ -506,6 +507,7 @@ public struct TextField<Label: View>: _BuiltinView {
         promptTitle = field.promptTitle
         isMultiline = field.isMultiline
         text = field.text
+        selection = field.selection
         self.secure = secure
         self.outer = outer
     }
@@ -640,16 +642,28 @@ public struct TextField<Label: View>: _BuiltinView {
         if isMultiline {
             props.isMultiline = true
         }
+        props.textSelection = _selectionLink(selection, text: text)
         modifiers.applying(to: &props, environment: environment)
         let binding = text
+        let suggesting = environment.textSuggesting
+        suggesting?.text = text
+        var focusChanged = modifiers.focusChanged
+        if let suggesting {
+            let own = focusChanged
+            focusChanged = { isFocused in
+                if isFocused { suggesting.shown.set(true) } else { suggesting.shown.fieldLostFocus() }
+                own?(isFocused)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .textField, properties: props),
-            action: modifiers.onSubmit,
+            action: environment.submitAction(for: .text),
             textChanged: { newValue in
+                if newValue != binding.wrappedValue { suggesting?.shown.set(true) }
                 binding.wrappedValue = newValue
             },
-            focusChanged: modifiers.focusChanged
+            focusChanged: focusChanged
         )
     }
 }

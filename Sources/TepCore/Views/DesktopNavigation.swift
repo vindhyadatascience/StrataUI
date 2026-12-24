@@ -607,6 +607,10 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         let shown = suggesting.value
         shown.changed = { [weak node] in node?.markDirty() }
         var focusChanged = modifiers.focusChanged
+        if let focus = environment.searchFocus {
+            barProps.isFocused = focus.isFocused
+            focusChanged = focus.changed
+        }
         if suggestions != nil {
             let own = focusChanged
             focusChanged = { isFocused in
@@ -617,6 +621,7 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .searchBar, properties: barProps),
+            action: environment.submitAction(for: .search),
             textChanged: { newQuery in
                 if suggestions != nil, newQuery != binding.wrappedValue { shown.set(true) }
                 binding.wrappedValue = newQuery
@@ -634,6 +639,7 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
             binding.wrappedValue = ""
         }
         childEnv.searchSuggestions = nil
+        childEnv.searchFocus = nil
 
         var children: [ViewNode] = []
         if let suggestions, shown.isShown {

@@ -1066,6 +1066,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
+    private var toldSelections: [WidgetHandle: UInt64] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
@@ -1306,6 +1308,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         focusHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
+        textSelectionHandlers.removeValue(forKey: handle)
+        toldSelections.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
@@ -3801,6 +3805,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let ptr = nativePointers[handle] else { return false }
         return tepui_simulate_key_press(ptr, keyval, state) != 0
     }
+
+    /// Presses Return in a search field.
+    func emitSearchSubmit(for handle: WidgetHandle) { tepui_entry_emit_activate(searchBarEntries[handle]) }
+
+    /// Holds these modifier keys in the window of a widget.
+    func emitHeldModifiers(state: UInt32, around handle: WidgetHandle) {
+        guard let ptr = nativePointers[handle] else { return }
+        if let root = tepui_widget_root(ptr) { Self.watchModifierKeys(in: root) }
+        tepui_window_emit_modifiers(ptr, state)
+    }
     #endif
 
     // MARK: - Signal Handlers
@@ -3823,6 +3837,73 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func handleNativeTextChange(_ handle: WidgetHandle, text: String) {
         guard !isApplyingProperties else { return }
         textHandlers[handle]?(text)
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        // The cursor may have moved before the app got the text that it is in.
+        toldSelections[handle] = nil
+        tellTextSelection(of: handle)
+        #endif
+    }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    private func textWidget(of handle: WidgetHandle) -> UnsafeMutablePointer<GtkWidget>? {
+        guard let ptr = nativePointers[handle] else { return nil }
+        return liveWidgets[handle]?.kind == .textEditor ? textEditorViews[handle] ?? tepui_text_editor_get_view(ptr) ?? ptr : ptr
+    }
+
+    private func textInWidget(of handle: WidgetHandle, _ widget: UnsafeMutablePointer<GtkWidget>) -> String.UnicodeScalarView {
+        guard liveWidgets[handle]?.kind == .textEditor else { return String(cString: tepui_editable_get_text(widget)).unicodeScalars }
+        guard let text = tepui_text_view_dup_text(widget) else { return "".unicodeScalars }
+        defer { g_free(text) }
+        return String(cString: text).unicodeScalars
+    }
+
+    /// GTK counts Unicode scalars, and Swift gets UTF-16 units.
+    private func tellTextSelection(of handle: WidgetHandle) {
+        guard !isApplyingProperties, let handler = textSelectionHandlers[handle], let widget = textWidget(of: handle) else { return }
+        let both = UInt64(tepui_get_text_selection(widget))
+        guard toldSelections[handle] != both else { return }
+        toldSelections[handle] = both
+        let scalars = textInWidget(of: handle, widget)
+        func units(_ count: UInt64) -> Int { scalars.prefix(Int(count)).reduce(0) { $0 + ($1.value > 0xFFFF ? 2 : 1) } }
+        handler(units(both >> 32)..<max(units(both >> 32), units(both & 0xFFFF_FFFF)))
+    }
+
+    private func applyTextSelection(_ offsets: [Int], to handle: WidgetHandle) {
+        guard offsets.count == 2, let widget = textWidget(of: handle) else { return }
+        let scalars = textInWidget(of: handle, widget)
+        func characters(_ units: Int) -> Int32 {
+            var left = units, count: Int32 = 0
+            for scalar in scalars where left > 0 { left -= scalar.value > 0xFFFF ? 2 : 1; count += 1 }
+            return count
+        }
+        let start = characters(offsets[0]), end = characters(offsets[1])
+        let wanted = UInt64(start) << 32 | UInt64(end)
+        guard UInt64(tepui_get_text_selection(widget)) != wanted else { return }
+        toldSelections[handle] = wanted
+        tepui_set_text_selection(widget, start, end)
+    }
+
+    /// For tests: selects these characters as a person would.
+    func selectLiveText(of handle: WidgetHandle, _ range: Range<Int>) {
+        if let widget = textWidget(of: handle) { tepui_set_text_selection(widget, Int32(range.lowerBound), Int32(range.upperBound)) }
+    }
+
+    func liveTextSelection(of handle: WidgetHandle) -> Range<Int> {
+        let both = UInt64(tepui_get_text_selection(textWidget(of: handle)))
+        return Int(both >> 32)..<Int(both & 0xFFFF_FFFF)
+    }
+    #endif
+
+    public func setTextSelectionChanged(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
+        textSelectionHandlers[handle] = handler
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive, handler != nil, let widget = textWidget(of: handle), let ctx = callbackContexts[handle] else { return }
+        tepui_watch_text_selection(widget, { raw in
+            guard let raw else { return }
+            let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated { box.backend?.tellTextSelection(of: box.handle) }
+        }, Unmanaged.passUnretained(ctx).toOpaque())
+        #endif
     }
 
     private func handleNativeDoubleChange(_ handle: WidgetHandle, value: Double) {
@@ -4005,6 +4086,22 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return dropHandlers[handle]?([payload]) ?? false
     }
 
+    static func modifiers(ofState state: UInt32) -> EventModifiers {
+        var mods: EventModifiers = []
+        if (state & 1) != 0 { mods.insert(.shift) }
+        if (state & 4) != 0 { mods.insert(.control); mods.insert(.command) }
+        if (state & 8) != 0 { mods.insert(.option) }
+        return mods
+    }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    static func watchModifierKeys(in window: UnsafeMutablePointer<GtkWidget>) {
+        tepui_window_watch_modifiers(window) { state in
+            MainActor.assumeIsolated { _HeldModifierKeys.shared.keys = GTK4AdwaitaBackend.modifiers(ofState: state) }
+        }
+    }
+    #endif
+
     private func handleNativeKeyPress(_ handle: WidgetHandle, keyval: UInt32, state: UInt32) -> Bool {
         guard !isApplyingProperties else { return false }
         if liveWidgets[handle]?.kind == .table {
@@ -4034,11 +4131,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return false
             }
         }
-        var mods: EventModifiers = []
-        if (state & 1) != 0 { mods.insert(.shift) }
-        if (state & 4) != 0 { mods.insert(.control); mods.insert(.command) }
-        if (state & 8) != 0 { mods.insert(.option) }
-        let event = KeyPressEvent(key: key, characters: chars, modifiers: mods)
+        let event = KeyPressEvent(key: key, characters: chars, modifiers: Self.modifiers(ofState: state))
         return handler(event) == .handled
     }
 
@@ -5083,6 +5176,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         searchBarEntries[handle] = entry
         searchBarContentBoxes[handle] = contentBox
+        if let ctx = callbackContexts[handle] {
+            _ = tepui_connect_entry_activate(entry, { raw in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { box.backend?.handleNativeClick(box.handle) }
+            }, Unmanaged.passUnretained(ctx).toOpaque())
+        }
     }
 
     private func ensureToolbarStructure(for handle: WidgetHandle, toolbarView: UnsafeMutablePointer<GtkWidget>) {
@@ -6845,6 +6945,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             appliedFocus[handle] = props.isFocused
             if let isFocused = props.isFocused { tepui_widget_set_focused(ptr, isFocused ? 1 : 0) }
         }
+        // After the focus: an entry that gets it selects all its text.
+        if let offsets = props.textSelection?.offsets { applyTextSelection(offsets, to: handle) }
         if let opacity = props.opacity {
             gtk_widget_set_opacity(ptr, opacity)
         }

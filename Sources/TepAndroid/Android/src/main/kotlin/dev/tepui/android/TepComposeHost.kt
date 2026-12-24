@@ -158,6 +158,8 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -897,11 +899,11 @@ internal fun TepRenderNode(
             val maxLines = if (node.isMultiline) (node.lineLimit ?: Int.MAX_VALUE) else 1
             val tabMod = Modifier.tepMultilineTabTraversal(enabled = node.isMultiline)
             val externalText = node.text.orEmpty()
-            var tfv by rememberSyncedTextFieldValue(handle, externalText)
+            var tfv by rememberSyncedTextFieldValue(handle, externalText, node.textSelection)
             val onTfvChange: (TextFieldValue) -> Unit = { next ->
-                val textChanged = next.text != tfv.text
+                val last = tfv
                 tfv = next
-                if (textChanged) bridge.onTextChanged(handle, next.text)
+                bridge.tellTextChanges(handle, node, last, next)
             }
             if (node.textFieldStyle == "plain") {
                 BasicTextField(
@@ -1169,13 +1171,13 @@ internal fun TepRenderNode(
         "textEditor" -> {
             val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
             val tabMod = Modifier.tepMultilineTabTraversal(enabled = true)
-            var tfv by rememberSyncedTextFieldValue(handle, node.text.orEmpty())
+            var tfv by rememberSyncedTextFieldValue(handle, node.text.orEmpty(), node.textSelection)
             OutlinedTextField(
                 value = tfv,
                 onValueChange = { next ->
-                    val textChanged = next.text != tfv.text
+                    val last = tfv
                     tfv = next
-                    if (textChanged) bridge.onTextChanged(handle, next.text)
+                    bridge.tellTextChanges(handle, node, last, next)
                 },
                 enabled = !node.isDisabled,
                 minLines = 3,
@@ -4022,9 +4024,9 @@ private fun TepGroupNode(
                 onClick = {},
                 onLongClick = { bridge.onLongPress(handle) },
             )
-            node.gestureKind == "keyPress" -> modifier
-                .then(if (node.tracksFocus) Modifier else Modifier.focusable())
-                .onPreviewKeyEvent { keyEvent ->
+            node.gestureKind == "keyPress" -> {
+                val onKey = { keyEvent: KeyEvent ->
+                    var handled = false
                     if (keyEvent.type == KeyEventType.KeyDown) {
                         val wireKey = mapComposeKeyToWireName(keyEvent.key)
                         if (wireKey != null) {
@@ -4035,11 +4037,16 @@ private fun TepGroupNode(
                             if (keyEvent.isMetaPressed) mods = mods or (1 shl 3)
                             store.keyWasHandled = false
                             bridge.onKeyPress(handle, wireKey, mods)
-                            return@onPreviewKeyEvent store.keyWasHandled
+                            handled = store.keyWasHandled
                         }
                     }
-                    false
+                    handled
                 }
+                modifier
+                    .then(if (node.tracksFocus) Modifier else Modifier.focusable())
+                    // A text field inside copies and pastes its own text first.
+                    .then(if (node.subtitle == "editCommand") Modifier.onKeyEvent(onKey) else Modifier.onPreviewKeyEvent(onKey))
+            }
             else -> modifier
         }
         // A double tap inside waits for the second tap, and hands a single one to the tap around it.
@@ -4116,6 +4123,7 @@ private fun Modifier.tepTextInputFocus(
 private fun rememberSyncedTextFieldValue(
     handle: Long,
     externalText: String,
+    selection: List<Int>?,
 ): MutableState<TextFieldValue> {
     val state = rememberSaveable(handle, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(text = externalText, selection = TextRange(externalText.length)))
@@ -4125,7 +4133,25 @@ private fun rememberSyncedTextFieldValue(
         val selEnd = state.value.selection.end.coerceIn(0, externalText.length)
         state.value = state.value.copy(text = externalText, selection = TextRange(selStart, selEnd))
     }
+    // Only a selection that the app changed: what the person selects is here before the app knows it.
+    val applied = remember(handle) { mutableStateOf<List<Int>?>(null) }
+    if (selection != applied.value) {
+        applied.value = selection
+        if (selection?.size == 2) {
+            val range = TextRange(selection[0].coerceIn(0, externalText.length), selection[1].coerceIn(0, externalText.length))
+            val now = state.value.selection
+            if (range.min != now.min || range.max != now.max) state.value = state.value.copy(selection = range)
+        }
+    }
     return state
+}
+
+private fun TepEventBridge.tellTextChanges(handle: Long, node: TepWidgetNode, last: TextFieldValue, next: TextFieldValue) {
+    val textChanged = next.text != last.text
+    if (textChanged) onTextChanged(handle, next.text)
+    if (node.textSelection != null && (textChanged || next.selection != last.selection)) {
+        onTextSelectionChanged(handle, next.selection.min, next.selection.max)
+    }
 }
 
 @Composable
@@ -4682,7 +4708,7 @@ private fun Modifier.applyTepWidgetModifiers(
     val paddingOutsideFixedFrame = padding != null &&
         !paddingInsideFrame &&
         !paddingInsideBackground &&
-        (widthDp != null || heightDp != null)
+        (widthDp != null || heightDp != null || (minWidthDp ?: 0f) > 0f || (minHeightDp ?: 0f) > 0f)
     if (paddingOutsideFixedFrame) {
         mod = applyPadding(mod)
     }

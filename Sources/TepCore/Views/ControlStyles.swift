@@ -622,7 +622,6 @@ struct _FieldModifiers {
         field = modifiers
         var rest = modifiers
         rest.focusChanged = nil
-        rest.onSubmit = nil
         rest.isFocused = nil
         rest.accessibilityLabel = nil
         rest.accessibilityIdentifier = nil
@@ -632,7 +631,6 @@ struct _FieldModifiers {
     func added(to modifiers: ModifierContext) -> ModifierContext {
         var all = modifiers
         if all.focusChanged == nil { all.focusChanged = field.focusChanged }
-        if all.onSubmit == nil { all.onSubmit = field.onSubmit }
         if all.isFocused == nil { all.isFocused = field.isFocused }
         if all.accessibilityLabel == nil { all.accessibilityLabel = field.accessibilityLabel }
         if all.accessibilityIdentifier == nil { all.accessibilityIdentifier = field.accessibilityIdentifier }

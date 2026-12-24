@@ -495,7 +495,7 @@ public struct ScrollViewReader<Content: View>: _BuiltinView {
 // MARK: - Interactive .onSubmit
 
 public extension View {
-    func onSubmit(_ action: @escaping @MainActor () -> Void) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.onSubmit = action }
+    func onSubmit(_ action: @escaping @MainActor () -> Void) -> some View {
+        onSubmit(of: .text, action)
     }
 }

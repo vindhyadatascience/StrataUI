@@ -44,7 +44,16 @@ protocol _ReadingRepresentation {
     func item(from source: _TransferSource) async throws -> Any?
 }
 
+/// A representation that TepUI knows how to write with.
+protocol _WritingRepresentation {
+    func parts(of item: Any) async throws -> [(type: UTType, data: Data)]
+}
+
 extension Transferable {
+    static func _parts(of item: Self) async throws -> [(type: UTType, data: Data)] {
+        try await (transferRepresentation as? any _WritingRepresentation)?.parts(of: item) ?? []
+    }
+
     static func _item(from source: _TransferSource) async throws -> Self? {
         try await (transferRepresentation as? any _ReadingRepresentation)?.item(from: source) as? Self
     }
@@ -112,6 +121,13 @@ public struct DataRepresentation<Item>: TransferRepresentation {
     }
 }
 
+extension DataRepresentation: _WritingRepresentation {
+    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+        guard let exporter, let item = item as? Item else { return [] }
+        return [(contentType, try await exporter(item))]
+    }
+}
+
 extension DataRepresentation: _ReadingRepresentation {
     func item(from source: _TransferSource) async throws -> Any? {
         guard let importer, source.mayBe(contentType), let data = try source.loadedData() else { return nil }
@@ -122,11 +138,13 @@ extension DataRepresentation: _ReadingRepresentation {
 public struct CodableRepresentation<Item: Codable, Encoder, Decoder>: TransferRepresentation {
     public let contentType: UTType
     private let decode: @Sendable (Data) throws -> Item?
+    private let encode: @Sendable (Item) throws -> Data?
 
     nonisolated public init(for itemType: Item.Type = Item.self, contentType: UTType) where Encoder == JSONEncoder, Decoder == JSONDecoder {
         _ = itemType
         self.contentType = contentType
         decode = { try JSONDecoder().decode(Item.self, from: $0) }
+        encode = { try JSONEncoder().encode($0) }
     }
 
     nonisolated public init(
@@ -135,14 +153,26 @@ public struct CodableRepresentation<Item: Codable, Encoder, Decoder>: TransferRe
         encoder: Encoder,
         decoder: Decoder
     ) {
-        _ = (itemType, encoder)
+        _ = itemType
         self.contentType = contentType
-        nonisolated(unsafe) let decoder = decoder
+        nonisolated(unsafe) let decoder = decoder, encoder = encoder
+        encode = {
+            if let encoder = encoder as? JSONEncoder { return try encoder.encode($0) }
+            if let encoder = encoder as? PropertyListEncoder { return try encoder.encode($0) }
+            return nil
+        }
         decode = {
             if let decoder = decoder as? JSONDecoder { return try decoder.decode(Item.self, from: $0) }
             if let decoder = decoder as? PropertyListDecoder { return try decoder.decode(Item.self, from: $0) }
             return nil
         }
+    }
+}
+
+extension CodableRepresentation: _WritingRepresentation {
+    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+        guard let item = item as? Item, let data = try encode(item) else { return [] }
+        return [(contentType, data)]
     }
 }
 
@@ -156,6 +186,7 @@ extension CodableRepresentation: _ReadingRepresentation {
 public struct FileRepresentation<Item>: TransferRepresentation {
     public let contentType: UTType
     private let importer: (@Sendable (ReceivedTransferredFile) async throws -> Item)?
+    private let exporter: (@Sendable (Item) async throws -> SentTransferredFile)?
 
     nonisolated public init(
         contentType: UTType,
@@ -163,8 +194,9 @@ public struct FileRepresentation<Item>: TransferRepresentation {
         exporting: @escaping @Sendable (Item) async throws -> SentTransferredFile,
         importing: @escaping @Sendable (ReceivedTransferredFile) async throws -> Item
     ) {
-        _ = (shouldAttemptToOpenInPlace, exporting)
+        _ = shouldAttemptToOpenInPlace
         self.contentType = contentType
+        exporter = exporting
         importer = importing
     }
 
@@ -173,8 +205,9 @@ public struct FileRepresentation<Item>: TransferRepresentation {
         shouldAllowToOpenInPlace: Bool = false,
         exporting: @escaping @Sendable (Item) async throws -> SentTransferredFile
     ) {
-        _ = (shouldAllowToOpenInPlace, exporting)
+        _ = shouldAllowToOpenInPlace
         self.contentType = contentType
+        exporter = exporting
         importer = nil
     }
 
@@ -185,7 +218,15 @@ public struct FileRepresentation<Item>: TransferRepresentation {
     ) {
         _ = shouldAttemptToOpenInPlace
         self.contentType = contentType
+        exporter = nil
         importer = importing
+    }
+}
+
+extension FileRepresentation: _WritingRepresentation {
+    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+        guard let exporter, let item = item as? Item else { return [] }
+        return [(contentType, try Data(contentsOf: try await exporter(item).file))]
     }
 }
 
@@ -198,22 +239,31 @@ extension FileRepresentation: _ReadingRepresentation {
 
 public struct ProxyRepresentation<Item, Proxy: Transferable>: TransferRepresentation {
     private let importer: (@Sendable (Proxy) async throws -> Item)?
+    private let exporter: (@Sendable (Item) async throws -> Proxy)?
 
     nonisolated public init(
         exporting: @escaping @Sendable (Item) async throws -> Proxy,
         importing: @escaping @Sendable (Proxy) async throws -> Item
     ) {
-        _ = exporting
+        exporter = exporting
         importer = importing
     }
 
     nonisolated public init(exporting: @escaping @Sendable (Item) async throws -> Proxy) {
-        _ = exporting
+        exporter = exporting
         importer = nil
     }
 
     nonisolated public init(importing: @escaping @Sendable (Proxy) async throws -> Item) {
+        exporter = nil
         importer = importing
+    }
+}
+
+extension ProxyRepresentation: _WritingRepresentation {
+    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+        guard let exporter, let item = item as? Item else { return [] }
+        return try await Proxy._parts(of: try await exporter(item))
     }
 }
 
@@ -232,6 +282,14 @@ public struct _CombinedTransferRepresentation<First: TransferRepresentation, Sec
     nonisolated public init(_ first: First, _ second: Second) {
         self.first = first
         self.second = second
+    }
+}
+
+extension _CombinedTransferRepresentation: _WritingRepresentation {
+    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+        nonisolated(unsafe) let item = item
+        let others = try await (second as? any _WritingRepresentation)?.parts(of: item) ?? []
+        return try await ((first as? any _WritingRepresentation)?.parts(of: item) ?? []) + others
     }
 }
 
@@ -254,6 +312,12 @@ public struct _SuggestedFileNameTransferRepresentation<Base: TransferRepresentat
 
     nonisolated public func suggestedFileName(for item: Item) -> String? {
         fileNameProvider(item)
+    }
+}
+
+extension _SuggestedFileNameTransferRepresentation: _WritingRepresentation {
+    func parts(of item: Any) async throws -> [(type: UTType, data: Data)] {
+        try await (base as? any _WritingRepresentation)?.parts(of: item) ?? []
     }
 }
 

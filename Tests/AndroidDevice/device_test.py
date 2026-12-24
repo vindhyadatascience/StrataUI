@@ -103,6 +103,14 @@ def check(what, passed, found=""):
         failures.append(what)
 
 
+def wait_until(what, condition, seconds=15):
+    end, passed = time.time() + seconds, False
+    while not passed and time.time() < end:
+        latest.clear()
+        passed = condition()
+    check(what, passed)
+
+
 def bounds(node):
     return [int(n) for n in re.findall(r"\d+", node.get("bounds"))] if node is not None else [0, 0, 0, 0]
 
@@ -831,12 +839,56 @@ def screens():
     ends = [bounds(find(text)) for text in ("0", "9")]
     check("a gauge leaves room for the labels of its ends", ends[1][2] - ends[1][0] > 10 and ends[0][2] < ends[1][0], ends)
 
+    show("commands", "found")
+    def focused_field():
+        return next((index for index in (0, 1, 2) if control("EditText", index).get("focused") == "true"), None)
+    wait_until("prefersDefaultFocus gives a field the focus", lambda: focused_field() == 1)
+    shell("input keyevent ENTER")
+    expect("onSubmit outside of a field is called", ".*submitted 1,.*")
+    if int(shell("getprop ro.build.version.sdk")) >= 31:  # Older Androids can't press two keys.
+        tap("Card")
+        time.sleep(1)
+        shell("input keycombination CTRL_LEFT C")
+        time.sleep(1)
+        shell("input keycombination CTRL_LEFT V")
+        expect("a view with the focus copies and pastes", "pasted from the card,.*")
+    tap("Reset")
+    wait_until("resetFocus gives it back", lambda: focused_field() == 1)
+    tap("Find")
+    expect("searchFocused moves the focus to the search field", "search on")
+    shell("input keyevent ENTER")
+    expect("onSubmit(of: .search) is called", ".*searched 1")
+
+    show("textDetails", "selected nothing")
+    tap("Select word")
+    tap("first word")
+    expect("a field tells where its cursor is", "selected at [0-9]+")
+    tap("Select word")
+    time.sleep(1)
+    shell("input text new")
+    expect("what the app selects is typed over", "first new")
+    expect("and the cursor is after it", "selected at 9")
+    tap("fruit")
+    expect("a field in use has suggestions", "try banana")
+    shell("input text apr")
+    time.sleep(1)
+    latest.clear()
+    check("which follow what is typed", find("try apricot") is not None and find("try banana", seconds=1) is None)
+    tap("try apricot")
+    expect("a suggestion fills the field in", "fruit apricot")
+
     show("spacers", "spacers")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+        latest.clear()
     boxes = [bounds(find(name)) for name in ("one", "two", "three", "four")]
     unit = (boxes[0][2] - boxes[0][0]) / 100
     heights = [round((bottom - top) / unit) for _, top, _, bottom in boxes]
     check("a view that fills leaves a spacer only its least length", heights == [100, 80, 50, 50], heights)
     left, _, right, _ = bounds(control("EditText"))
+    lines = [bounds(find(name)) for name in ("top", "between", "bottom")]
+    gaps = [round((low[1] - high[3]) / unit) for high, low in zip(lines, lines[1:])]
+    check("padding is part of a least size around it, not of one within it", gaps == [80, 120], gaps)
     check("and so does a text field", (right - left) / unit > 160, (left, right, unit))
 
     show("layout", "first")

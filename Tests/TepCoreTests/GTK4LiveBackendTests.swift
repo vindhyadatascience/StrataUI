@@ -5570,6 +5570,103 @@ struct GTK4LiveBackendTests {
     }
 
     // Measured in SwiftUI on macOS 27.3.
+    @Test("Padding is part of a least size around it, and outside of one within it")
+    func paddingInLeastSize() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(HStack(spacing: 0) {
+            VStack(spacing: 0) { Color.red.frame(width: 10, height: 10).padding(20).frame(minWidth: 100, minHeight: 80) }
+            VStack(spacing: 0) { Color.red.frame(width: 90, height: 70).padding(20).frame(minWidth: 100, minHeight: 80) }
+            VStack(spacing: 0) { Color.red.frame(width: 10, height: 10).frame(minWidth: 100, minHeight: 80).padding(20) }
+        })
+        await backend.withLiveTestWindow(width: 400, height: 600) {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let stacks = backend.liveWidgets.filter { $0.value.kind == .vStack }.keys.sorted { $0.rawValue < $1.rawValue }
+            let sizes = stacks.map { backend.liveSize(of: $0) }
+            #expect(sizes.map(\.width) == [100, 130, 140] && sizes.map(\.height) == [80, 110, 120], "\(sizes)")
+        }
+    }
+
+    @Test("The selection of a field and of an editor is told and set", arguments: [false, true])
+    func textSelectionBothWays(inEditor: Bool) async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        let text = "a🙂 word"
+        var selection: TextSelection?
+        let binding = Binding<TextSelection?>(get: { selection }, set: { selection = $0 })
+        @MainActor @ViewBuilder func root() -> some View {
+            if inEditor { TextEditor(text: .constant(text), selection: binding) } else { TextField("f", text: .constant(text), selection: binding) }
+        }
+        reconciler.mount(root())
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            @MainActor func settle() async {
+                for _ in 0..<8 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await settle()
+            guard let field = backend.liveWidgets.first(where: { $0.value.kind == (inEditor ? .textEditor : .textField) })?.key else { Issue.record("no field"); return }
+            backend.selectLiveText(of: field, 1..<2)
+            await settle()
+            #expect(selection == TextSelection(range: text.range(of: "🙂")!))
+            selection = TextSelection(range: text.range(of: "word")!)
+            reconciler.mount(root())
+            await settle()
+            let now = backend.liveWidgets.first { $0.value.kind == (inEditor ? .textEditor : .textField) }!.key
+            #expect(backend.liveTextSelection(of: now) == 3..<7)
+            #expect(selection == TextSelection(range: text.range(of: "word")!))
+        }
+    }
+
+    @Test("Control-C copies, Return searches, and held keys are told")
+    func focusAndCommands() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let system = _Clipboard.system
+        _Clipboard.system = InMemoryClipboard()
+        defer { _Clipboard.system = system; _HeldModifierKeys.shared.keys = [] }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        var searches = 0
+        reconciler.mount(VStack {
+            Text(verbatim: "card").modifierKeyAlternate(.option) { Text(verbatim: "other") }.copyable(["copied"])
+            Text(verbatim: "content").searchable(text: .constant("")).onSubmit(of: .search) { searches += 1 }
+        })
+        await backend.withLiveTestWindow(width: 400, height: 400) {
+            @MainActor func settle() async {
+                for _ in 0..<8 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await settle()
+            let group = backend.liveWidgets.first { $0.value.properties.gestureKind == "keyPress" }?.key
+            let bar = backend.liveWidgets.first { $0.value.kind == .searchBar }?.key
+            guard let group, let bar else { Issue.record("no views"); return }
+            #expect(!backend.emitNativeKeyPress(for: group, keyval: 0x63))
+            #expect(backend.emitNativeKeyPress(for: group, keyval: 0x63, state: 4))
+            await _Clipboard.finishCopying()
+            #expect(_Clipboard.system.getString() == "copied")
+            backend.emitSearchSubmit(for: bar)
+            #expect(searches == 1)
+            backend.emitHeldModifiers(state: 8, around: group)
+            await settle()
+            #expect(backend.liveWidgets.values.contains { $0.properties.text == "other" })
+        }
+    }
+
+    // Measured in SwiftUI on macOS 27.3.
     @Test("A view that fills leaves a Spacer only its least length")
     func spacerYields() async throws {
         let backend = GTK4AdwaitaBackend()

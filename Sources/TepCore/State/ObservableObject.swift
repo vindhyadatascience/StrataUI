@@ -33,9 +33,15 @@ public struct ObservedObjectWrapper<ObjectType: TepCombine.ObservableObject> {
 // MARK: - Subscription Box Stored on ViewNode
 
 @MainActor
-private final class ObjectSubscriptionBox {
+final class ObjectSubscriptionBox {
     var subscribedObjectID: ObjectIdentifier?
     var unsubscribe: (() -> Void)?
+
+    func cancel() {
+        unsubscribe?()
+        unsubscribe = nil
+        subscribedObjectID = nil
+    }
 
     func subscribe<T: TepCombine.ObservableObject>(to object: T, node: ViewNode) {
         let objID = ObjectIdentifier(object)
