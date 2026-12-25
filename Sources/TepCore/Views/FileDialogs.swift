@@ -406,6 +406,7 @@ public extension View {
             onCompletion: onCompletion, onCancellation: onCancellation)
     }
 
+    #if compiler(>=6.4)
     @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
     public func fileExporter<D: WritableDocument>(
         isPresented: Binding<Bool>, document: D?, contentType: UTType? = nil, defaultFilename: String? = nil,
@@ -420,6 +421,7 @@ public extension View {
             } },
             onCompletion: onCompletion, onCancellation: onCancellation ?? {})
     }
+    #endif
 
     private func _fileExporter(
         isPresented: Binding<Bool>, contentTypes: [UTType], defaultFilename: String?,

@@ -404,7 +404,7 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
 
 ### Documents
 
-`DocumentGroup` takes values (`FileDocument`), objects (`ReferenceFileDocument`) and the documents of the 2027 systems
+`DocumentGroup` takes values (`FileDocument`), objects (`ReferenceFileDocument`) and, with Swift 6.4 or later, the documents of the 2027 systems
 (`Document`, with a reader and a writer of its own). A few things differ:
 
 - A document is one file. A folder that looks like a file, as `.pages` does, can't be saved.
