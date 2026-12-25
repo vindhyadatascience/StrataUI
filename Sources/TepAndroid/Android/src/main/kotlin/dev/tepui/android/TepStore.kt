@@ -146,6 +146,8 @@ data class TepWidgetNode(
     /// "never", "always" or "background", for pages.
     val bars: TepBars = TepBars(),
     val gestureKind: String? = null,
+    /** A menu or swipe actions whose content comes once `onBoolChanged` has told that it opens. */
+    val fillsWhenOpened: Boolean = false,
     /// Before the gestures of the views inside.
     val gestureGoesFirst: Boolean = false,
     /** A gradient for a text or a symbol, as JSON (`ForegroundPaint` of Swift). */
@@ -662,6 +664,7 @@ class TepStore {
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
             bars = TepBars(obj),
             gestureKind = obj.optStringOrNull("gestureKind"),
+            fillsWhenOpened = obj.optBoolean("fillsWhenOpened", false),
             gestureGoesFirst = obj.optBoolean("gestureGoesFirst", false),
             foregroundPaint = obj.optJSONObject("foregroundPaint")?.toString(),
             nativeViewType = obj.optStringOrNull("nativeViewType"),

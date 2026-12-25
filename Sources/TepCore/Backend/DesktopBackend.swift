@@ -434,6 +434,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// `.listRowSeparator(.hidden)`: no line between a List row and the one above or below it.
         public var hidesSeparatorAbove: Bool?
         public var hidesSeparatorBelow: Bool?
+        /// A `contextMenu` or `swipeActions` that has something in it, which is made when the host says that it opens.
+        public var fillsWhenOpened: Bool?
         /// `.listRowSeparatorTint`: the color of the line above and below a List row.
         public var separatorTintAbove: ColorValue?
         public var separatorTintBelow: ColorValue?
@@ -659,6 +661,10 @@ public protocol DesktopBackend: AnyObject {
     /// Whether one tap on a row does the primary action of its menu, as on a phone. Elsewhere it
     /// takes two clicks, as one selects the row.
     var opensRowsOnTap: Bool { get }
+    /// Whether the host calls the `setBoolChanged` handler of a `contextMenu` or `swipeActions` with `true` before it
+    /// opens. Until then such a widget has `properties.fillsWhenOpened` and no second child, and right after it the
+    /// children are there. If not, the content is made at once.
+    var fillsWhenOpened: Bool { get }
     /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
     /// can't place all their children together in a larger room.
     var boxesFramedStacks: Bool { get }
@@ -727,6 +733,7 @@ public extension DesktopBackend {
     var showsTransitionFrames: Bool { false }
     var reportsTouchDown: Bool { true }
     var opensRowsOnTap: Bool { false }
+    var fillsWhenOpened: Bool { false }
     var boxesFramedStacks: Bool { false }
     var boxesFixedRatios: Bool { false }
     func layout(_ text: CanvasText) -> CanvasTextLayout? { nil }

@@ -1160,10 +1160,10 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveLabelText(for: popoverLabel) == "Popover: closed")
 
         // 6. contextMenu: menu items are in GtkPopover (not inline) and open on secondary click
+        #expect(backend.livePopoverHasChild(for: contextHost) == nil, "the menu is made before it is opened")
+        backend.emitNativeContextMenuOpen(for: contextHost)
         #expect(backend.livePresentationTypeName(for: contextHost) == "GtkPopover")
         #expect(backend.livePopoverHasChild(for: contextHost) == true)
-        #expect(backend.livePopoverIsVisible(for: contextHost) == false)
-        backend.emitNativeContextMenuOpen(for: contextHost)
         #expect(backend.livePopoverIsVisible(for: contextHost) == true)
     }
 
@@ -4721,6 +4721,56 @@ struct GTK4LiveBackendTests {
             #expect(beyond("round") == [true, false])
             #expect(beyond("square") == [true, true])
         }
+    }
+
+    @Test("The buttons of a menu and of swipe actions are made when they show, and act")
+    func filledWhenOpened() async throws {
+        struct Rows: View {
+            @State private var action = "none"
+            var body: some View {
+                VStack {
+                    Text(verbatim: "did \(action)")
+                    Text(verbatim: "row")
+                        .swipeActions { Button("Toss") { action = "toss" } }
+                        .contextMenu { Button("Copy") { action = "copy" }; Button("Paste") { action = "paste" } }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Rows())
+        func button(_ title: String) -> WidgetHandle? { backend.liveWidgets.first { $0.value.kind == .button && $0.value.properties.title == title }?.key }
+        func did(_ action: String) -> Bool { backend.liveWidgets.contains { $0.value.properties.text == "did \(action)" } }
+        @MainActor func settle() async {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        #expect(button("Copy") == nil && button("Toss") == nil)
+        let menu = try #require(backend.liveWidgets.first { $0.value.kind == .contextMenu }?.key)
+        let swipe = try #require(backend.liveWidgets.first { $0.value.kind == .swipeActions }?.key)
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            await settle()
+            for _ in 0..<2 { // the second time it is there already
+                backend.emitNativeContextMenuOpen(for: menu)
+                #expect(backend.livePopoverIsVisible(for: menu) == true && backend.livePopoverHasChild(for: menu) == true)
+                await settle()
+                if let copy = button("Copy") { backend.emitNativeClick(for: copy) }
+                await settle()
+                #expect(did("copy") && button("Paste") != nil)
+                #expect(backend.livePopoverIsVisible(for: menu) == false)
+            }
+            backend.emitNativePointerEnter(for: swipe)
+            await settle()
+            let toss = button("Toss")
+            #expect(toss.map { backend.isMappedLive($0) } == true, "the actions don't show")
+            if let toss { backend.emitNativeClick(for: toss) }
+            await settle()
+            #expect(did("toss"))
+        }
+        reconciler.unmount()
     }
 
     @Test("A row with a selection menu opens it, is selected by its place, and acts on a double click")

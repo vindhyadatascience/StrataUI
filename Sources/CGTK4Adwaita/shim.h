@@ -664,6 +664,7 @@ static inline void tepui_popdown_enclosing_popover(GtkWidget *w) {
     if (!w) return;
     GtkWidget *pop = gtk_widget_get_ancestor(w, GTK_TYPE_POPOVER);
     if (pop && GTK_IS_POPOVER(pop) && !g_object_get_data(G_OBJECT(pop), "tepui-stays")) {
+        g_object_set_data(G_OBJECT(pop), "tepui-popover-open", NULL);
         gtk_popover_popdown(GTK_POPOVER(pop));
     }
 }
@@ -4291,6 +4292,13 @@ static inline gulong tepui_popover_connect_closed(GtkWidget *pop, tepui_void_fn 
     );
 }
 
+/// `fn` is called before the menu opens, and can still make it. NULL if there is nothing to make.
+static inline void tepui_context_menu_set_opens(GtkWidget *parent, tepui_void_fn fn, void *ctx) {
+    if (!parent) return;
+    g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-opens", (gpointer)fn);
+    g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-opens-ctx", fn ? ctx : NULL);
+}
+
 static inline void tepui_on_context_menu_pressed(
     GtkGestureClick *gesture,
     int n_press,
@@ -4300,7 +4308,15 @@ static inline void tepui_on_context_menu_pressed(
 ) {
     (void)gesture;
     (void)n_press;
-    GtkWidget *pop = (GtkWidget *)user_data;
+    (void)user_data;
+    GtkWidget *parent = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture));
+    if (!parent) return;
+    g_object_ref(parent);
+    // What is in it can be made now.
+    tepui_void_fn opens = (tepui_void_fn)g_object_get_data(G_OBJECT(parent), "tepui-ctx-menu-opens");
+    if (opens) opens(g_object_get_data(G_OBJECT(parent), "tepui-ctx-menu-opens-ctx"));
+    GtkWidget *pop = (GtkWidget *)g_object_get_data(G_OBJECT(parent), "tepui-ctx-menu-popover");
+    g_object_unref(parent);
     if (!pop || !gtk_popover_get_child(GTK_POPOVER(pop))) return;
     GdkRectangle rect = { (int)x, (int)y, 1, 1 };
     gtk_popover_set_pointing_to(GTK_POPOVER(pop), &rect);
@@ -4308,19 +4324,16 @@ static inline void tepui_on_context_menu_pressed(
 }
 
 static inline void tepui_attach_context_menu_gesture(GtkWidget *parent, GtkWidget *popover) {
-    if (!parent || !popover) return;
-    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(parent), "tepui-ctx-menu-gesture");
-    if (existing) {
-        gtk_widget_remove_controller(parent, existing);
-        g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-gesture", NULL);
-    }
+    if (!parent) return;
+    g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-popover", popover);
+    if (g_object_get_data(G_OBJECT(parent), "tepui-ctx-menu-gesture")) return;
     GtkGesture *gesture = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(gesture), GDK_BUTTON_SECONDARY);
     g_signal_connect(
         G_OBJECT(gesture),
         "pressed",
         G_CALLBACK(tepui_on_context_menu_pressed),
-        popover
+        NULL
     );
     gtk_widget_add_controller(parent, GTK_EVENT_CONTROLLER(gesture));
     g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-gesture", gesture);
@@ -4328,6 +4341,8 @@ static inline void tepui_attach_context_menu_gesture(GtkWidget *parent, GtkWidge
 
 static inline void tepui_detach_context_menu_gesture(GtkWidget *parent) {
     if (!parent) return;
+    tepui_context_menu_set_opens(parent, NULL, NULL);
+    g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-popover", NULL);
     GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(parent), "tepui-ctx-menu-gesture");
     if (existing) {
         gtk_widget_remove_controller(parent, existing);
@@ -8547,8 +8562,21 @@ static inline void tepui_apply_flat_to_buttons_recursive(GtkWidget *w) {
     }
 }
 
+/// `fn` is called before the actions show, and can still make them.
+static inline void tepui_swipe_actions_set_opens(GtkWidget *outer_box, tepui_void_fn fn, void *ctx) {
+    if (!outer_box) return;
+    g_object_set_data(G_OBJECT(outer_box), "tepui-swipe-opens", (gpointer)fn);
+    g_object_set_data(G_OBJECT(outer_box), "tepui-swipe-opens-ctx", fn ? ctx : NULL);
+}
+
+static inline void tepui_swipe_actions_open(GtkWidget *outer_box) {
+    tepui_void_fn opens = outer_box ? (tepui_void_fn)g_object_get_data(G_OBJECT(outer_box), "tepui-swipe-opens") : NULL;
+    if (opens) opens(g_object_get_data(G_OBJECT(outer_box), "tepui-swipe-opens-ctx"));
+}
+
 static inline void tepui_swipe_motion_enter(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
-    (void)ctrl; (void)x; (void)y;
+    (void)x; (void)y;
+    tepui_swipe_actions_open(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl)));
     GtkWidget *rev = (GtkWidget *)user_data;
     if (rev && GTK_IS_REVEALER(rev)) {
         gtk_revealer_set_reveal_child(GTK_REVEALER(rev), TRUE);
@@ -8561,6 +8589,13 @@ static inline void tepui_swipe_motion_leave(GtkEventControllerMotion *ctrl, gpoi
     if (rev && GTK_IS_REVEALER(rev)) {
         gtk_revealer_set_reveal_child(GTK_REVEALER(rev), FALSE);
     }
+}
+
+static inline void tepui_test_swipe_enter(GtkWidget *outer_box) {
+    if (!outer_box) return;
+    tepui_swipe_actions_open(outer_box);
+    GtkWidget *rev = (GtkWidget *)g_object_get_data(G_OBJECT(outer_box), "tepui-swipe-revealer");
+    if (rev) gtk_revealer_set_reveal_child(GTK_REVEALER(rev), TRUE);
 }
 
 static inline void tepui_swipe_actions_configure(

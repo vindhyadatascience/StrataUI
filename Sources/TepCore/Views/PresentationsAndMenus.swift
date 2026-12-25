@@ -538,6 +538,8 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
             props.gestureKind = "tap"
             props.doubleValue = reconciler.backend.opensRowsOnTap ? 1 : 2
         }
+        let menu = _FilledWhenOpened(menuItems, on: node, reconciler)
+        if menu.isWaiting { props.fillsWhenOpened = true }
         let action = props.isDisabled == true ? nil : primaryAction
         let look = (node.stateBackings[104] as? LastLook)?.look ?? RowLook()
         func show(_ look: RowLook) {
@@ -562,17 +564,8 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
             show(newLook)
         }
 
-        let menuID = node.identity.appending(.slot(1))
-        let menuNode = reconciler.reconcile(
-            view: menuItems,
-            existing: node.childrenByIdentity[menuID],
-            identity: menuID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-
-        reconciler.attachChildren([baseNode, menuNode], to: node)
+        menu.listen()
+        reconciler.attachChildren([baseNode] + menu.nodes(of: menuItems, at: node.identity.appending(.slot(1)), environment), to: node)
     }
 }
 

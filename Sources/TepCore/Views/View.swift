@@ -492,6 +492,7 @@ public struct AnyView: _BuiltinView, _ComparedInput {
 
     private let wrappedTypeID: ObjectIdentifier
     nonisolated(unsafe) private let wrapped: any View
+    var content: any View { wrapped }
     private let reconcileBody: @MainActor (ViewNode, Reconciler, EnvironmentValues, ModifierContext) -> ViewNode
 
     func isSameInput(as other: AnyView) -> Bool { SameInputs.areSame(anything: wrapped, other.wrapped) }

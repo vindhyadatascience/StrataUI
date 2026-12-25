@@ -117,6 +117,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let minLength: Double?
     /// For `group`: "tap" | "longPress" | "refresh".
     public let gestureKind: String?
+    /// Of a menu or swipe actions: tell of opening it (`boolChanged`), and its content comes.
+    public let fillsWhenOpened: Bool?
     public let measuresIdealHeight: Bool?
     /// Whether the host sends `positionChanged` for this widget.
     public let reportsPosition: Bool?
@@ -342,6 +344,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.horizontalAlignment = (p.horizontalAlignment ?? p.alignment?.horizontal).map(Self.wireAlignment)
         self.verticalAlignment = (p.verticalAlignment ?? p.alignment?.vertical).map(Self.wireAlignment)
         self.gestureKind = p.gestureKind
+        self.fillsWhenOpened = p.fillsWhenOpened
         self.measuresIdealHeight = p.measuresIdealHeight
         self.reportsPosition = p.positionSources != nil ? true : nil
         self.lazyRows = p.lazyRows.map {

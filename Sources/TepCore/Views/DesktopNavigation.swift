@@ -822,6 +822,8 @@ public struct SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinVi
         props.subtitle = edge.rawValue
         props.isOn = allowsFullSwipe
         modifiers.applying(to: &props, environment: environment)
+        let buttons = _FilledWhenOpened(actions, on: node, reconciler)
+        if buttons.isWaiting { props.fillsWhenOpened = true }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .swipeActions, properties: props)
@@ -836,16 +838,8 @@ public struct SwipeActionsModifierView<Content: View, Actions: View>: _BuiltinVi
             modifiers: ModifierContext(),
             parent: node
         )
-        let actionsID = node.identity.appending(.slot(1))
-        let actionsNode = reconciler.reconcile(
-            view: actions,
-            existing: node.childrenByIdentity[actionsID],
-            identity: actionsID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        reconciler.attachChildren([baseNode, actionsNode], to: node)
+        buttons.listen()
+        reconciler.attachChildren([baseNode] + buttons.nodes(of: actions, at: node.identity.appending(.slot(1)), environment), to: node)
     }
 }
 

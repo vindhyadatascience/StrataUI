@@ -110,7 +110,11 @@ class TepComposeConformanceTest {
 
         override fun onBoolChanged(handle: Long, value: Boolean) {
             boolChanges += handle to value
+            onBool?.invoke(handle, value)
         }
+
+        /** What the app does at once. */
+        var onBool: ((Long, Boolean) -> Unit)? = null
 
         override fun onTextChanged(handle: Long, value: String) {
             textChanges += handle to value
@@ -2408,6 +2412,66 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Opens").performTouchInput { click() }
         composeRule.waitForIdle()
         assertEquals(listOf(4L, 5L), bridge.clicks)
+    }
+
+    /** Two rows in a list; the content of each comes when it is asked for, as from the app. */
+    private fun showFilledWhenOpened(): RecordingBridge {
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "contextMenu", "fillsWhenOpened": true } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Held" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "swipeActions", "subtitle": "trailing", "fillsWhenOpened": true } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Swiped" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 4] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        bridge.onBool = { handle, _ ->
+            val (kind, title, base, button) = if (handle == 2L) listOf("contextMenu", "Copy", 3, 6) else listOf("swipeActions", "Toss", 5, 7)
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                    { "op": "create", "handle": $button, "widget": { "kind": "button", "title": "$title" } },
+                    { "op": "update", "handle": $handle, "widget": { "kind": "$kind", "subtitle": "trailing" } },
+                    { "op": "setChildren", "handle": $handle, "children": [$base, $button] }
+                ] }""",
+            )
+        }
+        return bridge
+    }
+
+    @Test
+    fun aMenuIsFilledWhenItOpens() {
+        val bridge = showFilledWhenOpened()
+        assertEquals(emptyList<Pair<Long, Boolean>>(), bridge.boolChanges)
+        composeRule.onNodeWithText("Held").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Copy").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Held").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Copy").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(6L, 6L), bridge.clicks)
+        assertEquals("asked for only once", listOf(2L to true), bridge.boolChanges)
+    }
+
+    @Test
+    fun swipeActionsAreFilledWhenTheRowIsTouched() {
+        val bridge = showFilledWhenOpened()
+        val row = composeRule.onNodeWithText("Swiped")
+        row.performTouchInput { down(center) }
+        composeRule.waitForIdle() // the app answers between two movements
+        row.performTouchInput {
+            repeat(10) { moveBy(Offset(-width.toFloat(), 0f)) }
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(4L to true), bridge.boolChanges)
+        assertEquals(listOf(7L), bridge.clicks)
+        row.performTouchInput { swipe(center, center - Offset(2000f, 0f), durationMillis = 300) }
+        composeRule.waitForIdle()
+        assertEquals("a quick swipe acts once too", listOf(7L, 7L), bridge.clicks)
     }
 
     @Test

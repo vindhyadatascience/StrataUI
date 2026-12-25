@@ -444,6 +444,13 @@ def screens():
     touch(find("Hold me"), hold=900)
     tap("Copy it")
     expect("a context menu opens and acts", "action copied")
+    touch(find("Hold me"), hold=900)
+    tap("Copy it")
+    check("and again", find("Copy it", seconds=1) is None)
+    _, top, _, bottom = bounds(find("Swipe me"))
+    y = (top + bottom) // 2
+    shell(f"input swipe 900 {y} 60 {y} 300")
+    expect("a row that is swiped away does its action", "action tossed")
     tap("Edit")
     tap("Delete")
     expect("EditButton and onDelete take a row out", "rows Ben,Cy")
