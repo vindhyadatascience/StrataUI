@@ -726,6 +726,9 @@ internal static class NativeInput
     public static extern nint WindowFromPoint(POINT point);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern nint SendMessageW(nint window, uint message, nint wParam, nint lParam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
     public static extern nint GetForegroundWindow();
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
