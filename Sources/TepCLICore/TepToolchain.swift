@@ -78,6 +78,24 @@ public extension TepCommandRunner {
         _ = workingDirectory
         return run(executable: executable, arguments: arguments, environment: environment)
     }
+
+    /// Runs a step of a plan. `swift build` of Swift 6.4 on Linux crashes now and then, in its own event loop. What it
+    /// has built is kept, so it is run once more. A compiler that crashes on an app's code ends the build with 1 instead.
+    func run(_ command: TepPlannedCommand, log: (String) -> Void) -> TepCommandResult {
+        func once() -> TepCommandResult {
+            run(
+                executable: command.executable, arguments: command.arguments,
+                environment: command.environment, workingDirectory: command.workingDirectory
+            )
+        }
+        let result = once()
+        // The number of the signal, or that and 128 from a shell or `swiftly` in between.
+        let segmentationFault: [Int32] = [11, 139]
+        guard ["swift", "swiftly"].contains(command.executable), command.arguments.contains("build"),
+              segmentationFault.contains(result.exitCode) else { return result }
+        log("==> `swift build` itself crashed; running it once more")
+        return once()
+    }
 }
 
 public struct FoundationCommandRunner: TepCommandRunner {

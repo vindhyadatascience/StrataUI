@@ -1066,12 +1066,13 @@ public enum TepPackager {
             }
 
             log("==> \(cmd.description)")
-            let result = runner.run(
+            let result = runner.run(TepPlannedCommand(
                 executable: cmd.executable,
                 arguments: cmd.arguments,
                 environment: mergedEnv,
+                description: cmd.description,
                 workingDirectory: cmd.workingDirectory
-            )
+            ), log: log)
             if !result.stdout.isEmpty {
                 log(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
             }
