@@ -600,6 +600,11 @@ public struct HelpLink: View {
 
     public init(action: @escaping () -> Void) { (self.action, destination) = (action, nil) }
     public init(destination: URL) { (action, self.destination) = (nil, destination) }
+    /// Help books are only on macOS: elsewhere this button does nothing.
+    public init(anchor: String, book: String? = nil) {
+        (action, destination) = (nil, nil)
+        _hasNoEffectYet()
+    }
 
     public var body: some View {
         Button {

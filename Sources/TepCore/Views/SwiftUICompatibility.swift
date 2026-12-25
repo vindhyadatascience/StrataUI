@@ -2115,9 +2115,11 @@ public struct DefaultToggleStyle: ToggleStyle, Sendable {
 }
 
 public struct SwitchToggleStyle: ToggleStyle, Sendable {
+    private var tint: Color?
     nonisolated public init() {}
+    nonisolated public init(tint: Color) { self.tint = tint }
     public func makeBody(configuration: Configuration) -> some View {
-        Toggle(isOn: configuration.$isOn) { configuration.label }
+        Toggle(isOn: configuration.$isOn) { configuration.label }.tint(tint)
     }
 }
 

@@ -644,6 +644,17 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
     nonisolated(unsafe) private let explicitOptions: [(label: String, value: SelectionValue)]?
     nonisolated(unsafe) private let content: Content?
     private let selection: Binding<SelectionValue>
+    /// The values of several things, which it sets all.
+    private var several: [Binding<SelectionValue>]?
+
+    nonisolated init(_ title: String, several: [Binding<SelectionValue>], content: Content) {
+        self.title = title
+        self.explicitOptions = nil
+        self.content = content
+        // Never read if there are none.
+        self.selection = several.first ?? Binding(get: { fatalError("a picker of nothing") }, set: { _ in })
+        self.several = several
+    }
 
     @_disfavoredOverload
     nonisolated public init(
@@ -713,16 +724,19 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.title = title
         props.options = resolvedOptions.map(\.label)
-        props.selectedIndex = resolvedOptions.firstIndex(where: { $0.value == selection.wrappedValue })
+        let values = (several ?? [selection]).map(\.wrappedValue)
+        if let first = values.first, values.allSatisfy({ $0 == first }) {
+            props.selectedIndex = resolvedOptions.firstIndex(where: { $0.value == first })
+        }
         modifiers.applying(to: &props, environment: environment)
 
-        let binding = selection
+        let bindings = several ?? [selection]
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .picker, properties: props),
             selectionChanged: { idx in
                 if idx >= 0 && idx < resolvedOptions.count {
-                    binding.wrappedValue = resolvedOptions[idx].value
+                    for binding in bindings { binding.wrappedValue = resolvedOptions[idx].value }
                 }
             }
         )
@@ -864,10 +878,10 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
 
     nonisolated public init(
         value: Value,
-        role: TabRole,
+        role: TabRole? = nil,
         @ViewBuilder content: () -> Content
     ) where LabelView == DefaultTabLabel {
-        self.title = role == .search ? "Search" : role.rawValue.capitalized
+        self.title = role == .search ? "Search" : role?.rawValue.capitalized ?? ""
         self.systemImage = role == .search ? "magnifyingglass" : nil
         self.role = role
         self.value = value
@@ -877,10 +891,10 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
     }
 
     nonisolated public init(
-        role: TabRole,
+        role: TabRole? = nil,
         @ViewBuilder content: () -> Content
     ) where Value == Never, LabelView == DefaultTabLabel {
-        self.title = role == .search ? "Search" : role.rawValue.capitalized
+        self.title = role == .search ? "Search" : role?.rawValue.capitalized ?? ""
         self.systemImage = role == .search ? "magnifyingglass" : nil
         self.role = role
         self.value = nil

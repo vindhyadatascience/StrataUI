@@ -144,6 +144,10 @@ extension Image {
     nonisolated public func allowedDynamicRange(_ range: DynamicRange?) -> Image { self }
 
     /// The part of a symbol that `variableValue` fills has no counterpart: images are drawn whole.
+    nonisolated public init(systemName: String, variableValue: Double?) {
+        self.init(systemName: systemName)
+    }
+
     nonisolated public init(_ name: String, variableValue: Double?, bundle: Bundle? = nil) {
         self.init(name, bundle: bundle)
     }

@@ -225,103 +225,16 @@ public struct ShareLink<LabelView: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let title: String
-    public let itemDescription: String
+    private let items: [String]
     nonisolated(unsafe) private let customLabel: LabelView?
 
-    nonisolated public init(item: URL) where LabelView == Text {
-        self.title = "Share"
-        self.itemDescription = item.absoluteString
-        self.customLabel = nil
-    }
+    /// The first item, as text.
+    nonisolated public var itemDescription: String { items.first ?? "" }
 
-    nonisolated public init(item: String) where LabelView == Text {
-        self.title = "Share"
-        self.itemDescription = item
-        self.customLabel = nil
-    }
-
-    @_disfavoredOverload
-    nonisolated public init(_ title: String, item: URL) where LabelView == Text {
+    nonisolated init(_ title: String, _ items: [String], _ message: Text?, _ label: LabelView?) {
         self.title = title
-        self.itemDescription = item.absoluteString
-        self.customLabel = nil
-    }
-
-    @_disfavoredOverload
-    nonisolated public init(_ title: String, item: String) where LabelView == Text {
-        self.title = title
-        self.itemDescription = item
-        self.customLabel = nil
-    }
-
-    nonisolated public init(item: URL, @ViewBuilder label: () -> LabelView) {
-        self.title = "Share"
-        self.itemDescription = item.absoluteString
-        self.customLabel = label()
-    }
-
-    nonisolated public init(item: String, @ViewBuilder label: () -> LabelView) {
-        self.title = "Share"
-        self.itemDescription = item
-        self.customLabel = label()
-    }
-
-    nonisolated public init(
-        item: String,
-        subject: Text?,
-        message: Text? = nil,
-        @ViewBuilder label: () -> LabelView
-    ) {
-        _ = message
-        self.title = subject?.content ?? "Share"
-        self.itemDescription = item
-        self.customLabel = label()
-    }
-
-    nonisolated public init(
-        item: URL,
-        subject: Text?,
-        message: Text? = nil,
-        @ViewBuilder label: () -> LabelView
-    ) {
-        _ = message
-        self.title = subject?.content ?? "Share"
-        self.itemDescription = item.absoluteString
-        self.customLabel = label()
-    }
-
-    @_disfavoredOverload
-    nonisolated public init<Item, PreviewImage, PreviewIcon>(
-        item: Item,
-        preview: SharePreview<PreviewImage, PreviewIcon>
-    ) where LabelView == Text {
-        self.title = preview.title.isEmpty ? "Share" : preview.title
-        self.itemDescription = String(describing: item)
-        self.customLabel = nil
-    }
-
-    @_disfavoredOverload
-    nonisolated public init<Item, PreviewImage, PreviewIcon>(
-        _ title: String,
-        item: Item,
-        preview: SharePreview<PreviewImage, PreviewIcon>
-    ) where LabelView == Text {
-        _ = preview
-        self.title = title
-        self.itemDescription = String(describing: item)
-        self.customLabel = nil
-    }
-
-    @_disfavoredOverload
-    nonisolated public init<Item, PreviewImage, PreviewIcon>(
-        item: Item,
-        preview: SharePreview<PreviewImage, PreviewIcon>,
-        @ViewBuilder label: () -> LabelView
-    ) {
-        _ = preview
-        self.title = "Share"
-        self.itemDescription = String(describing: item)
-        self.customLabel = label()
+        self.items = (message.map { [$0.content] } ?? []) + items
+        self.customLabel = label
     }
 
     func _reconcile(
@@ -337,12 +250,12 @@ public struct ShareLink<LabelView: View>: _BuiltinView {
         modifiers.applying(to: &props, environment: environment)
 
         let handler = environment.shareHandler
-        let payload = itemDescription
+        let payload = items
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
             action: {
-                handler?.share([payload])
+                handler?.share(payload)
             }
         )
         if let customLabel {

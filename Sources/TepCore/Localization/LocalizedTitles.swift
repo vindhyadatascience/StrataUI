@@ -247,31 +247,6 @@ public extension Section {
     }
 }
 
-public extension ShareLink {
-    nonisolated init(
-        _ titleKey: LocalizedStringKey,
-        item: URL
-    ) where LabelView == Text {
-        self.init(titleKey.stringValue, item: item)
-    }
-
-    nonisolated init(
-        _ titleKey: LocalizedStringKey,
-        item: String
-    ) where LabelView == Text {
-        self.init(titleKey.stringValue, item: item)
-    }
-
-    @_disfavoredOverload
-    nonisolated init<Item, PreviewImage, PreviewIcon>(
-        _ titleKey: LocalizedStringKey,
-        item: Item,
-        preview: SharePreview<PreviewImage, PreviewIcon>
-    ) where LabelView == Text {
-        self.init(titleKey.stringValue, item: item, preview: preview)
-    }
-}
-
 public extension Stepper {
     nonisolated init(
         _ titleKey: LocalizedStringKey,
