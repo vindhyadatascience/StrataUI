@@ -4808,6 +4808,50 @@ static inline void tepui_text_view_set_text(GtkWidget *tv, const char *text) {
     gtk_text_buffer_set_text(buf, text ? text : "", -1);
 }
 
+static inline void tepui_collect_tag(GtkTextTag *tag, gpointer list) { *(GSList **)list = g_slist_prepend(*(GSList **)list, tag); }
+
+/// Takes away the styles that `tepui_text_view_add_style` gave.
+static inline void tepui_text_view_clear_styles(GtkWidget *tv) {
+    if (!tv || !GTK_IS_TEXT_VIEW(tv)) return;
+    GtkTextTagTable *table = gtk_text_buffer_get_tag_table(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)));
+    GSList *tags = NULL;
+    gtk_text_tag_table_foreach(table, tepui_collect_tag, &tags);
+    for (GSList *each = tags; each; each = each->next)
+        if (g_object_get_data(G_OBJECT(each->data), "tepui-style")) gtk_text_tag_table_remove(table, GTK_TEXT_TAG(each->data));
+    g_slist_free(tags);
+}
+
+/// Styles the characters from `start` to `end`. What is 0, below 0 or NULL stays as it is.
+static inline void tepui_text_view_add_style(
+    GtkWidget *tv, int start, int end, double scale, double points, int weight, int is_italic, int is_monospaced, int is_underlined,
+    int is_struck_through, const char *color, double color_alpha, const char *background, double background_alpha, double spacing, double rise
+) {
+    if (!tv || !GTK_IS_TEXT_VIEW(tv)) return;
+    GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
+    GtkTextTag *tag = gtk_text_buffer_create_tag(buf, NULL, NULL);
+    g_object_set_data(G_OBJECT(tag), "tepui-style", tag);
+    if (points > 0) g_object_set(tag, "size-points", points, NULL);
+    else if (scale > 0 && scale != 1) g_object_set(tag, "scale", scale, NULL);
+    if (weight > 0) g_object_set(tag, "weight", weight, NULL);
+    if (is_italic >= 0) g_object_set(tag, "style", is_italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL, NULL);
+    if (is_monospaced > 0) g_object_set(tag, "family", "monospace", NULL);
+    if (is_underlined > 0) g_object_set(tag, "underline", PANGO_UNDERLINE_SINGLE, NULL);
+    if (is_struck_through > 0) g_object_set(tag, "strikethrough", TRUE, NULL);
+    if (spacing != 0) g_object_set(tag, "letter-spacing", (int)(spacing * PANGO_SCALE), NULL);
+    if (rise != 0) g_object_set(tag, "rise", (int)(rise * PANGO_SCALE), NULL);
+    GdkRGBA rgba;
+    if (color && gdk_rgba_parse(&rgba, color)) { rgba.alpha = (float)color_alpha; g_object_set(tag, "foreground-rgba", &rgba, NULL); }
+    if (background && gdk_rgba_parse(&rgba, background)) { rgba.alpha = (float)background_alpha; g_object_set(tag, "background-rgba", &rgba, NULL); }
+    GtkTextIter from, to;
+    gtk_text_buffer_get_iter_at_offset(buf, &from, start);
+    gtk_text_buffer_get_iter_at_offset(buf, &to, end);
+    gtk_text_buffer_apply_tag(buf, tag, &from, &to);
+}
+
+static inline void tepui_text_view_type(GtkWidget *tv, const char *text) {
+    if (tv && GTK_IS_TEXT_VIEW(tv)) gtk_text_buffer_insert_interactive_at_cursor(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), text, -1, TRUE);
+}
+
 static inline char *tepui_text_view_dup_text(GtkWidget *tv) {
     if (!tv || !GTK_IS_TEXT_VIEW(tv)) return g_strdup("");
     GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));

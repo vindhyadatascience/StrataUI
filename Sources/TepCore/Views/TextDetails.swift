@@ -68,6 +68,11 @@ public struct _TextSelectionLink: Equatable, Hashable, Sendable {
         self.changed = changed
     }
 
+    nonisolated init(offsets: Range<Int>?, changed: @escaping @MainActor @Sendable (Range<Int>) -> Void) {
+        self.offsets = offsets.map { [$0.lowerBound, $0.upperBound] } ?? []
+        self.changed = changed
+    }
+
     nonisolated public static func == (lhs: Self, rhs: Self) -> Bool { lhs.offsets == rhs.offsets }
     nonisolated public func hash(into hasher: inout Hasher) { hasher.combine(offsets) }
 }

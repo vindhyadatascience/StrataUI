@@ -199,5 +199,54 @@ extension GTK4LiveBackendTests {
             #expect(abs(drawn - measured) <= 1, "\(drawn) \(measured)")
         }
     }
+
+    @Test("An editor shows the attributes of its text, also of what is typed")
+    func liveRichText() async throws {
+        final class Page: ObservableObject {
+            @Published var text = AttributedString("██")
+            @Published var selection = AttributedTextSelection()
+        }
+        struct Editor: View {
+            @ObservedObject var page: Page
+            var body: some View { TextEditor(text: $page.text, selection: $page.selection).frame(width: 400, height: 120).named("editor") }
+        }
+        let page = Page()
+        page.text.foregroundColor = Color(red: 1, green: 0, blue: 0)
+        page.text.font = .system(size: 60)
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Editor(page: page))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 420, height: 200) {
+            @MainActor func shows(_ expected: [String]) async -> Bool {
+                for _ in 0..<200 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    if colors() == expected { return true }
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                return false
+            }
+            /// The colors from left to right, each once.
+            @MainActor func colors() -> [String] {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == "editor" })?.key else { return [] }
+                let row = (0..<200).compactMap { backend.liveColor(of: handle, x: (Double($0) + 0.5) / 200, y: 0.45) }
+                return row.reduce(into: [String]()) { names, color in
+                    // In a window that isn't in front, the desktop dims text.
+                    let name = [0xFF0000, 0xFF7F7F].contains(color) ? "red" : [0x00FF00, 0x7FFF7F].contains(color) ? "green" : nil
+                    if let name, names.last != name { names.append(name) }
+                }
+            }
+            #expect(await shows(["red"]), "\(colors())")
+            guard let editor = backend.liveWidgets.first(where: { $0.value.kind == .textEditor })?.key else { Issue.record("no editor"); return }
+            page.selection = AttributedTextSelection(insertionPoint: page.text.endIndex)
+            page.text.transformAttributes(in: &page.selection) { $0.foregroundColor = Color(red: 0, green: 1, blue: 0) }
+            backend.liveTypeText("█", into: editor)
+            #expect(await shows(["red", "green"]), "\(colors())")
+            #expect(String(page.text.characters) == "███")
+            #expect(page.text.runs.count == 2)
+        }
+    }
 }
 #endif

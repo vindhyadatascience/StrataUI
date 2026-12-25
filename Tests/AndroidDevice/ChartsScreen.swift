@@ -321,3 +321,31 @@ struct TextRendererScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
     }
 }
+
+struct RichTextScreen: View {
+    @State private var text: AttributedString = {
+        var text = AttributedString("██")
+        text.foregroundColor = Color(red: 1, green: 0, blue: 0)
+        text.font = .system(size: 60)
+        return text
+    }()
+    @State private var selection = AttributedTextSelection()
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("rich text")
+            Text("parts " + text.runs.map { String(text[$0.range].characters.count) }.joined(separator: " "))
+            Button("Green next") {
+                selection = AttributedTextSelection(insertionPoint: text.endIndex)
+                text.transformAttributes(in: &selection) { $0.foregroundColor = Color(red: 0, green: 1, blue: 0) }
+            }
+            Button("Green last") {
+                var last = AttributedTextSelection(range: text.characters.index(before: text.endIndex)..<text.endIndex)
+                text.transformAttributes(in: &last) { $0.foregroundColor = Color(red: 0, green: 1, blue: 0) }
+            }
+            TextEditor(text: $text, selection: $selection).textEditorStyle(.plain).frame(width: 300, height: 120)
+                .background(Color.white.accessibilityLabel("editor"))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
+    }
+}

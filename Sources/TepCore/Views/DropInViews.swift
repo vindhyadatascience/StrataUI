@@ -65,6 +65,13 @@ public struct TextEditor: _BuiltinView {
 
     private let text: Binding<String>
     private var selection: Binding<TextSelection?>?
+    /// What it edits instead of `text`, if that has attributes.
+    private var rich: RichText?
+
+    nonisolated init(_ rich: RichText) {
+        text = .constant("")
+        self.rich = rich
+    }
 
     nonisolated public init(text: Binding<String>) {
         self.text = text
@@ -85,16 +92,22 @@ public struct TextEditor: _BuiltinView {
             return
         }
         var props = WidgetProperties()
-        props.text = text.wrappedValue
-        props.textSelection = _selectionLink(selection, text: text)
+        if let rich {
+            rich.apply(to: &props, environment)
+        } else {
+            props.text = text.wrappedValue
+            props.textSelection = _selectionLink(selection, text: text)
+        }
         modifiers.applying(to: &props, environment: environment)
         // The style of text fields isn't for editors.
         props.textFieldStyleName = environment.textEditorStyleName
-        let binding = text
+        let binding = text, rich = rich
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .textEditor, properties: props),
-            textChanged: { binding.wrappedValue = $0 }
+            textChanged: { text in
+                if let rich { rich.edited(to: text, environment) } else { binding.wrappedValue = text }
+            }
         )
     }
 }

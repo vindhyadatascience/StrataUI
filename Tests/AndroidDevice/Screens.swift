@@ -51,6 +51,7 @@ struct Screens: View {
         case "anchors": AnchorsScreen()
         case "alignmentCases": AlignmentCasesScreen()
         case "textRenderer": TextRendererScreen()
+        case "richText": RichTextScreen()
         case "layoutCases": LayoutCasesScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()

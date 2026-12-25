@@ -235,6 +235,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -1217,8 +1219,10 @@ internal fun TepRenderNode(
                 tfv = next
                 bridge.tellTextChanges(handle, node, last, next)
             }
+            val styles = rememberTextRunStyles(node, colorScheme)
             if (node.textFieldStyle == "plain") BasicTextField(
                 value = tfv,
+                visualTransformation = styles,
                 onValueChange = onChange,
                 enabled = !node.isDisabled,
                 minLines = 3,
@@ -1229,6 +1233,7 @@ internal fun TepRenderNode(
                 modifier = baseModifier.fillMaxWidth().then(focusMod).then(tabMod),
             ) else OutlinedTextField(
                 value = tfv,
+                visualTransformation = styles,
                 onValueChange = onChange,
                 enabled = !node.isDisabled,
                 minLines = 3,
@@ -7138,29 +7143,55 @@ private fun tepAnnotatedText(
                 appendInlineContent("image$index", "\uFFFD")
                 return@forEachIndexed
             }
-            val textStyle = run.fontTextStyle?.let { resolveMaterialTypography(it, typography) }
-            val sizeSp = textStyle?.fontSize?.takeIf { it.isSp }?.value ?: run.fontSizeSp
-            val lines = listOfNotNull(
-                TextDecoration.Underline.takeIf { run.isUnderlined || run.link != null },
-                TextDecoration.LineThrough.takeIf { run.isStruckThrough },
-            )
-            val style = SpanStyle(
-                color = run.foreground?.resolve(colorScheme) ?: if (run.link != null) colorScheme.primary else Color.Unspecified,
-                // As a part of the text's size, so that it shrinks with it.
-                fontSize = sizeSp?.let { (it / baseSizeSp).em } ?: TextUnit.Unspecified,
-                fontWeight = resolveComposeFontWeight(run.fontWeight, false) ?: textStyle?.fontWeight,
-                fontStyle = run.isItalic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
-                fontFamily = if (run.isMonospaced) FontFamily.Monospace else null,
-                letterSpacing = run.trackingSp?.sp ?: TextUnit.Unspecified,
-                baselineShift = run.baselineOffsetSp?.let { BaselineShift(it / (sizeSp ?: baseSizeSp)) },
-                background = run.background?.resolve(colorScheme) ?: Color.Unspecified,
-                textDecoration = if (lines.isEmpty()) null else TextDecoration.combine(lines),
-            )
+            val style = tepSpanStyle(run, baseSizeSp, colorScheme, typography)
             if (run.link != null) {
                 withLink(LinkAnnotation.Clickable(run.link, TextLinkStyles(style)) { onLink(run.link) }) { append(run.text) }
             } else {
                 withStyle(style) { append(run.text) }
             }
+        }
+    }
+}
+
+private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorScheme, typography: Typography): SpanStyle {
+    val textStyle = run.fontTextStyle?.let { resolveMaterialTypography(it, typography) }
+    val sizeSp = textStyle?.fontSize?.takeIf { it.isSp }?.value ?: run.fontSizeSp
+    val lines = listOfNotNull(
+        TextDecoration.Underline.takeIf { run.isUnderlined || run.link != null },
+        TextDecoration.LineThrough.takeIf { run.isStruckThrough },
+    )
+    return SpanStyle(
+        color = run.foreground?.resolve(colorScheme) ?: if (run.link != null) colorScheme.primary else Color.Unspecified,
+        // As a part of the text's size, so that it shrinks with it.
+        fontSize = sizeSp?.let { (it / baseSizeSp).em } ?: TextUnit.Unspecified,
+        fontWeight = resolveComposeFontWeight(run.fontWeight, false) ?: textStyle?.fontWeight,
+        fontStyle = run.isItalic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
+        fontFamily = if (run.isMonospaced) FontFamily.Monospace else null,
+        letterSpacing = run.trackingSp?.sp ?: TextUnit.Unspecified,
+        baselineShift = run.baselineOffsetSp?.let { BaselineShift(it / (sizeSp ?: baseSizeSp)) },
+        background = run.background?.resolve(colorScheme) ?: Color.Unspecified,
+        textDecoration = if (lines.isEmpty()) null else TextDecoration.combine(lines),
+    )
+}
+
+/** The styles of a text that is edited. What was typed just now can be ahead of them. */
+@Composable
+private fun rememberTextRunStyles(node: TepWidgetNode, colorScheme: ColorScheme): VisualTransformation {
+    val typography = MaterialTheme.typography
+    return remember(node.textRuns, colorScheme, typography) {
+        if (node.textRuns.isEmpty()) return@remember VisualTransformation.None
+        val baseSizeSp = typography.bodyLarge.fontSize.takeIf { it.isSp }?.value ?: 16f
+        VisualTransformation { text ->
+            val styled = buildAnnotatedString {
+                append(text.text)
+                var start = 0
+                for (run in node.textRuns) {
+                    val end = minOf(start + run.text.length, text.text.length)
+                    if (start < end) addStyle(tepSpanStyle(run, baseSizeSp, colorScheme, typography), start, end)
+                    start = end
+                }
+            }
+            TransformedText(styled, OffsetMapping.Identity)
         }
     }
 }

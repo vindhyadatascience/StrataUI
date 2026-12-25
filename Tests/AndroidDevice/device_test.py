@@ -974,6 +974,22 @@ def screens():
     drawn, measured = sum(r > 200 for r, _, _ in row), sum(g > 200 for _, g, _ in above)
     check("a canvas measures a text as wide as it draws it", drawn > 30 and abs(drawn - measured) <= 2)
 
+    show("richText", "rich text")
+    def editor_colors():
+        time.sleep(1)
+        picture = Picture()
+        row = [picture.at("editor", (x + 0.5) / 150, 0.45) for x in range(150)]
+        return [color for color in ("red", "green") if color in row]
+    check("an editor shows the colors of its text", editor_colors() == ["red"])
+    tap("Green last")
+    expect("a part of the text in an editor gets another color", "parts 1 1")
+    check("and shows it", editor_colors() == ["red", "green"])
+    left, top, right, bottom = bounds(find("editor"))
+    shell(f"input tap {right - 20} {(top + bottom) // 2}")
+    time.sleep(1)
+    shell("input text ab")
+    expect("typed text has the attributes of what is before it", "parts 1 3")
+
     show("alignmentCases", "alignment cases")
     time.sleep(1)
     picture = Picture()
