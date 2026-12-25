@@ -200,10 +200,12 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             var commands: [CanvasDrawCommand] = []
             let box = path.boundingRect
             if fillColor != nil || fillPaint != nil {
-                commands += CanvasDrawCommand.painting(path.elements, with: fillPaint?.placed(in: box) ?? .color(fillColor ?? .primary))
+                let paint = fillPaint ?? _ShapePaint(color: fillColor ?? .primary)
+                commands += paint.commands(path.elements, placed: paint.placed(in: box))
             }
-            commands += CanvasDrawCommand.painting(
-                path.elements, with: strokePaint?.placed(in: box) ?? .color(strokeColor),
+            let paint = strokePaint ?? _ShapePaint(color: strokeColor)
+            commands += paint.commands(
+                path.elements, placed: paint.placed(in: box),
                 stroke: CanvasStroke(lineWidth: lineWidth, dash: dash, ends: ends)
             )
             props.canvasCommands = commands
@@ -234,15 +236,19 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
 
 public extension Shape {
     /// The outline alone, in the primary color.
-    func stroke(lineWidth: CGFloat = 1) -> StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
+    func stroke(lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
 
-    func stroke(style: StrokeStyle) -> StrokedShapeView<Self> { stroke(Color.primary, style: style) }
+    func stroke(style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, style: style) }
 
-    func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1) -> StrokedShapeView<Self> {
+    func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
+
+    func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> { stroke(Color.primary, style: style) }
+
+    func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> {
         stroke(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle) -> StrokedShapeView<Self> {
+    func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> {
         var view = StrokedShapeView(
             shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(style.lineWidth)
         )

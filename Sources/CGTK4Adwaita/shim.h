@@ -837,6 +837,177 @@ static inline void tepui_cairo_stroke(cairo_t *cr) {
     cairo_stroke(cr);
 }
 
+/* A layer of a canvas: a picture as large as what can be seen of `cr`, and `margin` more on each side, with the same transform. */
+static inline cairo_t *tepui_cairo_layer_begin(cairo_t *cr, double scale, double margin) {
+    double x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+    cairo_matrix_t matrix;
+    cairo_get_matrix(cr, &matrix);
+    cairo_save(cr);
+    cairo_identity_matrix(cr);
+    cairo_clip_extents(cr, &x1, &y1, &x2, &y2);
+    cairo_restore(cr);
+    x1 = floor(x1 - margin); y1 = floor(y1 - margin); x2 = ceil(x2 + margin); y2 = ceil(y2 + margin);
+    int width = (int)CLAMP((x2 - x1) * scale, 1, 8192), height = (int)CLAMP((y2 - y1) * scale, 1, 8192);
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+    cairo_surface_set_device_scale(surface, scale, scale);
+    cairo_surface_set_device_offset(surface, -x1 * scale, -y1 * scale);
+    cairo_t *layer = cairo_create(surface);
+    cairo_surface_destroy(surface);
+    cairo_set_matrix(layer, &matrix);
+    return layer;
+}
+
+/* Puts the layer on `cr`, and frees it. */
+static inline void tepui_cairo_layer_end(cairo_t *cr, cairo_t *layer, double opacity, int operation) {
+    cairo_save(cr);
+    cairo_identity_matrix(cr);
+    cairo_set_source_surface(cr, cairo_get_target(layer), 0, 0);
+    cairo_set_operator(cr, (cairo_operator_t)operation);
+    cairo_paint_with_alpha(cr, opacity);
+    cairo_restore(cr);
+    cairo_destroy(layer);
+}
+
+typedef struct { unsigned char *data; int width, height, stride; double scale; cairo_surface_t *surface; } TepUIPixels;
+
+static inline TepUIPixels tepui_cairo_layer_pixels(cairo_t *layer) {
+    TepUIPixels p = {0};
+    double y = 1;
+    p.surface = cairo_get_target(layer);
+    cairo_surface_flush(p.surface);
+    cairo_surface_get_device_scale(p.surface, &p.scale, &y);
+    p.data = cairo_image_surface_get_data(p.surface);
+    p.width = cairo_image_surface_get_width(p.surface);
+    p.height = cairo_image_surface_get_height(p.surface);
+    p.stride = cairo_image_surface_get_stride(p.surface);
+    if (!p.data) p.width = p.height = 0;
+    return p;
+}
+
+/* `values`: four rows for red, green, blue and opacity, and what is added. */
+static inline void tepui_cairo_layer_matrix(cairo_t *layer, const double *values) {
+    TepUIPixels p = tepui_cairo_layer_pixels(layer);
+    for (int y = 0; y < p.height; y++) {
+        guint32 *row = (guint32 *)(p.data + y * p.stride);
+        for (int x = 0; x < p.width; x++) {
+            double a = (row[x] >> 24) / 255.0;
+            if (a == 0) continue;
+            double in[4] = {((row[x] >> 16) & 255) / 255.0 / a, ((row[x] >> 8) & 255) / 255.0 / a, (row[x] & 255) / 255.0 / a, a}, out[4];
+            for (int i = 0; i < 4; i++) {
+                const double *m = values + i * 5;
+                out[i] = CLAMP(m[0] * in[0] + m[1] * in[1] + m[2] * in[2] + m[3] * in[3] + m[4], 0, 1);
+            }
+            row[x] = ((guint32)(out[3] * 255 + 0.5) << 24) | ((guint32)(out[0] * out[3] * 255 + 0.5) << 16)
+                | ((guint32)(out[1] * out[3] * 255 + 0.5) << 8) | (guint32)(out[2] * out[3] * 255 + 0.5);
+        }
+    }
+    cairo_surface_mark_dirty(p.surface);
+}
+
+/* The mean of `box` values around each, for `count` of them that are `step` bytes apart. */
+static inline void tepui_box_blur_line(unsigned char *values, int count, int step, int box, unsigned char *copy) {
+    int before = box / 2, sum = 0;
+    for (int i = 0; i < count; i++) copy[i] = values[i * step];
+    for (int i = 0; i < box - before && i < count; i++) sum += copy[i];
+    for (int i = 0; i < count; i++) {
+        values[i * step] = (unsigned char)((sum + box / 2) / box);
+        if (i + box - before < count) sum += copy[i + box - before];
+        if (i - before >= 0) sum -= copy[i - before];
+    }
+}
+
+/* Three means one after the other are nearly a normal distribution with this deviation, in pixels. */
+static inline void tepui_blur_bytes(unsigned char *data, int width, int height, int stride, int channels, double deviation) {
+    int box = (int)floor(deviation * 3 * sqrt(2 * G_PI) / 4 + 0.5);
+    if (box < 2 || width < 1 || height < 1) return;
+    unsigned char *copy = g_malloc((gsize)MAX(width, height));
+    for (int pass = 0; pass < 3; pass++) {
+        /* An even box is not in the middle: the last pass is one wider. */
+        int size = box % 2 == 0 && pass == 2 ? box + 1 : box;
+        int shift = box % 2 == 0 && pass == 1 ? 1 : 0;
+        for (int c = 0; c < channels; c++) {
+            for (int y = 0; y < height; y++) {
+                unsigned char *line = data + y * stride + c;
+                if (shift) tepui_box_blur_line(line + (width - 1) * channels, width, -channels, size, copy);
+                else tepui_box_blur_line(line, width, channels, size, copy);
+            }
+            for (int x = 0; x < width; x++) {
+                unsigned char *line = data + x * channels + c;
+                if (shift) tepui_box_blur_line(line + (height - 1) * stride, height, -stride, size, copy);
+                else tepui_box_blur_line(line, height, stride, size, copy);
+            }
+        }
+    }
+    g_free(copy);
+}
+
+static inline void tepui_cairo_layer_blur(cairo_t *layer, double radius) {
+    TepUIPixels p = tepui_cairo_layer_pixels(layer);
+    tepui_blur_bytes(p.data, p.width, p.height, p.stride, 4, radius * p.scale);
+    cairo_surface_mark_dirty(p.surface);
+}
+
+static inline void tepui_cairo_layer_shadow(
+    cairo_t *layer, double r, double g, double b, double a, double radius, double dx, double dy, int above, int alone, int inverse
+) {
+    TepUIPixels p = tepui_cairo_layer_pixels(layer);
+    if (p.width == 0) return;
+    unsigned char *shadow = g_malloc0((gsize)p.width * p.height);
+    for (int y = 0; y < p.height; y++) {
+        for (int x = 0; x < p.width; x++) shadow[y * p.width + x] = ((guint32 *)(p.data + y * p.stride))[x] >> 24;
+    }
+    tepui_blur_bytes(shadow, p.width, p.height, p.width, 1, radius * p.scale);
+    int ox = (int)floor(dx * p.scale + 0.5), oy = (int)floor(dy * p.scale + 0.5);
+    double color[4] = {b, g, r, 1};
+    for (int y = 0; y < p.height; y++) {
+        for (int x = 0; x < p.width; x++) {
+            unsigned char *pixel = p.data + y * p.stride + x * 4;
+            int sx = x - ox, sy = y - oy;
+            double part = sx >= 0 && sy >= 0 && sx < p.width && sy < p.height ? shadow[sy * p.width + sx] / 255.0 : 0;
+            double sa = (inverse ? 1 - part : part) * a, pa = pixel[3] / 255.0;
+            for (int c = 0; c < 4; c++) { /* blue, green, red, opacity */
+                double own = alone ? 0 : pixel[c] / 255.0, its = color[c] * sa;
+                double sum = alone ? its : above ? its + own * (1 - sa) : own + its * (1 - pa);
+                pixel[c] = (unsigned char)(CLAMP(sum, 0, 1) * 255 + 0.5);
+            }
+        }
+    }
+    g_free(shadow);
+    cairo_surface_mark_dirty(p.surface);
+}
+
+static inline void tepui_cairo_layer_threshold(cairo_t *layer, double from, double to, double r, double g, double b, double a) {
+    TepUIPixels p = tepui_cairo_layer_pixels(layer);
+    guint32 color = ((guint32)(a * 255 + 0.5) << 24) | ((guint32)(r * a * 255 + 0.5) << 16) | ((guint32)(g * a * 255 + 0.5) << 8) | (guint32)(b * a * 255 + 0.5);
+    for (int y = 0; y < p.height; y++) {
+        guint32 *row = (guint32 *)(p.data + y * p.stride);
+        for (int x = 0; x < p.width; x++) {
+            double opacity = (row[x] >> 24) / 255.0;
+            row[x] = opacity >= from && opacity <= to ? color : 0;
+        }
+    }
+    cairo_surface_mark_dirty(p.surface);
+}
+
+/* Clips to the path, or to all that is not in it. */
+static inline void tepui_cairo_clip_path(cairo_t *cr, int even_odd, int inverse) {
+    if (inverse) {
+        /* What is in the path is crossed once more by a frame around everything. */
+        double x1, y1, x2, y2;
+        cairo_path_t *path = cairo_copy_path(cr);
+        cairo_new_path(cr);
+        cairo_clip_extents(cr, &x1, &y1, &x2, &y2);
+        cairo_append_path(cr, path);
+        cairo_path_destroy(path);
+        cairo_rectangle(cr, x1 - 1, y1 - 1, x2 - x1 + 2, y2 - y1 + 2);
+        cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+    } else {
+        cairo_set_fill_rule(cr, even_odd ? CAIRO_FILL_RULE_EVEN_ODD : CAIRO_FILL_RULE_WINDING);
+    }
+    cairo_clip(cr);
+    cairo_set_fill_rule(cr, CAIRO_FILL_RULE_WINDING);
+}
+
 static inline void tepui_cairo_clip_rect(cairo_t *cr, double x, double y, double w, double h) {
     cairo_rectangle(cr, x, y, w, h);
     cairo_clip(cr);
@@ -1038,6 +1209,75 @@ static inline void tepui_fixed_frame_set(GtkWidget *w, int width, int height) {
         gtk_widget_set_layout_manager(w, gtk_box_layout_new(GTK_ORIENTATION_VERTICAL));
     }
     gtk_widget_queue_resize(w);
+}
+
+// GTK has no greatest size. A view with one wants exactly that, so it gets less only where there is less room, and
+// its alignment places it in what is left over. What measures a widget is its layout, or else its class.
+typedef void (*tepui_layout_measure)(GtkLayoutManager *, GtkWidget *, GtkOrientation, int, int *, int *, int *, int *);
+typedef void (*tepui_class_measure)(GtkWidget *, GtkOrientation, int, int *, int *, int *, int *);
+
+static inline GQuark tepui_unlimited_measure_quark(void) { return g_quark_from_static_string("tepui-unlimited-measure"); }
+
+static inline gpointer tepui_unlimited_measure(GType type) {
+    gpointer plain = NULL;
+    for (; type && !plain; type = g_type_parent(type)) plain = g_type_get_qdata(type, tepui_unlimited_measure_quark());
+    return plain;
+}
+
+/// The greatest size of what is inside the padding, or 0.
+static inline int tepui_widget_limit(GtkWidget *w, GtkOrientation orientation) {
+    gboolean across = orientation == GTK_ORIENTATION_HORIZONTAL;
+    int limit = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), across ? "tepui-max-width" : "tepui-max-height"));
+    if (limit <= 0) return 0;
+    GtkBorder padding = { 0, 0, 0, 0 };
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    gtk_style_context_get_padding(gtk_widget_get_style_context(w), &padding);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    return MAX(limit - (across ? padding.left + padding.right : padding.top + padding.bottom), 1);
+}
+
+static inline void tepui_limited_layout_measure(
+    GtkLayoutManager *layout, GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *low, int *high
+) {
+    int limit = tepui_widget_limit(w, orientation);
+    ((tepui_layout_measure)tepui_unlimited_measure(G_OBJECT_TYPE(layout)))(layout, w, orientation, for_size, minimum, natural, low, high);
+    if (limit > 0) *natural = MAX(*minimum, limit);
+}
+
+static inline void tepui_limited_class_measure(
+    GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *low, int *high
+) {
+    int limit = tepui_widget_limit(w, orientation);
+    ((tepui_class_measure)tepui_unlimited_measure(G_OBJECT_TYPE(w)))(w, orientation, for_size, minimum, natural, low, high);
+    if (limit > 0) *natural = MAX(*minimum, limit);
+}
+
+/// After a widget has got another layout, too.
+static inline void tepui_widget_keep_limits(GtkWidget *w) {
+    if (!g_object_get_data(G_OBJECT(w), "tepui-max-width") && !g_object_get_data(G_OBJECT(w), "tepui-max-height")) return;
+    GtkLayoutManager *layout = gtk_widget_get_layout_manager(w);
+    if (layout) {
+        GtkLayoutManagerClass *klass = GTK_LAYOUT_MANAGER_GET_CLASS(layout);
+        if (klass->measure == tepui_limited_layout_measure) return;
+        g_type_set_qdata(G_OBJECT_TYPE(layout), tepui_unlimited_measure_quark(), (gpointer)klass->measure);
+        klass->measure = tepui_limited_layout_measure;
+    } else {
+        GtkWidgetClass *klass = GTK_WIDGET_GET_CLASS(w);
+        if (klass->measure == tepui_limited_class_measure) return;
+        g_type_set_qdata(G_OBJECT_TYPE(w), tepui_unlimited_measure_quark(), (gpointer)klass->measure);
+        klass->measure = tepui_limited_class_measure;
+    }
+}
+
+/// 0 for a side that isn't limited.
+static inline void tepui_widget_set_limits(GtkWidget *w, int width, int height) {
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-max-width")) != width
+        || GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-max-height")) != height) {
+        g_object_set_data(G_OBJECT(w), "tepui-max-width", GINT_TO_POINTER(width));
+        g_object_set_data(G_OBJECT(w), "tepui-max-height", GINT_TO_POINTER(height));
+        gtk_widget_queue_resize(w);
+    }
+    tepui_widget_keep_limits(w);
 }
 
 // GTK's boxes can't have negative spacing, nor offer a view of a fixed ratio its share of the room,
@@ -1580,6 +1820,9 @@ static inline void tepui_list_box_clear_and_append(GtkWidget *listBox, GtkWidget
             added = gtk_list_box_row_new();
             gtk_widget_add_css_class(added, "tepui-list-row");
             gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(added), child);
+            // The title of a link that is a row starts where the text of other rows does.
+            GtkWidget *title = GTK_IS_BUTTON(child) && gtk_widget_has_css_class(child, "tepui-link") ? gtk_button_get_child(GTK_BUTTON(child)) : NULL;
+            if (title && GTK_IS_LABEL(title)) gtk_widget_set_halign(title, GTK_ALIGN_START);
         }
         gtk_list_box_insert(GTK_LIST_BOX(listBox), added, index++);
     }
@@ -5241,8 +5484,39 @@ static inline GtkWidget *tepui_header_sort_button_new(
     return btn;
 }
 
+// The list that the focus is coming into, if none of its rows is selected.
+static GtkWidget *tepui_entered_list = NULL;
+static gboolean (*tepui_list_box_focus_original)(GtkWidget *, GtkDirectionType) = NULL;
+
+/// GTK selects the first row when the focus comes to a list, also when a window opens. The app would take that
+/// for a choice of the user's.
+static inline gboolean tepui_list_box_focus(GtkWidget *box, GtkDirectionType direction) {
+    gboolean enters = g_object_get_data(G_OBJECT(box), "tepui-tells-selection") && !gtk_widget_get_focus_child(box);
+    if (enters) {
+        GList *rows = gtk_list_box_get_selected_rows(GTK_LIST_BOX(box));
+        enters = rows == NULL;
+        g_list_free(rows);
+    }
+    if (!enters) return tepui_list_box_focus_original(box, direction);
+    GtkWidget *outer = tepui_entered_list;
+    tepui_entered_list = box;
+    gboolean moved = tepui_list_box_focus_original(box, direction);
+    gtk_list_box_unselect_all(GTK_LIST_BOX(box));
+    tepui_entered_list = outer;
+    return moved;
+}
+
+static inline void tepui_list_box_enter_without_selecting(GtkWidget *box) {
+    g_object_set_data(G_OBJECT(box), "tepui-tells-selection", GINT_TO_POINTER(1));
+    GtkWidgetClass *type = GTK_WIDGET_GET_CLASS(box);
+    if (type->focus == tepui_list_box_focus) return;
+    tepui_list_box_focus_original = type->focus;
+    type->focus = tepui_list_box_focus;
+}
+
 /// Gets the index of the selected row, or -1 if several can be selected: then any may have changed.
 static inline void tepui_on_list_box_rows_changed(GtkListBox *box, gpointer user_data) {
+    if (tepui_entered_list == GTK_WIDGET(box)) return;
     tepui_int_closure *c = (tepui_int_closure *)user_data;
     if (c && c->fn && gtk_list_box_get_selection_mode(box) == GTK_SELECTION_MULTIPLE) {
         c->fn(c->ctx, -1);
@@ -5264,6 +5538,7 @@ static inline gulong tepui_connect_list_box_selected(GtkWidget *lb, tepui_int_fn
     if (!c) return 0;
     c->fn = fn;
     c->ctx = ctx;
+    tepui_list_box_enter_without_selecting(lb);
     return g_signal_connect_data(
         G_OBJECT(lb),
         "selected-rows-changed",
@@ -5629,7 +5904,21 @@ static inline void tepui_detach_long_press(GtkWidget *w) {
     }
 }
 
-static inline void tepui_attach_long_press(GtkWidget *w, tepui_void_fn fn, void *ctx) {
+typedef void (*tepui_held_fn)(void *ctx, int held);
+
+static inline void tepui_on_long_press_begin(GtkGesture *g, GdkEventSequence *sequence, gpointer fn) {
+    (void)sequence;
+    tepui_void_closure *c = (tepui_void_closure *)g_object_get_data(G_OBJECT(g), "tepui-closure");
+    if (c) ((tepui_held_fn)fn)(c->ctx, 1);
+}
+
+static inline void tepui_on_long_press_end(GtkGesture *g, GdkEventSequence *sequence, gpointer fn) {
+    (void)sequence;
+    tepui_void_closure *c = (tepui_void_closure *)g_object_get_data(G_OBJECT(g), "tepui-closure");
+    if (c) ((tepui_held_fn)fn)(c->ctx, 0);
+}
+
+static inline void tepui_attach_long_press(GtkWidget *w, tepui_void_fn fn, tepui_held_fn held, void *ctx) {
     if (!w) return;
     if (!fn) {
         tepui_detach_long_press(w);
@@ -5654,6 +5943,8 @@ static inline void tepui_attach_long_press(GtkWidget *w, tepui_void_fn fn, void 
     c->fn = fn; c->ctx = ctx;
     g_object_set_data_full(G_OBJECT(gesture), "tepui-closure", c, free);
     g_signal_connect(G_OBJECT(gesture), "pressed", G_CALLBACK(tepui_on_long_press_pressed), c);
+    g_signal_connect(G_OBJECT(gesture), "begin", G_CALLBACK(tepui_on_long_press_begin), (gpointer)held);
+    g_signal_connect(G_OBJECT(gesture), "end", G_CALLBACK(tepui_on_long_press_end), (gpointer)held);
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
     g_object_set_data(G_OBJECT(w), "tepui-longpress-ctrl", gesture);
 }
@@ -9388,6 +9679,56 @@ static inline void tepui_widget_set_foreground_paint(
         paint->stops[i].color = (GdkRGBA){ (float)r[i], (float)g[i], (float)b[i], (float)a[i] };
     }
     g_object_set_data_full(G_OBJECT(w), "tepui-foreground-paint", paint, g_free);
+    gtk_widget_queue_draw(w);
+}
+
+// MARK: Color matrices
+
+typedef struct {
+    graphene_matrix_t matrix;
+    graphene_vec4_t added;
+} TepuiColorMatrix;
+
+static inline GQuark tepui_colored_plain_quark(void) { return g_quark_from_static_string("tepui-colored-plain"); }
+
+static inline void tepui_colored_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
+    typedef void (*Snapshot)(GtkWidget *, GtkSnapshot *);
+    // A class made from ours after it was changed has the drawing of ours.
+    Snapshot plain = NULL;
+    for (GType type = G_OBJECT_TYPE(w); type && !plain; type = g_type_parent(type)) plain = (Snapshot)g_type_get_qdata(type, tepui_colored_plain_quark());
+    if (!plain) return;
+    TepuiColorMatrix *colors = (TepuiColorMatrix *)g_object_steal_data(G_OBJECT(w), "tepui-color-matrix");
+    if (colors) gtk_snapshot_push_color_matrix(snapshot, &colors->matrix, &colors->added);
+    plain(w, snapshot);
+    if (!colors) return;
+    gtk_snapshot_pop(snapshot);
+    g_object_set_data_full(G_OBJECT(w), "tepui-color-matrix", colors, g_free);
+}
+
+/// Changes the colors of what is in `w`, not of its background. `values`: four rows for red, green, blue
+/// and opacity, with the parts of the old ones and what is added. NULL ends that.
+static inline void tepui_widget_set_color_matrix(GtkWidget *w, const double *values) {
+    if (!w) return;
+    if (!values) {
+        if (!g_object_get_data(G_OBJECT(w), "tepui-color-matrix")) return;
+        g_object_set_data(G_OBJECT(w), "tepui-color-matrix", NULL);
+        gtk_widget_queue_draw(w);
+        return;
+    }
+    GType type = G_OBJECT_TYPE(w);
+    if (!g_type_get_qdata(type, tepui_colored_plain_quark())) {
+        GtkWidgetClass *klass = GTK_WIDGET_CLASS(g_type_class_ref(type));
+        if (klass->snapshot != tepui_colored_snapshot) {
+            g_type_set_qdata(type, tepui_colored_plain_quark(), (gpointer)klass->snapshot);
+            klass->snapshot = tepui_colored_snapshot;
+        }
+    }
+    TepuiColorMatrix *colors = g_new0(TepuiColorMatrix, 1);
+    float parts[16];
+    for (int row = 0; row < 4; row++) for (int column = 0; column < 4; column++) parts[column * 4 + row] = (float)values[row * 5 + column];
+    graphene_matrix_init_from_float(&colors->matrix, parts);
+    graphene_vec4_init(&colors->added, (float)values[4], (float)values[9], (float)values[14], (float)values[19]);
+    g_object_set_data_full(G_OBJECT(w), "tepui-color-matrix", colors, g_free);
     gtk_widget_queue_draw(w);
 }
 

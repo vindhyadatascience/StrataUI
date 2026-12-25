@@ -304,6 +304,10 @@ def run():
     shell(f"rm -f {SAVED}")
 
     tap("Sheet")
+    # A slow emulator loses a touch right after the system's own screen. Without the sheet, Back would leave the app.
+    if find("in the sheet", seconds=15) is None and find("Sheet", seconds=1) is not None:
+        print("       (tapped twice)", flush=True)
+        tap("Sheet")
     expect("a sheet opens", "in the sheet")
     expect("the app delegate is created and called", "delegate launched active")
     back()
@@ -1399,6 +1403,65 @@ def screens():
     expect("which Back takes away", "shown page")
     shell("input keyevent 4")
     expect("and then the page of the value", "open false false")
+
+    show("canvasLayers", "canvas layers")
+    picture = Picture()
+
+    def about(name, across, down, expected, off=12):
+        found = picture.color(name, across, down)
+        return all(abs(a - b) <= off for a, b in zip(found, expected)), found
+
+    def all_about(name, *points):
+        results = [about(name, *point) for point in points]
+        return all(good for good, _ in results), [found for _, found in results]
+
+    # The numbers are those of Apple's canvas.
+    check("a canvas blurs", *all_about("blur", (0.405, 0.5, (41, 41, 255)), (0.605, 0.5, (222, 222, 255)), (0.9, 0.5, (255, 255, 255))))
+    check("a canvas draws a shadow", *all_about("shadow", (0.5, 0.5, (0, 0, 255)), (0.75, 0.75, (255, 0, 0)), (0.25, 0.25, (255, 255, 255))))
+    check("a threshold comes after the blur", *all_about("threshold", (0.45, 0.5, (255, 0, 0)), (0.56, 0.5, (255, 255, 255))))
+    check("the filter added last comes first", *all_about("contrast", (0.5, 0.5, (128, 255, 255), 6)))
+    check("a canvas mixes colors", *all_about(
+        "multiply", (0.4, 0.5, (128, 128, 0)), (0.6, 0.5, (128, 128, 255)), (0.1, 0.5, (255, 255, 0))))
+    check("a layer has one opacity", *all_about("layer", (0.4, 0.5, (255, 128, 128)), (0.1, 0.5, (128, 128, 255))))
+    check("a layer cuts out", *all_about("mask", (0.4, 0.5, (128, 128, 255)), (0.1, 0.5, (255, 255, 255)), (0.6, 0.5, (255, 255, 255))))
+    check("a clip can be what is around", *all_about("inverse", (0.5, 0.5, (255, 255, 255)), (0.32, 0.32, (0, 0, 255))))
+    check("a shadow turns with its shape", *all_about(
+        "turned", (0.5, 0.5, (0, 0, 255)), (0.5, 0.75, (255, 0, 0)), (0.75, 0.5, (255, 255, 255))))
+    check("a shape without another", *all_about("ring", (0.5, 0.5, (255, 255, 255)), (0.1, 0.5, (0, 0, 255))))
+    check("the second level of a color", *all_about("secondary", (0.5, 0.5, (128, 128, 255))))
+    check("a color's gradient is lighter at the top", *all_about(
+        "gradient", (0.5, 0.05, (47, 47, 47)), (0.5, 0.35, (26, 26, 26)), (0.5, 0.9, (0, 0, 0))))
+    check("a style has a shadow", *all_about("drop", (0.5, 0.5, (0, 0, 255)), (0.75, 0.75, (255, 0, 0)), (0.25, 0.25, (255, 255, 255))))
+    check("which isn't seen through what it is of", *all_about("clear drop", (0.5, 0.5, (128, 128, 255)), (0.75, 0.75, (255, 128, 128))))
+    check("or falls inside", *all_about(
+        "inner", (0.35, 0.5, (255, 0, 0)), (0.5, 0.35, (255, 0, 0)), (0.6, 0.6, (0, 0, 255)), (0.75, 0.75, (255, 255, 255))))
+
+    show("modifierForms", "search false .*")
+    picture = Picture()
+    red, _, blue = picture.color("multiplied", 0.5, 0.5)
+    check("colorMultiply takes the blue away", red > 230 and blue < 25, (red, blue))
+    first, last = picture.color("gradient", 0.03, 0.5), picture.color("gradient", 0.97, 0.5)
+    check("a gradient is a background", first[0] > 220 and first[2] < 35 and last[2] > 220 and last[0] < 35, (first, last))
+    touch(find("hold me"), hold=900)
+    expect("a long press tells of the press too", "pressed down long up")
+    tap("Ask")
+    expect("an alert shows an item", "number seven")
+    tap("Close")
+    check("and closes", find("number seven", seconds=1) is None)
+    touch(control("EditText"))
+    time.sleep(1)
+    check("a field has the keyboard", "mInputShown=true" in shell("dumpsys input_method"))
+    tap("Leave")
+    time.sleep(1)
+    check("which goes when the app takes the focus away", "mInputShown=true" not in shell("dumpsys input_method"))
+    tap("Find")
+    expect("the app shows a search", "search true '' ")
+    tap("token blue")
+    expect("a suggested token is taken", "search true '' blue")
+    tap("Remove")
+    expect("and removed again", "search true '' ")
+    tap("Stop")
+    expect("the app ends the search", "search false '' ")
 
     show("textDetails", "selected nothing")
     tap("Select word")

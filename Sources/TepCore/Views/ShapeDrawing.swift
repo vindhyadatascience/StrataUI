@@ -50,20 +50,22 @@ struct _ShapeDrawing {
         guard !outline.isEmpty else { return ([], EdgeInsets()) }
         var result: [CanvasDrawCommand] = []
         if let paint {
-            result += CanvasDrawCommand.painting(outline, with: paint.placed(in: size), eoFill: eoFill)
+            result += paint.commands(outline, placed: paint.placed(in: size), eoFill: eoFill)
         } else if let fill, fill.opacity > 0 {
             result += CanvasDrawCommand.painting(outline, with: .color(fill), eoFill: eoFill)
         }
         if hasStroke, lineWidth > 0 {
-            result += CanvasDrawCommand.painting(
-                outline, with: strokePaint?.placed(in: size) ?? .color(stroke ?? .primary),
-                stroke: CanvasStroke(lineWidth: lineWidth, dash: dash, ends: ends)
-            )
+            let paint = strokePaint ?? _ShapePaint(color: stroke ?? .primary)
+            result += paint.commands(outline, placed: paint.placed(in: size), stroke: CanvasStroke(lineWidth: lineWidth, dash: dash, ends: ends))
         }
         let box = path.boundingRect.insetBy(dx: -CGFloat(edge), dy: -CGFloat(edge))
-        func beyond(_ distance: CGFloat) -> CGFloat { distance > 0.5 ? distance.rounded(.up) : 0 }
+        func beyond(_ distance: CGFloat, _ reach: KeyPath<EdgeInsets, CGFloat>) -> CGFloat {
+            let all = distance + max(paint?.reach[keyPath: reach] ?? 0, hasStroke ? strokePaint?.reach[keyPath: reach] ?? 0 : 0)
+            return all > 0.5 ? all.rounded(.up) : 0
+        }
         return (result, EdgeInsets(
-            top: beyond(-box.minY), leading: beyond(-box.minX), bottom: beyond(box.maxY - size.height), trailing: beyond(box.maxX - size.width)
+            top: beyond(-box.minY, \.top), leading: beyond(-box.minX, \.leading),
+            bottom: beyond(box.maxY - size.height, \.bottom), trailing: beyond(box.maxX - size.width, \.trailing)
         ))
     }
 }
@@ -75,6 +77,7 @@ extension CanvasDrawCommand {
         case .paint(_, let paint, _, _): paint.stops.contains(where: \.color.needsPlace)
         case .mesh(let mesh): mesh.colors.contains(where: \.needsPlace)
         case .styledText(let text, _, _): text.runs.contains { $0.color.needsPlace || $0.background?.needsPlace == true }
+        case .layer(let layer): layer.effects?.contains { $0.color?.needsPlace == true } == true
         default: false
         }
     }
@@ -91,6 +94,15 @@ extension CanvasDrawCommand {
             {
                 for index in paint.stops.indices { paint.stops[index].color = paint.stops[index].color.resolved(tint: tint, scheme) }
                 return .paint(path: path, paint: paint, stroke: stroke, eoFill: eoFill)
+            }()
+        case .layer(var layer):
+            {
+                layer.effects = layer.effects?.map { effect in
+                    var effect = effect
+                    effect.color = effect.color?.resolved(tint: tint, scheme)
+                    return effect
+                }
+                return .layer(layer)
             }()
         case .mesh(var mesh):
             {

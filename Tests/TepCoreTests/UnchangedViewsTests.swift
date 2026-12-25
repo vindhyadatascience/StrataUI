@@ -5,6 +5,11 @@ import Testing
 import Observation
 #endif
 
+private struct Sometimes<Value> { var value: Value }
+extension Sometimes: Equatable where Value: Equatable {}
+private struct Reader<Value> { var value: Value }
+extension Reader: TepCore.DynamicProperty where Value: Equatable {}
+
 /// Counts how often the bodies of these tests run.
 @MainActor private var bodies: [String: Int] = [:]
 @MainActor private func ran(_ name: String) { bodies[name, default: 0] += 1 }
@@ -152,6 +157,45 @@ struct UnchangedViewsTests {
         try press("next", test)
         #expect(bodies == ["byID": 3])
         #expect(texts(test.backend) == ["one 0", "two 1"])
+    }
+
+    @Test("The same style around a view leaves it alone, and another one is shown")
+    func styles() throws {
+        struct Framed: ButtonStyle {
+            let name: String
+            func makeBody(configuration: Configuration) -> some View { HStack { Text(verbatim: name); configuration.label } }
+        }
+        struct Named: LabelStyle {
+            let name: String
+            func makeBody(configuration: Configuration) -> some View { HStack { Text(verbatim: name); configuration.title } }
+        }
+        struct Switched: ToggleStyle {
+            let name: String
+            func makeBody(configuration: Configuration) -> some View { HStack { Text(verbatim: name); configuration.label } }
+        }
+        struct Controls: View {
+            let name: String
+            var body: some View {
+                ran(name)
+                return VStack {
+                    Button {} label: { Text(verbatim: "button") }
+                    Label { Text(verbatim: "label") } icon: { EmptyView() }
+                    Toggle(isOn: .constant(true)) { Text(verbatim: "toggle") }
+                }
+            }
+        }
+        func styled(_ name: String, _ style: String) -> some View {
+            Controls(name: name).buttonStyle(Framed(name: style)).labelStyle(Named(name: style)).toggleStyle(Switched(name: style))
+        }
+        let test = mounted(Parent { value, _ in
+            styled("same", "x")
+            styled("other", "y\(value)")
+            Controls(name: "built in").labelStyle(.titleOnly)
+        })
+        try press("next", test)
+        #expect(bodies == ["same": 1, "other": 2, "built in": 1])
+        #expect(texts(test.backend).filter { $0.hasPrefix("x") }.count == 3)
+        #expect(texts(test.backend).filter { $0.hasPrefix("y") } == ["y1", "y1", "y1"])
     }
 
     @Test("A new size of a GeometryReader evaluates only what reads it")
@@ -369,5 +413,34 @@ struct UnchangedViewsTests {
         let action = Action { _ = object.name }, getter = Getter { number + object.name.count }
         #expect(SameInputs.areSame(action, action) && !SameInputs.areSame(getter, getter))
         #expect(SameInputs.areSame(EnvironmentValues().inheritedStyles, EnvironmentValues().inheritedStyles))
+    }
+
+    @Test("The types made from one generic type are looked up once for what none of them conforms to")
+    func lookups() {
+        struct Box<Value> { var value: Value }
+        _ = SameInputs.comparison(of: Box<Int8>.self)
+        let known = SameInputs.missingConformances
+        #expect(SameInputs.areSame(Box(value: "a"), Box(value: "a")) && !SameInputs.areSame(Box(value: "a"), Box(value: "b")))
+        // Neither another box nor String, which is Equatable, adds that Box isn't.
+        #expect(!SameInputs.missingConformances.subtracting(known).contains { new in known.contains { $0.type == new.type } })
+        #expect(known.count { $0.type == SameInputs.genericType(of: Box<Int8>.self) } == 2)
+    }
+
+    @Test("Types that conform only sometimes are compared, also after one that doesn't")
+    func conditionalConformances() {
+        struct Plain { var a = 1 }
+        #expect(SameInputs.areSame(["a": Plain()], ["a": Plain()]) && !SameInputs.areSame(["a": Plain()], ["a": Plain(a: 2)]))
+        _ = SameInputs.comparison(of: Sometimes<Plain>.self)
+        #expect(SameInputs.areSame(Sometimes(value: "a"), Sometimes(value: "a")) && !SameInputs.areSame(Sometimes(value: "a"), Sometimes(value: "b")))
+        _ = SameInputs.comparison(of: Reader<Plain>.self)
+        #expect(!SameInputs.areSame(Reader(value: "a"), Reader(value: "a")))
+        // They don't share their storage.
+        var first: [String: Int] = [:], second: [String: Int] = [:]
+        for index in 0..<20 { first["\(index)"] = index; second["\(19 - index)"] = 19 - index }
+        #expect(SameInputs.areSame(first, second) && !SameInputs.areSame(first, ["0": 0]))
+        second["19"] = nil
+        second["20"] = 19
+        #expect(!SameInputs.areSame(first, second))
+        #expect(SameInputs.areSame(Optional(Plain()), Plain()) && SameInputs.areSame(Optional("a"), "a") && !SameInputs.areSame(Optional("a"), "b"))
     }
 }

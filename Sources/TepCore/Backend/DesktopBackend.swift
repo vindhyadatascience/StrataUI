@@ -224,6 +224,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var foregroundColor: ColorValue?
         /// What a text or a symbol is painted with in place of `foregroundColor`, which is then its first color.
         public var foregroundPaint: ForegroundPaint?
+        /// Of the style, for a text or a symbol, which show it as their shadow. Hosts never see it.
+        var foregroundShadow: ShadowStyle?
         public var backgroundColor: ColorValue?
         public var tintColor: ColorValue?
         public var borderColor: ColorValue?
@@ -401,7 +403,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isClipped: Bool?
         /// `.clipShape` with an outline that isn't a box with round corners: nothing is drawn outside
         /// it. In points from the view's top left corner. Hosts that show it ignore `cornerRadius`.
-        public var clipPath: [Path.Element]?
+        public var clipPath: [Path.Command]?
         /// The order of siblings in a `ZStack`; TepCore attaches them in that order.
         public var zIndex: Double?
         public var autocorrectionDisabled: Bool?

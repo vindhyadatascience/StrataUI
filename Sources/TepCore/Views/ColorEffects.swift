@@ -4,12 +4,20 @@ import Foundation
 
 public struct _ColorEffect: Equatable, Hashable, Sendable {
     public enum Kind: String, Hashable, Sendable {
-        case saturation, brightness, contrast, invert, hueRotation
+        case saturation, brightness, contrast, invert, hueRotation, multiply, luminanceToAlpha
     }
 
     public let kind: Kind
     /// Degrees for `hueRotation`.
     public let amount: Double
+    /// Red, green, blue and opacity, for `multiply`.
+    public var factors: [Double] = []
+
+    init(kind: Kind, amount: Double = 1, factors: [Double] = []) {
+        self.kind = kind
+        self.amount = amount
+        self.factors = factors
+    }
 
     /// Four rows for red, green, blue and opacity: the parts of the old ones, then what is added, from 0 to 1.
     public var matrix: [Double] {
@@ -26,6 +34,10 @@ public struct _ColorEffect: Equatable, Hashable, Sendable {
         case .brightness: return Self.each(times: 1, plus: amount)
         case .contrast: return Self.each(times: amount, plus: (1 - amount) / 2)
         case .invert: return Self.each(times: -1, plus: 1)
+        case .multiply:
+            return (0..<20).map { $0 % 6 == 0 && $0 / 6 < factors.count ? factors[$0 / 6] : 0 }
+        case .luminanceToAlpha:
+            return [Double](repeating: 0, count: 15) + [red, green, blue, 0, 0]
         case .hueRotation:
             let c = cos(amount * .pi / 180), s = sin(amount * .pi / 180)
             return [

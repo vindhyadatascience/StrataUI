@@ -80,6 +80,7 @@ public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable 
         case 1: return .primary
         case 2: return .secondary
         case 3: return .tertiary
+        case 5: return ColorValue(semantic: .tertiary, opacity: Self.quaternaryOpacity / 2)
         default: return ColorValue(semantic: .tertiary, opacity: Self.quaternaryOpacity)
         }
     }
@@ -594,7 +595,8 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             state = _LayoutMeasureState()
             node.stateBackings[_LayoutMeasureState.slot] = state
         }
-        let extracted = _extractSubviewsCollection(from: content)
+        node.environment = environment
+        let extracted = _SubviewOwner.during(node) { _extractSubviewsCollection(from: content) }
         var childNodes: [ViewNode] = []
         childNodes.reserveCapacity(extracted.count)
         let ids = extracted.map(\.id)
@@ -717,6 +719,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 || (state.containerWidth != nil && (settles || state.passes > 6))
         }
 
+        // The container takes the width offered, to know it. A layout that needs less is where its stack would put it.
+        let room = (state.containerWidth ?? 0) - Double(fittedSize.width)
+        let inset = room > 0.5 ? CGFloat((room * node.horizontalPlaceInStack(modifiers.frame)).rounded(.down)) : 0
+
         // Apply placed offsets directly onto each child's root widget descriptor.
         for (idx, childNode) in childNodes.enumerated() {
             guard let placement = placedOrigins[idx],
@@ -725,7 +731,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                   var desc = leafNode.lastDescriptor else {
                 continue
             }
-            desc.properties.offsetX = Double(placement.origin.x)
+            desc.properties.offsetX = Double(placement.origin.x + inset)
             desc.properties.offsetY = Double(placement.origin.y)
             if desc != leafNode.lastDescriptor {
                 leafNode.lastDescriptor = desc
@@ -836,6 +842,21 @@ final class _LayoutMeasureState {
 }
 
 private extension ViewNode {
+    /// Where a view narrower than its room goes in what is around it: 0 for the leading edge, 1 for the trailing one.
+    func horizontalPlaceInStack(_ frame: FrameConstraints?) -> Double {
+        func place(_ alignment: HorizontalAlignment) -> Double { alignment == .leading ? 0 : alignment == .trailing ? 1 : 0.5 }
+        if let frame, frame.width != nil || frame.maxWidth != nil { return place(frame.alignment.horizontal) }
+        var ancestor = parent
+        while let node = ancestor, node.lastDescriptor == nil { ancestor = node.parent }
+        guard let around = ancestor?.lastDescriptor else { return 0.5 }
+        switch around.kind {
+        case .vStack: return place(around.properties.horizontalAlignment ?? .center)
+        case .zStack, .group: return place((around.properties.alignment ?? around.properties.frame?.alignment ?? .center).horizontal)
+        case .list, .form, .section, .hStack: return 0
+        default: return 0.5
+        }
+    }
+
     /// The width this view would take by itself, when a text field in it stretches to the width
     /// offered. Nil when nothing in it does.
     func stretchedIdealWidth(_ backend: any DesktopBackend) -> Double? {
@@ -1110,22 +1131,16 @@ public extension View {
         }
     }
 
-    func background<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.backgroundColor = style.resolvedColorValue }
+    func background<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> _StyledBackground<Self, Rectangle, S> {
+        _StyledBackground(content: self, shape: nil, style: style)
     }
 
     func background<S: ShapeStyle, T: Shape>(
         _ style: S,
         in shape: T,
-        fillStyle: Bool = false
-    ) -> ModifierView<Self> {
-        _ = fillStyle
-        return ModifierView(content: self) {
-            $0.backgroundColor = style.resolvedColorValue
-            if let radius = shape.shapeCornerRadius {
-                $0.cornerRadius = radius
-            }
-        }
+        fillStyle: FillStyle = FillStyle()
+    ) -> _StyledBackground<Self, T, S> {
+        _StyledBackground(content: self, shape: shape, style: style, fillStyle: fillStyle)
     }
 
     @_disfavoredOverload
@@ -1136,6 +1151,7 @@ public extension View {
         BackgroundModifierView(content: self, alignment: alignment, backgroundContent: background)
     }
 
+    @_disfavoredOverload
     func overlay<Overlay: View>(
         _ overlay: Overlay,
         alignment: Alignment = .center
@@ -1455,6 +1471,21 @@ public extension View {
         ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
+    func listRowInsets(_ edges: Edge.Set = .all, _ length: CGFloat?) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            guard let length else { return }
+            // An outer one was applied before and wins.
+            var insets = $0.listRowInsets ?? _RowWithBackground.insets
+            let isSet = $0.listRowInsetEdges
+            if edges.contains(.top), !isSet.contains(.top) { insets.top = length }
+            if edges.contains(.leading), !isSet.contains(.leading) { insets.leading = length }
+            if edges.contains(.bottom), !isSet.contains(.bottom) { insets.bottom = length }
+            if edges.contains(.trailing), !isSet.contains(.trailing) { insets.trailing = length }
+            $0.listRowInsetEdges = isSet.union(edges)
+            $0.listRowInsets = insets
+        }
+    }
+
     func listRowBackground(_ color: Color?) -> ModifierView<Self> {
         #if os(Windows)
         _hasNoEffectYet()
@@ -1662,8 +1693,11 @@ public enum CoordinateSpace: Equatable, Hashable, Sendable {
     }
 }
 
-public enum ControlSize: String, Equatable, Hashable, Sendable, CaseIterable {
+public enum ControlSize: String, Comparable, Hashable, Sendable, CaseIterable {
     case mini, small, regular, large, extraLarge
+
+    nonisolated private var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+    nonisolated public static func < (lhs: ControlSize, rhs: ControlSize) -> Bool { lhs.rank < rhs.rank }
 }
 
 public enum WindowResizability: String, Equatable, Hashable, Sendable {
@@ -2295,6 +2329,13 @@ public struct ScrollPosition: Equatable, Sendable {
         self.isPositionedByUser = false
     }
 
+    nonisolated public init(idType: Any.Type, edge: Edge) { self.init(edge: edge) }
+    nonisolated public init(idType: Any.Type, point: CGPoint) { self.init(point: point) }
+
+    /// Where the app scrolled to.
+    nonisolated public var x: CGFloat? { point?.x }
+    nonisolated public var y: CGFloat? { point?.y }
+
     nonisolated public init(edge: Edge) {
         self.edge = edge
         self.point = nil
@@ -2924,6 +2965,14 @@ public struct AnyShapeStyle: ShapeStyle, Sendable {
         self.viewStyle = style as? any _ViewPaintingStyle
         self.resolvedColorValue = style.resolvedColorValue
         self.paint = (style as? any _PaintingStyle)?.paint
+    }
+
+    nonisolated init<S: ShapeStyle>(_ style: S, shadow: ShadowStyle) {
+        self.viewStyle = nil
+        self.resolvedColorValue = style.resolvedColorValue
+        var paint = style.gradientPaint ?? _ShapePaint(color: style.resolvedColorValue ?? .primary)
+        paint.shadows.append(shadow)
+        self.paint = paint
     }
 }
 

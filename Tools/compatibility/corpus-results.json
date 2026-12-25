@@ -1,6 +1,6 @@
 {
- "date": "2026-12-23",
- "commit": "eeec563",
+ "date": "2026-12-25",
+ "commit": "29c9c5c",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -204,7 +204,7 @@
      1
     ],
     [
-     "generic parameter 'Value' could not be inferred",
+     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
      1
     ]
    ]
@@ -306,7 +306,7 @@
    "files": 47,
    "tried": 31,
    "clean": 13,
-   "errors": 136,
+   "errors": 138,
    "absent": [
     "FirebaseFirestore",
     "FirebaseAuth",
@@ -321,7 +321,7 @@
    "messages": [
     [
      "from a file left out",
-     109
+     108
     ],
     [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
@@ -344,7 +344,15 @@
      2
     ],
     [
+     "trailing closure passed to parameter of type 'FormStyleConfiguration' that does not accept a closure",
+     2
+    ],
+    [
      "cannot infer type of closure parameter '$0' without a type annotation",
+     1
+    ],
+    [
+     "reference to member 'emojiIcon' cannot be resolved without a contextual type",
      1
     ],
     [
@@ -358,10 +366,6 @@
     [
      "trailing closure passed to parameter of type 'Visibility' that does not accept a closure",
      1
-    ],
-    [
-     "cannot infer contextual base in reference to member 'init'",
-     1
     ]
    ]
   },
@@ -371,8 +375,8 @@
    "found": true,
    "files": 143,
    "tried": 141,
-   "clean": 135,
-   "errors": 14,
+   "clean": 136,
+   "errors": 13,
    "absent": [
     "Security",
     "Network"
@@ -384,10 +388,6 @@
     ],
     [
      "cannot infer contextual base in reference to member 'init'",
-     1
-    ],
-    [
-     "'init(format:_:)' has been renamed to 'init(block:)': Predicate strings and key-value coding are not supported in swift-corelibs-foundation. Use a closure instead if possible.",
      1
     ],
     [
@@ -406,8 +406,8 @@
    "found": true,
    "files": 630,
    "tried": 513,
-   "clean": 273,
-   "errors": 1403,
+   "clean": 299,
+   "errors": 1267,
    "absent": [
     "LanguageServerProtocol",
     "CodeEditSourceEditor",
@@ -425,8 +425,8 @@
     "UserNotifications",
     "LogStream",
     "Security",
-    "OrderedCollections",
     "DequeModule",
+    "OrderedCollections",
     "GRDB",
     "ExtensionKit",
     "JSONRPC",
@@ -439,13 +439,12 @@
     "PDFKit.PDFView",
     "ConcurrencyPlus",
     "AsyncAlgorithms",
-    "os.log",
     "Foundation.NSDate"
    ],
    "messages": [
     [
      "from a file left out",
-     370
+     369
     ],
     [
      "cannot find 'NSApp' in scope",
@@ -456,12 +455,12 @@
      30
     ],
     [
-     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     "cannot find type 'NSOutlineView' in scope",
      25
     ],
     [
-     "cannot find type 'NSOutlineView' in scope",
-     25
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     24
     ],
     [
      "cannot find 'NSAlert' in scope",
@@ -476,12 +475,12 @@
      16
     ],
     [
-     "cannot infer key path type from context; consider explicitly specifying a root type",
+     "cannot find 'NSMenuItem' in scope",
      14
     ],
     [
-     "cannot find 'NSMenuItem' in scope",
-     14
+     "cannot infer key path type from context; consider explicitly specifying a root type",
+     13
     ],
     [
      "cannot find type 'NSTextField' in scope",
@@ -499,8 +498,8 @@
    "found": true,
    "files": 36,
    "tried": 32,
-   "clean": 23,
-   "errors": 29,
+   "clean": 24,
+   "errors": 26,
    "absent": [
     "EnvironmentOverrides",
     "UserNotifications"
@@ -512,17 +511,16 @@
    "set": "open",
    "found": true,
    "files": 31,
-   "tried": 8,
+   "tried": 12,
    "clean": 4,
-   "errors": 20,
+   "errors": 34,
    "absent": [
     "Photos",
-    "os.log",
     "CoreML",
     "Accelerate",
     "CoreImage",
-    "MetalPerformanceShadersGraph",
     "MetalPerformanceShaders",
+    "MetalPerformanceShadersGraph",
     "Metal",
     "AVFoundation",
     "MessageUI"
@@ -530,7 +528,7 @@
    "messages": [
     [
      "from a file left out",
-     14
+     30
     ],
     [
      "cannot infer contextual base in reference to member 'MODEL_PREPARED'",
@@ -538,14 +536,6 @@
     ],
     [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
-     1
-    ],
-    [
-     "value of type 'ModifierView<Slider>' has no member 'accentColor'",
-     1
-    ],
-    [
-     "value of type 'NavigationStack<Root>' has no member 'accentColor'",
      1
     ]
    ]
@@ -556,15 +546,15 @@
    "found": true,
    "files": 20,
    "tried": 15,
-   "clean": 8,
-   "errors": 20,
+   "clean": 9,
+   "errors": 21,
    "absent": [
     "AppTrackingTransparency",
     "GoogleMobileAds",
     "UserMessagingPlatform",
     "Introspect",
-    "Ink",
     "WebKit",
+    "Ink",
     "SafariServices"
    ],
    "messages": []
@@ -575,8 +565,8 @@
    "found": true,
    "files": 78,
    "tried": 2,
-   "clean": 1,
-   "errors": 1,
+   "clean": 2,
+   "errors": 0,
    "absent": [
     "AppShared",
     "AppViews",
@@ -596,12 +586,7 @@
     "VisionKit",
     "Scanning"
    ],
-   "messages": [
-    [
-     "value of type 'GeometryProxy' has no member 'safeAreaInsets'",
-     1
-    ]
-   ]
+   "messages": []
   },
   {
    "name": "macai (Renset)",
@@ -609,8 +594,8 @@
    "found": true,
    "files": 86,
    "tried": 40,
-   "clean": 13,
-   "errors": 186,
+   "clean": 14,
+   "errors": 177,
    "absent": [
     "CoreData",
     "AttributedText",
@@ -623,7 +608,6 @@
     "SwiftMath",
     "WebKit",
     "SceneKit",
-    "os.log",
     "CommonCrypto",
     "QuickLookUI",
     "KeychainAccess"
@@ -636,8 +620,8 @@
    "found": true,
    "files": 183,
    "tried": 65,
-   "clean": 32,
-   "errors": 123,
+   "clean": 34,
+   "errors": 94,
    "absent": [
     "PortainerKit",
     "CommonHaptics",
@@ -651,8 +635,8 @@
     "Navigation",
     "WidgetKit",
     "BackgroundTasks",
-    "AppKit.NSPasteboard",
     "UIKit.UIPasteboard",
+    "AppKit.NSPasteboard",
     "UIKit.UIDevice",
     "NotificationCenter",
     "CryptoKit"
@@ -660,11 +644,7 @@
    "messages": [
     [
      "from a file left out",
-     50
-    ],
-    [
-     "type 'Shape' has no member 'buttonBorder'",
-     5
+     49
     ],
     [
      "value of type 'String' has no member 'isReallyEmpty'",
@@ -673,10 +653,6 @@
     [
      "value of type 'Bundle' has no member 'mainBundleIdentifier'",
      4
-    ],
-    [
-     "cannot infer key path type from context; consider explicitly specifying a root type",
-     3
     ],
     [
      "type 'Color' has no member 'primaryGray'",
@@ -695,15 +671,23 @@
      2
     ],
     [
-     "cannot find type 'LabeledContentStyle' in scope",
-     2
-    ],
-    [
-     "cannot find type 'TextFieldStyle' in scope",
+     "type 'Color' has no member 'secondaryBackground'",
      2
     ],
     [
      "value of type 'String' has no dynamic member 'isReallyEmpty' using key path from root type 'String'",
+     2
+    ],
+    [
+     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'Binding<String>'",
+     2
+    ],
+    [
+     "value of type '[KeyValueEntry]' has no member 'localizedSorted'",
+     2
+    ],
+    [
+     "cannot infer key path type from context; consider explicitly specifying a root type",
      2
     ]
    ]
@@ -733,7 +717,7 @@
    "files": 77,
    "tried": 37,
    "clean": 1,
-   "errors": 1750,
+   "errors": 1680,
    "absent": [
     "LegadoCore",
     "AVFoundation",
@@ -742,9 +726,9 @@
     "CryptoKit",
     "MediaPlayer",
     "Photos",
+    "ReadiumNavigator",
     "ReadiumShared",
     "ReadiumStreamer",
-    "ReadiumNavigator",
     "JavaScriptCore",
     "SherpaOnnxC",
     "FoundationModels",
@@ -763,7 +747,7 @@
    "messages": [
     [
      "from a file left out",
-     597
+     596
     ],
     [
      "cannot find type 'BookSource' in scope",
@@ -782,16 +766,16 @@
      22
     ],
     [
-     "cannot infer key path type from context; consider explicitly specifying a root type",
-     20
-    ],
-    [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
      18
     ],
     [
      "method does not override any method from its superclass",
      17
+    ],
+    [
+     "cannot infer key path type from context; consider explicitly specifying a root type",
+     16
     ],
     [
      "cannot find type 'BookChapter' in scope",
@@ -817,8 +801,8 @@
    "found": true,
    "files": 21,
    "tried": 16,
-   "clean": 6,
-   "errors": 40,
+   "clean": 7,
+   "errors": 39,
    "absent": [
     "Sparkle",
     "WebKit",
@@ -832,8 +816,8 @@
    "found": true,
    "files": 427,
    "tried": 384,
-   "clean": 213,
-   "errors": 704,
+   "clean": 230,
+   "errors": 622,
    "absent": [
     "AppIntents",
     "Vision",
@@ -851,8 +835,8 @@
     "UserNotifications",
     "Speech",
     "BackgroundTasks",
-    "Security",
     "CryptoKit",
+    "Security",
     "WatchConnectivity",
     "PDFKit",
     "QuickLook",
@@ -873,27 +857,15 @@
      17
     ],
     [
-     "argument 'content' must precede argument 'label'",
-     11
-    ],
-    [
-     "generic parameter 'LabelView' could not be inferred",
-     11
-    ],
-    [
      "cannot infer key path type from context; consider explicitly specifying a root type",
-     8
+     9
     ],
     [
      "the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions",
-     7
+     8
     ],
     [
-     "extra argument 'systemImage' in call",
-     7
-    ],
-    [
-     "type 'AnyTransition' has no member 'blurReplace'",
+     "cannot call value of non-function type 'Binding<Subject>'",
      6
     ],
     [
@@ -901,12 +873,24 @@
      6
     ],
     [
-     "cannot call value of non-function type 'Binding<Subject>'",
-     6
-    ],
-    [
      "'DateComponentsFormatter' is unavailable: Not supported in swift-corelibs-foundation",
      4
+    ],
+    [
+     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'Binding<ImportedIngredient>'",
+     4
+    ],
+    [
+     "cannot assign to property: 'locale' is a 'let' constant",
+     3
+    ],
+    [
+     "The evaluate(_:) function is not supported in this predicate (from macro '_TepFoundationPredicate')",
+     3
+    ],
+    [
+     "extra argument 'previewState' in call",
+     3
     ]
    ]
   },
@@ -916,8 +900,8 @@
    "found": true,
    "files": 233,
    "tried": 137,
-   "clean": 60,
-   "errors": 509,
+   "clean": 61,
+   "errors": 503,
    "absent": [
     "CronicaCore",
     "NukeUI",
@@ -930,8 +914,8 @@
     "AuthenticationServices",
     "Security",
     "Nuke",
-    "BackgroundTasks",
     "NotificationCenter",
+    "BackgroundTasks",
     "CloudKit",
     "UserNotifications",
     "Sentry",

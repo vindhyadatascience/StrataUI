@@ -602,6 +602,10 @@ winui works theme: theme.named-colors: .blue text
 gtk works test: Colors, shapes and gradients fill the room
 android works device: colors and foreground styles fill
 [Shape (Rect/Circle/Capsule/RoundedRect)]
+gtk works test: A style has shadows around it and inside, and a color a soft gradient
+android works device: a style has a shadow
+android works device: or falls inside
+gap winui the shadow of a style isn't drawn (strata-9r6d.61)
 shared works An app's own shape is drawn from its path
 shared works Rings, dashes and circles in wide frames keep their form
 android works device: an app's own shape is drawn
@@ -636,7 +640,11 @@ gtk shown drawing.canvas-bounds
 gtk works test: A canvas measures texts as it draws them
 android works device: a canvas measures a text as wide as it draws it
 winui works canvas: drawing.canvas-measure
+gtk works test: A canvas blurs, casts shadows, mixes colors and cuts out as Apple's does
+android works device: a canvas blurs
+android works device: a layer cuts out
 gap winui a text drawn in a canvas ignores .baselineOffset
+gap winui filters, blend modes and the opacity of a layer are missing in a canvas, and a path clips to its frame (strata-9r6d.61)
 winui works drawing: peak.Figures[0].IsClosed
 winui works canvas: drawing.canvas-layers
 android works device: a canvas draws
@@ -696,6 +704,7 @@ gtk shown test: GTK4StyleRenderer emits scoped CSS
 winui works navigation: ctx.TextBlockWith("Inbox")!.FontSize
 android works test: harmonyWave3TypographyHoistedToolbarPillSearchAndDesktopBounds
 [.foregroundStyle / .foregroundColor]
+shared works A text has the shadow of its style, unless it has one of its own
 gtk shown test: GTK4StyleRenderer maps theme-dependent semantic colors
 winui works theme: TextFillColorSecondaryBrush
 android works device: a shape has its foreground style
@@ -800,6 +809,7 @@ android works test: tapsSayWhereTheyWereInDp
 [.onLongPressGesture]
 shared works onTapGesture, onLongPressGesture, onHover
 gtk works test: Live GTK4 shortcuts, drag/drop controllers
+winui works pointer: Hold me: 1, let go
 android works device: a long press is recognized
 [DragGesture / MagnificationGesture]
 shared works A drag begins at its minimum distance

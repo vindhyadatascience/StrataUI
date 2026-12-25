@@ -316,21 +316,35 @@ extension SwitchToggleStyle: _BuiltinControlStyle {}
 extension CheckboxToggleStyle: _BuiltinControlStyle {}
 extension ButtonToggleStyle: _BuiltinControlStyle {}
 
-struct _CustomButtonStyle {
+/// What a control does with an app's style. The closure is made anew each time and can't be compared,
+/// so the style it was made from is.
+protocol _StyleInput: _ComparedInput {
+    var style: Any { get }
+}
+
+extension _StyleInput {
+    @MainActor func isSameInput(as other: Self) -> Bool { SameInputs.areSame(anything: style, other.style) }
+}
+
+struct _CustomButtonStyle: _StyleInput {
+    nonisolated(unsafe) let style: Any
     let body: @MainActor (ButtonStyleConfiguration) -> AnyView
 
     @MainActor init<S: ButtonStyle>(_ style: S) {
+        self.style = style
         body = { configuration in
             AnyView(_StyleBody(style: style) { $0.makeBody(configuration: configuration) })
         }
     }
 }
 
-struct _CustomToggleStyle {
+struct _CustomToggleStyle: _StyleInput {
+    nonisolated(unsafe) let style: Any
     let body: @MainActor (ToggleStyleConfiguration) -> AnyView
 
     nonisolated init<S: ToggleStyle>(_ style: S) {
         nonisolated(unsafe) let style = style
+        self.style = style
         body = { configuration in
             AnyView(_StyleBody(style: style) { $0.makeBody(configuration: configuration) })
         }

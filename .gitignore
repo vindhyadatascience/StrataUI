@@ -8,6 +8,7 @@ DerivedData/
 .swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
 .netrc
 *.xcodeproj
+!/Tests/AdoptFixture/Harvest.xcodeproj
 *.xcworkspace
 *.dll
 *.pdb

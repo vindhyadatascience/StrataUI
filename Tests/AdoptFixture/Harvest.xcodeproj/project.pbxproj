@@ -1,0 +1,95 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* An app made of a group, a folder that Xcode reads by itself, a framework, and a watch app that stays behind. */
+		A00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			buildConfigurationList = A00000000000000000000010;
+			developmentRegion = en;
+			mainGroup = A00000000000000000000002;
+			projectDirPath = "";
+			targets = (
+				A00000000000000000000020 /* Harvest */,
+				A00000000000000000000021 /* HarvestKit */,
+				A00000000000000000000022 /* Harvest Watch */,
+			);
+		};
+		A00000000000000000000002 = {isa = PBXGroup; children = (A00000000000000000000003, A00000000000000000000004, A00000000000000000000005, A00000000000000000000006); sourceTree = "<group>"; };
+		A00000000000000000000003 /* Harvest */ = {
+			isa = PBXGroup;
+			children = (
+				B00000000000000000000001 /* HarvestApp.swift */,
+				B00000000000000000000002 /* Crop.swift */,
+				B00000000000000000000003 /* Assets.xcassets */,
+				B00000000000000000000004 /* Localizable.strings */,
+				B00000000000000000000005 /* Bridge.m */,
+			);
+			path = Harvest;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000004 /* Pages */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (C00000000000000000000001, C00000000000000000000002); path = Pages; sourceTree = "<group>"; };
+		A00000000000000000000005 /* HarvestKit */ = {isa = PBXFileSystemSynchronizedRootGroup; path = HarvestKit; sourceTree = "<group>"; };
+		A00000000000000000000006 /* Watch */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Watch; sourceTree = "<group>"; };
+		B00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarvestApp.swift; sourceTree = "<group>"; };
+		B00000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Crop.swift; sourceTree = "<group>"; };
+		B00000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B00000000000000000000004 = {isa = PBXVariantGroup; children = (B00000000000000000000014, B00000000000000000000024); name = Localizable.strings; sourceTree = "<group>"; };
+		B00000000000000000000014 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		B00000000000000000000024 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
+		B00000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Bridge.m; sourceTree = "<group>"; };
+		C00000000000000000000001 = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Draft.swift, Info.plist); target = A00000000000000000000020; };
+		C00000000000000000000002 = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Shared.swift); target = A00000000000000000000022; };
+		D00000000000000000000001 = {isa = PBXBuildFile; fileRef = B00000000000000000000001; };
+		D00000000000000000000002 = {isa = PBXBuildFile; fileRef = B00000000000000000000002; };
+		D00000000000000000000003 = {isa = PBXBuildFile; fileRef = B00000000000000000000003; };
+		D00000000000000000000004 = {isa = PBXBuildFile; fileRef = B00000000000000000000004; };
+		D00000000000000000000005 = {isa = PBXBuildFile; fileRef = B00000000000000000000005; };
+		A00000000000000000000020 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000011;
+			buildPhases = (
+				A00000000000000000000030 /* Sources */,
+				A00000000000000000000031 /* Resources */,
+			);
+			dependencies = (A00000000000000000000040, A00000000000000000000041);
+			fileSystemSynchronizedGroups = (A00000000000000000000004 /* Pages */);
+			name = Harvest;
+			productType = "com.apple.product-type.application";
+		};
+		A00000000000000000000021 = {isa = PBXNativeTarget; buildPhases = (); fileSystemSynchronizedGroups = (A00000000000000000000005); name = HarvestKit; productType = "com.apple.product-type.framework"; };
+		A00000000000000000000022 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000012; buildPhases = (); fileSystemSynchronizedGroups = (A00000000000000000000006); name = "Harvest Watch"; productType = "com.apple.product-type.application"; };
+		A00000000000000000000030 = {isa = PBXSourcesBuildPhase; files = (D00000000000000000000001, D00000000000000000000002, D00000000000000000000005); };
+		A00000000000000000000031 = {isa = PBXResourcesBuildPhase; files = (D00000000000000000000003, D00000000000000000000004); };
+		A00000000000000000000040 = {isa = PBXTargetDependency; target = A00000000000000000000021; };
+		A00000000000000000000041 = {isa = PBXTargetDependency; target = A00000000000000000000022; };
+		A00000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (E00000000000000000000001); defaultConfigurationName = Release; };
+		A00000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (E00000000000000000000002, E00000000000000000000003); defaultConfigurationName = Release; };
+		A00000000000000000000012 = {isa = XCConfigurationList; buildConfigurations = (E00000000000000000000004); defaultConfigurationName = Release; };
+		E00000000000000000000001 = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; }; name = Release; };
+		E00000000000000000000002 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "org.example.$(PRODUCT_NAME:rfc1034identifier)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+			};
+			name = Debug;
+		};
+		E00000000000000000000003 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "org.example.$(PRODUCT_NAME:rfc1034identifier)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) RIPE";
+				INFOPLIST_FILE = Pages/Info.plist;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Release;
+		};
+		E00000000000000000000004 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = watchos; }; name = Release; };
+	};
+	rootObject = A00000000000000000000001 /* Project object */;
+}

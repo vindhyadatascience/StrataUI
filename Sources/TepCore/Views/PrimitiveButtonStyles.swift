@@ -113,10 +113,12 @@ public extension PrimitiveButtonStyle where Self == AccessoryBarActionButtonStyl
     nonisolated static var accessoryBarAction: AccessoryBarActionButtonStyle { AccessoryBarActionButtonStyle() }
 }
 
-struct _CustomPrimitiveButtonStyle {
+struct _CustomPrimitiveButtonStyle: _StyleInput {
+    nonisolated(unsafe) let style: Any
     let body: @MainActor (PrimitiveButtonStyleConfiguration) -> AnyView
 
     @MainActor init<S: PrimitiveButtonStyle>(_ style: S) {
+        self.style = style
         body = { configuration in
             AnyView(_StyleBody(style: style) { $0.makeBody(configuration: configuration) })
         }

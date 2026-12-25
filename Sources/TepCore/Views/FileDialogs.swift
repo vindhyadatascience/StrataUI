@@ -423,7 +423,7 @@ public extension View {
     }
     #endif
 
-    private func _fileExporter(
+    internal func _fileExporter(
         isPresented: Binding<Bool>, contentTypes: [UTType], defaultFilename: String?,
         write: (@MainActor (UTType, @escaping @MainActor (Result<Data?, any Error>) -> Void) -> Void)?,
         onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void,

@@ -583,6 +583,10 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
     nonisolated(unsafe) let content: Content
     let text: Binding<String>
     let prompt: String
+    var isPresented: Binding<Bool>?
+    /// The tokens in the search, and those to choose from.
+    var tokens: AnyView?
+    var suggestedTokens: _SearchSuggestions?
 
     func _reconcile(
         into node: ViewNode,
@@ -600,15 +604,26 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         let binding = text
         if let selection = environment.searchSelection { barProps.textSelection = _selectionLink(selection, text: text) }
         if environment.searchToolbarBehavior == .minimize { barProps.isSearchMinimized = true }
-        let suggestions = environment.searchSuggestions
+        let suggestions = suggestedTokens?.with(environment.searchSuggestions) ?? environment.searchSuggestions
         let suggesting = node.stateBackings[90] as? StateBacking<_SearchSuggesting> ?? StateBacking(initialValue: _SearchSuggesting())
         node.stateBackings[90] = suggesting
         let shown = suggesting.value
         shown.changed = { [weak node] in node?.markDirty() }
         var focusChanged = modifiers.focusChanged
+        let presenting = node.stateBackings[93] as? StateBacking<_SearchPresenting> ?? StateBacking(initialValue: _SearchPresenting())
+        node.stateBackings[93] = presenting
+        let presentation = presenting.value
+        presentation.follow(isPresented, text: text)
         if let focus = environment.searchFocus {
             barProps.isFocused = focus.isFocused
             focusChanged = focus.changed
+        } else {
+            barProps.isFocused = presentation.hasFocus
+        }
+        let ownFocusChanged = focusChanged
+        focusChanged = { [weak node, isPresented] isFocused in
+            if presentation.fieldChangedFocus(isFocused, isPresented, text: binding) { node?.markDirty() }
+            ownFocusChanged?(isFocused)
         }
         let scopes = environment.searchScopes
         let choosing = node.stateBackings[91] as? StateBacking<_SearchSuggesting> ?? StateBacking(initialValue: _SearchSuggesting())
@@ -666,10 +681,15 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         childMods.searchPrompt = prompt
 
         var childEnv = environment
-        childEnv.isSearching = !text.wrappedValue.isEmpty
+        childEnv.isSearching = presentation.hasFocus == true || isPresented?.wrappedValue == true || !text.wrappedValue.isEmpty
+        let endFocus = environment.searchFocus?.changed
         let dismissible = node.stateBackings[111] as? _DismissibleSearch ?? _DismissibleSearch()
         node.stateBackings[111] = dismissible
-        dismissible.dismiss = { binding.wrappedValue = "" }
+        dismissible.dismiss = { [weak node, isPresented] in
+            binding.wrappedValue = ""
+            endFocus?(false)
+            if presentation.end(isPresented) { node?.markDirty() }
+        }
         childEnv.dismissSearch = DismissSearchAction(dismissible)
         childEnv.searchSuggestions = nil
         childEnv.searchFocus = nil
@@ -679,6 +699,13 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         childEnv.searchScopes = nil
 
         var children: [ViewNode] = []
+        if let tokens {
+            let id = node.identity.appending(.slot(3))
+            children.append(reconciler.reconcile(
+                view: tokens, existing: node.childrenByIdentity[id], identity: id,
+                environment: childEnv, modifiers: ModifierContext(), parent: node
+            ))
+        }
         if let scopes, !text.wrappedValue.isEmpty || (inUse.isShown && !scopes.activation.needsText) {
             let id = node.identity.appending(.slot(2))
             children.append(reconciler.reconcile(
@@ -849,24 +876,6 @@ public extension View {
             isPresented: isPresented,
             inspectorContent: content
         )
-    }
-
-    func searchable(
-        text: Binding<String>,
-        placement: SearchFieldPlacement = .automatic,
-        prompt: String = "Search"
-    ) -> SearchableModifierView<Self> {
-        _ = placement
-        return SearchableModifierView(content: self, text: text, prompt: prompt)
-    }
-
-    func searchable(
-        text: Binding<String>,
-        placement: SearchFieldPlacement = .automatic,
-        prompt: Text
-    ) -> SearchableModifierView<Self> {
-        _ = placement
-        return SearchableModifierView(content: self, text: text, prompt: prompt.content)
     }
 
     func refreshable(

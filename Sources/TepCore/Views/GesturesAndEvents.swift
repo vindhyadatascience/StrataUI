@@ -124,6 +124,7 @@ public struct LongPressGestureModifierView<Content: View>: _BuiltinView {
 
     let content: Content
     let minimumDuration: Double
+    var pressing: (@MainActor (Bool) -> Void)?
     let action: @MainActor () -> Void
 
     func _reconcile(
@@ -138,9 +139,11 @@ public struct LongPressGestureModifierView<Content: View>: _BuiltinView {
         modifiers.applying(to: &props, environment: environment)
 
         let pressAction = action
+        if pressing != nil { props.tracksPresses = true }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
+            boolChanged: (props.isDisabled ?? false) ? nil : pressing,
             longPress: (props.isDisabled ?? false) ? nil : pressAction
         )
         let childID = node.identity.appending(.slot(0))
@@ -328,11 +331,20 @@ public extension View {
         TapGestureModifierView(content: self, count: max(1, count), coordinateSpace: coordinateSpace, action: action)
     }
 
+    /// The host decides how far a finger may move.
     func onLongPressGesture(
-        minimumDuration: Double = 0.5,
-        perform action: @escaping @MainActor () -> Void
+        minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10,
+        perform action: @escaping @MainActor () -> Void, onPressingChanged: (@MainActor (Bool) -> Void)? = nil
     ) -> LongPressGestureModifierView<Self> {
-        LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, action: action)
+        LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, pressing: onPressingChanged, action: action)
+    }
+
+    @_disfavoredOverload
+    func onLongPressGesture(
+        minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10,
+        pressing: (@MainActor (Bool) -> Void)? = nil, perform action: @escaping @MainActor () -> Void
+    ) -> LongPressGestureModifierView<Self> {
+        LongPressGestureModifierView(content: self, minimumDuration: minimumDuration, pressing: pressing, action: action)
     }
 
     func onHover(

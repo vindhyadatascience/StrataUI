@@ -253,6 +253,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let layoutDirection: String?
     public let readsOnlyItsLabel: Bool?
     public let isFocused: Bool?
+    public let tracksPresses: Bool?
     public let isSelected: Bool?
     public let navigationTitle: String?
     public let canGoBack: Bool?
@@ -445,6 +446,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.layoutDirection = p.layoutDirection?.rawValue
         self.readsOnlyItsLabel = p.readsOnlyItsLabel ? true : nil
         self.isFocused = p.isFocused
+        self.tracksPresses = p.tracksPresses
         self.isSelected = p.isSelected
         self.navigationTitle = p.navigationTitle
         self.canGoBack = p.canGoBack
@@ -486,8 +488,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.alertTitle = p.alertTitle
         self.alertMessage = p.alertMessage
         self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)
-        self.canvasCommands = p.canvasCommands
-        self.canvasColors = p.canvasCommands.map { $0.flatMap(Self.colors(of:)).map(WinUI3StyleRenderer.fluentColorSpec) }
+        let canvasCommands = p.canvasCommands.map(CanvasDrawCommand.withoutLayers)
+        self.canvasCommands = canvasCommands
+        self.canvasColors = canvasCommands.map { $0.flatMap(Self.colors(of:)).map(WinUI3StyleRenderer.fluentColorSpec) }
         self.imageDataBase64 = p.imageData?.base64EncodedString()
         self.imagePointWidth = p.imagePointWidth
         self.imagePointHeight = p.imagePointHeight

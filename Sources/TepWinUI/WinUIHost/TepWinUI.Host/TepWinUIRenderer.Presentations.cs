@@ -11,7 +11,7 @@ namespace TepWinUI.Host;
 /// <summary>
 /// SwiftUI presentations: <c>.alert</c>, <c>.confirmationDialog</c> and <c>.sheet</c> show as a
 /// <see cref="ContentDialog"/>; <c>.popover</c> shows as a <see cref="Flyout"/> on the view it is
-/// attached to. The presentation node's first child is the view the modifier is attached to and
+/// attached to, and what a text field suggests in a <see cref="TepSuggestionsPopup"/>. The presentation node's first child is the view the modifier is attached to and
 /// stays in the window; the rest is the presented content, which is moved into the dialog.
 ///
 /// A native dismissal (Escape, light dismiss) clicks the presentation node, which Swift turns into
@@ -36,6 +36,7 @@ public sealed partial class TepWinUIRenderer
     {
         public ContentDialog? Dialog;
         public Flyout? Flyout;
+        public TepSuggestionsPopup? Suggestions;
         public SheetParts? Sheet;
         /// <summary>What an alert's or popover's views are in. It stays while they change.</summary>
         public readonly StackPanel Body = new();
@@ -137,9 +138,20 @@ public sealed partial class TepWinUIRenderer
         // keyboard focus in the middle of a word.
         state.Body.Spacing = 8;
         SyncPanelChildren(state.Body, state.Content);
-        if (state.Flyout is not null) return;
+        if (state.Suggestions is not null) state.Suggestions.Update();
+        if (state.Flyout is not null || state.Suggestions is not null) return;
 
         var handle = node.Handle;
+        // Anchor on the view the modifier is attached to, like SwiftUI.
+        var anchor = host is Panel { Children.Count: > 0 } p && p.Children[0] is FrameworkElement baseView ? baseView : host;
+        if (node.TextFieldStyle == "suggestions")
+        {
+            state.Suggestions = new TepSuggestionsPopup(anchor, state.Body, () => _events.SendClick(handle), field =>
+            {
+                if (_elements.FirstOrDefault(e => ReferenceEquals(e.Value, field)) is { Value: not null } left) _events.SendFocusChanged(left.Key, false);
+            });
+            return;
+        }
         var flyout = new Flyout { Content = state.Body };
         flyout.Closed += (_, _) =>
         {
@@ -153,8 +165,6 @@ public sealed partial class TepWinUIRenderer
             state.ClosingFromSwift = false;
         };
         state.Flyout = flyout;
-        // Anchor on the view the modifier is attached to, like SwiftUI.
-        var anchor = host is Panel { Children.Count: > 0 } p && p.Children[0] is FrameworkElement baseView ? baseView : host;
         flyout.ShowAt(anchor);
     }
 
@@ -396,8 +406,31 @@ public sealed partial class TepWinUIRenderer
     private static string ButtonTitle(TepWinUIWidgetNode button) =>
         !string.IsNullOrEmpty(button.Title) ? button.Title! : !string.IsNullOrEmpty(button.Text) ? button.Text! : "OK";
 
-    private static void Close(PresentationState state)
+    /// <summary>A text field that gets the focus back from its suggestions; for the app it never lost it.</summary>
+    private Control? _refocused;
+
+    private void TellFieldFocus(ulong handle, Control field, bool isFocused)
     {
+        if (_isApplyingProperties) return;
+        if (isFocused && ReferenceEquals(_refocused, field))
+        {
+            _refocused = null;
+            return;
+        }
+        // In its suggestions the person is still busy with the field.
+        if (!isFocused && _presentations.Values.Any(p => p.Suggestions is { HasFocus: true })) return;
+        _events.SendFocusChanged(handle, isFocused);
+    }
+
+    private void Close(PresentationState state)
+    {
+        if (state.Suggestions is { } suggestions)
+        {
+            state.Suggestions = null;
+            _refocused = suggestions.Close();
+            state.Body.Children.Clear(); // release the Tep elements for their next parent
+            if (_refocused is { } field && !field.Focus(FocusState.Programmatic)) _refocused = null;
+        }
         if (state.Dialog is { } dialog)
         {
             state.ClosingFromSwift = true;

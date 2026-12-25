@@ -122,7 +122,7 @@ struct ShapeDrawingTests {
 
     @Test("An app's own shape is drawn from its path, at its size")
     func custom() {
-        let corners: [Path.Element] = [
+        let corners: [Path.Command] = [
             .move(to: LayoutPoint(x: 20, y: 0)), .line(to: LayoutPoint(x: 40, y: 30)), .line(to: LayoutPoint(x: 0, y: 30)), .closeSubpath,
         ]
         #expect(commands(Triangle().fill(.red).frame(width: 40, height: 30)) == [.fill(path: corners, color: Color.red.value)])

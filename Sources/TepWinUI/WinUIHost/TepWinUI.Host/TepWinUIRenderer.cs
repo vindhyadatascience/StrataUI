@@ -934,6 +934,7 @@ public sealed partial class TepWinUIRenderer
                 {
                     if (!_isApplyingProperties) _events.SendClick(handle);
                 };
+                TellPresses(btn, handle);
                 return btn;
             }
 
@@ -1011,14 +1012,8 @@ public sealed partial class TepWinUIRenderer
                 }
                 box.TextChanged += (_, _) => ReportText(handle, box, WithNewlines(box.Text));
                 box.SelectionChanged += (_, _) => QueueSelectionReport(handle, box);
-                box.GotFocus += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
-                };
-                box.LostFocus += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, false);
-                };
+                box.GotFocus += (_, _) => TellFieldFocus(handle, box, true);
+                box.LostFocus += (_, _) => TellFieldFocus(handle, box, false);
                 if (node.Kind == "textField")
                 {
                     box.KeyDown += (_, e) =>
@@ -1036,14 +1031,8 @@ public sealed partial class TepWinUIRenderer
             {
                 var pwd = new PasswordBox();
                 pwd.PasswordChanged += (_, _) => ReportText(handle, pwd, pwd.Password);
-                pwd.GotFocus += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
-                };
-                pwd.LostFocus += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, false);
-                };
+                pwd.GotFocus += (_, _) => TellFieldFocus(handle, pwd, true);
+                pwd.LostFocus += (_, _) => TellFieldFocus(handle, pwd, false);
                 return pwd;
             }
 
@@ -1129,14 +1118,17 @@ public sealed partial class TepWinUIRenderer
                     ReportText(handle, search, FieldIn(search)?.Text ?? search.Text);
                     _events.SendClick(handle);
                 };
-                search.GotFocus += (_, _) =>
+                // The box gives the focus on to the field in it, which is no change for the app. These
+                // events come a moment later, so what counts is where the focus is then.
+                var hadFocus = false;
+                void TellFocus()
                 {
-                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
-                };
-                search.LostFocus += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, false);
-                };
+                    if (_isApplyingProperties || HasFocus(search) == hadFocus) return;
+                    hadFocus = !hadFocus;
+                    _events.SendFocusChanged(handle, hadFocus);
+                }
+                search.GotFocus += (_, _) => TellFocus();
+                search.LostFocus += (_, _) => TellFocus();
                 var host = new Grid { RowSpacing = 8 };
                 host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -1468,19 +1460,7 @@ public sealed partial class TepWinUIRenderer
                 }
                 if (node.GestureKind == "longPress")
                 {
-                    var longPressHost = new Grid { IsHoldingEnabled = true };
-                    longPressHost.Holding += (_, e) =>
-                    {
-                        if (!_isApplyingProperties && e.HoldingState == Microsoft.UI.Input.HoldingState.Started)
-                        {
-                            _events.SendLongPress(handle);
-                        }
-                    };
-                    longPressHost.RightTapped += (_, _) =>
-                    {
-                        if (!_isApplyingProperties) _events.SendLongPress(handle);
-                    };
-                    return longPressHost;
+                    return CreateLongPressHost(handle);
                 }
                 if (node.GestureKind == "refresh")
                 {
@@ -1658,6 +1638,7 @@ public sealed partial class TepWinUIRenderer
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
                 ApplyTint(fe, node.TintHex);
                 if (fe is TepTapGestureHost clicked && node.GestureKind == "tap") clicked.Count = Math.Max(1, (int)node.DoubleValue);
+                if (fe is TepLongPressHost pressed) pressed.Duration = node.DoubleValue;
                 if (node.ListRowIndex is null) SyncDragAndDrop(node, fe); // else the whole row, in StyleListRows
                 SyncClip(node.IsClipped, fe);
                 SetOptional(fe, AutomationProperties.HeadingLevelProperty, !node.IsHeading ? null
@@ -1670,10 +1651,7 @@ public sealed partial class TepWinUIRenderer
             if (element is Control control)
             {
                 control.IsEnabled = !node.IsDisabled;
-                if (node.IsFocused)
-                {
-                    control.Focus(FocusState.Programmatic);
-                }
+                SyncFocus(control, node.IsFocused);
             }
 
             if (node.Kind == "contentUnavailable" && element is Grid unavailableHost)
@@ -1814,7 +1792,13 @@ public sealed partial class TepWinUIRenderer
                 case TextBox textBox:
                     ApplyTextFieldStyle(textBox, node.TextFieldStyle);
                     var newText = TextToShow(textBox, WithNewlines(textBox.Text), node.Text);
-                    if (newText is not null) textBox.Text = newText;
+                    if (newText is not null)
+                    {
+                        // The control would put the cursor before the new text: whoever typed at the end goes on there.
+                        var (cursor, wasAtEnd) = (textBox.SelectionStart, textBox.SelectionStart >= textBox.Text.Length);
+                        textBox.Text = newText;
+                        textBox.SelectionStart = wasAtEnd ? textBox.Text.Length : Math.Min(cursor, textBox.Text.Length);
+                    }
                     ApplyTextSelection(textBox, node, hasNewText: newText is not null);
                     textBox.PlaceholderText = node.Placeholder ?? string.Empty;
                     break;
@@ -2004,7 +1988,7 @@ public sealed partial class TepWinUIRenderer
                     if (TextToShow(search, search.Text, node.Text) is { } query) search.Text = query;
                     search.PlaceholderText = node.Placeholder ?? "Search";
                     search.IsEnabled = !node.IsDisabled;
-                    if (node.IsFocused && FieldIn(search) is not { FocusState: not FocusState.Unfocused }) search.Focus(FocusState.Programmatic);
+                    SyncFocus(search, node.IsFocused);
                     break;
 
                 case ProgressBar bar:

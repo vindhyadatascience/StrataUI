@@ -155,7 +155,8 @@ extension CanvasText {
             var own = run.foregroundColor ?? color ?? Color.primary.value, background = run.backgroundColor
             own.opacity *= opacity
             background?.opacity *= opacity
-            let font = piece.style.filled(from: style).font
+            let filled = piece.style.filled(from: style)
+            let font = filled.isSecondaryScale == true ? (filled.font ?? Font.body.pointSize(14)).secondaryScale : filled.font
             var canvas = Run(text: run.text, size: font.map(size) ?? 14, weight: run.weight?.cssValue ?? 400, color: own)
             (canvas.isItalic, canvas.isMonospaced, canvas.background) = (run.isItalic, run.isMonospaced, background)
             (canvas.isUnderlined, canvas.isStruckThrough) = (run.isUnderlined, run.isStruckThrough)

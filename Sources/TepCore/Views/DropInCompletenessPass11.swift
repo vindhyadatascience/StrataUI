@@ -116,6 +116,7 @@ public struct BackgroundPreferenceValueModifierView<Content: View, Key: Preferen
 
     nonisolated(unsafe) public let content: Content
     public let transform: @MainActor (Key.Value) -> Background
+    var alignment = Alignment.center
 
     nonisolated public init(content: Content, transform: @escaping @MainActor (Key.Value) -> Background) {
         self.content = content
@@ -129,7 +130,7 @@ public struct BackgroundPreferenceValueModifierView<Content: View, Key: Preferen
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.alignment = .center
+        props.alignment = alignment
         props.stackSizedBy = "last"
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .zStack, properties: props))
@@ -173,6 +174,7 @@ public struct OverlayPreferenceValueModifierView<Content: View, Key: PreferenceK
 
     nonisolated(unsafe) public let content: Content
     public let transform: @MainActor (Key.Value) -> Overlay
+    var alignment = Alignment.center
 
     nonisolated public init(content: Content, transform: @escaping @MainActor (Key.Value) -> Overlay) {
         self.content = content
@@ -186,7 +188,7 @@ public struct OverlayPreferenceValueModifierView<Content: View, Key: PreferenceK
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.alignment = .center
+        props.alignment = alignment
         props.stackSizedBy = "first"
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .zStack, properties: props))
@@ -252,6 +254,8 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
     public let systemImage: String?
     nonisolated(unsafe) public let label: Label
     nonisolated(unsafe) public let content: Content
+    /// Whether it is shown.
+    var isInserted: Binding<Bool>?
 
     @_disfavoredOverload
     nonisolated public init(
@@ -278,11 +282,11 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
     }
 
     nonisolated public init(
-        isInserted: Binding<Bool>,
+        isInserted: Binding<Bool>? = nil,
         @ViewBuilder content: () -> Content,
         @ViewBuilder label: () -> Label
     ) {
-        _ = isInserted
+        self.isInserted = isInserted
         self.title = "MenuBarExtra"
         self.systemImage = nil
         self.label = label()
@@ -305,6 +309,7 @@ extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
     }
 
     func _collectScenes(into collected: inout _CollectedScenes) {
+        guard isInserted?.wrappedValue != false else { return }
         let menuTitle = title.isEmpty ? "MenuBarExtra" : title
         let menuView = AnyView(content)
         let entries = _extractEntries(from: content)

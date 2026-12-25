@@ -20,6 +20,8 @@ struct TextStyle: Hashable, Sendable {
     /// Shown in place of the text.
     var image: ImageSource?
     var imageSize: LayoutSize?
+    /// The size is that of a secondary part.
+    var isSecondaryScale: Bool?
     /// For a `TextRenderer`.
     var marks: TextMarks?
 
@@ -42,6 +44,7 @@ struct TextStyle: Hashable, Sendable {
         style.isUnderlined = style.isUnderlined ?? outer.isUnderlined
         style.isStruckThrough = style.isStruckThrough ?? outer.isStruckThrough
         style.tracking = style.tracking ?? outer.tracking
+        style.isSecondaryScale = style.isSecondaryScale ?? outer.isSecondaryScale
         style.baselineOffset = style.baselineOffset ?? outer.baselineOffset
         style.link = style.link ?? outer.link
         if let marks = outer.marks { style.marks = style.marks?.filled(from: marks) ?? marks }
@@ -64,6 +67,7 @@ struct TextStyle: Hashable, Sendable {
             font.design = design
             modifiers.font = font
         }
+        if isSecondaryScale == true { modifiers.font = (modifiers.font ?? environment.font ?? .body).secondaryScale }
         if let isBold { modifiers.isBold = isBold }
         if let isItalic { modifiers.isItalic = isItalic }
         if let isMonospacedDigit { modifiers.isMonospacedDigit = isMonospacedDigit }

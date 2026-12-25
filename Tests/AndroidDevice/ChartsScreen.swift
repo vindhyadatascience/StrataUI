@@ -78,7 +78,7 @@ struct ChartsScreen: View {
     }
 }
 
-private extension View {
+extension View {
     func named(_ name: String) -> some View { accessibilityElement(children: .contain).accessibilityLabel(name) }
 }
 

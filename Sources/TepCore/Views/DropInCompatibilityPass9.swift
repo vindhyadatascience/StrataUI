@@ -144,8 +144,8 @@ public extension Color {
         blue: Double,
         opacity: Double = 1
     ) {
-        _ = colorSpace
-        self.init(red: red, green: green, blue: blue, opacity: opacity)
+        let color = Self.sRGB(colorSpace, red, green, blue)
+        self.init(red: color.red, green: color.green, blue: color.blue, opacity: opacity)
     }
 
     nonisolated init(
@@ -153,8 +153,7 @@ public extension Color {
         white: Double,
         opacity: Double = 1
     ) {
-        _ = colorSpace
-        self.init(white: white, opacity: opacity)
+        self.init(colorSpace, red: white, green: white, blue: white, opacity: opacity)
     }
 
     /// Blends this color toward `rhs` by `fraction` (clamped to `0...1`) (SwiftUI iOS 18+).
@@ -255,14 +254,6 @@ public struct ShadowStyle: Equatable, Hashable, Sendable {
         y: CGFloat = 0
     ) -> ShadowStyle {
         ShadowStyle(kind: .inner, color: color.value, radius: Double(radius), x: Double(x), y: Double(y))
-    }
-}
-
-public extension ShapeStyle {
-    /// Applies a drop or inner shadow style to a `ShapeStyle`, returning a `ShapeStyle`.
-    nonisolated func shadow(_ style: ShadowStyle) -> AnyShapeStyle {
-        _ = style
-        return AnyShapeStyle(self)
     }
 }
 
@@ -432,7 +423,7 @@ public struct SectionCollection: RandomAccessCollection {
 /// Gives subviews and sections their IDs. Views that may come and go count as one, so that those
 /// after them keep theirs.
 struct _PlaceCounter {
-    private let prefix: [IdentityComponent]
+    let prefix: [IdentityComponent]
     private var count = 0
 
     init(_ prefix: [IdentityComponent] = []) { self.prefix = prefix }
@@ -480,6 +471,11 @@ private func _collectSubviews<V: View>(
     if view is EmptyView {
         return
     }
+    if _SubviewOwner.isSeveral(V.self, { $0 is any _SubviewContainerExtractable.Type }), let owner = _SubviewOwner.current {
+        var inner = nextID.inner(.slot(0))
+        _collectSubviews(from: owner.body(of: view, at: inner), into: &result, nextID: &inner, inheritedValues: inheritedValues)
+        return
+    }
     result.append(Subview(id: Subview.ID(path: nextID.next()), view: view, containerValues: inheritedValues))
 }
 
@@ -505,11 +501,70 @@ private func _collectSections<V: View>(
     if view is EmptyView {
         return
     }
+    if _SubviewOwner.isSeveral(V.self, { $0 is any _SectionContainerExtractable.Type }), let owner = _SubviewOwner.current {
+        var innerSection = nextSectionID.inner(.slot(0)), innerSubview = nextSubviewID.inner(.slot(0))
+        _collectSections(
+            from: owner.body(of: view, at: innerSubview), into: &result, pendingContent: &pendingContent,
+            nextSectionID: &innerSection, nextSubviewID: &innerSubview, inheritedValues: inheritedValues
+        )
+        return
+    }
     _collectSubviews(from: view, into: &pendingContent, nextID: &nextSubviewID, inheritedValues: inheritedValues)
+}
+
+/// The view that is being evaluated, while it may ask for the subviews of others.
+///
+/// A view of the app's own can be several, when its body is a `ForEach` or a list of views. Its body is evaluated
+/// to find them, and what it needs for that (its `@State` for one) is kept with the view that asked.
+@MainActor
+final class _SubviewOwner {
+    private(set) static var current: _SubviewOwner?
+
+    private let node: ViewNode
+    private let reconciler: Reconciler
+    private var used: Set<ViewIdentity> = []
+    /// How often it has asked. The places of subviews start at 0 each time.
+    fileprivate var requests = 0
+
+    private init(node: ViewNode, reconciler: Reconciler) { (self.node, self.reconciler) = (node, reconciler) }
+
+    static func during<T>(_ node: ViewNode, _ evaluate: () -> T) -> T {
+        guard let reconciler = node.reconciler else { return evaluate() }
+        let owner = _SubviewOwner(node: node, reconciler: reconciler), outer = current
+        current = owner
+        defer {
+            current = outer
+            if !node.seenThrough.isEmpty { reconciler.forgetSeenThrough(of: node, allBut: owner.used) }
+        }
+        return evaluate()
+    }
+
+    /// Whether the body of a view, or of the one that is its body, is made of several views.
+    fileprivate static func isSeveral<V: View>(_ type: V.Type, _ isContainer: (Any.Type) -> Bool) -> Bool {
+        guard V.Body.self != Never.self, !(type is any _BuiltinView.Type), isOfAnApp(type) else { return false }
+        return isContainer(V.Body.self) || isSeveral(V.Body.self, isContainer)
+    }
+
+    private static var appTypes: [ObjectIdentifier: Bool] = [:]
+
+    /// TepCore's own views are one each, whatever they are made of.
+    private static func isOfAnApp(_ type: Any.Type) -> Bool {
+        if let known = appTypes[ObjectIdentifier(type)] { return known }
+        let isOfAnApp = !String(reflecting: type).hasPrefix("TepCore.")
+        appTypes[ObjectIdentifier(type)] = isOfAnApp
+        return isOfAnApp
+    }
+
+    fileprivate func body<V: View>(of view: V, at place: _PlaceCounter) -> V.Body {
+        let identity = place.prefix.reduce(node.identity.appending(.slot(-1 - requests))) { $0.appending($1) }
+        used.insert(identity)
+        return reconciler.bodySeenThrough(view, at: identity, by: node)
+    }
 }
 
 @MainActor
 func _extractSubviewsCollection<V: View>(from view: V) -> SubviewsCollection {
+    _SubviewOwner.current?.requests += 1
     var result: [Subview] = []
     var nextID = _PlaceCounter()
     _collectSubviews(from: view, into: &result, nextID: &nextID, inheritedValues: ContainerValues())
@@ -518,6 +573,7 @@ func _extractSubviewsCollection<V: View>(from view: V) -> SubviewsCollection {
 
 @MainActor
 func _extractSectionCollection<V: View>(from view: V) -> SectionCollection {
+    _SubviewOwner.current?.requests += 1
     var sections: [SectionConfiguration] = []
     var pending: [Subview] = []
     var nextSectionID = _PlaceCounter()
@@ -1394,7 +1450,7 @@ public extension Font {
     nonisolated func lowercaseSmallCaps() -> Font { self }
     nonisolated func uppercaseSmallCaps() -> Font { self }
     nonisolated func width(_ width: Font.Width) -> Font {
-        _ = width
+        if width != .standard { _hasNoEffectYet() }
         return self
     }
 }
@@ -1643,7 +1699,11 @@ public struct EmptyVisualEffect: VisualEffect, Sendable {
         _recordedRotationY = mixed(from._recordedRotationY, to._recordedRotationY, 0)
         let a = from._recordedColorEffects, b = to._recordedColorEffects
         if a.map(\.kind) == b.map(\.kind) {
-            _recordedColorEffects = zip(a, b).map { _ColorEffect(kind: $0.kind, amount: $0.amount + ($1.amount - $0.amount) * part) }
+            _recordedColorEffects = zip(a, b).map { a, b in
+                _ColorEffect(
+                    kind: a.kind, amount: a.amount + (b.amount - a.amount) * part,
+                    factors: zip(a.factors, b.factors).map { $0 + ($1 - $0) * part })
+            }
         } else {
             _recordedColorEffects = part < 0.5 ? a : b
         }

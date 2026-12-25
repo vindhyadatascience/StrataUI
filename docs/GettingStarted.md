@@ -31,6 +31,42 @@ Then choose **one of three import strategies** depending on whether you are brin
 
 ---
 
+### From an Xcode project
+
+`tepui adopt` reads an `.xcodeproj` and writes the package for you, with Option A below:
+
+```bash
+tepui adopt ../MyApp --dry-run    # prints the files and the notes, and writes nothing
+tepui adopt ../MyApp              # --target <app> if the project has several
+cd ../MyApp && swift build        # on Linux or Windows: shows what is left to do
+tepui run --target android        # from a Mac or Linux, once that builds
+```
+
+The Xcode project and your source files stay as they are, and Xcode goes on building the Apple app. You get:
+
+- `Package.swift`, with a target for the app and one for each of its frameworks. They have the project's files, resources,
+  package dependencies, compilation conditions and Swift language mode, and TepUI's modules for the frameworks that the
+  files import.
+- `TepUI/App/AppEntry.swift` and `TepUI/Launcher`, which start the app on each platform. Your `@main` stays where it is.
+- `Android`, the Gradle project, with the app's bundle identifier and link scheme.
+
+After adding files or packages in Xcode, run it again with `--force`. That writes `Package.swift` anew, so changes you made
+to it are lost.
+
+What it leaves to you, and names in its notes:
+
+- **Frameworks that only Apple has.** [Moving off Apple-only frameworks](AppleFrameworks.md) has a way for each.
+- **Packages that are for Apple platforms only**, such as those with a binary framework. Name their products with
+  `--apple-only Sparkle,Lottie`, and guard their imports with `#if canImport(Sparkle)`.
+- **Extensions and watch apps**, which are left out, and Objective-C, C and Metal files.
+- **An app that starts from an app delegate** or a storyboard instead of a SwiftUI `App`: it needs an `App` first.
+- **A project that a tool writes** (XcodeGen, Tuist): run that tool first.
+
+On Windows, build the `<App>Bridge` library and open it as in [WinUI 3](#windows-winui-3) below, with the entry point
+`tepui_app_create_winui_session`.
+
+---
+
 ## 3. Choosing Your Import Strategy
 
 ### Option A (Recommended for Existing SwiftUI Apps): Drop-In `SwiftUI` & Ecosystem Shims

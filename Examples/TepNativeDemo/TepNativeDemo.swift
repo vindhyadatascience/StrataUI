@@ -825,18 +825,30 @@ public struct TepSearchDemoView: View {
 struct TepSearchSuggestionsDemoView: View {
     @State private var query = ""
     @State private var submitted = "nothing"
+    @FocusState private var isSearching: Bool
+    @State private var asksForFocus = true
     private var suggestions: [String] { ["Apple", "Apricot", "Grape"].filter { query.isEmpty || $0.lowercased().hasPrefix(query.lowercased()) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button("Elsewhere") {}
-            VStack(alignment: .leading) { Text(verbatim: "Searched for \(submitted), field \(query)"); Spacer() }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .searchable(text: $query, prompt: "Search")
-                .searchSuggestions { ForEach(suggestions, id: \.self) { Text(verbatim: "Try \($0)").searchCompletion($0) } }
-                .onSubmit(of: .search) { submitted = query }
+            HStack {
+                Button("Elsewhere") {}
+                Button("Search now") { isSearching = true }
+                Button("Leave the field") { isSearching = false }
+                Text(verbatim: isSearching ? "searching" : "not searching")
+                Button("Another field") { asksForFocus = false }
+            }
+            if asksForFocus { page.searchFocused($isSearching) } else { page }
         }
         .padding(16)
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading) { Text(verbatim: "Searched for \(submitted), field \(query)"); Spacer() }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .searchable(text: $query, prompt: "Search")
+            .searchSuggestions { ForEach(suggestions, id: \.self) { Text(verbatim: "Try \($0)").searchCompletion($0) } }
+            .onSubmit(of: .search) { submitted = query }
     }
 }
 
@@ -974,11 +986,22 @@ public struct TepPointerDemoView: View {
     @State private var drag = "none"
     @State private var wheel = 0.0
     @State private var isLocked = true
+    @State private var held = 0
+    @State private var isHolding = false
+
+    private struct PressStyle: TepCore.ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack { configuration.label; Text(configuration.isPressed ? "is down" : "is up") }
+        }
+    }
 
     public init() {}
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text("Hold me: \(held), \(isHolding ? "holding" : "let go")")
+                .onLongPressGesture(minimumDuration: 0.4) { held += 1 } onPressingChanged: { isHolding = $0 }
+            Button("Own button") {}.buttonStyle(PressStyle())
             Text("Drag: \(drag)")
             Text("Wheel: \(Int(wheel))")
             Text("Drag here")
@@ -1596,6 +1619,36 @@ struct TepTextEditingDemoView: View {
 @_cdecl("tepui_demo_create_winui_textediting_session")
 public func tepui_demo_create_winui_textediting_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepTextEditingDemoView() } } ?? 0
+}
+
+/// Text fields with suggestions, at the top and at the bottom of the window.
+struct TepTextSuggestionsDemoView: View {
+    @State private var fruit = ""
+    @State private var last = ""
+    @FocusState private var isUsed: Bool
+
+    private func fruits(_ start: String) -> [String] {
+        ["Apple", "Apricot", "Grape"].filter { start.isEmpty || $0.lowercased().hasPrefix(start.lowercased()) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("Fruit", text: $fruit).focused($isUsed)
+                .textInputSuggestions(fruits(fruit), id: \.self) { Text(verbatim: "Try " + $0).textInputCompletion($0) }
+                .frame(width: 300)
+            Text(verbatim: "Fruit: \(fruit), \(isUsed ? "used" : "unused")")
+            Button("Elsewhere") {}
+            Spacer()
+            TextField("Last", text: $last)
+                .textInputSuggestions(fruits(last), id: \.self) { Text(verbatim: "Last " + $0).textInputCompletion($0) }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_textsuggestions_session")
+public func tepui_demo_create_winui_textsuggestions_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepTextSuggestionsDemoView() } } ?? 0
 }
 
 /// A menu with the keys that text fields have for themselves.
