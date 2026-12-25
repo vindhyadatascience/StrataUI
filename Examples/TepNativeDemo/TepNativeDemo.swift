@@ -4160,7 +4160,7 @@ public struct TepClipboardDemoView: View {
         VStack {
             Button("Copy") { clipboard.setString("From the app") }
             Button("Copy a secret") {
-                UIPasteboard.general.setItems([["public.plain-text": "Secret"]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(1)])
+                UIPasteboard.general.setItems([["public.plain-text": "Secret"]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(6)])
             }
             Button("Paste from environment") { pasted = "Environment: " + (clipboard.getString() ?? "nothing") }
             Button("Paste from pasteboard") { pasted = "Pasteboard: " + (UIPasteboard.general.string ?? "nothing") }
