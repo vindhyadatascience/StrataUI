@@ -62,9 +62,9 @@ enum _LazyRows {
         reconciler: Reconciler
     ) {
         guard let window = node.stateBackings[stateSlot] as? Window else { return }
-        let depth = node.identity.components.count
+        let depth = node.identity.depth
         func id(of row: ViewNode) -> AnyHashableSendable? {
-            guard row.identity.components.count > depth, case .explicit(let id) = row.identity.components[depth] else { return nil }
+            guard case .explicit(let id) = row.identity.component(below: depth) else { return nil }
             return id
         }
         // What a row that is back did not take, it no longer has.
