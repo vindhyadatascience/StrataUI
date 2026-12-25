@@ -586,6 +586,45 @@ struct AnimationEngineTests {
         #expect(showFrames(5) == 0 && backend.frame == nil)
     }
 
+    @Test("A timeline's date is the same until its next frame, also when the view around it changes for it", arguments: [nil, 1.0 / 60, 1.0 / 20])
+    func timelineDate(interval: Double?) throws {
+        @MainActor final class Count { var dates = 0 }
+        struct Probe: View {
+            let count: Count, interval: Double?
+            @State private var ticks = 0
+            var body: some View {
+                Text(verbatim: "ticks \(ticks)")
+                TimelineView(.animation(minimumInterval: interval)) { context in
+                    Text("a").onChange(of: context.date) {
+                        count.dates += 1
+                        // Without an end, this one would never come back.
+                        if count.dates < 50 { ticks += 1 }
+                    }
+                }
+                Button("around") { ticks += 1 }
+            }
+        }
+        let backend = MockBackend(autoFlush: true), count = Count()
+        backend.hasDisplay = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.animator.patience = .seconds(600)
+        var time = 0.0
+        reconciler.animator.clock = { time }
+        reconciler.mount(VStack { Probe(count: count, interval: interval) })
+        let button = try #require(backend.findWidgets { $0.descriptor.kind == .button }.first).handle
+        for _ in 0..<5 { backend.tap(button) }
+        #expect(count.dates == 0)
+        guard interval != 1.0 / 20 else { return }
+        for number in 1...5 {
+            // Changes around it don't put its frame off.
+            time += 1.0 / 120
+            backend.tap(button)
+            time += 1.0 / 120
+            backend.frame?()
+            #expect(count.dates == number)
+        }
+    }
+
     @Test("The clock for movements goes in small steps")
     func fineClock() {
         let start = Uptime.now()
