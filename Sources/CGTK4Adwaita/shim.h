@@ -6882,12 +6882,13 @@ static inline void tepui_gtk_open_uri(GtkWidget *parent_window, const char *uri)
 }
 
 /// Puts a text, the contents of an image file of the type `mime`, or both on the clipboard. `is_ours` is false
-/// in a test that stands in for another program.
-static inline gboolean tepui_clipboard_set(const char *text, const void *image, size_t length, const char *mime, gboolean is_ours) {
+/// in a test that stands in for another program. Clipboard managers don't keep a secret.
+static inline gboolean tepui_clipboard_set(
+    const char *text, const void *image, size_t length, const char *mime, gboolean is_ours, gboolean is_secret) {
     GdkDisplay *display = gdk_display_get_default();
     GdkClipboard *clipboard = display ? gdk_display_get_clipboard(display) : NULL;
     if (!clipboard) return FALSE;
-    GdkContentProvider *parts[3];
+    GdkContentProvider *parts[4];
     int count = 0;
     if (image && length > 0) {
         GBytes *bytes = g_bytes_new(image, length);
@@ -6902,6 +6903,11 @@ static inline gboolean tepui_clipboard_set(const char *text, const void *image, 
         g_bytes_unref(bytes);
     }
     if (text || count == 0) parts[count++] = gdk_content_provider_new_typed(G_TYPE_STRING, text ? text : "");
+    if (is_secret) { // KDE's name for it, which others follow
+        GBytes *hint = g_bytes_new_static("secret", 6);
+        parts[count++] = gdk_content_provider_new_for_bytes("x-kde-passwordManagerHint", hint);
+        g_bytes_unref(hint);
+    }
     GdkContentProvider *content = gdk_content_provider_new_union(parts, count);
     // Before it is set, as "changed" comes during that.
     if (is_ours) g_object_set_data_full(G_OBJECT(clipboard), "tepui-content", g_object_ref(content), g_object_unref);

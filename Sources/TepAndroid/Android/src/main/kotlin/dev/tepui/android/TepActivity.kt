@@ -138,6 +138,7 @@ abstract class TepActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) TepClipboardExpiry.check(this)
         // Keys that are let go in another window aren't told.
         if (!hasFocus) holds(0)
     }

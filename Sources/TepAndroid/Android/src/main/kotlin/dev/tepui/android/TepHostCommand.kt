@@ -7,6 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PersistableBundle
+import android.os.SystemClock
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -14,7 +18,8 @@ import android.view.View
 /** Something the app asks of the system rather than of a widget. */
 sealed interface TepHostCommand {
     data class OpenUrl(val url: String) : TepHostCommand
-    data class CopyText(val text: String, val imageFile: String? = null) : TepHostCommand
+    data class CopyText(val text: String, val imageFile: String? = null, val isLocal: Boolean = false) : TepHostCommand
+    data class ExpireClipboard(val milliseconds: Long) : TepHostCommand
     data class ShareText(val text: String) : TepHostCommand
     data class RequestFiles(val request: TepFileRequest) : TepHostCommand
     data class OpenWindow(val sceneId: String, val payload: String? = null) : TepHostCommand
@@ -22,6 +27,35 @@ sealed interface TepHostCommand {
     data class Vibrate(val kind: String) : TepHostCommand
     data class Sound(val request: TepSoundRequest) : TepHostCommand
     data object Finish : TepHostCommand
+}
+
+/** Takes what was copied off the clipboard at its time. Only an app in front may do so: else once it is there again. */
+internal object TepClipboardExpiry {
+    /** When what is to go was copied, by which it is told from what was copied since without being read. */
+    private var copiedAt = 0L
+    private var due: Long? = null
+
+    fun start(context: Context, milliseconds: Long) {
+        val app = context.applicationContext
+        copiedAt = clipboard(app)?.primaryClipDescription?.timestamp ?: return
+        due = SystemClock.elapsedRealtime() + milliseconds
+        Handler(Looper.getMainLooper()).postDelayed({ check(app) }, milliseconds)
+    }
+
+    fun cancel() {
+        due = null
+    }
+
+    fun check(context: Context) {
+        val due = due ?: return
+        if (SystemClock.elapsedRealtime() < due) return
+        val clipboard = clipboard(context) ?: return
+        val description = clipboard.primaryClipDescription ?: return
+        if (description.timestamp == copiedAt) clipboard.clearPrimaryClip()
+        this.due = null
+    }
+
+    private fun clipboard(context: Context) = context.getSystemService(ClipboardManager::class.java)
 }
 
 /** [kind] as in `sensoryFeedback` on the wire. Follows the person's setting for touch feedback. */
@@ -45,8 +79,14 @@ internal fun TepHostCommand.run(context: Context) {
             if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         }.onFailure { Log.w("TepUI", "No app opens this kind of link", it) }
-        is TepHostCommand.CopyText -> context.getSystemService(ClipboardManager::class.java)
-            ?.setPrimaryClip(imageFile?.let { TepClipboardProvider.clip(context, it, text) } ?: ClipData.newPlainText(null, text))
+        is TepHostCommand.CopyText -> {
+            TepClipboardExpiry.cancel()
+            val clip = imageFile?.let { TepClipboardProvider.clip(context, it, text) } ?: ClipData.newPlainText(null, text)
+            // ClipDescription.EXTRA_IS_SENSITIVE, which has a name from API 33 on.
+            if (isLocal) clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+        }
+        is TepHostCommand.ExpireClipboard -> TepClipboardExpiry.start(context, milliseconds)
         is TepHostCommand.ShareText -> {
             val chooser = Intent.createChooser(
                 Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null,

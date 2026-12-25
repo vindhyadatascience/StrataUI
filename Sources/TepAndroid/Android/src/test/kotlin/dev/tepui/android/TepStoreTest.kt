@@ -1159,6 +1159,16 @@ class TepStoreTest {
         assertTrue("Dark accent onPrimary should be dark", dark.onPrimary.luminance() < 0.2f)
         assertTrue("Dark secondaryContainer should stay dark", dark.secondaryContainer.luminance() < 0.25f)
         assertTrue("Light secondaryContainer should stay light", light.secondaryContainer.luminance() > 0.6f)
+        // White, or black on a pale accent, can be read in both themes.
+        for (accent in listOf(0xFFD95933, 0xFFC442A2, 0xFF004080, 0xFFDC2626, 0xFFF5E661)) {
+            val color = androidx.compose.ui.graphics.Color(accent)
+            for (isDark in listOf(false, true)) {
+                val scheme = tepAccentColorScheme(if (isDark) darkColorScheme() else lightColorScheme(), color, color, isDark)
+                val (low, high) = listOf(scheme.primary.luminance(), scheme.onPrimary.luminance()).sorted()
+                assertTrue("$accent in ${if (isDark) "dark" else "light"}", (high + 0.05f) / (low + 0.05f) >= 3f)
+                assertEquals(accent != 0xFFF5E661, scheme.onPrimary == androidx.compose.ui.graphics.Color.White)
+            }
+        }
         assertTrue("Dark secondaryContainer should carry accent hue", dark.secondaryContainer.red > dark.secondaryContainer.green)
     }
 

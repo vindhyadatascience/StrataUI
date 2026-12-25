@@ -236,8 +236,9 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 
 `UIPasteboard` and `NSPasteboard` take texts, links and images (PNG, JPEG, GIF or WebP) to and from other programs, as
 `PasteButton`, `.copyable` and `.pasteDestination` do. On Windows other programs get the text only, so far.
-`setItems(_:options:)` lets a text expire and, on Windows, keeps a `localOnly` one out of the clipboard's history and off
-other devices.
+`setItems(_:options:)` lets a text expire. A `localOnly` one stays out of the clipboard's history and off other devices on
+Windows; Android doesn't show it when it is copied, and clipboard managers that follow KDE's hint for passwords skip it on
+Linux. On Android an app in the background can't clear the clipboard: the text goes once the app is in front again.
 
 | UIKit or AppKit | Instead |
 | --- | --- |

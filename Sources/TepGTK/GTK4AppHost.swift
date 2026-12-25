@@ -934,14 +934,17 @@ public final class GTK4Clipboard: TepClipboard {
     func connectPasteboards() {
         UIPasteboard.general.onReadString = { self.getString() }
         UIPasteboard.general.onWriteString = { self.setString($0 ?? "") }
+        UIPasteboard.general.onWriteLocalString = { self.set($0, isSecret: true) }
         UIPasteboard.general.onReadImage = { self.getImage() }
         UIPasteboard.general.onWriteImage = { self.setImage($0, text: $1) }
     }
 
-    public func setString(_ value: String) {
+    public func setString(_ value: String) { set(value, isSecret: false) }
+
+    func set(_ value: String, isSecret: Bool) {
         Self.text = value
         Self.image = nil
-        _ = tepui_clipboard_set(value, nil, 0, nil, 1)
+        _ = tepui_clipboard_set(value, nil, 0, nil, 1, isSecret ? 1 : 0)
     }
 
     public func getString() -> String? {
@@ -962,7 +965,7 @@ public final class GTK4Clipboard: TepClipboard {
     static func offer(_ data: Data, text: String?, isOurs: Bool) {
         let isPNG = data.starts(with: [0x89, 0x50, 0x4E, 0x47])
         let mime = isPNG ? "image/png" : data.starts(with: [0xFF, 0xD8]) ? "image/jpeg" : data.starts(with: Array("GIF8".utf8)) ? "image/gif" : "image/webp"
-        data.withUnsafeBytes { _ = tepui_clipboard_set(text, $0.baseAddress, $0.count, mime, isOurs ? 1 : 0) }
+        data.withUnsafeBytes { _ = tepui_clipboard_set(text, $0.baseAddress, $0.count, mime, isOurs ? 1 : 0, 0) }
     }
 }
 

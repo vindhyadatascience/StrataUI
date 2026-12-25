@@ -369,6 +369,7 @@ struct FindingScreen: View {
 struct ClipboardImagesScreen: View {
     @State private var found = "nothing"
     @State private var pasted: Image?
+    @State private var field = "typed"
 
     var body: some View {
         VStack(spacing: 12) {
@@ -378,12 +379,16 @@ struct ClipboardImagesScreen: View {
                 UIPasteboard.general.image = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAEklEQVR4nGP4z8CAFWEXJUsCAFpeH+EeQoQoAAAAAElFTkSuQmCC").flatMap { UIImage(data: $0) }
             }
             Button("Copy text") { UIPasteboard.general.string = "words" }
+            Button("Copy secret") {
+                UIPasteboard.general.setItems([["public.plain-text": "secret"]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(8)])
+            }
             Button("Look") {
                 let clipboard = UIPasteboard.general
                 let size = clipboard.image.map { "\(Int($0.size.width)) by \(Int($0.size.height))" }
                 found = "\(size ?? "no image"), \(clipboard.hasImages), \(clipboard.string ?? "no text")"
             }
             PasteButton(payloadType: Image.self) { pasted = $0.first }
+            TextField("field", text: $field)
             if let pasted {
                 pasted.resizable().frame(width: 80, height: 40).accessibilityLabel("pasted image")
             }

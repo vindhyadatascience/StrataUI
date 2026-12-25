@@ -68,9 +68,9 @@ enum GTK4CanvasText {
 extension GTK4AdwaitaBackend {
     public func layout(_ text: CanvasText) -> CanvasTextLayout? { isLiveDisplayActive ? GTK4CanvasText.layout(text) : nil }
 
-    /// GTK has typographic points, of which there are 72 to an inch, and the text styles are about the desktop's.
+    /// More than its own size where the desktop is set to large text. The text styles are about the desktop's.
     public func shownSize(of font: Font) -> Double {
-        font.pointSize * textZoomScale * (font.style == nil && isLiveDisplayActive ? tepui_canvas_text_resolution() / 72 : 1)
+        font.pointSize * textZoomScale * (font.style == nil && isLiveDisplayActive ? tepui_canvas_text_resolution() / 96 : 1)
     }
 
     func draw(_ text: CanvasText, at point: LayoutPoint, anchor: LayoutPoint, cr: OpaquePointer, widget: UnsafeMutablePointer<GtkWidget>?) {
