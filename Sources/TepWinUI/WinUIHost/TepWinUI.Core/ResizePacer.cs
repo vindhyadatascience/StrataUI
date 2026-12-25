@@ -16,12 +16,23 @@ public sealed class ResizePacer
     /// <summary>The longest an app can take and still get sizes during a drag.</summary>
     public static readonly TimeSpan Quick = TimeSpan.FromMilliseconds(30);
 
+    /// <summary>
+    /// What the first sizes of new views may cost at once. A new layout sends them two or three
+    /// times, as readers inside one another each wait for the outer one.
+    /// </summary>
+    public static readonly TimeSpan FirstSizes = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>The share of the time they may take beyond that, as when a list grows and gets rows.</summary>
+    private const double FirstSizesShare = 0.25;
+
     private const double StepsInARest = 3;
     private static readonly TimeSpan LongestRest = TimeSpan.FromMilliseconds(600);
 
     private TimeSpan? _resizedAt;
     private TimeSpan _step;
     private TimeSpan _cost;
+    private TimeSpan _firstCost;
+    private TimeSpan _firstAt;
 
     /// <summary>The window has a new size.</summary>
     public void Resized(TimeSpan now)
@@ -34,6 +45,36 @@ public sealed class ResizePacer
 
     /// <summary>The app took this long over the sizes it was sent.</summary>
     public void Sent(TimeSpan cost) => _cost = cost;
+
+    /// <summary>
+    /// Whether the app has yet to hear of a view's size. One with a single side is worth sending,
+    /// as an empty row can be there to measure a width, but the whole size still is news after it.
+    /// </summary>
+    public static bool IsFirstSize((double Width, double Height)? sent, double width, double height)
+    {
+        var sides = (width > 0 ? 1 : 0) + (height > 0 ? 1 : 0);
+        var known = sent is { } size ? (size.Width > 0 ? 1 : 0) + (size.Height > 0 ? 1 : 0) : 0;
+        return known == 0 ? sides > 0 : known == 1 && sides == 2;
+    }
+
+    /// <summary>
+    /// Whether the first sizes of new views may go while the others wait. Their content was built
+    /// for the window's size and may be cut off or empty, where other views only are a little off.
+    /// </summary>
+    public bool TakesFirstSizes(TimeSpan now) => FirstCost(now) < FirstSizes;
+
+    /// <summary>The app took this long over first sizes. It says nothing about a whole new size.</summary>
+    public void SentFirstSizes(TimeSpan now, TimeSpan cost)
+    {
+        _firstCost = FirstCost(now) + cost;
+        _firstAt = now;
+    }
+
+    private TimeSpan FirstCost(TimeSpan now)
+    {
+        var left = _firstCost - (now - _firstAt) * FirstSizesShare;
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    }
 
     /// <summary>How long to wait before sending; zero to send now.</summary>
     public TimeSpan Delay(TimeSpan now)

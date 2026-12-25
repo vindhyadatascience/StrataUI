@@ -2837,9 +2837,13 @@ public func tepui_demo_create_winui_dialogs_session() -> UInt64 {
 }
 
 /// Views that follow the size of their window, quickly or slowly (`resize.quick`, `resize.slow`), and
-/// one with another layout at its own width than at the window's (`resize.first`).
+/// one with another layout at its own width than at the window's (`resize.first`), and one that
+/// makes way for another in a narrower window (`resize.switch`). Rows with a reader each come as the
+/// window gets higher (`resize.rows`).
 public struct TepResizeDemoView: View {
     @Environment(\.viewportSize) private var window
+    @State private var narrowBelow: CGFloat = 0
+    @State private var hasRows = false
     @State private var isSlow = false
     @State private var isOpen = false
     @State private var evaluations = Evaluations()
@@ -2861,6 +2865,16 @@ public struct TepResizeDemoView: View {
             Text(verbatim: "Window \(Int(window.width))")
             Button("Slow") { isSlow = true }
             Button("Open") { isOpen = true }
+            Button("Split") { narrowBelow = window.width }
+            Button("Rows") { hasRows = true }
+            HStack {
+                if window.width < narrowBelow {
+                    GeometryReader { geometry in Text(verbatim: "Below \(Int(geometry.size.width))") }
+                } else {
+                    GeometryReader { geometry in Text(verbatim: "Beside \(Int(geometry.size.width))") }
+                }
+            }
+            .frame(width: 150, height: 20)
             if isOpen {
                 // The frame is the stack's: a reader with one of its own knows its size.
                 HStack {
@@ -2879,11 +2893,22 @@ public struct TepResizeDemoView: View {
             GeometryReader { geometry in
                 Text(verbatim: "Reader \(Int(geometry.size.width)) count \(evaluations.add(slowly: isSlow))")
             }
-            GeometryReader { geometry in
-                Color.teal.frame(width: geometry.size.width, height: geometry.size.height)
-                    .accessibilityIdentifier("kept ratio")
+            if hasRows {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(0..<1000) { row in
+                            HStack { GeometryReader { geometry in Text(verbatim: "Row \(row) \(Int(geometry.size.width))") } }
+                                .frame(width: 120, height: 4)
+                        }
+                    }
+                }
+            } else {
+                GeometryReader { geometry in
+                    Color.teal.frame(width: geometry.size.width, height: geometry.size.height)
+                        .accessibilityIdentifier("kept ratio")
+                }
+                .aspectRatio(4, contentMode: .fit)
             }
-            .aspectRatio(4, contentMode: .fit)
         }
     }
 }

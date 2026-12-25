@@ -823,6 +823,7 @@ public sealed partial class TepWinUIRenderer
     private void QueueSizeReport(FrameworkElement element, ulong handle, Size size)
     {
         _pendingSizes[handle] = size;
+        if (IsFirstSize(handle, size) && _pacer.Delay(_clock.Elapsed) > TimeSpan.Zero) QueueFirstSizes(element.DispatcherQueue);
         if (_sizeFlushQueued) return;
         _sizeFlushQueued = true;
         // Low priority runs after layout and rendering work queued at normal priority, so
@@ -855,9 +856,46 @@ public sealed partial class TepWinUIRenderer
         if (_pacer.Delay(_clock.Elapsed) > TimeSpan.Zero) HoldRatios();
         _pendingWindowSize = size;
         _sendWindowSize = send;
+        if (_firstSizesWait) QueueFirstSizes(queue);
         if (_sizeFlushQueued) return;
         _sizeFlushQueued = true;
         queue.TryEnqueue(SizePriority, FlushSizes);
+    }
+
+    private bool _firstSizesQueued;
+    private bool _firstSizesWait;
+
+    private bool IsFirstSize(ulong handle, Size size) =>
+        ResizePacer.IsFirstSize(_sentSizes.TryGetValue(handle, out var sent) ? (sent.Width, sent.Height) : null, size.Width, size.Height);
+
+    private void QueueFirstSizes(Microsoft.UI.Dispatching.DispatcherQueue queue)
+    {
+        if (_firstSizesQueued) return;
+        _firstSizesQueued = true;
+        queue.TryEnqueue(SizePriority, SendFirstSizes);
+    }
+
+    /// <summary>
+    /// The first size a view ever has doesn't wait for a drag to rest (TakesFirstSizes). All that
+    /// one layout pass brought go together.
+    /// </summary>
+    private void SendFirstSizes()
+    {
+        _firstSizesQueued = false;
+        var sizes = _pendingSizes
+            .Where(p => _store.Nodes.ContainsKey(p.Key) && IsFirstSize(p.Key, p.Value))
+            .Select(p => (p.Key, p.Value.Width, p.Value.Height))
+            .ToList();
+        _firstSizesWait = sizes.Count > 0 && !_pacer.TakesFirstSizes(_clock.Elapsed);
+        if (sizes.Count == 0 || _firstSizesWait) return;
+        foreach (var (handle, width, height) in sizes)
+        {
+            _pendingSizes.Remove(handle);
+            _sentSizes[handle] = new Size(width, height);
+        }
+        var started = _clock.Elapsed;
+        _events.SendLayoutChanged(sizes, []);
+        _pacer.SentFirstSizes(_clock.Elapsed, _clock.Elapsed - started);
     }
 
     private void FlushSizes()
@@ -865,6 +903,7 @@ public sealed partial class TepWinUIRenderer
         var delay = _pacer.Delay(_clock.Elapsed);
         if (delay > TimeSpan.Zero)
         {
+            SendFirstSizes();
             // Still queued: it looks again when the drag could be at rest.
             if (_sizeTimer is null)
             {
