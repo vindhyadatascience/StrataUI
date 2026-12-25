@@ -961,6 +961,14 @@ def screens():
     expect("a drop session tells where the pointer is in the view", "over inside")
     expect("a drag session ends when all is handed over", "drag dataTransferCompleted")
 
+    show("alignmentCases", "alignment cases")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("an app's alignment places a view in a frame", "frame", (0.55, 0.1, "blue"), (0.65, 0.5, "red"), (0.75, 0.5, "red"), (0.85, 0.5, "blue"))
+    picture.shows("an app's alignment places an overlay", "overlay", (0.5, 0.5, "red"), (0.7, 0.5, "green"), (0.9, 0.5, "red"))
+    picture.shows("an app's alignment places a background", "behind", (0.1, 0.5, "blue"), (0.25, 0.5, "green"), (0.5, 0.5, "red"), (0.66, 0.5, "green"), (0.75, 0.5, "blue"))
+    picture.shows("an app's alignment lines up a layout", "layout", (0.2, 0.25, "blue"), (0.5, 0.25, "red"), (0.95, 0.25, "blue"), (0.1, 0.75, "green"))
+
     show("layoutCases", "layout cases")
     expect("a view larger than its room is measured whole", "measured 80 by 10")
     time.sleep(1)
