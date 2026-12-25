@@ -27,4 +27,7 @@
   <ItemGroup>
     <ProjectReference Include="..\TepWinUI.Core\TepWinUI.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TepWinUI.Harness" />
+  </ItemGroup>
 </Project>

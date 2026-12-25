@@ -1214,6 +1214,29 @@ public static class Scenarios
             e is null ? null : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(e);
         static bool Exposed(UIElement? e) => Peer(e) is { } p && (p.IsControlElement() || p.IsContentElement());
 
+        // a11y.settings: the app hears what is set up, at the start (here from the PC) and when Windows says that it changed.
+        var system = TepWinUIApplication.ReadSystemAccessibility();
+        var calm = system.HasFlag(TepAccessibilitySettings.ReduceMotion);
+        string Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Set up:", StringComparison.Ordinal))?.Text ?? "";
+        string Says(TepAccessibilitySettings s) =>
+            $"Set up: {s.HasFlag(TepAccessibilitySettings.ScreenReader)} {s.HasFlag(TepAccessibilitySettings.ReduceMotion)} {s.HasFlag(TepAccessibilitySettings.IncreaseContrast)}, at first {calm}".ToLowerInvariant();
+        ctx.Expect(Shown().ToLowerInvariant() == Says(system), $"a11y.settings: the app should say '{Says(system)}' ('{Shown()}')");
+        try
+        {
+            foreach (var settings in new[] { TepAccessibilitySettings.ScreenReader | TepAccessibilitySettings.ReduceMotion, TepAccessibilitySettings.IncreaseContrast, TepAccessibilitySettings.None })
+            {
+                TepWinUIApplication.ReadAccessibility = () => settings;
+                NativeInput.SendMessageW(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window), 0x001A, 0, 0); // WM_SETTINGCHANGE, to this window only
+                await Task.Delay(300);
+                ctx.Expect(Shown().ToLowerInvariant() == Says(settings), $"a11y.settings: after a change the app should say '{Says(settings)}' ('{Shown()}')");
+            }
+        }
+        finally
+        {
+            TepWinUIApplication.ReadAccessibility = TepWinUIApplication.ReadSystemAccessibility;
+            TepWinUIApplication.SyncAccessibility();
+        }
+
         // a11y.value: the value is exposed with the element and follows state.
         ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "50 percent",
             $"a11y.value: 'Volume' should report '50 percent', got '{Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus()}'");

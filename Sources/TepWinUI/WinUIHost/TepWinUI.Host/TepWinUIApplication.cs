@@ -95,6 +95,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         TepWinUINativeBridge.Preload(NativeLibraryName);
         ApplyAppAccent(Resources);
         ConnectLinks();
+        SyncAccessibility();
         OnTepLaunched(args);
     }
 

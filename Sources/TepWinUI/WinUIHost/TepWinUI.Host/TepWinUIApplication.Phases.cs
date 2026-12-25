@@ -34,6 +34,7 @@ public abstract partial class TepWinUIApplication
 
     private static void ReportPhase()
     {
+        SyncAccessibility(); // A screen reader can start without a word to other programs.
         // A window that is hidden is neither in front nor minimized.
         var shown = SessionWindows.Values.Select(WinRT.Interop.WindowNative.GetWindowHandle).Where(IsWindowVisible).ToList();
         TepScenePhase phase;

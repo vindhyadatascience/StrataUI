@@ -1393,11 +1393,17 @@ public struct TepAccessibilityDemoView: View {
     @State private var showsFront = false
     @State private var backClicks = 0
     @State private var mode = 0
+    @State private var isCalmAtFirst: Bool?
+    @Environment(\.accessibilityVoiceOverEnabled) private var reads
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    @Environment(\.colorSchemeContrast) private var contrast
 
     public init() {}
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: "Set up: \(reads) \(isCalm) \(contrast == .increased), at first \(isCalmAtFirst ?? false)")
+                .onAppear { isCalmAtFirst = isCalm }
             Text("Volume")
                 .accessibilityValue("\(volume) percent")
             Button("Louder") { volume += 10 }
