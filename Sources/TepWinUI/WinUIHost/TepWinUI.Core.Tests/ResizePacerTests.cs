@@ -56,6 +56,59 @@ public class ResizePacerTests
     }
 
     [Fact]
+    public void AViewHasOneFirstSizeAndOneMoreIfASideWasMissing()
+    {
+        Assert.False(ResizePacer.IsFirstSize(null, 0, 0));
+        Assert.True(ResizePacer.IsFirstSize(null, 428, 577));
+        Assert.True(ResizePacer.IsFirstSize((0, 0), 428, 577));
+        Assert.True(ResizePacer.IsFirstSize(null, 428, 0));
+        Assert.False(ResizePacer.IsFirstSize((428, 0), 430, 0));
+        Assert.True(ResizePacer.IsFirstSize((428, 0), 430, 577));
+        Assert.False(ResizePacer.IsFirstSize((428, 577), 430, 577));
+        Assert.False(ResizePacer.IsFirstSize((428, 577), 430, 0));
+    }
+
+    [Fact]
+    public void ANewLayoutGetsItsFirstSizesInADrag()
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(200));
+        pacer.Resized(Ms(1000));
+        Assert.True(pacer.TakesFirstSizes(Ms(1000)));
+        pacer.SentFirstSizes(Ms(1090), Ms(90));
+        Assert.True(pacer.TakesFirstSizes(Ms(1090))); // the readers inside the new ones
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000))); // the others wait as before
+    }
+
+    [Fact]
+    public void FirstSizesAllAlongADragTakeAQuarterOfItsTime()
+    {
+        var pacer = new ResizePacer();
+        double now = 0, spent = 0;
+        while (now < 10_000)
+        {
+            if (pacer.TakesFirstSizes(Ms(now)))
+            {
+                now += 40;
+                spent += 40;
+                pacer.SentFirstSizes(Ms(now), Ms(40));
+            }
+            else now += 16;
+        }
+        Assert.InRange(spent, 2300, 2800);
+    }
+
+    [Fact]
+    public void ExpensiveFirstSizesGoOnceAndThenWait()
+    {
+        var pacer = new ResizePacer();
+        pacer.SentFirstSizes(Ms(400), Ms(400));
+        Assert.False(pacer.TakesFirstSizes(Ms(400)));
+        Assert.False(pacer.TakesFirstSizes(Ms(1300)));
+        Assert.True(pacer.TakesFirstSizes(Ms(1500)));
+    }
+
+    [Fact]
     public void AnAppThatBecameQuickGetsThemAgain()
     {
         var pacer = new ResizePacer();

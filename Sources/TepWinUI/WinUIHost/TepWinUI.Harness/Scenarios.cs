@@ -3190,7 +3190,10 @@ public static class Scenarios
         ctx.Expect(Runs(same).Count == 2 && Runs(same)[1].FontWeight.Weight == 700, "text.runs: and comes back with it");
     }
 
-    /// <summary>TepResizeDemoView: a quick view follows a drag, a slow one waits for it to rest, and both end at the right size.</summary>
+    /// <summary>
+    /// TepResizeDemoView: a quick view follows a drag, a slow one waits for it to rest, and both end at
+    /// the right size. A view that a drag brings has its size in the drag already.
+    /// </summary>
     private static async Task CheckResizeAsync(HarnessContext ctx)
     {
         await Task.Delay(400);
@@ -3208,17 +3211,20 @@ public static class Scenarios
             return (view.ActualWidth, view.ActualWidth * Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(view).Scale.X);
         }
         (double Box, double Laid, double Shown) dragged = default;
-        async Task<int> DragAsync()
+        string? column = null;
+        async Task<int> DragAsync(bool pauses = false)
         {
             var before = Reader().Count;
             var size = ctx.Window.AppWindow.Size;
             for (var step = 1; step <= 20; step++)
             {
                 ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - 10 * step, size.Height));
-                await Task.Delay(16);
+                // After a pause the app is sent the size, and the drag goes on while it is at work.
+                await Task.Delay(pauses && step == 1 ? 150 : 16);
             }
             var during = Reader().Count - before;
             dragged = (Box().ActualWidth, Kept().Laid, Kept().Shown);
+            column = ctx.Find<TextBlock>(t => t.Text.StartsWith("Below ") || t.Text.StartsWith("Beside "))?.Text;
             await Task.Delay(800);
             ctx.Expect(Math.Abs(Kept().Laid - Box().ActualWidth) <= 1 && Math.Abs(Kept().Shown - Box().ActualWidth) <= 1,
                 $"resize.ratio: at rest the view should be laid out in its box, {Box().ActualWidth:F0} wide, not {Kept()}");
@@ -3267,6 +3273,36 @@ public static class Scenarios
         ctx.Expect(Math.Abs(dragged.Shown - dragged.Box) <= 1 && dragged.Laid >= dragged.Box + 50,
             $"resize.ratio: in a drag the view should be scaled to its box, not (box, laid out, shown) {dragged}");
         ctx.Expect(slow <= 2, $"resize.slow: a slow view should wait for the drag to rest, not hold it up {slow} times");
+
+        // resize.switch: a pause in the drag brings another view, and the rest of the drag is held back.
+        await ctx.InvokeButtonAsync("Split");
+        await Task.Delay(300);
+        slow = await DragAsync(pauses: true);
+        ctx.Expect(column == "Below 150", $"resize.switch: in the drag the new view should know its own size, not show '{column}'");
+        ctx.Expect(slow <= 2, $"resize.switch: the drag should still wait for a rest, not be held up {slow} times");
+
+        // resize.rows: rows that come as the window gets higher have their size in the drag too, most of them.
+        var full = ctx.Window.AppWindow.Size;
+        ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(full.Width, full.Height - 450));
+        await Task.Delay(800);
+        await ctx.InvokeButtonAsync("Rows");
+        await Task.Delay(800);
+        List<string> Rows() => ctx.All().OfType<TextBlock>().Where(t => t.Text.StartsWith("Row ")).Select(t => t.Text).ToList();
+        var known = Rows().Count(r => r.EndsWith(" 120"));
+        var drag = System.Diagnostics.Stopwatch.StartNew();
+        for (var step = 1; step <= 30; step++)
+        {
+            ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(full.Width, full.Height - 450 + 15 * step));
+            await Task.Delay(16);
+        }
+        var took = drag.ElapsedMilliseconds;
+        var rows = Rows();
+        var sized = rows.Count(r => r.EndsWith(" 120"));
+        var report = $"{known} rows, then {rows.Count} with {sized} sized, in {took} ms";
+        ctx.Expect(rows.Count > known && sized >= known + (rows.Count - known) / 2, $"resize.rows: rows that come in a drag should know their sizes in it ({report})");
+        await Task.Delay(1200);
+        ctx.Expect(Rows().All(r => r.EndsWith(" 120")), $"resize.rows: at rest every row should know its size ({report})");
+        HarnessApp.Log($"resize.rows: {report}");
     }
 
     private static async Task CheckChangesAsync(HarnessContext ctx)
