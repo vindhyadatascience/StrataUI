@@ -821,6 +821,30 @@ public struct TepSearchDemoView: View {
     }
 }
 
+/// A search field with suggestions, which are over what is found.
+struct TepSearchSuggestionsDemoView: View {
+    @State private var query = ""
+    @State private var submitted = "nothing"
+    private var suggestions: [String] { ["Apple", "Apricot", "Grape"].filter { query.isEmpty || $0.lowercased().hasPrefix(query.lowercased()) } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Elsewhere") {}
+            VStack(alignment: .leading) { Text(verbatim: "Searched for \(submitted), field \(query)"); Spacer() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .searchable(text: $query, prompt: "Search")
+                .searchSuggestions { ForEach(suggestions, id: \.self) { Text(verbatim: "Try \($0)").searchCompletion($0) } }
+                .onSubmit(of: .search) { submitted = query }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_searchsuggestions_session")
+public func tepui_demo_create_winui_searchsuggestions_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepSearchSuggestionsDemoView() } } ?? 0
+}
+
 /// Creates a live WinUI 3 session hosting `TepSearchDemoView`.
 @_cdecl("tepui_demo_create_winui_search_session")
 public func tepui_demo_create_winui_search_session() -> UInt64 {

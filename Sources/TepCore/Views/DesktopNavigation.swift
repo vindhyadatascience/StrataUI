@@ -636,10 +636,18 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
                 own?(isFocused)
             }
         }
+        var submit = environment.submitAction(for: .search)
+        if suggestions != nil {
+            let own = submit
+            submit = {
+                shown.set(false) // what is found is under them
+                own?()
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .searchBar, properties: barProps),
-            action: environment.submitAction(for: .search),
+            action: submit,
             textChanged: { newQuery in
                 if suggestions != nil, newQuery != binding.wrappedValue { shown.set(true) }
                 binding.wrappedValue = newQuery
@@ -672,14 +680,14 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
                 environment: childEnv, modifiers: ModifierContext(), parent: node
             ))
         }
-        if let suggestions, shown.isShown {
+        if let suggestions, shown.isShown, !suggestions.isEmpty {
             var suggestionsEnvironment = childEnv
             suggestionsEnvironment.completeSearch = { completion in
                 binding.wrappedValue = completion
                 shown.set(false)
             }
             let id = node.identity.appending(.slot(1))
-            let list = VStack(alignment: .leading, spacing: 12) { suggestions }
+            let list = VStack(alignment: .leading, spacing: 12) { suggestions.views }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(BackgroundStyle(level: 2))
