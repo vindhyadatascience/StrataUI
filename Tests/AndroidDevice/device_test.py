@@ -1486,6 +1486,18 @@ def screens():
     check("or falls inside", *all_about(
         "inner", (0.35, 0.5, (255, 0, 0)), (0.5, 0.35, (255, 0, 0)), (0.6, 0.6, (0, 0, 255)), (0.75, 0.75, (255, 255, 255))))
 
+    show("canvasSymbols", "canvas symbols")
+    expect("the symbols of a canvas have the sizes of their views", "sizes 30x20 60x40 nil")
+    picture = Picture()
+    white = (255, 255, 255)
+    check("a canvas draws a view", *all_about("symbols", (0.5, 0.5, (255, 0, 0)), (0.46, 0.47, (255, 0, 0)), (0.44, 0.5, white), (0.5, 0.58, white)))
+    check("with what it shows beside its place", *all_about("symbols", (0.25, 0.8, (0, 255, 0)), (0.2, 0.8, white)))
+    check("in another size, with the opacity of the canvas", *all_about("symbols", (0.85, 0.2, (255, 128, 128)), (0.77, 0.05, (255, 128, 128))))
+    tap("Blue")
+    time.sleep(0.5)
+    picture = Picture()
+    check("a view in a canvas follows its object", *all_about("symbols", (0.5, 0.5, (0, 0, 255)), (0.85, 0.2, (128, 128, 255))))
+
     show("modifierForms", "search false .*")
     picture = Picture()
     red, _, blue = picture.color("multiplied", 0.5, 0.5)

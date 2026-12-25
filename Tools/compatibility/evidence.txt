@@ -644,6 +644,10 @@ gtk works test: A canvas blurs, casts shadows, mixes colors and cuts out as Appl
 android works device: a canvas blurs
 android works device: a layer cuts out
 gap winui a text drawn in a canvas ignores .baselineOffset
+shared works A symbol is found by its tag, and drawn where the app puts it
+gtk works test: A canvas draws views as symbols, at the sizes and places of Apple's
+android works device: a canvas draws a view
+gap winui the symbols of a canvas are nil (strata-q94)
 winui works canvaslayers: canvas.layers: '{id}' should be
 winui works drawing: peak.Figures[0].IsClosed
 winui works canvas: drawing.canvas-layers

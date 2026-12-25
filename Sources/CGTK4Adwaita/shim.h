@@ -2,6 +2,7 @@
 #define TEPUI_CGTK4_ADWAITA_SHIM_H
 
 #include <math.h>
+#include <glib/gstdio.h>
 #include <adwaita.h>
 #include <dlfcn.h>
 #include <stdlib.h>
@@ -7115,18 +7116,59 @@ static inline cairo_surface_t *tepui_cairo_surface_from_pixbuf(GdkPixbuf *pixbuf
 
 /// Fills `width` x `height`, or has the image's own size when they are 0. The anchor is the part of
 /// the image, from 0 to 1, that is at the point.
+/// The pixels of an image file, kept for the next time that it is drawn at this size. The caller releases them.
+static inline cairo_surface_t *tepui_image_file_surface(const char *path, int width, int height) {
+    static GHashTable *kept = NULL;
+    static gsize kept_bytes = 0;
+    GStatBuf file;
+    if (g_stat(path, &file) != 0) return NULL;
+    char *key = g_strdup_printf("%d %d %" G_GINT64_FORMAT " %" G_GINT64_FORMAT " %s", width, height, (gint64)file.st_mtime, (gint64)file.st_size, path);
+    if (!kept) kept = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)cairo_surface_destroy);
+    cairo_surface_t *surface = (cairo_surface_t *)g_hash_table_lookup(kept, key);
+    if (surface) {
+        g_free(key);
+        return cairo_surface_reference(surface);
+    }
+    GdkPixbuf *pixbuf = width > 0 && height > 0
+        ? gdk_pixbuf_new_from_file_at_scale(path, width, height, FALSE, NULL) : gdk_pixbuf_new_from_file(path, NULL);
+    if (pixbuf) {
+        surface = tepui_cairo_surface_from_pixbuf(pixbuf);
+        g_object_unref(pixbuf);
+    }
+    if (!surface) {
+        g_free(key);
+        return NULL;
+    }
+    gsize bytes = (gsize)cairo_image_surface_get_stride(surface) * (gsize)cairo_image_surface_get_height(surface);
+    if (kept_bytes + bytes > 64 * 1024 * 1024) {
+        g_hash_table_remove_all(kept);
+        kept_bytes = 0;
+    }
+    if (bytes > 32 * 1024 * 1024) {
+        g_free(key);
+        return surface;
+    }
+    kept_bytes += bytes;
+    g_hash_table_insert(kept, key, cairo_surface_reference(surface));
+    return surface;
+}
+
 static inline void tepui_cairo_draw_image_file(
     cairo_t *cr, const char *path, double x, double y, double width, double height, double anchor_x, double anchor_y
 ) {
     if (!cr || !path || path[0] == '\0') return;
-    int scale = tepui_display_scale();
+    double scale = tepui_display_scale();
     if (scale < 1) scale = 1;
-    GdkPixbuf *pixbuf = (width >= 0.5 && height >= 0.5)
-        ? gdk_pixbuf_new_from_file_at_scale(path, (int)(width * scale + 0.5), (int)(height * scale + 0.5), FALSE, NULL)
-        : gdk_pixbuf_new_from_file(path, NULL);
-    if (!pixbuf) return;
-    cairo_surface_t *surface = tepui_cairo_surface_from_pixbuf(pixbuf);
-    g_object_unref(pixbuf);
+    // As sharp as it is shown, in steps: a canvas that grows doesn't read it again each time.
+    cairo_matrix_t matrix;
+    cairo_get_matrix(cr, &matrix);
+    double shown = MAX(hypot(matrix.xx, matrix.yx), hypot(matrix.xy, matrix.yy));
+    for (int step = 0; step < 3 && shown > 1.01; step++, shown /= 2) scale *= 2;
+    gboolean is_sized = width >= 0.5 && height >= 0.5;
+    while (is_sized && scale > 1 && MAX(width, height) * scale > 8192) scale /= 2;
+    cairo_surface_t *surface = tepui_image_file_surface(
+        path, is_sized ? (int)(width * scale + 0.5) : 0, is_sized ? (int)(height * scale + 0.5) : 0
+    );
     if (!surface) return;
     double pixels_x = cairo_image_surface_get_width(surface), pixels_y = cairo_image_surface_get_height(surface);
     if (width < 0.5 || height < 0.5) { width = pixels_x; height = pixels_y; }

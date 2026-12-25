@@ -6746,6 +6746,59 @@ struct GTK4LiveBackendTests {
         try check()
     }
 
+    @Test("A canvas draws views as symbols, at the sizes and places of Apple's")
+    func liveCanvasSymbols() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0)
+        var sizes: [String: CGSize] = [:]
+        let canvas = Canvas { context, _ in
+            for id in ["color", "text", "box", "long", "circle", "padded", "none"] { sizes[id] = context.resolveSymbol(id: id)?.size }
+            guard let box = context.resolveSymbol(id: "box"), let moved = context.resolveSymbol(id: "moved") else { return }
+            context.draw(box, at: CGPoint(x: 100, y: 50))
+            context.draw(box, at: .zero, anchor: .topLeading)
+            context.draw(moved, at: CGPoint(x: 40, y: 80))
+            var half = context
+            half.opacity = 0.5
+            half.draw(box, in: CGRect(x: 150, y: 0, width: 40, height: 40))
+            half.opacity = 1
+            half.translateBy(x: 150, y: 50)
+            half.scaleBy(x: 2, y: 4)
+            half.draw(box, at: .zero, anchor: .topLeading)
+        } symbols: {
+            red.tag("color")
+            Text(verbatim: "Hello").tag("text")
+            red.frame(width: 20, height: 10).tag("box")
+            Text(verbatim: String(repeating: "long text ", count: 20)).tag("long")
+            Circle().tag("circle")
+            red.frame(width: 20, height: 10).tag("padded").padding(10)
+            green.frame(width: 10, height: 10).offset(x: 10).tag("moved")
+        }.frame(width: 200, height: 100)
+        func check() throws {
+            let image = try #require(ImageRenderer(content: canvas).cgImage)
+            #expect(sizes["color"] == CGSize(width: 200, height: 100), "\(sizes)")
+            #expect(sizes["box"] == CGSize(width: 20, height: 10) && sizes["padded"] == CGSize(width: 40, height: 30), "\(sizes)")
+            #expect(sizes["circle"]?.height == 100, "\(sizes)")
+            #expect(sizes["none"] == nil && (sizes["text"]?.width ?? 0) > 20 && (sizes["text"]?.width ?? 0) < 60, "\(sizes)")
+            #expect((sizes["long"]?.width ?? 0) <= 200 && (sizes["long"]?.height ?? 0) > 40, "\(sizes)")
+            func look(_ x: Int, _ y: Int) -> [Int] { let at = (y * image.width + x) * 4; return image.rgbaData[at..<(at + 4)].map(Int.init) }
+            for (x, y) in [(100, 50), (91, 46), (108, 53), (1, 1), (18, 8), (151, 52), (188, 88)] { #expect(look(x, y) == [255, 0, 0, 255], "\(x), \(y): \(look(x, y))") }
+            for (x, y) in [(88, 46), (112, 50), (22, 5), (43, 80), (148, 60), (192, 60), (170, 92)] { #expect(look(x, y)[3] == 0, "\(x), \(y): \(look(x, y))") }
+            for (x, y) in [(47, 78), (53, 82)] { #expect(look(x, y) == [0, 255, 0, 255], "what is drawn beside the view's place: \(look(x, y))") }
+            let half = look(170, 20)
+            #expect(half[0] == 255 && abs(half[3] - 128) <= 2, "\(half)")
+        }
+        try check() // without a window
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(canvas)
+        var failure: (any Error)?
+        await backend.withLiveTestWindow(width: 200, height: 100) {
+            do { try check() } catch { failure = error }
+        }
+        reconciler.unmount()
+        if let failure { throw failure }
+    }
+
     @Test("ImageRenderer draws the view, at its size and scale")
     func drawsOffScreen() async throws {
         let backend = GTK4AdwaitaBackend()

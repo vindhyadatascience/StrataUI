@@ -64,6 +64,7 @@ struct Screens: View {
         case "forms": FormsScreen()
         case "modifierForms": ModifierFormsScreen()
         case "canvasLayers": CanvasLayersScreen()
+        case "canvasSymbols": CanvasSymbolsScreen()
         case "limits": LimitsScreen()
         case "frames": FramesScreen()
         case "links": LinksScreen()
