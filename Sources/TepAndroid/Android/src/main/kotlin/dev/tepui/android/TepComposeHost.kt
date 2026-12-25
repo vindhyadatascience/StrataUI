@@ -227,7 +227,6 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -5654,7 +5653,7 @@ private fun TepCanvasNode(
         node.canvasCommandsJson?.let { raw -> runCatching { JSONArray(raw) }.getOrNull() }
     }
     val textMeasurer = rememberTextMeasurer()
-    val baseCanvasTextStyle = MaterialTheme.typography.bodyMedium
+    TepCanvasText.themeStyle = MaterialTheme.typography.bodyMedium
     val context = LocalContext.current
     Canvas(
         modifier = modifier
@@ -5664,6 +5663,12 @@ private fun TepCanvasNode(
         if (size.minDimension <= 0f) return@Canvas
         val arr = parsedCommands ?: return@Canvas
         val scale = density
+        fun drawAt(text: TextLayoutResult, at: JSONObject, anchor: JSONObject?) = with(TepCanvasText) {
+            drawCanvasText(
+                text, at.optDouble("x").toFloat() * scale, at.optDouble("y").toFloat() * scale,
+                anchor?.optDouble("x")?.toFloat() ?: 0f, anchor?.optDouble("y")?.toFloat() ?: 0f,
+            )
+        }
         var saveDepth = 0
         for (i in 0 until arr.length()) {
             val cmd = arr.optJSONObject(i) ?: continue
@@ -5729,28 +5734,19 @@ private fun TepCanvasNode(
                 val at = drawTextObj.optJSONObject("at")
                 if (text.isNotEmpty() && at != null) {
                     val color = parseCanvasColor(drawTextObj.optJSONObject("color"), colorScheme)
-                    val fontSize = drawTextObj.optDouble("fontSize", 13.0).toFloat().coerceAtLeast(6f)
-                    val anchorObj = drawTextObj.optJSONObject("anchor")
-                    val anchorX = anchorObj?.optDouble("x", 0.0)?.toFloat() ?: 0f
-                    val anchorY = anchorObj?.optDouble("y", 0.0)?.toFloat() ?: 0f
-                    val isBold = drawTextObj.optBoolean("isBold", false)
-                    val x = at.optDouble("x").toFloat() * scale
-                    val y = at.optDouble("y").toFloat() * scale
-                    val measured = textMeasurer.measure(
-                        text = text,
-                        style = baseCanvasTextStyle.copy(
-                            color = color,
-                            fontSize = fontSize.sp,
-                            fontWeight = if (isBold) FontWeight.SemiBold else baseCanvasTextStyle.fontWeight,
-                        ),
-                    )
-                    drawText(
-                        textLayoutResult = measured,
-                        topLeft = Offset(
-                            x - anchorX * measured.size.width,
-                            y - anchorY * measured.size.height,
-                        ),
-                    )
+                    val label = TepCanvasText.label(text, drawTextObj.optDouble("fontSize", 13.0).coerceAtLeast(1.0), drawTextObj.optBoolean("isBold"))
+                    label.getJSONArray("runs").getJSONObject(0).put("color", JSONObject())
+                    drawAt(TepCanvasText.layout(textMeasurer, label, scale) { color }, at, drawTextObj.optJSONObject("anchor"))
+                }
+                continue
+            }
+            val styledTextObj = cmd.optJSONObject("styledText")
+            if (styledTextObj != null) {
+                val text = styledTextObj.optJSONObject("_0")
+                val at = styledTextObj.optJSONObject("at")
+                if (text != null && at != null) {
+                    val layout = TepCanvasText.layout(textMeasurer, text, scale) { parseCanvasColor(it, colorScheme) }
+                    drawAt(layout, at, styledTextObj.optJSONObject("anchor"))
                 }
                 continue
             }

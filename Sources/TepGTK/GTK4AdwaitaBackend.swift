@@ -106,7 +106,7 @@ public enum GTK4StyleRenderer {
                 if abs(textZoomScale - 1.0) > 0.001 {
                     declarations.append(String(format: "font-size: %.1fpt;", font.pointSize * textZoomScale))
                 } else {
-                    declarations.append("font-size: \(Int(font.pointSize))pt;")
+                    declarations.append(String(format: "font-size: %gpt;", font.pointSize))
                 }
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
@@ -6519,7 +6519,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     // MARK: - Live Linux GTK4 + libadwaita C Interop
 
     #if os(Linux) && canImport(CGTK4Adwaita)
-    private static func escapedForMarkup(_ text: String) -> String {
+    nonisolated static func escapedForMarkup(_ text: String) -> String {
         var escaped = ""
         for character in text {
             switch character {
@@ -7883,7 +7883,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         )
     }
 
-    private func resolvedCanvasRGBA(_ color: ColorValue, widget: UnsafeMutablePointer<GtkWidget>?) -> (Double, Double, Double, Double) {
+    func resolvedCanvasRGBA(_ color: ColorValue, widget: UnsafeMutablePointer<GtkWidget>?) -> (Double, Double, Double, Double) {
         let isDark = tepui_is_dark_mode() != 0
         switch color.semantic {
         case .primary:
@@ -7959,19 +7959,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     mixes.map { Int32($0.from) }, mixes.map(\.part), colors.flatMap { [$0.0, $0.1, $0.2, $0.3] }
                 )
             case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold):
-                let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
-                tepui_cairo_set_rgba(cr, r, g, b, a)
-                tepui_cairo_draw_pango_text_anchored(
-                    widgetPtr,
-                    cr,
-                    text,
-                    pt.x,
-                    pt.y,
-                    fontSize,
-                    anchor?.x ?? 0.0,
-                    anchor?.y ?? 0.0,
-                    (isBold ?? false) ? 1 : 0
-                )
+                let label = CanvasText(runs: [.init(text: text, size: fontSize, weight: isBold == true ? 600 : 400, color: color)])
+                draw(label, at: pt, anchor: anchor ?? LayoutPoint(x: 0, y: 0), cr: cr, widget: widgetPtr)
+            case .styledText(let text, let pt, let anchor):
+                draw(text, at: pt, anchor: anchor, cr: cr, widget: widgetPtr)
             case .save:
                 tepui_cairo_save_state(cr)
             case .restore:

@@ -662,6 +662,11 @@ public protocol DesktopBackend: AnyObject {
     /// `gestureKind` "ratio", because the host's views can't take less than they are offered.
     var boxesFixedRatios: Bool { get }
 
+    /// Where the lines and characters of a text are that a canvas draws. Nil if the host can't say, and it is estimated.
+    func layout(_ text: CanvasText) -> CanvasTextLayout?
+    /// How large a text widget with this font shows it, in the units of the layout, in which a canvas draws.
+    func shownSize(of font: Font) -> Double
+
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
     func destroyWidget(_ handle: WidgetHandle)
@@ -716,6 +721,8 @@ public extension DesktopBackend {
     var opensRowsOnTap: Bool { false }
     var boxesFramedStacks: Bool { false }
     var boxesFixedRatios: Bool { false }
+    func layout(_ text: CanvasText) -> CanvasTextLayout? { nil }
+    func shownSize(of font: Font) -> Double { font.pointSize }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}

@@ -961,6 +961,19 @@ def screens():
     expect("a drop session tells where the pointer is in the view", "over inside")
     expect("a drag session ends when all is handed over", "drag dataTransferCompleted")
 
+    show("textRenderer", "text renderer")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows(
+        "a TextRenderer draws characters where the text is", "characters",
+        (0.1, 0.5, "red"), (0.45, 0.5, "red"), (0.55, 0.5, "green"), (0.95, 0.5, "green"))
+    faint = picture.color("faint", 0.8, 0.5)
+    check("and those with an attribute differently", faint[0] > 240 and 100 < faint[1] < 160 and 100 < faint[2] < 160)
+    row = [picture.color("measured", (x + 0.5) / 200, 0.5) for x in range(200)]
+    above = [picture.color("measured", (x + 0.5) / 200, 0.02) for x in range(200)]
+    drawn, measured = sum(r > 200 for r, _, _ in row), sum(g > 200 for _, g, _ in above)
+    check("a canvas measures a text as wide as it draws it", drawn > 30 and abs(drawn - measured) <= 2)
+
     show("alignmentCases", "alignment cases")
     time.sleep(1)
     picture = Picture()

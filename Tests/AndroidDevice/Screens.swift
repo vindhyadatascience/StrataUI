@@ -50,6 +50,7 @@ struct Screens: View {
         case "dragItems": DragItemsScreen()
         case "anchors": AnchorsScreen()
         case "alignmentCases": AlignmentCasesScreen()
+        case "textRenderer": TextRendererScreen()
         case "layoutCases": LayoutCasesScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()

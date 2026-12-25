@@ -15,7 +15,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 120 | 5 | 40 |
-| Linux | 100 | 41 | 24 |
+| Linux | 101 | 40 | 24 |
 | Windows | 96 | 31 | 38 |
 | Android | 146 | 12 | 7 |
 
@@ -38,6 +38,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
+| `Canvas / GraphicsContext / Path` | Windows | texts are measured by an estimate and drawn in one style (strata-8vpa) |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.visualEffect / .scrollTransition` | Windows | .scrollTransition does nothing (strata-roi.17) |
 | `ImageRenderer` | Windows | the image is nil (strata-q94) |
@@ -267,7 +268,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `RadialGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `AngularGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `MeshGradient` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
-| `Canvas / GraphicsContext / Path` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `Canvas / GraphicsContext / Path` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `TimelineView` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.transition / AnyTransition` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |

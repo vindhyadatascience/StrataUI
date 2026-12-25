@@ -221,6 +221,7 @@ Keep a record of purchases on your own server if people should have them on ever
 | **PDFKit**, `UIGraphicsPDFRenderer` | show a PDF by opening it in the system's viewer. To make one, use a service: `PdfDocument` on Android, Cairo on Linux; on Windows use a library |
 | **Metal**, **MetalKit** | [TepWebGPU](../Packages/TepWebGPU/README.md), an optional package: a renderer in Swift and WGSL for all platforms but Windows (`strata-7rca`). A view of your own can host `GtkGLArea` on Linux, a `SurfaceView` or `TextureView` on Android and a `SwapChainPanel` on Windows, with a [`TepNativeViewRepresentable`](#uikit-and-appkit). Shaders in Metal's language have to be written again |
 | **SwiftUI shaders** (`colorEffect`, `layerEffect`, `distortionEffect`) | not covered yet. `saturation`, `brightness`, `contrast`, `hueRotation`, `colorInvert`, gradients and `Canvas` need no shader |
+| **`TextRenderer`**, `Text.customAttribute` | work, also animated: the host says where the characters are, and a `Canvas` draws them. The context's filters, such as `blur`, have no effect, and on Windows the places are an estimate |
 | **QuickLook** | open the file in the system's own app |
 | **Vision**, **CoreML**, **Speech** | a service. ML Kit and LiteRT on Android; ONNX Runtime runs on all three |
 | **RealityKit**, **ARKit**, **GroupActivities** | leave out |

@@ -618,6 +618,9 @@ gap winui the colors are cells of one color (strata-9r6d.39)
 [Canvas / GraphicsContext / Path]
 shared works Canvas + GraphicsContext + Path emit
 gtk shown drawing.canvas-bounds
+gtk works test: A canvas measures texts as it draws them
+android works device: a canvas measures a text as wide as it draws it
+gap winui texts are measured by an estimate and drawn in one style (strata-8vpa)
 winui works drawing: peak.Figures[0].IsClosed
 winui works canvas: drawing.canvas-layers
 android works device: a canvas draws

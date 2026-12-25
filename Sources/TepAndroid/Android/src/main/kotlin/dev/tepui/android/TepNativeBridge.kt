@@ -121,6 +121,11 @@ class TepJniBridge(
             return clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
         }
 
+        /** Called by `tepui_jni.c`: where the lines and characters are of a text that a canvas draws. */
+        @JvmStatic
+        fun measureText(text: ByteArray): ByteArray? =
+            appContext?.let { TepCanvasText.measure(it, String(text, Charsets.UTF_8)).toByteArray(Charsets.UTF_8) }
+
         /** Called by `tepui_jni.c`, for `ImageRenderer`: the size and the pixels of what the session shows. */
         @JvmStatic
         fun drawPicture(sessionId: Long, width: Double, height: Double, scale: Double): ByteArray? {

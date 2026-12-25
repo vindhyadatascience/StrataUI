@@ -70,6 +70,11 @@ void tepui_android_restore_scene(const char *values);
 typedef char *(*tepui_android_clipboard_reader_t)(int32_t only_check);
 void tepui_android_set_clipboard_reader(tepui_android_clipboard_reader_t reader);
 
+/// Answers where the lines and characters are of a text that a canvas draws, both as JSON in UTF-8, in memory that
+/// the caller frees with `free`, or NULL. Called on the Android Main Looper thread.
+typedef char *(*tepui_android_text_measurer_t)(const char *text);
+void tepui_android_set_text_measurer(tepui_android_text_measurer_t measurer);
+
 /// Lays out and draws what a session shows, for `ImageRenderer`. The proposed width and height are below 0 if there is
 /// none. Answers red, green, blue and alpha of each pixel, in memory that the caller frees with `free`, or NULL.
 /// Called on the Android Main Looper thread.

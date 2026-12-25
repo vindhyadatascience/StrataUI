@@ -125,5 +125,79 @@ extension GTK4LiveBackendTests {
             #expect(colors("layout", (0.2, 0.25), (0.5, 0.25), (0.95, 0.25), (0.1, 0.75)) == "blue red blue green")
         }
     }
+
+    @Test("A canvas measures texts as it draws them, and a renderer's characters are where the text is")
+    func liveTextRenderer() async throws {
+        struct EachCharacter: TextRenderer {
+            struct Faint: TextAttribute {}
+            func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+                for line in layout {
+                    for run in line {
+                        for slice in run {
+                            var one = ctx
+                            if run[Faint.self] != nil { one.opacity = 0.5 }
+                            one.draw(slice)
+                        }
+                    }
+                }
+            }
+        }
+        struct Shown: View {
+            private let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+            var body: some View {
+                VStack(spacing: 20) {
+                    (Text(verbatim: "██").foregroundColor(red) + Text(verbatim: "██").foregroundColor(green)).font(.system(size: 40))
+                        .textRenderer(EachCharacter()).background(blue).named("characters")
+                    (Text(verbatim: "██").foregroundColor(red) + Text(verbatim: "██").foregroundColor(red).customAttribute(EachCharacter.Faint()))
+                        .font(.system(size: 40)).textRenderer(EachCharacter()).background(Color.white).named("faint")
+                    Canvas { context, size in
+                        let text = context.resolve(Text(verbatim: "███").font(.system(size: 30)).foregroundColor(red))
+                        let measured = text.measure(in: size)
+                        context.fill(Path(CGRect(x: 0, y: 0, width: measured.width, height: size.height)), with: .color(green))
+                        context.draw(text, at: CGPoint(x: 0, y: size.height / 2), anchor: .leading)
+                    }
+                    .frame(width: 200, height: 100).background(blue).named("measured")
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let long = CanvasText(runs: [.init(text: "one twö three", size: 20), .init(text: " 👋🏽 four", size: 30)])
+        let wide = try #require(backend.layout(long))
+        #expect(wide.lines.count == 1)
+        #expect(wide.lines[0].characters == 0..<20)
+        #expect(zip(wide.lines[0].edges, wide.lines[0].edges.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(abs((wide.lines[0].edges.last ?? 0) - wide.width) < 0.5)
+        var narrow = long
+        narrow.width = wide.width / 2
+        let broken = try #require(backend.layout(narrow))
+        #expect(broken.lines.count >= 2)
+        #expect(broken.lines.allSatisfy { $0.width <= wide.width / 2 + 0.5 })
+        #expect(broken.lines.last?.characters.upperBound == 20)
+        narrow.lineLimit = 1
+        #expect(backend.layout(narrow)?.isTruncated == true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Shown())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 400, height: 400) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            @MainActor func colors(_ name: String, _ places: (Double, Double)...) -> [Int] {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else { return [] }
+                return places.map { backend.liveColor(of: handle, x: $0.0, y: $0.1) ?? -1 }
+            }
+            #expect(colors("characters", (0.1, 0.5), (0.45, 0.5), (0.55, 0.5), (0.95, 0.5)) == [0xFF0000, 0xFF0000, 0x00FF00, 0x00FF00])
+            let faint = colors("faint", (0.2, 0.5), (0.8, 0.5))
+            #expect(faint.first == 0xFF0000)
+            #expect(faint.last.map { $0 >> 16 == 0xFF && (0x70...0x90).contains($0 & 0xFF) } == true, "\(faint)")
+            // The text covers all of the width that was measured.
+            let row = (0..<200).map { colors("measured", ((Double($0) + 0.5) / 200, 0.5))[0] }, above = (0..<200).map { colors("measured", ((Double($0) + 0.5) / 200, 0.02))[0] }
+            let drawn = row.lastIndex(of: 0xFF0000) ?? 0, measured = above.lastIndex(of: 0x00FF00) ?? -9
+            #expect(abs(drawn - measured) <= 1, "\(drawn) \(measured)")
+        }
+    }
 }
 #endif

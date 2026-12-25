@@ -558,6 +558,8 @@ public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     /// Fills the path, or with a stroke draws its outline. Made by `painting`.
     case paint(path: [Path.Element], paint: CanvasPaint, stroke: CanvasStroke?, eoFill: Bool? = nil)
     case mesh(CanvasMesh)
+    /// Text with more than one style or line. `anchor` is the part of it that is at the point.
+    case styledText(CanvasText, at: LayoutPoint, anchor: LayoutPoint)
 }
 
 public struct FillStyle: Equatable, Hashable, Sendable {
@@ -678,17 +680,30 @@ public struct GraphicsContext: Sendable {
     public struct ResolvedText: Sendable {
         public let text: Text
         public var shading: Shading?
+        fileprivate var measuring = CanvasTextMeasuring()
 
         nonisolated public init(text: Text, shading: Shading? = nil) {
             self.text = text
             self.shading = shading
         }
 
-        nonisolated public func measure(in size: CGSize) -> CGSize {
-            let estimatedW = min(size.width, CGFloat(max(1, text.content.count)) * 8.0)
-            let estimatedH = min(size.height, 18.0)
-            return CGSize(width: estimatedW, height: estimatedH)
+        /// Text is drawn in one color, so a gradient has no effect.
+        fileprivate var color: ColorValue? {
+            if case .color(let color)? = shading?.kind { color } else { nil }
         }
+
+        private func layout(in size: CGSize) -> CanvasTextLayout {
+            measuring.layout(CanvasText(text).fitted(in: size, measuring))
+        }
+
+        /// How large the text is where there is room of `size`. On Windows this is an estimate so far.
+        nonisolated public func measure(in size: CGSize) -> CGSize {
+            let layout = layout(in: size)
+            return CGSize(width: layout.width, height: layout.height)
+        }
+
+        nonisolated public func firstBaseline(in size: CGSize) -> CGFloat { CGFloat(layout(in: size).lines.first?.baseline ?? 0) }
+        nonisolated public func lastBaseline(in size: CGSize) -> CGFloat { CGFloat(layout(in: size).lines.last?.baseline ?? 0) }
     }
 
     public struct ResolvedSymbol: @unchecked Sendable {
@@ -819,6 +834,7 @@ public struct GraphicsContext: Sendable {
 
     private let _storage = _CommandStorage()
     private var _state = 0
+    var _measuring = CanvasTextMeasuring()
     public var commands: [CanvasDrawCommand] { _storage.commands + (_storage.isSaved ? [.restore] : []) }
     public var opacity: Double = 1.0
 
@@ -852,7 +868,9 @@ public struct GraphicsContext: Sendable {
     }
 
     public func resolve(_ text: Text) -> ResolvedText {
-        ResolvedText(text: text)
+        var resolved = ResolvedText(text: text)
+        resolved.measuring = _measuring
+        return resolved
     }
 
     public func resolveSymbol<ID: Hashable>(id: ID) -> ResolvedSymbol? {
@@ -870,40 +888,52 @@ public struct GraphicsContext: Sendable {
     }
 
     public func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {
-        var resolved = text.style.color ?? Color.primary.value
-        resolved.opacity *= opacity
-        let fontSize = text.style.font?.pointSize ?? 14
-        let effectiveWeight = text.style.weight ?? text.style.font?.fontWeight
-        let isBold: Bool? = if let explicit = text.style.isBold {
-            explicit
-        } else if let effectiveWeight, [.semibold, .bold, .heavy, .black].contains(effectiveWeight) {
-            true
-        } else {
-            nil
+        draw(text, color: nil, at: point, anchor: anchor)
+    }
+
+    private func draw(_ text: Text, color: ColorValue?, at point: CGPoint, anchor: UnitPoint) {
+        draw(CanvasText(text, color: color, opacity: opacity), at: point, anchor: anchor)
+    }
+
+    func draw(_ text: CanvasText, at point: CGPoint, anchor: UnitPoint) {
+        let point = LayoutPoint(x: Double(point.x), y: Double(point.y))
+        #if os(Windows)
+        let isPlain = true
+        #else
+        let isPlain = text.isPlain
+        #endif
+        guard isPlain else {
+            return _storage.draw(.styledText(text, at: point, anchor: LayoutPoint(x: anchor.x, y: anchor.y)), in: _state)
         }
-        let anchorPoint: LayoutPoint? = (anchor.x == 0 && anchor.y == 0)
-            ? nil
-            : LayoutPoint(x: anchor.x, y: anchor.y)
+        guard let run = text.runs.first else { return }
         _storage.draw(.drawText(
-            text: text.content,
-            at: LayoutPoint(x: Double(point.x), y: Double(point.y)),
-            color: resolved,
-            fontSize: fontSize,
-            anchor: anchorPoint,
-            isBold: isBold
+            text: text.string, at: point, color: run.color, fontSize: run.size,
+            anchor: anchor.x == 0 && anchor.y == 0 ? nil : LayoutPoint(x: anchor.x, y: anchor.y), isBold: run.weight >= 600 ? true : nil
         ), in: _state)
     }
 
-    public func draw(_ text: Text, in rect: CGRect) {
-        draw(text, at: rect.origin, anchor: .topLeading)
+    /// Breaks the text into lines that fit in `rect`.
+    public func draw(_ text: Text, in rect: CGRect) { draw(text, color: nil, in: rect) }
+
+    private func draw(_ text: Text, color: ColorValue?, in rect: CGRect) {
+        #if !os(Windows)
+        let styled = CanvasText(text, color: color, opacity: opacity).fitted(in: rect.size, _measuring)
+        let layout = _measuring.layout(styled)
+        guard layout.lines.count <= 1, !layout.isTruncated else {
+            return _storage.draw(.styledText(
+                styled, at: LayoutPoint(x: Double(rect.minX), y: Double(rect.minY)), anchor: LayoutPoint(x: 0, y: 0)
+            ), in: _state)
+        }
+        #endif
+        draw(text, color: color, at: rect.origin, anchor: .topLeading)
     }
 
     public func draw(_ text: ResolvedText, at point: CGPoint, anchor: UnitPoint = .center) {
-        draw(text.text, at: point, anchor: anchor)
+        draw(text.text, color: text.color, at: point, anchor: anchor)
     }
 
     public func draw(_ text: ResolvedText, in rect: CGRect) {
-        draw(text.text, in: rect)
+        draw(text.text, color: text.color, in: rect)
     }
 
     private func _imageName(_ image: Image) -> String {
@@ -988,6 +1018,7 @@ public struct GraphicsContext: Sendable {
         _storage.draw(.save, in: _state)
         var sub = GraphicsContext()
         sub.opacity = opacity
+        sub._measuring = _measuring
         content(&sub)
         _storage.commands.append(contentsOf: sub.commands)
         _storage.commands.append(.restore)
@@ -1040,18 +1071,20 @@ public struct Canvas: _BuiltinView {
         guard let width = modifiers.frame?.width, let height = modifiers.frame?.height else {
             // Drawn at the size it gets.
             GeometryReader { proxy in
-                _CommandsView(commands: commands(in: proxy.size), opaque: opaque)
+                _CommandsView(commands: commands(in: proxy.size, reconciler.backend), opaque: opaque)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
             ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
-        _CommandsView(commands: commands(in: CGSize(width: width, height: height)), opaque: opaque)
+        _CommandsView(commands: commands(in: CGSize(width: width, height: height), reconciler.backend), opaque: opaque)
             ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 
-    private func commands(in size: CGSize) -> [CanvasDrawCommand] {
+    private func commands(in size: CGSize, _ backend: any DesktopBackend) -> [CanvasDrawCommand] {
         var context = GraphicsContext()
+        context._measuring = CanvasTextMeasuring(backend)
+        defer { context._measuring.finish() }
         renderer(&context, size)
         return context.commands
     }
