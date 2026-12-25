@@ -5368,6 +5368,43 @@ static inline void tepui_harness_text_scroll(GtkWidget *w, double *value, double
     *cursor = y;
 }
 
+typedef struct { gint64 until; int height; guint tick; } tepui_text_scroll;
+
+static inline gboolean tepui_on_text_scroll_tick(GtkWidget *w, GdkFrameClock *clock, gpointer user_data) {
+    (void)clock;
+    tepui_text_scroll *scroll = (tepui_text_scroll *)user_data;
+    // The adjustment can learn of another height much later than the view.
+    int height = gtk_widget_get_height(w);
+    if (height != scroll->height) {
+        scroll->height = height;
+        gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(w), gtk_text_buffer_get_insert(gtk_text_view_get_buffer(GTK_TEXT_VIEW(w))));
+    }
+    if (g_get_monotonic_time() < scroll->until) return G_SOURCE_CONTINUE;
+    scroll->tick = 0;
+    return G_SOURCE_REMOVE;
+}
+
+/// Scrolls a text view to its cursor, also if it gets smaller right after, as when a find bar opens over it.
+static inline void tepui_text_scroll_to_cursor(GtkWidget *w) {
+    tepui_text_scroll *scroll = (tepui_text_scroll *)g_object_get_data(G_OBJECT(w), "tepui-text-scroll");
+    if (!scroll) {
+        scroll = g_new0(tepui_text_scroll, 1);
+        g_object_set_data_full(G_OBJECT(w), "tepui-text-scroll", scroll, g_free);
+    }
+    scroll->until = g_get_monotonic_time() + G_USEC_PER_SEC / 2;
+    scroll->height = gtk_widget_get_height(w);
+    if (!scroll->tick) scroll->tick = gtk_widget_add_tick_callback(w, tepui_on_text_scroll_tick, scroll, NULL);
+    gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(w), gtk_text_buffer_get_insert(gtk_text_view_get_buffer(GTK_TEXT_VIEW(w))));
+}
+
+/// What shows of a text view's text, from its top.
+static inline void tepui_harness_text_visible(GtkWidget *w, double *top, double *bottom) {
+    GdkRectangle seen;
+    gtk_text_view_get_visible_rect(GTK_TEXT_VIEW(w), &seen);
+    *top = seen.y;
+    *bottom = seen.y + seen.height;
+}
+
 static inline void tepui_set_text_selection(GtkWidget *w, int start, int end) {
     if (w && GTK_IS_TEXT_VIEW(w)) {
         GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(w));
@@ -5375,7 +5412,7 @@ static inline void tepui_set_text_selection(GtkWidget *w, int start, int end) {
         gtk_text_buffer_get_iter_at_offset(buf, &a, start);
         gtk_text_buffer_get_iter_at_offset(buf, &b, end);
         gtk_text_buffer_select_range(buf, &b, &a);
-        gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(w), gtk_text_buffer_get_insert(buf));
+        tepui_text_scroll_to_cursor(w);
     } else if (w && GTK_IS_EDITABLE(w)) {
         gtk_editable_select_region(GTK_EDITABLE(w), start, end);
     }
