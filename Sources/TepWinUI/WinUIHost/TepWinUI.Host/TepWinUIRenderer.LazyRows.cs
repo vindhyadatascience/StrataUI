@@ -11,6 +11,8 @@ namespace TepWinUI.Host;
 public sealed partial class TepWinUIRenderer
 {
     private const double UnmeasuredRowPitch = 44;
+    /// <summary>Up to here a list builds its first rows, and then all of them (<c>LazyRowsSpan.isOfShortSection</c> in Swift).</summary>
+    private const int ShortSection = 60;
 
     private readonly Dictionary<ulong, (TepLazyRows Rows, FrameworkElement Element)> _lazyPlaceholders = new();
     private readonly Dictionary<ulong, LazyRowHeights> _lazyRowHeights = new();
@@ -106,9 +108,18 @@ public sealed partial class TepWinUIRenderer
             // Rows that just came are at 0 until they are laid out, which would put the viewport past the last one.
             panel.UpdateLayout();
             if (LayOutLazyRows(panel, leading, trailing, rows) is not { } geometry) continue;
+            if (rows.Total <= ShortSection)
+            {
+                var page = viewport.Rect.Height;
+                if (page > 0 && geometry.BuiltBottom < viewport.Rect.Bottom + page / 2 && panel.ActualHeight > viewport.Rect.Top - page / 2)
+                    needed.Add((handle, 0, rows.Total));
+                continue;
+            }
             if (geometry.Needed(Math.Max(0, viewport.Rect.Top), Math.Min(panel.ActualHeight, viewport.Rect.Bottom), rows) is var (first, end))
                 needed.Add((handle, first, end));
         }
+        double grown = 0;
+        ScrollViewer? grownIn = null;
         // Each request applies a batch, which can replace the placeholders the next one goes through.
         foreach (var (handle, first, end) in needed)
         {
@@ -118,10 +129,19 @@ public sealed partial class TepWinUIRenderer
             var anchor = panel.Children.OfType<FrameworkElement>()
                 .FirstOrDefault(e => e is not Border { IsHitTestVisible: false } && e.ActualOffset.Y + e.ActualHeight > viewportTop);
             var anchorTop = anchor?.ActualOffset.Y ?? 0;
+            var height = panel.ActualHeight;
             _events.SendRowsNeeded(handle, first, end);
+            if (anchor is null && viewportTop >= height)
+            {
+                // A section above the view: what is in view moves by as much as its rows are taller than was estimated.
+                panel.UpdateLayout();
+                grown += panel.ActualHeight - height;
+                grownIn = ScrollerAround(panel);
+            }
             if (anchor is not null && viewportTop > 0 && ReferenceEquals(anchor.Parent, panel))
                 KeepInPlace(anchor, anchorTop, panel, placeholder.Rows.Group);
         }
+        if (grownIn is not null && Math.Abs(grown) >= 0.5) grownIn.ChangeView(null, grownIn.VerticalOffset + grown, null, disableAnimation: true);
     }
 
     /// <summary>

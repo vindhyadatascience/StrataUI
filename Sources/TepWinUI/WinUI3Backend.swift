@@ -13,6 +13,8 @@ public final class WinUI3Backend: TepBackend {
     public let reportsLaidOutSizes = true
     public let reportsPositions = true
     public let buildsRowsLazily = true
+    /// As many as a tall window shows at once, or rows would be missing in the first frame.
+    public var sectionRowsBuiltFirst: Int? { 24 }
 
     /// Curated WinRT namespaces required by `TepWinUI` when generating projections via `swift-winrt`.
     public static let requiredWinRTNamespaces: [String] = [
