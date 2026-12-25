@@ -38,6 +38,11 @@ cd ../MyApp && swift run
 
 Files that say `import SwiftUI` can stay as they are: off Apple platforms, TepUI provides modules of that name and of others, such as `Combine`, `Charts`, `SwiftData` and `PhotosUI`. How much else has to change depends mostly on the other frameworks that the app uses.
 
+```bash
+swift run tepui adopt ../MyApp --dry-run     # reads MyApp.xcodeproj and says what would be made, and what needs work
+swift run tepui adopt ../MyApp               # a Package.swift and an Android project beside it; no source file changes
+```
+
 1. Look up your app's imports in **[Moving off Apple-only frameworks](docs/AppleFrameworks.md)**, which has a path and sample code for each.
 2. Follow **[Getting Started](docs/GettingStarted.md#3-choosing-your-import-strategy)**, or give a coding agent the **[`tepui-adopt` skill](.agents/skills/tepui-adopt/SKILL.md)** and its [guide](docs/AgentAdoptionGuide.md).
 3. Run a debug build. It says in the console when a modifier is accepted but does nothing yet.
@@ -53,7 +58,7 @@ Cross-platform UI approaches usually force an uncomfortable trade-off:
 - **`import SwiftUI` stays:** Off Apple platforms, TepUI provides `SwiftUI`, `SwiftData`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `CoreLocation`, `CoreMedia`, `TipKit`, `MapKit` and `StoreKit` modules, each covering part of the original, plus `TepWebKit`, `TepUIKit` and `TepAppKit`. See [an example](Examples/DropInSwiftUISample/DropInSampleView.swift).
 - **Layer 1 (`TepCore` + `TepAndroid` + `TepWinUI` + `TepGTK`):** A SwiftUI-source-compatible reconciler with stateful `ViewModifier`s, `@Observable` / `@AppStorage` / `@FocusState` / `@FocusedValue` / `PreferenceKey` state engine, `onGeometryChange`, 3-step stack layout solver, `Canvas`/`Charts`, and virtualized `Table` driving authentic native toolkits on every OS.
 - **Layer 2 (`TepAdaptive`):** A shared adaptive UI foundation (`PlatformCapabilities`, `AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `AdaptiveCommandMenu`) that adapts via runtime capabilities and size classes instead of scattering `#if os(...)` through every screen.
-- **Built-In Toolchain & Packager CLI (`tepui`):** `tepui doctor`, `tepui init`, `tepui sdk`, `tepui build`, `tepui run`, and `tepui package` manage cross-compilation SDKs and produce native `.dmg`, `.apk`/`.aab`, `.deb`/Flatpak/AppImage, and Windows NSIS/ZIP artifacts.
+- **Built-In Toolchain & Packager CLI (`tepui`):** `tepui doctor`, `tepui init`, `tepui adopt`, `tepui sdk`, `tepui build`, `tepui run`, and `tepui package` manage cross-compilation SDKs and produce native `.dmg`, `.apk`/`.aab`, `.deb`/Flatpak/AppImage, and Windows NSIS/ZIP artifacts.
 
 ## Architecture Overview
 

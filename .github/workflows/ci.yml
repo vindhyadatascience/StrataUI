@@ -41,6 +41,11 @@ jobs:
           swift build --package-path Tests/OptionAFixture
           swift run tepui init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
           swift build --package-path "$RUNNER_TEMP/StarterApp"
+      - name: A package that `tepui adopt` writes for an Xcode project builds on a Mac
+        run: |
+          cp -R Tests/AdoptFixture "$RUNNER_TEMP/Harvest"
+          swift run tepui adopt "$RUNNER_TEMP/Harvest" --tepui-path "$PWD"
+          swift build --package-path "$RUNNER_TEMP/Harvest"
       - name: Verify tepui CLI doctor, 11-triple target matrix, and Windows NSIS packaging plan
         run: |
           swift run tepui doctor
@@ -127,6 +132,14 @@ jobs:
           swift build --product StarterApp
           SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals TEPUI_AUTO_EXIT_MS=800 TEPUI_AUTO_SCREENSHOT_PATH="$RUNNER_TEMP/gtk4-harness/starter-app.png" xvfb-run -a "$(swift build --show-bin-path)/StarterApp"
           test -s "$RUNNER_TEMP/gtk4-harness/starter-app.png"
+      - name: An Xcode project's app opens a GTK4 window after `tepui adopt`
+        run: |
+          cp -R Tests/AdoptFixture "$RUNNER_TEMP/Harvest"
+          swift run tepui adopt "$RUNNER_TEMP/Harvest" --tepui-path "$PWD"
+          cd "$RUNNER_TEMP/Harvest"
+          swift build --product Harvest
+          SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals TEPUI_AUTO_EXIT_MS=800 TEPUI_AUTO_SCREENSHOT_PATH="$RUNNER_TEMP/gtk4-harness/adopted-app.png" xvfb-run -a "$(swift build --show-bin-path)/Harvest"
+          test -s "$RUNNER_TEMP/gtk4-harness/adopted-app.png"
       - name: TepWebGPU draws the right colors, and its demo opens (with a software driver for Vulkan)
         working-directory: Packages/TepWebGPU
         run: |
