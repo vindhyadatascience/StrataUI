@@ -2531,6 +2531,22 @@ public static class Scenarios
         var save = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Save draft");
         ctx.Expect(save is { BorderThickness.Left: > 0 } && ctx.BoundsOf(save).Width < 200 && Math.Abs(ctx.BoundsOf(save).Left - edges.Left - 16) <= 1,
             "containers.form: a button should stay a bordered button at the leading edge");
+        // containers.form.labeled-fields: under one another they have one width, at the end of their
+        // rows, whatever their labels. In a narrow window they give way to the labels.
+        Windows.Foundation.Rect Field(string prompt) => ctx.Find<TextBox>(b => b.PlaceholderText == prompt) is { } box ? ctx.BoundsOf(box) : default;
+        var (city, country) = (Field("The city"), Field("The country"));
+        ctx.Expect(Math.Abs(city.Width - 240) <= 1 && Math.Abs(country.Width - 240) <= 1 && Math.Abs(edges.Right - city.Right - 16) <= 1 && Math.Abs(edges.Right - country.Right - 16) <= 1,
+            $"containers.form.labeled-fields: both should be 240 wide and end 16 from the edge (from {city.Left:F0} and {country.Left:F0} to {city.Right:F0} and {country.Right:F0} in {edges.Right:F0})");
+        var labelWidth = ctx.BoundsOfText("Country of residence")?.Width;
+        var size = ctx.Window!.AppWindow.Size;
+        ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(320 * scroller.XamlRoot.RasterizationScale), size.Height));
+        await Task.Delay(600);
+        await ctx.CaptureAsync("narrow");
+        var (narrow, label) = (Field("The country"), ctx.BoundsOfText("Country of residence") ?? default);
+        ctx.Expect(Math.Abs(label.Width - (labelWidth ?? 0)) <= 1 && narrow.Left >= label.Right && narrow.Width is > 40 and < 200 && Math.Abs(ctx.BoundsOf(scroller).Right - narrow.Right - 16) <= 1,
+            $"containers.form.labeled-fields: a narrow window should keep the label whole ({label.Width:F0} of {labelWidth:F0}) and the field in the row ({narrow.Left:F0} to {narrow.Right:F0})");
+        ctx.Window.AppWindow.Resize(size);
+        await Task.Delay(600);
         // containers.section-footer: a footer is a small, secondary note, level with the rows.
         var note = ctx.TextBlockWith("Drafts stay on this device.");
         var owner = ctx.TextBlockWith("Owner");

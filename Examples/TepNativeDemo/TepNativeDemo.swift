@@ -2758,6 +2758,8 @@ public struct TepFormDemoView: View {
                 }
                 Button("Save draft") { saves += 1 }
                 Button("Clear name") { name = "" }
+                LabeledContent("City") { TextField("The city", text: .constant("")) }
+                LabeledContent("Country of residence") { TextField("The country", text: .constant("")) }
             } header: {
                 Text("Details")
             } footer: {

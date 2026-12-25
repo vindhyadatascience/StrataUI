@@ -21,6 +21,76 @@ extension EnvironmentValues {
     }
 }
 
+private struct IsInGroupedFormKey: EnvironmentKey {
+    static var defaultValue: Bool { false }
+}
+
+private struct LabeledControlKey: EnvironmentKey {
+    static var defaultValue: ViewIdentity? { nil }
+}
+
+extension EnvironmentValues {
+    var isInGroupedForm: Bool {
+        get { self[IsInGroupedFormKey.self] }
+        set { self[IsInGroupedFormKey.self] = newValue }
+    }
+
+    /// The place of the control of the `LabeledContent` that this is in.
+    fileprivate var labeledControl: ViewIdentity? {
+        get { self[LabeledControlKey.self] }
+        set { self[LabeledControlKey.self] = newValue }
+    }
+}
+
+/// The text fields after a label in a grouped form. A field takes all the room there is, so fields
+/// under one another would each start where their label ends. That shows where a field has a box:
+/// there they have one width, at the end of the row, and less if there isn't room for it.
+@MainActor
+enum _LabeledFields {
+    static var width: Double? = {
+        #if os(Windows)
+        240
+        #else
+        nil
+        #endif
+    }()
+
+    /// Only a field that is the whole control, and has no width of its own.
+    static func limit(_ properties: inout WidgetProperties, of node: ViewNode, in environment: EnvironmentValues) {
+        guard let width, let control = environment.labeledControl else { return }
+        var frame = properties.frame ?? FrameConstraints()
+        guard frame.width == nil, frame.minWidth == nil, frame.idealWidth == nil, frame.maxWidth == nil else { return }
+        var place = node.parent
+        while let at = place, at.identity != control {
+            if at.widgetHandle != nil { return }
+            place = at.parent
+        }
+        guard place != nil else { return }
+        frame.idealWidth = width
+        frame.maxWidth = width
+        properties.frame = frame
+    }
+
+    struct Control: _BuiltinView {
+        typealias Body = Never
+        var body: Never { fatalError() }
+        let content: AnyView
+
+        func _reconcile(
+            into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+        ) {
+            var environment = environment
+            environment.labeledControl = node.identity
+            let id = node.identity.appending(.slot(0))
+            let child = reconciler.reconcile(
+                view: content, existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [child])
+        }
+    }
+}
+
 /// A view that is one row of a form with columns, and not a wrapper around rows.
 @MainActor
 protocol _FormRow {
@@ -85,6 +155,7 @@ struct _LabeledContentBody<LabelView: View, Content: View>: View {
     let label: LabelView
     let content: Content
     @Environment(\.isFormRow) private var isFormRow
+    @Environment(\.isInGroupedForm) private var isInGroupedForm
     @Environment(\.[style: _ControlStyleTag<LabeledContentStyleConfiguration>()]) private var style
 
     @ViewBuilder var body: some View {
@@ -94,6 +165,12 @@ struct _LabeledContentBody<LabelView: View, Content: View>: View {
                 .environment(\.[style: _ControlStyleTag<LabeledContentStyleConfiguration>()], nil)
         } else if isFormRow {
             _FormColumnsRow(label: AnyView(label), control: AnyView(content))
+        } else if isInGroupedForm, _LabeledFields.width != nil {
+            HStack(spacing: 8) {
+                label
+                Spacer().layoutPriority(-1) // the field is as wide as it may be first
+                _LabeledFields.Control(content: AnyView(content))
+            }
         } else {
             HStack(spacing: 8) {
                 label
