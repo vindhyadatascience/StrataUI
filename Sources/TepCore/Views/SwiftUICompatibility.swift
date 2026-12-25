@@ -3492,7 +3492,7 @@ public struct LegacyAlertModifierView<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         let presented = isPresented.wrappedValue
-        let builtAlert = presented ? alertBuilder() : nil
+        let builtAlert = presented ? reconciler.tracked(node) { alertBuilder() } : nil
         let binding = isPresented
         let buttons = builtAlert?.buttons ?? []
         let msg = builtAlert?.message

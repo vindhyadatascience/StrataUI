@@ -1242,8 +1242,9 @@ public struct Canvas: _BuiltinView {
             ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
-        _CommandsView(commands: commands(in: CGSize(width: width, height: height), reconciler.backend, environment), opaque: opaque)
-            ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        // What the app reads while it draws draws it again.
+        let drawn = reconciler.tracked(node) { commands(in: CGSize(width: width, height: height), reconciler.backend, environment) }
+        _CommandsView(commands: drawn, opaque: opaque)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 
     private func commands(in size: CGSize, _ backend: any DesktopBackend, _ environment: EnvironmentValues) -> [CanvasDrawCommand] {

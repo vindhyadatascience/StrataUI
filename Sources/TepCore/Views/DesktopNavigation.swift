@@ -560,7 +560,7 @@ public struct InspectorPresentationView<Content: View, InspectorContent: View>: 
             }
             let panelID = node.identity.appending(.slot(1))
             let panelNode = reconciler.reconcile(
-                view: inspectorContent(),
+                view: reconciler.tracked(node) { inspectorContent() },
                 existing: node.childrenByIdentity[panelID],
                 identity: panelID,
                 environment: inspectorEnv,
