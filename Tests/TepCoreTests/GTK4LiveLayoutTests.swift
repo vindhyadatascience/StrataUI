@@ -280,7 +280,10 @@ extension GTK4LiveBackendTests {
             @MainActor func yellow() -> Int {
                 guard let editor = handle({ $0.properties.accessibilityIdentifier == "editor" }) else { return 0 }
                 return (0..<40).reduce(0) { count, y in
-                    count + (0..<50).filter { x in backend.liveColor(of: editor, x: (Double(x) + 0.5) / 200, y: (Double(y) + 0.5) / 40) == 0xFFE666 }.count
+                    count + (0..<50).filter { x in
+                        // Paler in a window that isn't in front.
+                        [0xFFE666, 0xFFF2B2].contains(backend.liveColor(of: editor, x: (Double(x) + 0.5) / 200, y: (Double(y) + 0.5) / 40))
+                    }.count
                 }
             }
             page.isFinding = true

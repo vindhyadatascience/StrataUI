@@ -1541,13 +1541,13 @@ struct TepTextEditingDemoView: View {
 
     private static var sample: AttributedString {
         var bold = AttributedString("bold"), red = AttributedString("red")
-        bold.font = .body.bold()
+        bold.font = TepCore.Font.body.bold()
         red.foregroundColor = Color(red: 1, green: 0, blue: 0)
         return AttributedString("a ") + bold + AttributedString(" and ") + red + AttributedString(" end")
     }
 
     private var parts: String {
-        styled.runs.map { String(styled[$0.range].characters) + ($0.font == nil ? "" : "*") }.joined(separator: "|")
+        styled.runs.map { String(styled[$0.range].characters) + ($0[AttributeScopes.TepTextAttributes.FontAttribute.self] == nil ? "" : "*") }.joined(separator: "|")
     }
 
     private var selected: String {
@@ -1559,7 +1559,7 @@ struct TepTextEditingDemoView: View {
         VStack(alignment: .leading, spacing: 8) {
             TextEditor(text: $styled, selection: $styledSelection).frame(height: 70)
             Text(verbatim: "Styled: \(parts)")
-            Button("Bold") { styled.transformAttributes(in: &styledSelection) { $0.font = .body.bold() } }
+            Button("Bold") { styled.transformAttributes(in: &styledSelection) { $0.font = TepCore.Font.body.bold() } }
             TextField("Plain", text: $plain, selection: $plainSelection)
             Text(verbatim: "Selected: \(selected)")
             Button("Select two", systemImage: "checkmark") { plainSelection = plain.range(of: "two").map { TextSelection(range: $0) } }
