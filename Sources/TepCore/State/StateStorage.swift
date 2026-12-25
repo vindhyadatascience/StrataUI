@@ -206,19 +206,15 @@ public struct EnvironmentValues {
     var selectingColumn: _LeadingColumn? = nil
     /// Set by `.navigationViewStyle(.stack)`.
     var navigationViewIsStack = false
-    /// Set by a `List(selection:)` for its rows: a `NavigationLink(value:)` inside one selects
-    /// its value (returns true when the value's type matches the selection) instead of pushing.
-    var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil
-    /// Another one whenever the list was evaluated, as its rows ask it what is selected.
-    var listEvaluation: UInt64 = 0
-    /// Where the row with an id is in the enclosing `List(selection:)`, if its id can be selected.
-    var listRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
+    /// The enclosing `List(selection:)`, for its rows: a `NavigationLink(value:)` inside one selects
+    /// its value instead of pushing it.
+    var listSelection: _ListSelection? = nil
+    /// The same, for what numbers the rows by their ids.
+    var listOfRows: _ListSelection? = nil
     /// The same for the tags of rows, in a `List` with a `Set` selection.
-    var listTagIndex: (@MainActor (AnyHashable) -> Int?)? = nil
+    var listOfTags: _ListSelection? = nil
     /// The same, for the rows of a section that is itself made for an id.
-    var sectionRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
-    /// Whether a value is the current selection of the enclosing `List(selection:)`.
-    var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
+    var listOfSectionRows: _ListSelection? = nil
     /// Set by `.contextMenu(forSelectionType:)` for the list in it, and by that list for its rows.
     var selectionMenu: _SelectionMenu? = nil
     var rowMenu: (@MainActor (AnyHashable) -> _RowMenu?)? = nil
@@ -555,3 +551,34 @@ public struct Environment<Value>: EnvironmentPropertyInstallable {
         location.values = values
     }
 }
+
+// A binding to a collection is a collection of bindings: `ForEach($items)`, `$items[0].name`.
+
+extension Binding: @MainActor Sequence where Value: MutableCollection {
+    public typealias Element = Binding<Value.Element>
+    public typealias Iterator = IndexingIterator<Binding<Value>>
+    public typealias SubSequence = Slice<Binding<Value>>
+}
+
+extension Binding: @MainActor Collection where Value: MutableCollection {
+    public typealias Index = Value.Index
+    public typealias Indices = Value.Indices
+
+    public var startIndex: Value.Index { wrappedValue.startIndex }
+    public var endIndex: Value.Index { wrappedValue.endIndex }
+    public var indices: Value.Indices { wrappedValue.indices }
+    public func index(after i: Value.Index) -> Value.Index { wrappedValue.index(after: i) }
+    public func formIndex(after i: inout Value.Index) { wrappedValue.formIndex(after: &i) }
+
+    public subscript(position: Value.Index) -> Binding<Value.Element> {
+        let whole = self
+        return Binding<Value.Element>(get: { whole.wrappedValue[position] }, set: { whole.wrappedValue[position] = $0 })
+    }
+}
+
+extension Binding: @MainActor BidirectionalCollection where Value: BidirectionalCollection, Value: MutableCollection {
+    public func index(before i: Value.Index) -> Value.Index { wrappedValue.index(before: i) }
+    public func formIndex(before i: inout Value.Index) { wrappedValue.formIndex(before: &i) }
+}
+
+extension Binding: @MainActor RandomAccessCollection where Value: MutableCollection, Value: RandomAccessCollection {}

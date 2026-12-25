@@ -18,7 +18,11 @@ public enum NavigationSplitViewColumn: String, Equatable, Hashable, Sendable {
 
 /// What a leading column of a `NavigationSplitView` tells the columns after it.
 @MainActor
-struct _LeadingColumn {
+struct _LeadingColumn: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool {
+        column == other.column && controller === other.controller && detail === other.detail
+    }
+
     let column: NavigationSplitViewColumn
     weak var controller: TepSidebarController?
     weak var detail: NavigationCoordinator?
@@ -644,6 +648,8 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
                 own?()
             }
         }
+        if scopes != nil { inUse.follow(barProps, after: node.lastDescriptor) }
+        if suggestions != nil { shown.follow(barProps, after: node.lastDescriptor) }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .searchBar, properties: barProps),
@@ -661,9 +667,10 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
 
         var childEnv = environment
         childEnv.isSearching = !text.wrappedValue.isEmpty
-        childEnv.dismissSearch = DismissSearchAction {
-            binding.wrappedValue = ""
-        }
+        let dismissible = node.stateBackings[111] as? _DismissibleSearch ?? _DismissibleSearch()
+        node.stateBackings[111] = dismissible
+        dismissible.dismiss = { binding.wrappedValue = "" }
+        childEnv.dismissSearch = DismissSearchAction(dismissible)
         childEnv.searchSuggestions = nil
         childEnv.searchFocus = nil
         childEnv.searchSelection = nil

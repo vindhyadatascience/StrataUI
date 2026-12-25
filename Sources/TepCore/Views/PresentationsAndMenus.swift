@@ -151,6 +151,8 @@ public struct PopoverPresentationView<Content: View, PopoverContent: View>: _Bui
 
     let content: Content
     let isPresented: Binding<Bool>
+    /// Suggestions for the text field in `content`: right under it, as wide as it, and it keeps the focus.
+    var isSuggestions = false
     let popoverContent: @MainActor () -> PopoverContent
 
     func _reconcile(
@@ -163,6 +165,7 @@ public struct PopoverPresentationView<Content: View, PopoverContent: View>: _Bui
         var props = WidgetProperties()
         props.isPresented = nowPresented
         modifiers.applying(to: &props, environment: environment)
+        if isSuggestions { props.textFieldStyleName = "suggestions" }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .popover, properties: props),

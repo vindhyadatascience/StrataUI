@@ -3795,6 +3795,16 @@ static inline GtkWidget *tepui_popover_new_for_parent(GtkWidget *parent) {
     return pop;
 }
 
+/// For suggestions of the text field in the popover's parent: right under it, as wide, and the field keeps the focus.
+static inline void tepui_popover_suggest(GtkWidget *pop) {
+    if (!pop) return;
+    gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);
+    gtk_popover_set_has_arrow(GTK_POPOVER(pop), FALSE);
+    gtk_popover_set_position(GTK_POPOVER(pop), GTK_POS_BOTTOM);
+    GtkWidget *parent = gtk_widget_get_parent(pop);
+    if (parent) gtk_widget_set_size_request(pop, gtk_widget_get_width(parent), -1);
+}
+
 static inline void tepui_popover_set_child(GtkWidget *pop, GtkWidget *child) {
     if (!pop) return;
     if (child && gtk_widget_get_parent(child) != NULL && gtk_widget_get_parent(child) != pop) {

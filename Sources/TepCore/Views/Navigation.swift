@@ -42,11 +42,23 @@ public struct NavigationPath: Equatable {
 final class NavigationCoordinator {
     enum StackEntry {
         case value(typeID: ObjectIdentifier, hashable: AnyHashable)
-        /// `source`: the link it came from.
-        case destination(id: Int, source: UInt64, build: @MainActor () -> AnyView)
+        case destination(Page)
     }
 
-    private var internalEntries: [StackEntry] = []
+    /// A page of a view, not of a value.
+    struct Page {
+        let id: Int
+        /// The link or modifier it came from.
+        let source: UInt64
+        /// With a path of the app: how many of its values are under this page.
+        let valuesBelow: Int
+        var build: @MainActor () -> AnyView
+        /// Called when the page goes in another way than by `remove(from:)`.
+        let removed: (@MainActor () -> Void)?
+    }
+
+    /// With a path of the app these are only the pages of views, which the path can't hold.
+    private var entries: [StackEntry] = []
     private var nextDestinationID: Int = 1
     private var destinationFactories: [ObjectIdentifier: @MainActor (AnyHashable) -> AnyView] = [:]
 
@@ -69,14 +81,19 @@ final class NavigationCoordinator {
     /// Invalidates the owning `NavigationStack` node when internal stack state changes.
     var onStackChanged: (@MainActor () -> Void)?
 
-    var depth: Int {
-        if let externalCount {
-            return externalCount()
-        }
-        return internalEntries.count
-    }
+    var depth: Int { (externalCount?() ?? 0) + entries.count }
 
     var isEmpty: Bool { depth == 0 }
+
+    private var pages: [Page] {
+        entries.compactMap { if case .destination(let page) = $0 { page } else { nil } }
+    }
+
+    /// The page on top, if it isn't one of a value in the app's path.
+    private var topEntry: StackEntry? {
+        guard let externalCount, case .destination(let page)? = entries.last else { return entries.last }
+        return page.valuesBelow >= externalCount() ? entries.last : nil
+    }
 
     func registerDestination<Data: Hashable>(
         for dataType: Data.Type,
@@ -98,9 +115,10 @@ final class NavigationCoordinator {
 
     /// The link was updated: a page that came from it is now built with its new closure.
     func updateDestination(from source: UInt64, build: @escaping @MainActor () -> AnyView) {
-        for (index, entry) in internalEntries.enumerated() {
-            guard case .destination(let id, source, _) = entry else { continue }
-            internalEntries[index] = .destination(id: id, source: source, build: build)
+        for (index, entry) in entries.enumerated() {
+            guard case .destination(var page) = entry, page.source == source else { continue }
+            page.build = build
+            entries[index] = .destination(page)
             pagesMayHaveChanged()
         }
     }
@@ -114,82 +132,102 @@ final class NavigationCoordinator {
             }
             return
         }
-        internalEntries.append(.value(typeID: typeID, hashable: hashable))
+        entries.append(.value(typeID: typeID, hashable: hashable))
         onStackChanged?()
     }
 
-    func pushDestination(from source: UInt64, build: @escaping @MainActor () -> AnyView) {
-        let id = nextDestinationID
+    func pushDestination(
+        from source: UInt64, build: @escaping @MainActor () -> AnyView, removed: (@MainActor () -> Void)? = nil
+    ) {
+        entries.append(.destination(Page(
+            id: nextDestinationID, source: source, valuesBelow: externalCount?() ?? 0, build: build, removed: removed)))
         nextDestinationID += 1
-        internalEntries.append(.destination(id: id, source: source, build: build))
         onStackChanged?()
+    }
+
+    func hasPage(from source: UInt64) -> Bool { pages.contains { $0.source == source } }
+
+    /// Takes the page from `source` away, with those on it.
+    func remove(from source: UInt64) {
+        let index = entries.firstIndex { if case .destination(let page) = $0 { page.source == source } else { false } }
+        guard let index, case .destination(let page) = entries[index] else { return }
+        let gone = Array(entries[index...].dropFirst())
+        entries.removeSubrange(index...)
+        if let externalCount, let externalPop {
+            for _ in 0..<max(externalCount() - page.valuesBelow, 0) { externalPop() }
+        }
+        finishRemoving(gone)
     }
 
     func pop() {
-        if let externalPop {
+        if let externalPop, topEntry == nil {
+            guard externalCount?() ?? 0 > 0 else { return }
             externalPop()
-            onStackChanged?()
+            removeUnsupported()
+            finishRemoving([])
             return
         }
-        guard !internalEntries.isEmpty else { return }
-        internalEntries.removeLast()
-        onStackChanged?()
-        if internalEntries.isEmpty {
-            onLastPop?()
-            onLastPop = nil
-        }
+        guard let last = entries.popLast() else { return }
+        finishRemoving([last])
     }
 
     func popToRoot() {
-        if let externalCount, let externalPop {
-            let count = externalCount()
-            for _ in 0..<count {
-                externalPop()
-            }
-            onStackChanged?()
-            return
-        }
         onLastPop = nil
-        guard !internalEntries.isEmpty else { return }
-        internalEntries.removeAll()
+        guard depth > 0 else { return }
+        let gone = entries
+        entries = []
+        if let externalCount, let externalPop {
+            for _ in 0..<externalCount() { externalPop() }
+        }
+        finishRemoving(gone)
+    }
+
+    /// The app may have taken values off its path: the pages that were on them go too.
+    func removeUnsupported() {
+        guard let count = externalCount?(),
+              let index = entries.firstIndex(where: { if case .destination(let page) = $0 { page.valuesBelow > count } else { false } })
+        else { return }
+        let gone = Array(entries[index...])
+        entries.removeSubrange(index...)
+        tell(gone)
+    }
+
+    private func finishRemoving(_ gone: [StackEntry]) {
         onStackChanged?()
+        if depth == 0 {
+            onLastPop?()
+            onLastPop = nil
+        }
+        tell(gone)
+    }
+
+    private func tell(_ gone: [StackEntry]) {
+        for case .destination(let page) in gone.reversed() { page.removed?() }
     }
 
     func canResolveTop() -> Bool {
-        if let externalTop {
-            guard let (typeID, _) = externalTop() else { return false }
-            return destinationFactories[typeID] != nil
-        }
-        guard let last = internalEntries.last else { return false }
-        switch last {
-        case .destination:
-            return true
-        case .value(let typeID, _):
+        switch topEntry {
+        case .destination: return true
+        case .value(let typeID, _): return destinationFactories[typeID] != nil
+        case nil:
+            guard let (typeID, _) = externalTop?() else { return false }
             return destinationFactories[typeID] != nil
         }
     }
 
     func resolveTopDestination() -> (identityKey: AnyHashableSendable, view: AnyView)? {
-        if let externalTop {
-            guard let (typeID, hashable) = externalTop() else { return nil }
-            let depthKey = AnyHashableSendable("path-\(depth)-\(hashable.hashValue)")
-            if let factory = destinationFactories[typeID] {
-                return (depthKey, factory(hashable))
-            }
-            return (depthKey, AnyView(Text(String(describing: hashable.base))))
+        let prefix: String, typeID: ObjectIdentifier, value: AnyHashable
+        switch topEntry {
+        case .destination(let page):
+            return (AnyHashableSendable("dest-\(page.id)"), page.build())
+        case .value(let type, let hashable):
+            (prefix, typeID, value) = ("val", type, hashable)
+        case nil:
+            guard let (type, hashable) = externalTop?() else { return nil }
+            (prefix, typeID, value) = ("path", type, hashable)
         }
-
-        guard let last = internalEntries.last else { return nil }
-        switch last {
-        case .destination(let id, _, let build):
-            return (AnyHashableSendable("dest-\(id)"), build())
-        case .value(let typeID, let hashable):
-            let key = AnyHashableSendable("val-\(depth)-\(hashable.hashValue)")
-            if let factory = destinationFactories[typeID] {
-                return (key, factory(hashable))
-            }
-            return (key, AnyView(Text(String(describing: hashable.base))))
-        }
+        let key = AnyHashableSendable("\(prefix)-\(depth)-\(value.hashValue)")
+        return (key, destinationFactories[typeID]?(value) ?? AnyView(Text(String(describing: value.base))))
     }
 }
 
@@ -293,9 +331,9 @@ public struct NavigationStack<Root: View>: _BuiltinView {
 
         var navEnv = environment
         navEnv.navigationCoordinator = coordinator
-        navEnv.listSelectValue = nil // links inside a stack push, even in a selecting List's row
-        navEnv.listIsSelected = nil
+        navEnv.listSelection = nil // links inside a stack push, even in a selecting List's row
 
+        coordinator.removeUnsupported()
         let currentDepth = coordinator.depth
         var props = WidgetProperties()
         props.canGoBack = currentDepth > 0
@@ -380,6 +418,11 @@ enum _NavigationPages {
         )
         if covered == nil { reconciler.replaceChildren(of: node, with: node.children + [rootNode]) }
         coordinator.isUpdatingPages = false
+        if coordinator.depth != depth {
+            // The root has just shown a page or taken one away.
+            return self.reconcile(
+                root: root, coordinator: coordinator, into: node, reconciler: reconciler, environment: environment, wrapPushed: wrapPushed)
+        }
         var pages = node.children.filter { $0.identity == rootID || coordinator.pageDepths[$0.identity].map { $0 < depth } == true }
         for covered in pages where coordinator.coveredPages.insert(covered.nodeID).inserted { cover(covered) }
 
@@ -487,11 +530,19 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
     private enum Target {
         case destination(@MainActor () -> AnyView)
         case value(AnyHashable?, @MainActor (NavigationCoordinator) -> Void)
+        case activation(Binding<Bool>)
     }
 
     public let title: String?
     nonisolated(unsafe) private let label: LabelView?
     nonisolated(unsafe) private let target: Target
+    var activation: _LinkActivation?
+    var isDetailLink = true
+
+    /// The link of one with an activation: it only sets that.
+    private init(activating link: Self, _ isActive: Binding<Bool>) {
+        (title, label, target) = (link.title, link.label, .activation(isActive))
+    }
 
     nonisolated public init(
         @ViewBuilder destination: @escaping @MainActor () -> Destination,
@@ -579,17 +630,29 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if let activation {
+            reconciler.releaseWidget(of: node)
+            let id = node.identity.appending(.slot(1))
+            let child = reconciler.reconcile(
+                view: Self(activating: self, activation.isActive)
+                    .navigationDestination(isPresented: activation.isActive, destination: activation.destination),
+                existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [child])
+            return
+        }
         var props = WidgetProperties()
         props.title = title
         modifiers.applying(to: &props, environment: environment)
-        if case .value(let value?, _) = target, let isSelected = environment.listIsSelected {
-            props.isSelected = isSelected(value)
+        let list = environment.listSelection
+        if case .value(let value?, _) = target, let list {
+            props.isSelected = list.isSelected(value)
         }
 
         let isDisabled = props.isDisabled ?? false
         let coordinator = environment.navigationCoordinator
-        let column = environment.leadingColumn.flatMap { $0.detail === coordinator ? $0 : nil }
-        let selectInList = environment.listSelectValue
+        let column = isDetailLink ? environment.leadingColumn.flatMap { $0.detail === coordinator ? $0 : nil } : nil
         let linkTarget = target
         let source = node.nodeID
         if case .destination(let build) = target { coordinator?.updateDestination(from: source, build: build) }
@@ -599,13 +662,14 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         } else {
             {
                 switch linkTarget {
+                case .activation(let isActive): isActive.wrappedValue = true
                 case .destination(let build):
                     let push = { @MainActor in coordinator?.pushDestination(from: source, build: build) ?? () }
                     if let column { column.link(push) } else { push() }
                 case .value(let value, let pushValue):
                     // In a List(selection:) (e.g. a NavigationSplitView sidebar) the value is the
                     // row's selection, as in SwiftUI; elsewhere it is pushed onto the stack.
-                    if let value, let selectInList, selectInList(value) { return }
+                    if let value, let list, list.select(value) { return }
                     guard let coordinator else { return }
                     if let column { column.link { pushValue(coordinator) } } else { pushValue(coordinator) }
                 }
@@ -681,7 +745,23 @@ public struct NavigationDestinationPresentedView<Content: View, Destination: Vie
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        if isPresented.wrappedValue {
+        let isShown = isPresented.wrappedValue
+        if let coordinator = environment.navigationCoordinator {
+            let source = node.nodeID, binding = isPresented, destination = destination
+            let build = { @MainActor in AnyView(destination()) }
+            switch (isShown, coordinator.hasPage(from: source)) {
+            case (true, false):
+                let push = { @MainActor in
+                    coordinator.pushDestination(from: source, build: build) { binding.wrappedValue = false }
+                }
+                if let column = environment.leadingColumn, column.detail === coordinator { column.link(push) } else { push() }
+            case (true, true): coordinator.updateDestination(from: source, build: build)
+            case (false, true): coordinator.remove(from: source)
+            case (false, false): break
+            }
+        }
+        // Outside a stack there is nothing to push it on: it is shown in place.
+        if isShown, environment.navigationCoordinator == nil {
             var destEnv = environment
             let binding = isPresented
             destEnv.dismiss = DismissAction {

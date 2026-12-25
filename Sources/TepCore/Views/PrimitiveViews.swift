@@ -509,6 +509,8 @@ public struct TextField<Label: View>: _BuiltinView {
     public let isMultiline: Bool
     private let text: Binding<String>
     var selection: Binding<TextSelection?>?
+    var onEditingChanged: (@MainActor (Bool) -> Void)?
+    var onCommit: (@MainActor () -> Void)?
     /// Set for the field that a style of the app gets.
     private var secure: SecureField?
     private var outer: _FieldModifiers?
@@ -520,6 +522,8 @@ public struct TextField<Label: View>: _BuiltinView {
         isMultiline = field.isMultiline
         text = field.text
         selection = field.selection
+        onEditingChanged = field.onEditingChanged
+        onCommit = field.onCommit
         self.secure = secure
         self.outer = outer
     }
@@ -661,7 +665,15 @@ public struct TextField<Label: View>: _BuiltinView {
         let suggesting = environment.textSuggesting
         suggesting?.text = text
         var focusChanged = modifiers.focusChanged
+        if let onEditingChanged {
+            let own = focusChanged
+            focusChanged = { isFocused in
+                onEditingChanged(isFocused)
+                own?(isFocused)
+            }
+        }
         if let suggesting {
+            suggesting.shown.follow(props, after: node.lastDescriptor)
             let own = focusChanged
             focusChanged = { isFocused in
                 if isFocused { suggesting.shown.set(true) } else { suggesting.shown.fieldLostFocus() }
@@ -671,7 +683,7 @@ public struct TextField<Label: View>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .textField, properties: props),
-            action: environment.submitAction(for: .text),
+            action: environment.submitAction(after: onCommit),
             textChanged: { newValue in
                 if newValue != binding.wrappedValue { suggesting?.shown.set(true) }
                 binding.wrappedValue = newValue

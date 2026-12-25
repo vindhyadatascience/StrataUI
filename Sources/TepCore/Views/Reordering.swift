@@ -196,7 +196,7 @@ extension ForEach {
             return nil
         }
         collection.ids = ids
-        collection.isSelected = environment.listIsSelected ?? { _ in false }
+        collection.isSelected = { [list = environment.listSelection] in list?.isSelected($0) ?? false }
         collection.dragContext = environment.dragContext
         node.stateBackings[107] = collection
         return collection

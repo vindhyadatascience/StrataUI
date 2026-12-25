@@ -13,6 +13,7 @@ public struct SecureField: _BuiltinView {
     /// The title, if a prompt is shown in its place.
     var promptTitle: String?
     private let text: Binding<String>
+    var onCommit: (@MainActor () -> Void)?
 
     nonisolated public init(_ placeholder: String, text: Binding<String>) {
         self.placeholder = placeholder
@@ -52,7 +53,7 @@ public struct SecureField: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .secureField, properties: props),
-            action: environment.submitAction(for: .text),
+            action: environment.submitAction(after: onCommit),
             textChanged: { binding.wrappedValue = $0 },
             focusChanged: modifiers.focusChanged
         )
@@ -145,6 +146,20 @@ public struct Stepper<LabelView: View>: _BuiltinView {
     public let rangeUpper: Double?
     public let step: Double
     nonisolated(unsafe) private let customLabel: LabelView?
+    var editingChanged: (@MainActor (Bool) -> Void)?
+    /// What it does instead of changing a value.
+    private var steps: _StepActions?
+
+    nonisolated init(_ label: LabelView, steps: _StepActions) {
+        title = ""
+        getter = { 0 }
+        setter = { _ in }
+        rangeLower = nil
+        rangeUpper = nil
+        step = 1
+        customLabel = label
+        self.steps = steps
+    }
 
     @_disfavoredOverload
     nonisolated public init(
@@ -238,19 +253,34 @@ public struct Stepper<LabelView: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        var props = WidgetProperties()
         let hidesLabel = modifiers.labelsHidden ?? environment.inheritedStyles.labelsHidden == true
+        if let steps {
+            reconciler.releaseWidget(of: node)
+            let id = node.identity.appending(.slot(1))
+            let child = reconciler.reconcile(
+                view: _StepButtons(label: hidesLabel ? nil : customLabel, steps: steps),
+                existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [child])
+            return
+        }
+        var props = WidgetProperties()
         props.title = hidesLabel && customLabel != nil ? _labelText(of: customLabel) : title
         props.doubleValue = getter()
         props.rangeLower = rangeLower
         props.rangeUpper = rangeUpper
         props.stepValue = step
         modifiers.applying(to: &props, environment: environment)
-        let setFn = setter
+        let setFn = setter, editingChanged = editingChanged
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .stepper, properties: props),
-            doubleChanged: { setFn($0) }
+            doubleChanged: {
+                editingChanged?(true)
+                setFn($0)
+                editingChanged?(false)
+            }
         )
         if !hidesLabel, let customLabel {
             let childID = node.identity.appending(.slot(0))
@@ -330,6 +360,7 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
     public let systemImage: String?
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) private let customLabel: LabelView?
+    var primaryAction: (@MainActor () -> Void)?
 
     @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
@@ -360,6 +391,17 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if let primaryAction, let customLabel {
+            reconciler.releaseWidget(of: node)
+            let id = node.identity.appending(.slot(2))
+            let child = reconciler.reconcile(
+                view: _MenuWithAction(label: customLabel, content: content, action: primaryAction),
+                existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [child])
+            return
+        }
         if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: MenuStyleConfiguration(
             label: customLabel.map { _StyleContent($0) }
                 ?? systemImage.map { _StyleContent(TepCore.Label(title, systemImage: $0)) } ?? _StyleContent(Text(verbatim: title)),

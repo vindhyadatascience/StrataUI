@@ -408,10 +408,10 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             let childNode: ViewNode
             var modifiers = modifiers
             var childEnv = childEnv
-            if let index = environment.listRowIndex?(AnyHashable(id)) {
+            if let index = environment.listOfRows?.index(of: AnyHashable(id)) {
                 modifiers.listRowIndex = index
-                modifiers.listRowIsSelected = environment.listIsSelected?(AnyHashable(id)) ?? false
-                childEnv.listRowIndex = nil // what is in the row isn't a row
+                modifiers.listRowIsSelected = environment.listSelection?.isSelected(AnyHashable(id)) ?? false
+                childEnv.listOfRows = nil // what is in the row isn't a row
             }
             if let targets = environment.scrollTargets.forRows {
                 modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(id))]

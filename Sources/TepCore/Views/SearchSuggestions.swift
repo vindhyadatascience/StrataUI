@@ -72,6 +72,13 @@ final class _SearchSuggesting {
         changed?()
     }
 
+    /// For the focus that the app asks for: a host need not tell of that, as the app knows.
+    func follow(_ properties: WidgetProperties, after last: WidgetDescriptor?) {
+        guard let isFocused = properties.isFocused, isFocused != (last?.properties.isFocused ?? false) else { return }
+        // Not while views are evaluated.
+        Task { if isFocused { set(true) } else { fieldLostFocus() } }
+    }
+
     /// Clicking a suggestion takes the focus from the field first: it must still be there for the click.
     func fieldLostFocus() {
         hiding?.cancel()

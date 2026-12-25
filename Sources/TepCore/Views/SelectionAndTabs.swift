@@ -180,15 +180,14 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
         modifiers: ModifierContext
     ) {
         // One of the rows that can be selected together: the host's list handles its clicks.
-        if let index = environment.listTagIndex?(AnyHashable(tagValue)) {
+        if let index = environment.listOfTags?.index(of: AnyHashable(tagValue)) {
             var rowModifiers = modifiers
             rowModifiers.listRowIndex = index
-            rowModifiers.listRowIsSelected = environment.listIsSelected?(AnyHashable(tagValue)) ?? false
+            rowModifiers.listRowIsSelected = environment.listSelection?.isSelected(AnyHashable(tagValue)) ?? false
             var rowEnvironment = environment
-            rowEnvironment.listTagIndex = nil
-            rowEnvironment.listRowIndex = nil
-            rowEnvironment.listSelectValue = nil
-            rowEnvironment.listIsSelected = nil
+            rowEnvironment.listOfTags = nil
+            rowEnvironment.listOfRows = nil
+            rowEnvironment.listSelection = nil
             let childID = node.identity.appending(.slot(0))
             let childNode: ViewNode
             if let menu = environment.rowMenu?(AnyHashable(tagValue)) {
@@ -215,20 +214,19 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
         // A tagged row of a List(selection:) selects its tag when clicked and shows whether it is
         // selected, as in SwiftUI: it becomes a selectable row (the same widget as a
         // NavigationLink(value:) row), so hosts draw and handle both alike.
-        if let select = environment.listSelectValue, let isSelected = environment.listIsSelected {
+        if let list = environment.listSelection {
             var props = WidgetProperties()
             modifiers.applying(to: &props, environment: environment)
             nonisolated(unsafe) let value = AnyHashable(tagValue) // only used on the main actor
-            props.isSelected = isSelected(value)
-            let action: (@MainActor () -> Void)? = (props.isDisabled ?? false) ? nil : { @MainActor in _ = select(value) }
+            props.isSelected = list.isSelected(value)
+            let action: (@MainActor () -> Void)? = (props.isDisabled ?? false) ? nil : { @MainActor in _ = list.select(value) }
             _ = reconciler.upsertWidget(
                 on: node,
                 descriptor: WidgetDescriptor(kind: .navigationLink, properties: props),
                 action: action
             )
             var rowEnvironment = environment
-            rowEnvironment.listSelectValue = nil
-            rowEnvironment.listIsSelected = nil
+            rowEnvironment.listSelection = nil
             let childID = node.identity.appending(.slot(0))
             let childNode = reconciler.reconcile(
                 view: content,
@@ -644,6 +642,17 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
     nonisolated(unsafe) private let explicitOptions: [(label: String, value: SelectionValue)]?
     nonisolated(unsafe) private let content: Content?
     private let selection: Binding<SelectionValue>
+    /// The values of several things, which it sets all.
+    private var several: [Binding<SelectionValue>]?
+
+    nonisolated init(_ title: String, several: [Binding<SelectionValue>], content: Content) {
+        self.title = title
+        self.explicitOptions = nil
+        self.content = content
+        // Never read if there are none.
+        self.selection = several.first ?? Binding(get: { fatalError("a picker of nothing") }, set: { _ in })
+        self.several = several
+    }
 
     @_disfavoredOverload
     nonisolated public init(
@@ -713,16 +722,19 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.title = title
         props.options = resolvedOptions.map(\.label)
-        props.selectedIndex = resolvedOptions.firstIndex(where: { $0.value == selection.wrappedValue })
+        let values = (several ?? [selection]).map(\.wrappedValue)
+        if let first = values.first, values.allSatisfy({ $0 == first }) {
+            props.selectedIndex = resolvedOptions.firstIndex(where: { $0.value == first })
+        }
         modifiers.applying(to: &props, environment: environment)
 
-        let binding = selection
+        let bindings = several ?? [selection]
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .picker, properties: props),
             selectionChanged: { idx in
                 if idx >= 0 && idx < resolvedOptions.count {
-                    binding.wrappedValue = resolvedOptions[idx].value
+                    for binding in bindings { binding.wrappedValue = resolvedOptions[idx].value }
                 }
             }
         )
@@ -864,10 +876,10 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
 
     nonisolated public init(
         value: Value,
-        role: TabRole,
+        role: TabRole? = nil,
         @ViewBuilder content: () -> Content
     ) where LabelView == DefaultTabLabel {
-        self.title = role == .search ? "Search" : role.rawValue.capitalized
+        self.title = role == .search ? "Search" : role?.rawValue.capitalized ?? ""
         self.systemImage = role == .search ? "magnifyingglass" : nil
         self.role = role
         self.value = value
@@ -877,10 +889,10 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
     }
 
     nonisolated public init(
-        role: TabRole,
+        role: TabRole? = nil,
         @ViewBuilder content: () -> Content
     ) where Value == Never, LabelView == DefaultTabLabel {
-        self.title = role == .search ? "Search" : role.rawValue.capitalized
+        self.title = role == .search ? "Search" : role?.rawValue.capitalized ?? ""
         self.systemImage = role == .search ? "magnifyingglass" : nil
         self.role = role
         self.value = nil

@@ -377,6 +377,45 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Suggestions are over the page, and the field keeps the focus")
+    func liveTextSuggestions() async throws {
+        struct Page: View {
+            @State private var text = ""
+            @FocusState private var isUsed: Bool
+            var body: some View {
+                VStack {
+                    Button("Use") { isUsed = true } // the first one gets the focus of a new window
+                    TextField("fruit", text: $text).focused($isUsed)
+                        .textInputSuggestions(["apple", "pear"], id: \.self) { Text(verbatim: "try " + $0).textInputCompletion($0) }
+                    Text(verbatim: "below").named("below")
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            @MainActor func one(_ matches: (WidgetDescriptor) -> Bool) -> WidgetHandle? { backend.liveWidgets.first { matches($0.value) }?.key }
+            guard let field = one({ $0.kind == .textField }), let below = one({ $0.properties.text == "below" }), let popover = one({ $0.kind == .popover }),
+                  let use = one({ $0.properties.title == "Use" }) else { Issue.record("incomplete"); return }
+            let place = backend.livePlace(of: below)
+            #expect(!(backend.livePopoverIsVisible(for: popover) == true))
+            backend.emitNativeClick(for: use)
+            for _ in 0..<200 where !(backend.livePopoverIsVisible(for: popover) == true) {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            #expect((backend.livePopoverIsVisible(for: popover) == true))
+            #expect(one { $0.properties.text == "try pear" } != nil)
+            GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+            #expect(backend.liveHasFocus(field))
+            #expect(backend.livePlace(of: below) == place)
+        }
+    }
+
     @Test("Images are copied to other programs and pasted from them")
     func liveClipboardImages() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

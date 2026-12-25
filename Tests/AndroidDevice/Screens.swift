@@ -61,6 +61,7 @@ struct Screens: View {
         case "spacers": SpacersScreen()
         case "commands": CommandsScreen()
         case "textDetails": TextDetailsScreen()
+        case "forms": FormsScreen()
         case "smallControls": SmallControlsScreen()
         case "dialogOptions": DialogOptionsScreen()
         case "barsAndTabs": BarsAndTabsScreen()
@@ -1653,5 +1654,42 @@ struct HidingBarsScreen: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewSearchActivation(.searchTabSelection)
+    }
+}
+
+/// Older and rarer forms of the controls, and pages that a value shows.
+private struct FormsScreen: View {
+    struct Thing: Identifiable {
+        let id: Int
+        var isOn: Bool
+    }
+
+    @State private var things = [Thing(id: 1, isOn: true), Thing(id: 2, isOn: false)]
+    @State private var steps = 0
+    @State private var last = "nothing"
+    @State private var isOpen = false
+    @State private var isShown = false
+    @State private var path: [Int] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            VStack(spacing: 12) {
+                Text(verbatim: "steps \(steps), last \(last), on \(things.filter(\.isOn).count)")
+                Text(verbatim: "open \(isOpen) \(isShown)")
+                Stepper("Steps", onIncrement: { steps += 1 }, onDecrement: steps > 0 ? { steps -= 1 } : nil)
+                Toggle("Both", sources: $things, isOn: \.isOn)
+                Menu("Save") { Button("Save as") { last = "save as" } } primaryAction: { last = "save" }
+                NavigationLink("Old link", destination: Text(verbatim: "old page"), isActive: $isOpen)
+                Button("Show page") { isShown = true }
+            }
+            .padding()
+            .navigationDestination(isPresented: $isShown) {
+                VStack {
+                    Text(verbatim: "shown page")
+                    Button("Next") { path.append(5) }
+                }
+            }
+            .navigationDestination(for: Int.self) { Text(verbatim: "page \($0)") }
+        }
     }
 }

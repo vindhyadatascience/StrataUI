@@ -79,6 +79,29 @@ struct TextDetailsTests {
         #expect(try field().descriptor.properties.text == "apricot" && offered().isEmpty)
     }
 
+    @Test("Suggestions show for a field that the app gives the focus")
+    func suggestionsForFocusState() async throws {
+        struct Root: View {
+            @State var text = ""
+            @FocusState var isUsed: Bool
+            var body: some View {
+                Button("Use") { isUsed = true }
+                TextField("fruit", text: $text).focused($isUsed)
+                    .textInputSuggestions(["apple"], id: \.self) { Text(verbatim: "try " + $0).textInputCompletion($0) }
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Root())
+        func isOffered() -> Bool { !backend.findWidgets { $0.descriptor.properties.text == "try apple" }.isEmpty }
+        backend.tap(try #require(backend.findFirst(kind: .button)?.handle))
+        for _ in 0..<200 where !isOffered() {
+            try await Task.sleep(for: .milliseconds(10))
+            reconciler.flushIfNeeded()
+        }
+        #expect(isOffered())
+    }
+
     @Test("Text can be selected, or not")
     func selectability() throws {
         let backend = MockBackend(autoFlush: true)
