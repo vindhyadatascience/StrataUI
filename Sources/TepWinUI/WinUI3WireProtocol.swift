@@ -253,6 +253,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let layoutDirection: String?
     public let readsOnlyItsLabel: Bool?
     public let isFocused: Bool?
+    public let tracksPresses: Bool?
     public let isSelected: Bool?
     public let navigationTitle: String?
     public let canGoBack: Bool?
@@ -445,6 +446,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.layoutDirection = p.layoutDirection?.rawValue
         self.readsOnlyItsLabel = p.readsOnlyItsLabel ? true : nil
         self.isFocused = p.isFocused
+        self.tracksPresses = p.tracksPresses
         self.isSelected = p.isSelected
         self.navigationTitle = p.navigationTitle
         self.canGoBack = p.canGoBack
