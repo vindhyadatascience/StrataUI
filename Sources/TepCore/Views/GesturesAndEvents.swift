@@ -220,6 +220,22 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if modifiers.frame != nil || modifiers.padding != nil {
+            // What is reported is the view in the frame, not the frame.
+            let (box, rest) = modifiers.splitForBox()
+            var props = WidgetProperties()
+            box.applying(to: &props, environment: environment)
+            props.font = nil
+            props.foregroundColor = nil
+            _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+            let identity = node.identity.appending(.slot(1))
+            let inside = reconciler.reconcile(
+                view: self, existing: node.childrenByIdentity[identity], identity: identity,
+                environment: environment, modifiers: rest, parent: node
+            )
+            return reconciler.attachChildren([inside], to: node)
+        }
+
         var props = WidgetProperties()
         props.gestureKind = "geometry"
         modifiers.applying(to: &props, environment: environment)

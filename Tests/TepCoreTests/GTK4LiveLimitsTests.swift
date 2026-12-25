@@ -34,6 +34,9 @@ private struct Grow: View { @State var wide = false; var body: some View { Scrol
     ("limit field", "field: 300 300", AnyView(VStack { TextField("x", text: .constant("")).frame(maxWidth: 300).tell("field") })),
     ("limit button", "label: 300 300", AnyView(VStack { Button { } label: { Text("x").frame(maxWidth: 300).tell("label") }.tell("button") })),
     ("limit list in stack", "list: 300 300 500", AnyView(VStack { List { Text("x") }.frame(maxWidth: 300).tell("list") })),
+    ("told in a frame", "red: 300 300 500", AnyView(Color.red.frame(maxWidth: 300).tell("red"))),
+    ("told in a fixed frame", "a: middle", AnyView(VStack { Text("a").tell("a").frame(width: 400, height: 50) })),
+    ("told in padding", "red: 20 860 460", AnyView(Color.red.tell("red").padding(20))),
 ]
 
 extension GTK4LiveBackendTests {

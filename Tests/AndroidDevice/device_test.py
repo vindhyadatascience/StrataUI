@@ -198,12 +198,12 @@ class Picture:
         wanted = [color for _, _, color in expected]
         found = [self.at(name, across, down) for across, down, _ in expected]
         # A slow emulator has a page's texts before it draws what is in them.
-        end = time.time() + 5
+        end, first = time.time() + 5, found
         while found != wanted and time.time() < end:
             time.sleep(0.5)
             self.take()
             found = [self.at(name, across, down) for across, down, _ in expected]
-        check(what, found == wanted, found)
+        check(what, found == wanted, first if first == found else f"{first}, later {found}")
 
 
 def stands_still(seconds=10):
@@ -1149,7 +1149,11 @@ def screens():
     time.sleep(4)
     Picture(places).shows("keyframes stay at the last one", "kicks", (0.5, 0.5, "white"), (0.95, 0.5, "red"))
     touch(pulse)
-    colors = {Picture(places).at("pulses", 0.5, 0.5) for _ in range(12)}
+    colors = set()
+    for turn in range(12):
+        # A picture can take as long as going back and forth once does: not all at the same place of it.
+        time.sleep(turn % 4 * 0.45)
+        colors.add(Picture(places).at("pulses", 0.5, 0.5))
     check("repeatForever goes back and forth", colors == {"red", "white"}, colors)
 
     show("locked", "Unlock")
@@ -1429,6 +1433,15 @@ def screens():
     line = find(r"frames shown: \d+")
     # The core alone would show ten in a second.
     check("a movement follows the display's frames", line is not None and int(line.get("text").split()[-1]) > 15, line.get("text") if line is not None else "")
+
+    show("links", "links")
+    check("what is told of a view in a frame is the view's size", find("the view is 120 wide") is not None)
+    tap("Off")
+    check("a link that is disabled opens nothing", find("opened nothing") is not None)
+    tap("Bordered")
+    expect("a link in the style of a button opens its address", "opened once")
+    tap("Filled")
+    expect("and in the prominent one", "opened once more")
 
     show("canvasLayers", "canvas layers")
     picture = Picture()

@@ -531,6 +531,53 @@ struct AnimationEngineTests {
         #expect(abandoned.backend.frame == nil)
     }
 
+    @Test("An animation's timeline is shown in each frame of the display, also with reduced motion, until it pauses or goes away", arguments: [nil, 1.0 / 60])
+    func timelineFrames(interval: Double?) throws {
+        @MainActor final class Count { var shown = 0 }
+        struct Probe: View {
+            let count: Count, interval: Double?
+            @State private var isPaused = false
+            @State private var isHere = true
+            var body: some View {
+                if isHere {
+                    TimelineView(.animation(minimumInterval: interval, paused: isPaused)) { _ in
+                        count.shown += 1
+                        return Text("a")
+                    }
+                    .transaction { $0.disablesAnimations = true }
+                }
+                Button("pause") { isPaused.toggle() }
+                Button("leave") { isHere = false }
+            }
+        }
+        let backend = MockBackend(autoFlush: true), count = Count()
+        backend.hasDisplay = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.animator.patience = .seconds(600)
+        reconciler.mount(VStack { Probe(count: count, interval: interval) })
+        // It is a clock, which goes on without animations too.
+        reconciler.changeEnvironment { $0.accessibilityReduceMotion = true }
+        func tap(_ index: Int) { backend.tap(backend.findWidgets { $0.descriptor.kind == .button }[index].handle) }
+        func showFrames(_ number: Int) -> Int {
+            let before = count.shown
+            for _ in 0..<number { backend.frame?() }
+            return count.shown - before
+        }
+        #expect(showFrames(5) == 5)
+        // The display has none, as for a window that is minimized.
+        let before = count.shown
+        reconciler.animator.lookForFrames()
+        reconciler.animator.lookForFrames()
+        #expect(count.shown > before)
+
+        tap(0)
+        #expect(showFrames(5) <= 1 && backend.frame == nil)
+        tap(0)
+        #expect(showFrames(5) == 5)
+        tap(1)
+        #expect(showFrames(5) == 0 && backend.frame == nil)
+    }
+
     @Test("The clock for movements goes in small steps")
     func fineClock() {
         let start = Uptime.now()

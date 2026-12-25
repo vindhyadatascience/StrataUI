@@ -71,18 +71,18 @@ struct CustomAlignmentsTests {
             Text(verbatim: "narrow")
             Spacer()
         })
-        func measured() -> [(handle: WidgetHandle, padding: Double)] {
-            backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }
-                .map { ($0.handle, Double($0.descriptor.properties.padding?.leading ?? 0)) }
+        func measured() -> [WidgetHandle] {
+            backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }.map(\.handle)
         }
         #expect(backend.findFirst(kind: .vStack)?.descriptor.properties.horizontalAlignment == .leading)
         try #require(measured().count == 2)
-        let handles = measured().map(\.handle).sorted { $0.rawValue < $1.rawValue }
+        let handles = measured().sorted { $0.rawValue < $1.rawValue }
         backend.layOut(handles[0], size: CGSize(width: 300, height: 20))
         backend.layOut(handles[1], size: CGSize(width: 90, height: 20))
         reconciler.flushIfNeeded()
         // A third of 300 is 100, and a third of 90 is 30.
-        #expect(Set(measured().map(\.padding)) == [0, 70])
+        let moved = backend.findWidgets { $0.descriptor.kind == .group }.compactMap(\.descriptor.properties.padding?.leading)
+        #expect(Set(moved) == [0, 70])
     }
 
     /// Lays the measured views out at these sizes, in the order they were made, and gives where each is moved to.
