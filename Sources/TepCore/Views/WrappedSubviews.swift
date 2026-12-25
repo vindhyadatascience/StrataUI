@@ -168,7 +168,125 @@ extension ContextMenuPresentationView: _SeveralWrapping {
     }
 }
 
+extension FocusedModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { FocusedModifierView<Subview>(content: subview, isFocused: isFocused, onFocusChange: onFocusChange) }
+}
+
+extension _FocusableView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _FocusableView<Subview>(content: subview, isFocusable: isFocusable, changed: changed) }
+}
+
+extension OnPreferenceChangeModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { OnPreferenceChangeModifierView<Subview, Key>(content: subview, action: action) }
+}
+
+extension _TransformPreferenceView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _TransformPreferenceView<Subview, Key>(content: subview, change: change) }
+}
+
+extension _AnchorPreferenceView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View {
+        _AnchorPreferenceView<Subview, Key, Value>(content: subview, source: source, isTransform: isTransform, change: change)
+    }
+}
+
+extension BackgroundPreferenceValueModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View {
+        var view = BackgroundPreferenceValueModifierView<Subview, Key, Background>(content: subview, transform: transform)
+        view.alignment = alignment
+        return view
+    }
+    var keepsSpacers: Bool { false }
+}
+
+extension OverlayPreferenceValueModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View {
+        var view = OverlayPreferenceValueModifierView<Subview, Key, Overlay>(content: subview, transform: transform)
+        view.alignment = alignment
+        return view
+    }
+    var keepsSpacers: Bool { false }
+}
+
+extension RefreshableModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { RefreshableModifierView<Subview>(content: subview, action: action) }
+}
+
+extension SwipeActionsModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View {
+        SwipeActionsModifierView<Subview, Actions>(content: subview, edge: edge, allowsFullSwipe: allowsFullSwipe, actions: actions)
+    }
+}
+
+extension _VisualEffectModifierView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View {
+        _VisualEffectModifierView<Subview>(content: subview, evaluate: evaluate, scrollEffect: scrollEffect, scrollAxis: scrollAxis)
+    }
+}
+
+enum _InsetPlace { case vertical(VerticalEdge, HorizontalAlignment), horizontal(HorizontalEdge, VerticalAlignment) }
+
+/// `safeAreaInset` and `safeAreaBar`: a bar above, below or beside the view.
+struct _SafeAreaInsetView<Content: View, Inset: View>: View, _SeveralWrapping {
+    let content: Content
+    let place: _InsetPlace
+    let spacing: CGFloat?
+    let inset: Inset
+
+    var body: some View {
+        switch place {
+        case .vertical(let edge, let alignment):
+            VStack(alignment: alignment, spacing: spacing ?? 0) {
+                if edge == .top { inset }
+                content
+                if edge == .bottom { inset }
+            }
+        case .horizontal(let edge, let alignment):
+            HStack(alignment: alignment, spacing: spacing ?? 0) {
+                if edge == .leading { inset }
+                content
+                if edge == .trailing { inset }
+            }
+        }
+    }
+
+    func around(_ subview: Subview) -> some View { _SafeAreaInsetView<Subview, Inset>(content: subview, place: place, spacing: spacing, inset: inset) }
+    var keepsSpacers: Bool { false }
+}
+
+/// `mask`: the view, seen where the mask is.
+struct _MaskView<Content: View, Mask: View>: View, _SeveralWrapping {
+    nonisolated(unsafe) let content: Content
+    let alignment: Alignment
+    nonisolated(unsafe) let mask: Mask
+
+    var body: some View {
+        ZStack(alignment: .center, sizedBy: "first", isMask: true) {
+            content
+            ZStack(alignment: alignment) { mask }.foregroundStyle(Color.black).allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+
+    func around(_ subview: Subview) -> some View { _MaskView<Subview, Mask>(content: subview, alignment: alignment, mask: mask) }
+    var keepsSpacers: Bool { false }
+}
+
+extension _DeferredView: _SubviewContainerExtractable {
+    static var _isSeveral: Bool { _SubviewOwner.isSeveral(Content.self) }
+    var _holdsSeveral: Bool { _SubviewOwner.holdsSeveral(make()) }
+
+    func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
+        _collectSubviews(from: make(), into: &result, nextID: &nextID, inheritedValues: inheritedValues)
+    }
+}
+
 // MARK: - At the first
+
+/// One that each of them gave would be felt several times.
+extension _SensoryFeedbackView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { _SensoryFeedbackView<Subview, Trigger>(content: subview, trigger: trigger, feedback: feedback) }
+    static var isAtFirstOnly: Bool { true }
+}
 
 extension SheetPresentationView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View {

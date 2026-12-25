@@ -224,6 +224,7 @@ shared works Custom Layout executes sizeThatFits
 gtk works test: Custom Layout slot propagates
 winui works layoutlabels: at its natural width no label wraps
 android works test: customLayoutHoistsSlotOffsetAndPreservesClickHitTesting
+android works device: an app's layout knows the sizes of several views in one
 [AnyLayout]
 shared works Custom Layout executes sizeThatFits
 gtk shown containers.layout-and-splits

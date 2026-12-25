@@ -422,6 +422,14 @@ private struct _DraggableView<Content: View>: View {
     }
 }
 
+extension _DraggableView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View {
+        _DraggableView<Subview>(
+            content: subview, item: item, itemID: itemID, containerItemID: containerItemID, namespace: namespace, plain: plain
+        )
+    }
+}
+
 extension View {
     /// Lets people drag the view, which stands for this item.
     public func draggable<T: Transferable>(_ payload: @autoclosure @escaping () -> T) -> some View {

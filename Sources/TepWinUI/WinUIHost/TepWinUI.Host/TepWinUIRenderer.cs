@@ -501,10 +501,14 @@ public sealed partial class TepWinUIRenderer
         return ContentIsGreedy(node, horizontal, depth);
     }
 
+    /// <summary>A bar takes the width there is; a spinner has a size of its own.</summary>
+    private static bool IsBar(TepWinUIWidgetNode node) =>
+        node.Kind == "gauge" || node.ProgressViewStyle == "linear" || (node.ProgressViewStyle != "circular" && node.HasDoubleValue);
+
     /// <summary>Whether what a node draws or holds takes all the space it is offered, whatever its frame.</summary>
     private bool ContentIsGreedy(TepWinUIWidgetNode node, bool horizontal, int depth)
     {
-        if (node.Kind == "progress") return horizontal && node.HasDoubleValue; // linear bar vs spinner
+        if (node.Kind is "progress" or "gauge") return horizontal && IsBar(node); // or a spinner
         if (node.Kind == "divider") return horizontal != _uprightDividers.Contains(node.Handle);
         // A horizontal ScrollView is as tall as its content, as in SwiftUI; only its scrolling axis fills.
         if (node.Kind == "scrollView" && node.ScrollAxes == "horizontal" && !horizontal) return false;
@@ -1209,7 +1213,7 @@ public sealed partial class TepWinUIRenderer
             }
 
             case "progress":
-                return (node.ProgressViewStyle == "linear" || (node.ProgressViewStyle != "circular" && node.HasDoubleValue))
+                return IsBar(node)
                     ? new ProgressBar()
                     : new ProgressRing { IsActive = true };
 

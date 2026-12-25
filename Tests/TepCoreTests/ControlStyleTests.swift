@@ -5,8 +5,9 @@ import Testing
 @Suite("Styles that an app writes for controls")
 @MainActor
 struct ControlStyleTests {
-    private func mount(_ view: some View) -> MockBackend {
+    private func mount(_ view: some View, setUp: (MockBackend) -> Void = { _ in }) -> MockBackend {
         let backend = MockBackend(autoFlush: true)
+        setUp(backend)
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(view)
         keep.append(reconciler)
@@ -104,6 +105,26 @@ struct ControlStyleTests {
             ProgressView()
         }.gaugeStyle(Percent()).progressViewStyle(Done()))
         #expect(texts(backend) == ["Heat", "gauge 50", "40", "Load", "progress 25", "progress -1"])
+    }
+
+    @Test("A progress view's label is above a bar and below a spinner")
+    func progressLabels() {
+        func order(_ view: some View, titled: Bool = true) -> [String] {
+            let backend = mount(view) { $0.showsProgressTitles = titled }
+            return backend.findWidgets { [.text, .progress].contains($0.descriptor.kind) }
+                .map { ($0.descriptor.properties.text ?? "progress") + ($0.descriptor.properties.title.map { " titled \($0)" } ?? "") }
+        }
+        #expect(order(ProgressView(value: 0.5) { Text("Half") }) == ["Half", "progress"])
+        #expect(order(ProgressView { Text("Busy") }) == ["progress", "Busy"])
+        #expect(order(ProgressView(value: 0.5) { Text("Half") } currentValueLabel: { Text("50%") }) == ["Half", "progress", "50%"])
+        // A bar without a value is one for the style that the app gave the whole.
+        #expect(order(ProgressView { Text("Busy") }.progressViewStyle(.linear)) == ["Busy", "progress"])
+        let bar = mount(ProgressView { Text("Busy") }.progressViewStyle(.linear)).findWidgets { $0.descriptor.kind == .progress }
+        #expect(bar.first?.descriptor.properties.progressViewStyleName == "linear")
+        // A title is the host's, if it shows them.
+        #expect(order(ProgressView("Busy")) == ["progress titled Busy"])
+        #expect(order(ProgressView("Busy"), titled: false) == ["progress", "Busy"])
+        #expect(order(ProgressView("Half", value: 1, total: 2), titled: false) == ["Half", "progress"])
     }
 
     @Test("The host's gauge has the labels of its ends and value around it, and a round one is drawn")

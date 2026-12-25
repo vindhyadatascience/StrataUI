@@ -1453,6 +1453,26 @@ def screens():
     time.sleep(1)
     expect("a field that goes away loses the focus, and no other gets it", "told: held true, held false")
 
+    show("ownLayout", "own layout")
+    point = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+
+    def lines(*names):
+        """The gaps between views on one line, and where each line begins, in points."""
+        boxes = [bounds(find(name)) for name in names]
+        return [round((b[0] - a[2]) / point) if abs(b[1] - a[1]) < 30 * point and b[0] > a[0] else "line" for a, b in zip(boxes, boxes[1:])]
+
+    time.sleep(1)
+    found = lines("iiiii", "WWWWWWWWWW", "mm", "box", "last")
+    check("an app's layout knows the sizes of several views in one", found.count("line") == 1 and all(g == "line" or abs(g - 10) <= 1 for g in found), found)
+    tap("Longer")
+    time.sleep(1)
+    found = lines("i{20}", "WWWWWWWWWW", "mm", "box", "last")
+    check("and a longer text's new size", all(g == "line" or abs(g - 10) <= 1 for g in found), found)
+    tap("Show")
+    time.sleep(1)
+    found = lines("later 0", "later 1", "later 2")
+    check("a layout that comes later has its places too", all(abs(g - 22) <= 1 for g in found if g != "line") and "line" not in found, found)
+
     show("frames", "frames")
     tap("Move")
     line = find(r"frames shown: \d+")

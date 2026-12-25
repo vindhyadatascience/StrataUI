@@ -2808,12 +2808,7 @@ public extension View {
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
     ) -> some View {
-        let insetContent = content()
-        return VStack(alignment: alignment, spacing: spacing ?? 0) {
-            if edge == .top { insetContent }
-            self
-            if edge == .bottom { insetContent }
-        }
+        _SafeAreaInsetView(content: self, place: .vertical(edge, alignment), spacing: spacing, inset: content())
     }
 
     func safeAreaInset<V: View>(
@@ -2822,12 +2817,7 @@ public extension View {
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
     ) -> some View {
-        let insetContent = content()
-        return HStack(alignment: alignment, spacing: spacing ?? 0) {
-            if edge == .leading { insetContent }
-            self
-            if edge == .trailing { insetContent }
-        }
+        _SafeAreaInsetView(content: self, place: .horizontal(edge, alignment), spacing: spacing, inset: content())
     }
 
     /// The same as `safeAreaInset`: what scrolls ends at the bar here, so there is nothing to blur behind it.
@@ -2837,12 +2827,7 @@ public extension View {
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
     ) -> some View {
-        let insetContent = content()
-        return VStack(alignment: alignment, spacing: spacing ?? 0) {
-            if edge == .top { insetContent }
-            self
-            if edge == .bottom { insetContent }
-        }
+        _SafeAreaInsetView(content: self, place: .vertical(edge, alignment), spacing: spacing, inset: content())
     }
 
     func safeAreaBar<V: View>(
@@ -2851,12 +2836,7 @@ public extension View {
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
     ) -> some View {
-        let insetContent = content()
-        return HStack(alignment: alignment, spacing: spacing ?? 0) {
-            if edge == .leading { insetContent }
-            self
-            if edge == .trailing { insetContent }
-        }
+        _SafeAreaInsetView(content: self, place: .horizontal(edge, alignment), spacing: spacing, inset: content())
     }
 
     func safeAreaPadding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {

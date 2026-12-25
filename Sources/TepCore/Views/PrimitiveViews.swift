@@ -839,10 +839,10 @@ public struct ProgressView: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let title: String?
+    public private(set) var title: String?
     public let value: Double?
     public let total: Double?
-    private let customLabel: AnyView?
+    private var customLabel: AnyView?
     private var currentValueLabel: AnyView?
     /// Where the value comes from, if from the time.
     var timer: ProgressTimer?
@@ -905,12 +905,21 @@ public struct ProgressView: _BuiltinView {
         if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: ProgressViewStyleConfiguration(
             fractionCompleted: fraction, label: label, currentValueLabel: currentValueLabel.map { _StyleContent($0) }
         )) { return }
-        if let currentValueLabel {
+        let ownLabel = customLabel ?? (reconciler.backend.showsProgressTitles ? nil : title.flatMap { $0.isEmpty ? nil : AnyView(Text(verbatim: $0)) })
+        if ownLabel != nil || currentValueLabel != nil {
+            // No host has room for these in its bar or spinner. A label is above a bar, and below a spinner.
             var plain = self
-            plain.currentValueLabel = nil
+            (plain.title, plain.customLabel, plain.currentValueLabel) = (ownLabel == nil ? title : nil, nil, nil)
+            let style = modifiers.progressViewStyleName
+            let isBar = style == "linear" || (style != "circular" && value != nil)
             let id = node.identity.appending(.slot(91))
             let child = reconciler.reconcile(
-                view: VStack(alignment: .leading, spacing: 4) { plain; currentValueLabel.font(.caption).foregroundColor(.secondary) },
+                view: VStack(alignment: isBar ? .leading : .center, spacing: isBar ? 4 : 8) {
+                    if isBar, let ownLabel { ownLabel }
+                    ModifierView(content: plain) { $0.progressViewStyleName = style }
+                    if !isBar, let ownLabel { ownLabel.foregroundColor(.secondary) }
+                    if let currentValueLabel { currentValueLabel.font(.caption).foregroundColor(.secondary) }
+                },
                 existing: node.childrenByIdentity[id], identity: id, environment: environment, modifiers: modifiers, parent: node)
             reconciler.releaseWidget(of: node)
             return reconciler.replaceChildren(of: node, with: [child])
@@ -927,18 +936,6 @@ public struct ProgressView: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .progress, properties: props)
         )
-        if let customLabel {
-            let childID = node.identity.appending(.slot(0))
-            let childNode = reconciler.reconcile(
-                view: customLabel,
-                existing: node.childrenByIdentity[childID],
-                identity: childID,
-                environment: environment,
-                modifiers: ModifierContext(),
-                parent: node
-            )
-            reconciler.attachChildren([childNode], to: node)
-        }
     }
 }
 

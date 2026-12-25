@@ -2435,6 +2435,17 @@ public static class Scenarios
         ctx.Expect(ctx.Find<Slider>(_ => true) is not null, "controls.slider: expected native Slider");
         ctx.Expect(ctx.Find<ProgressBar>(_ => true) is not null, "controls.progress-linear: expected ProgressBar");
         ctx.Expect(ctx.Find<ProgressRing>(_ => true) is not null, "controls.progress-circular: expected ProgressRing");
+        // controls.progress-label: above a bar, below a spinner.
+        FrameworkElement? Label(string text) => ctx.Find<TextBlock>(t => t.Text == text);
+        FrameworkElement? Beside(FrameworkElement? label, bool isBar) => label is null ? null
+            : VisualTreeDump.Walk(VisualTreeHelper.GetParent(label)).OfType<FrameworkElement>().FirstOrDefault(e => isBar ? e is ProgressBar : e is ProgressRing);
+        double Top(FrameworkElement? element) => element?.TransformToVisual(ctx.Root).TransformPoint(default).Y ?? double.NaN;
+        var (copying, waiting) = (Label("Copying files"), Label("Waiting for others"));
+        ctx.Expect(copying is { ActualWidth: > 40 } && Top(copying) < Top(Beside(copying, true)) && Beside(copying, true) is { ActualWidth: > 150 }, "controls.progress-label: a bar's label should be above it");
+        ctx.Expect(waiting is { ActualWidth: > 40 } && Top(waiting) > Top(Beside(waiting, false)), "controls.progress-label: a spinner's title should be below it");
+        ctx.Expect(Beside(Label("On its way"), true) is { ActualWidth: > 200 }, "controls.progress-label: a bar without a value should fill the width");
+        var gauge = Label("Load") is { } load ? VisualTreeDump.Walk(VisualTreeHelper.GetParent(load)).OfType<ProgressBar>().FirstOrDefault() : null;
+        ctx.Expect(gauge is { ActualWidth: > 200 }, $"controls.gauge: a gauge should fill the width (was {gauge?.ActualWidth:F0})");
         // controls.progress-frame: spinners in a tall frame and in one with a minimum height stay round, in its middle.
         foreach (var name in new[] { "Tall spinner", "Roomy spinner" })
         {
