@@ -1219,6 +1219,17 @@ extension TupleScene: _SceneTitleProvider {
     }
 }
 
+/// Shows a document in a window of its own. An object, because two closures that return something
+/// can't be compared, and an environment with one would never be the same as another.
+@MainActor
+final class _DocumentWindowOpener {
+    private let open: @MainActor (AnyView) -> Bool
+
+    init(_ open: @escaping @MainActor (AnyView) -> Bool) { self.open = open }
+
+    func callAsFunction(_ view: AnyView) -> Bool { open(view) }
+}
+
 /// Persistent scene-window state backing `openWindow`, `openSettings`, and `dismissWindow`
 /// inside an `AppSceneView`.
 @MainActor
@@ -1244,19 +1255,45 @@ private final class _AppSceneWindowState {
 
     /// For what is in `window`, or in the main one.
     func addActions(to environment: inout EnvironmentValues, window: String? = nil) {
-        let hostWindow = environment.hostWindow
-        environment.openWindow = OpenWindowAction { [weak self] id, value in self?.open(id: id, value: value) }
-        environment.pushWindow = PushWindowAction { [weak self, weak hostWindow] id, value in
-            self?.open(id: id, value: value, inPlaceOf: hostWindow)
-        }
-        environment.dismissWindow = DismissWindowAction { [weak self] id, value in
-            guard let self else { return }
-            if id == nil, value == nil, let window { close(window) } else { dismiss(id: id, value: value) }
-        }
+        let actions = actions(in: environment.hostWindow, window: window)
+        environment.openWindow = actions.open
+        environment.pushWindow = actions.push
+        environment.dismissWindow = actions.dismiss
         environment.supportsMultipleWindows = TepPlatformWindowManager.shared.onOpenWindow != nil
         environment.openWindows = openWindows
-        environment.openSettings = OpenSettingsAction { [weak self] in self?.open(id: TepSceneIDs.settings) }
-        environment.openDocumentWindow = { [weak self] in self?.openDocument($0) ?? false }
+        environment.openSettings = openSettings
+        environment.openDocumentWindow = documentOpener
+    }
+
+    /// The actions that depend on the window they are in.
+    private struct WindowActions {
+        weak var hostWindow: TepHostWindow?
+        let open: OpenWindowAction
+        let push: PushWindowAction
+        let dismiss: DismissWindowAction
+    }
+
+    // These are made once: new closures are other ones to `SameInputs`, and then every view in the
+    // window is evaluated whenever the scene is.
+    private var windowActions: [String?: WindowActions] = [:]
+    private lazy var openSettings = OpenSettingsAction { [weak self] in self?.open(id: TepSceneIDs.settings) }
+    private lazy var documentOpener = _DocumentWindowOpener { [weak self] in self?.openDocument($0) ?? false }
+
+    private func actions(in hostWindow: TepHostWindow?, window: String?) -> WindowActions {
+        if let known = windowActions[window], known.hostWindow === hostWindow { return known }
+        let made = WindowActions(
+            hostWindow: hostWindow,
+            open: OpenWindowAction { [weak self] id, value in self?.open(id: id, value: value) },
+            push: PushWindowAction { [weak self, weak hostWindow] id, value in
+                self?.open(id: id, value: value, inPlaceOf: hostWindow)
+            },
+            dismiss: DismissWindowAction { [weak self] id, value in
+                guard let self else { return }
+                if id == nil, value == nil, let window { close(window) } else { dismiss(id: id, value: value) }
+            }
+        )
+        windowActions[window] = made
+        return made
     }
 
     private func openDocument(_ view: AnyView) -> Bool {
@@ -1307,6 +1344,7 @@ private final class _AppSceneWindowState {
 
     private func didClose(_ window: String) {
         nativeOpenWindowIDs.remove(window)
+        windowActions[window] = nil
         shown[window] = nil
         updateOpenWindows()
     }
