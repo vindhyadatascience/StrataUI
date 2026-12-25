@@ -1299,7 +1299,7 @@ public sealed partial class TepWinUIRenderer
 
             case "contextMenu":
             case "swipeActions": // a mouse can't swipe: the actions open from a right-click instead
-                return new Grid(); // the content; its menu items open from a right-click
+                return CreateContextHost(handle);
 
             case "section":
                 return CreateSection(handle);

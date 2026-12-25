@@ -189,6 +189,7 @@ public sealed partial class TepWinUIRenderer
                     var item = new MenuFlyoutItem { Text = MenuItemTitle(node), IsEnabled = !node.IsDisabled, Icon = MenuItemIcon(node, 0) };
                     item.Click += (_, _) => _events.SendClick(h); // a link's goes to the view's openURL
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
+                    ShowShortcutOnly(item);
                     if (node.ButtonRole == "destructive" && item.IsEnabled) item.Foreground = ThemeBrush("SystemFillColorCriticalBrush");
                     AddMenuItem(items, item, node);
                     break;
@@ -198,6 +199,7 @@ public sealed partial class TepWinUIRenderer
                     var item = new ToggleMenuFlyoutItem { Text = MenuItemTitle(node), IsChecked = node.IsOn, IsEnabled = !node.IsDisabled, Icon = MenuItemIcon(node, 0) };
                     item.Click += (_, _) => _events.SendBoolChanged(h, item.IsChecked);
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
+                    ShowShortcutOnly(item);
                     AddMenuItem(items, item, node);
                     break;
                 }
@@ -262,6 +264,16 @@ public sealed partial class TepWinUIRenderer
     // Views on menu items aren't in the window: what they present shows from the menu's owner.
     private readonly Dictionary<ulong, FrameworkElement> _menuPresenters = new();
     private FrameworkElement? _menuBeingFilled;
+
+    /// <summary>
+    /// The shortcut of an item in a context menu is written in the menu, but the keys don't run it: until the menu
+    /// has been open once nobody knows of the item, and it would be odd if they did from then on.
+    /// </summary>
+    private void ShowShortcutOnly(MenuFlyoutItem item)
+    {
+        if (_menuBeingFilled is not Grid) return;
+        foreach (var accelerator in item.KeyboardAccelerators) accelerator.IsEnabled = false;
+    }
 
     // The last item of each section.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<MenuFlyoutItemBase, object> _endsSection = new();
@@ -336,8 +348,26 @@ public sealed partial class TepWinUIRenderer
             AddMenuItems(menu.Items, handles, depth: 0);
             _menuBeingFilled = null;
             while (menu.Items.Count > 0 && menu.Items[^1] is MenuFlyoutSeparator) menu.Items.RemoveAt(menu.Items.Count - 1);
+            if (!isMenu && menu.Items.Count == 0) SetMenuFlyout(owner, isMenu, null);
         }
         _changedMenus.Clear();
+    }
+
+    /// <summary>Holds the content of a .contextMenu or .swipeActions; what is in the menu is made when it first opens.</summary>
+    private Grid CreateContextHost(ulong handle)
+    {
+        var host = new Grid();
+        host.ContextRequested += (_, e) =>
+        {
+            if (e.Handled || !_store.Nodes.TryGetValue(handle, out var node) || !node.FillsWhenOpened) return;
+            _events.SendBoolChanged(handle, true); // the items are there when this returns
+            // WinUI looked for the menu before this, so the first time it doesn't show it itself.
+            if (host.ContextFlyout is not { } menu) return;
+            if (e.TryGetPosition(host, out var at)) menu.ShowAt(host, new() { Position = at });
+            else menu.ShowAt(host);
+            e.Handled = true;
+        };
+        return host;
     }
 
     private static void SetMenuFlyout(FrameworkElement owner, bool isMenu, Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase? flyout)

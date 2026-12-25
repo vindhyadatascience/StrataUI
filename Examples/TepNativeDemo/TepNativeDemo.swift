@@ -4361,6 +4361,7 @@ public struct TepLostFocusDemoView: View {
     @State private var isShown = true
     @State private var isWide = false
     @State private var isLocked = false
+    @State private var isOver = false
     @FocusState private var isFirstFocused: Bool
     @FocusState private var isHeldFocused: Bool
 
@@ -4388,6 +4389,11 @@ public struct TepLostFocusDemoView: View {
             Button("Held") {}.focused($isHeldFocused).disabled(isLocked)
             Button("Hold") { isHeldFocused = true }
             Button("Lock") { isLocked.toggle() }
+            Button("Start over") {
+                isOver = true
+                isFirstFocused = true
+            }
+            .disabled(isOver)
         }
         .padding()
     }
@@ -4398,6 +4404,55 @@ public func tepui_demo_create_winui_lost_focus_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession {
             TepLostFocusDemoView()
+        }
+    } ?? 0
+}
+
+/// Menus whose content is made when they open.
+public struct TepMenusWhenOpenedDemoView: View {
+    @State private var chosen = "nothing"
+    @State private var level = 0.5
+    @State private var suffix = "one"
+
+    public init() {}
+
+    @MainActor private static var made = 0
+
+    private struct Items: View {
+        let name: String
+        let choose: (String) -> Void
+
+        var body: some View {
+            TepMenusWhenOpenedDemoView.made += 1
+            return Button("Choose \(name)") { choose(name) }.keyboardShortcut("k", modifiers: [.command, .shift])
+        }
+    }
+
+    private struct Nothing: View {
+        var body: some View { if false { Text("Never") } }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: "Chosen: \(chosen)")
+            Button("Count") { chosen = "\(Self.made) made" }
+            Button("Rename") { suffix = "two" }
+            ForEach(0..<20, id: \.self) { row in
+                Button("Row \(row)") {}.contextMenu { Items(name: "\(row) \(suffix)") { chosen = $0 } }
+            }
+            Button("Swiped") {}.swipeActions { Items(name: "swipe") { chosen = $0 } }
+            Button("Empty") {}.contextMenu { Nothing() }
+            Button("Slides") {}.contextMenu { Slider(value: $level) }
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_menus_when_opened_session")
+public func tepui_demo_create_winui_menus_when_opened_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepMenusWhenOpenedDemoView()
         }
     } ?? 0
 }
