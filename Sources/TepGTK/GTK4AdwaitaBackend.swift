@@ -907,6 +907,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-group-box { padding: 12px; }
     scale.tepui-no-thumb slider { opacity: 0; }
     .tepui-fixed-tab button { opacity: 0; }
+    entry.tepui-capsule-field { border-radius: 9999px; padding-left: 14px; padding-right: 14px; }
+    entry.flat, entry.flat:focus-within { background: none; box-shadow: none; outline-color: transparent; }
     .tepui-focusable:focus:focus-visible { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: 1px; border-radius: 6px; }
     .tepui-no-focus-effect:focus-visible, .tepui-no-focus-effect *:focus-visible,
     .tepui-no-focus-effect:focus-within, .tepui-no-focus-effect *:focus-within { outline-color: transparent; }
@@ -3927,6 +3929,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// For tests: puts text where the cursor of an editor is, as typing does.
+    private func styleField(_ field: UnsafeMutablePointer<GtkWidget>, _ style: String?) {
+        for (name, isSet) in [("flat", style == "plain"), ("tepui-capsule-field", style == "capsule")] {
+            if isSet { tepui_widget_add_css_class(field, name) } else { tepui_widget_remove_css_class(field, name) }
+        }
+    }
+
     func liveTypeText(_ text: String, into handle: WidgetHandle) {
         guard let view = textEditorViews[handle] else { return }
         tepui_text_view_type(view, text)
@@ -6985,12 +6993,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_entry_set_text(ptr, desired)
             }
             tepui_entry_set_placeholder(ptr, props.placeholder)
-            if props.textFieldStyleName == "plain" {
-                tepui_widget_add_css_class(ptr, "flat")
-            } else {
-                tepui_widget_remove_css_class(ptr, "flat")
-            }
+            styleField(ptr, props.textFieldStyleName)
         case .secureField:
+            styleField(ptr, props.textFieldStyleName)
             tepui_password_entry_configure(ptr, props.placeholder)
             let current = String(cString: tepui_entry_get_text(ptr))
             let desired = props.text ?? ""

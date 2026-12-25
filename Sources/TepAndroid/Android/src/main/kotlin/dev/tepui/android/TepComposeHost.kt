@@ -972,6 +972,7 @@ internal fun TepRenderNode(
                     maxLines = maxLines,
                     keyboardOptions = kbOptions,
                     keyboardActions = submit,
+                    shape = tepFieldShape(node),
                     modifier = fieldMod.then(tabMod),
                 )
             }
@@ -1206,6 +1207,12 @@ internal fun TepRenderNode(
                 keyboardActions = KeyboardActions { bridge.onClick(handle) },
                 enabled = !node.isDisabled,
                 singleLine = true,
+                shape = tepFieldShape(node),
+                colors = if (node.textFieldStyle == "plain") OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                    disabledBorderColor = Color.Transparent,
+                ) else OutlinedTextFieldDefaults.colors(),
                 modifier = secureMod,
             )
         }
@@ -4513,6 +4520,10 @@ private fun rememberSyncedTextFieldValue(
     }
     return state
 }
+
+@Composable
+private fun tepFieldShape(node: TepWidgetNode): Shape =
+    if (node.textFieldStyle == "capsule") CircleShape else OutlinedTextFieldDefaults.shape
 
 private fun TepEventBridge.tellTextChanges(handle: Long, node: TepWidgetNode, last: TextFieldValue, next: TextFieldValue) {
     val textChanged = next.text != last.text

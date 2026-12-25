@@ -88,4 +88,22 @@ struct TextDetailsTests {
         #expect(texts.map(\.descriptor.properties.isTextSelectable) == [true, false])
         withExtendedLifetime(reconciler) {}
     }
+
+    @Test("Text fields with a border can be capsules")
+    func capsules() {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            TextField("a", text: .constant(""))
+            TextField("b", text: .constant("")).textFieldStyle(.plain)
+            SecureField("c", text: .constant(""))
+            TextField("d", text: .constant("")).textInputBorderShape(.roundedRectangle)
+        }.textInputBorderShape(.capsule))
+        let fields = backend.findWidgets { [.textField, .secureField].contains($0.descriptor.kind) }.map(\.descriptor.properties)
+        let styles = Dictionary(uniqueKeysWithValues: fields.map { ($0.placeholder ?? "", $0.textFieldStyleName ?? "") })
+        #expect(styles == ["a": "capsule", "b": "plain", "c": "capsule", "d": ""])
+        #expect(!TextInputBorderShape.capsule.path(in: CGRect(x: 0, y: 0, width: 40, height: 20)).contains(CGPoint(x: 1, y: 1)))
+        #expect(TextInputBorderShape.capsule != .automatic && TextInputBorderShape.roundedRectangle != .automatic)
+        withExtendedLifetime(reconciler) {}
+    }
 }

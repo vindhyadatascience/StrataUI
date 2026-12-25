@@ -298,5 +298,36 @@ extension GTK4LiveBackendTests {
             #expect(await becomes { yellow() > 0 }, "the last line should be in view, with a mark")
         }
     }
+
+    @Test("Text fields are round, plain, or capsules")
+    func liveFieldShapes() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            TextField("round", text: .constant(""))
+            TextField("capsule", text: .constant("")).textInputBorderShape(.capsule)
+            SecureField("plain", text: .constant("")).textFieldStyle(.plain)
+        }.frame(width: 300).padding(20))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 360, height: 200) {
+            /// Whether the field is drawn differently in its middle, a few points in from the corner, and at the very corner.
+            @MainActor func filled(_ name: String) -> [Bool] {
+                guard let field = backend.liveWidgets.first(where: { $0.value.properties.placeholder == name })?.key else { return [] }
+                let size = backend.liveSize(of: field)
+                guard size.height > 0 else { return [] }
+                func color(_ x: Double, _ y: Double) -> Int? { backend.liveColor(of: field, x: x / size.width, y: y / size.height) }
+                let corner = color(0, 0)
+                return [color(size.width - 60, size.height / 2) != corner, color(3.2, 3.2) != corner]
+            }
+            for _ in 0..<200 where filled("round") != [true, true] {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            #expect(filled("round") == [true, true])
+            #expect(filled("capsule") == [true, false])
+            #expect(filled("plain") == [false, false])
+        }
+    }
 }
 #endif
