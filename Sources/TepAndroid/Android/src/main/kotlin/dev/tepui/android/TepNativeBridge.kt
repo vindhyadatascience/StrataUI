@@ -25,6 +25,11 @@ interface TepEventBridge {
     fun onClickAt(handle: Long, xDp: Double, yDp: Double) = onClick(handle)
     fun onDrop(handle: Long, items: List<String>) {}
     fun onDropAt(handle: Long, items: List<String>, xDp: Double, yDp: Double) = onDrop(handle, items)
+    /** Something is dragged over a view that takes drops. */
+    fun onDropMoved(handle: Long, xDp: Double, yDp: Double) {}
+    /** A view with this payload is about to be dragged. The store has the answer. */
+    fun onDragBegan(payload: String, xDp: Double, yDp: Double) {}
+    fun onDragEnded(accepted: Boolean) {}
     fun onHoverChanged(handle: Long, isHovering: Boolean) {}
     fun onHoverAt(handle: Long, xDp: Double, yDp: Double) {}
     /** Text was selected, or the cursor moved, in UTF-16 units. */
@@ -457,6 +462,15 @@ class TepJniBridge(
         val event = JSONObject().put("type", "drop").put("handle", handle).put("textValues", JSONArray(items))
         sendEvent(event.put("x", xDp).put("y", yDp))
     }
+
+    override fun onDropMoved(handle: Long, xDp: Double, yDp: Double) =
+        sendEvent(JSONObject().put("type", "dropMoved").put("handle", handle).put("x", xDp).put("y", yDp))
+
+    override fun onDragBegan(payload: String, xDp: Double, yDp: Double) =
+        sendEvent(JSONObject().put("type", "dragBegan").put("handle", 0).put("textValue", payload).put("x", xDp).put("y", yDp))
+
+    override fun onDragEnded(accepted: Boolean) =
+        sendEvent(JSONObject().put("type", "dragEnded").put("handle", 0).put("boolValue", accepted))
 
     override fun onDrop(handle: Long, items: List<String>) {
         val arr = JSONArray()

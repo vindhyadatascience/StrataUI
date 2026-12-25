@@ -505,6 +505,8 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
         case drag
         case magnification
         case scrollWheel
+        /// Something is dragged over a view that takes drops, to `x` and `y`.
+        case drop
     }
 
     public enum Phase: String, Equatable, Hashable, Sendable {

@@ -1305,19 +1305,9 @@ public extension View {
         return self
     }
 
-    /// Generic `Transferable`/custom-payload `.draggable` overload for non-String/URL drag sources.
+    /// For what isn't `Transferable`, which Apple's doesn't take: its description is dragged.
     @_disfavoredOverload
     nonisolated func draggable<T>(_ payload: @autoclosure @escaping () -> T) -> ModifierView<Self> {
-        let description = String(describing: payload())
-        return ModifierView(content: self) { $0.dragPayload = description }
-    }
-
-    @_disfavoredOverload
-    nonisolated func draggable<T, V: View>(
-        _ payload: @autoclosure @escaping () -> T,
-        @ViewBuilder preview: () -> V
-    ) -> ModifierView<Self> {
-        _ = preview
         let description = String(describing: payload())
         return ModifierView(content: self) { $0.dragPayload = description }
     }

@@ -220,12 +220,13 @@ public sealed partial class TepWinUIRenderer
         element.CanDrag = node.DragPayload is not null;
         if (node.DragPayload is not null && _dragSources.Add(element))
         {
+            DragByButtons(element);
             element.DragStarting += (_, args) =>
             {
                 if (_store.Nodes.TryGetValue(handle, out var n) && n.DragPayload is { } payload)
                 {
                     args.Data.SetText(payload);
-                    args.Data.RequestedOperation = DataPackageOperation.Copy;
+                    args.Data.RequestedOperation = n.IsMovable ? DataPackageOperation.Copy | DataPackageOperation.Move : DataPackageOperation.Copy;
                 }
             };
         }
@@ -242,15 +243,24 @@ public sealed partial class TepWinUIRenderer
             case Panel { Background: null } panel: panel.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); break;
             case Border { Background: null } border: border.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); break;
         }
+        // The mouse pointer says that a row of a list is moved, and everything else copied.
+        DataPackageOperation Accept(DragEventArgs args) => args.AcceptedOperation =
+            _store.Nodes.TryGetValue(handle, out var n) && n.IsMovable && args.AllowedOperations.HasFlag(DataPackageOperation.Move)
+                ? DataPackageOperation.Move : DataPackageOperation.Copy;
         element.DragEnter += (_, args) =>
         {
-            args.AcceptedOperation = DataPackageOperation.Copy;
+            Outline(element, Accept(args) == DataPackageOperation.Move);
             _events.SendHoverChanged(handle, true);
         };
-        element.DragOver += (_, args) => args.AcceptedOperation = DataPackageOperation.Copy;
-        element.DragLeave += (_, _) => _events.SendHoverChanged(handle, false);
+        element.DragOver += (_, args) => Accept(args);
+        element.DragLeave += (_, _) =>
+        {
+            Outline(element, false);
+            _events.SendHoverChanged(handle, false);
+        };
         element.Drop += async (_, args) =>
         {
+            Outline(element, false);
             var deferral = args.GetDeferral();
             try
             {
@@ -269,6 +279,63 @@ public sealed partial class TepWinUIRenderer
                 deferral.Complete();
             }
         };
+    }
+
+    /// <summary>
+    /// A button takes the mouse when it is pressed, and WinUI then starts no drag. It starts here once
+    /// the mouse has moved far enough, and the button is not clicked.
+    /// </summary>
+    private static void DragByButtons(FrameworkElement element)
+    {
+        Windows.Foundation.Point? pressed = null;
+        element.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
+        {
+            pressed = null;
+            var point = e.GetCurrentPoint(element);
+            if (!element.CanDrag || e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch || !point.Properties.IsLeftButtonPressed) return;
+            for (var at = e.OriginalSource as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+            {
+                if (at is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase) pressed = point.Position;
+                if (ReferenceEquals(at, element)) break;
+            }
+        }), handledEventsToo: true);
+        element.AddHandler(UIElement.PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
+        {
+            if (pressed is not { } from) return;
+            var point = e.GetCurrentPoint(element);
+            if (!point.Properties.IsLeftButtonPressed) { pressed = null; return; }
+            if (Math.Abs(point.Position.X - from.X) < 4 && Math.Abs(point.Position.Y - from.Y) < 4) return;
+            pressed = null;
+            for (var at = e.OriginalSource as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+            {
+                (at as UIElement)?.ReleasePointerCaptures();
+                if (ReferenceEquals(at, element)) break;
+            }
+            _ = element.StartDragAsync(point);
+        }), handledEventsToo: true);
+        element.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => pressed = null), handledEventsToo: true);
+    }
+
+    /// <summary>Shows where a dragged row would go, over the view, so that nothing changes its place.</summary>
+    private static void Outline(FrameworkElement element, bool isShown)
+    {
+        if (!isShown)
+        {
+            ElementCompositionPreview.SetElementChildVisual(element, null);
+            return;
+        }
+        var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
+        var frame = compositor.CreateRoundedRectangleGeometry();
+        frame.Offset = new Vector2(1);
+        frame.Size = new Vector2((float)Math.Max(0, element.ActualWidth - 2), (float)Math.Max(0, element.ActualHeight - 2));
+        frame.CornerRadius = new Vector2(4);
+        var line = compositor.CreateSpriteShape(frame);
+        line.StrokeThickness = 2;
+        line.StrokeBrush = compositor.CreateColorBrush((ThemeBrush("AccentFillColorDefaultBrush") as SolidColorBrush)?.Color ?? Microsoft.UI.Colors.Gray);
+        var outline = compositor.CreateShapeVisual();
+        outline.Size = element.ActualSize;
+        outline.Shapes.Add(line);
+        ElementCompositionPreview.SetElementChildVisual(element, outline);
     }
 
     /// <summary>Hands dropped items to the view's .dropDestination action and ends its targeting.</summary>

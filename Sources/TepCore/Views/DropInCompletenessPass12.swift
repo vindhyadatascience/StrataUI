@@ -749,6 +749,8 @@ public enum DropOperation: Equatable, Hashable, Sendable {
     case forbidden
     case copy
     case move
+    case delete
+    case alias
 }
 
 public struct DropProposal: Equatable, Hashable, Sendable {
@@ -811,7 +813,7 @@ public extension DropDelegate {
     func dropExited(info: DropInfo) { _ = info }
 }
 
-private func _makeStringItemProvider(_ value: String) -> NSItemProvider {
+func _makeStringItemProvider(_ value: String) -> NSItemProvider {
     #if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
     return NSItemProvider(object: value as NSString)
     #else
@@ -819,73 +821,3 @@ private func _makeStringItemProvider(_ value: String) -> NSItemProvider {
     #endif
 }
 
-public extension View {
-    func onDrag(_ data: @escaping () -> NSItemProvider) -> ModifierView<Self> {
-        _ = data
-        return ModifierView(content: self) { $0.dragPayload = "" }
-    }
-
-    func onDrag<V: View>(
-        _ data: @escaping () -> NSItemProvider,
-        @ViewBuilder preview: () -> V
-    ) -> ModifierView<Self> {
-        _ = (data, preview)
-        return ModifierView(content: self) { $0.dragPayload = "" }
-    }
-
-    func onDrop(of supportedContentTypes: [UTType], delegate: any DropDelegate) -> DropDestinationModifierView<Self> {
-        let identifiers = supportedContentTypes.map(\.identifier)
-        return DropDestinationModifierView(
-            content: self,
-            onDrop: { items, point in
-                let providers = items.map(_makeStringItemProvider)
-                let info = DropInfo(
-                    location: CGPoint(x: point.x, y: point.y),
-                    types: identifiers,
-                    providers: providers
-                )
-                guard delegate.validateDrop(info: info) else { return false }
-                return delegate.performDrop(info: info)
-            },
-            isTargeted: nil
-        )
-    }
-
-    func onDrop(
-        of supportedContentTypes: [UTType],
-        isTargeted: Binding<Bool>?,
-        perform action: @escaping @MainActor ([NSItemProvider]) -> Bool
-    ) -> DropDestinationModifierView<Self> {
-        _ = supportedContentTypes
-        let targetCallback: (@MainActor @Sendable (Bool) -> Void)? = isTargeted.map { binding in
-            { @MainActor @Sendable targeted in binding.wrappedValue = targeted }
-        }
-        return DropDestinationModifierView(
-            content: self,
-            onDrop: { items, _ in
-                let providers = items.map(_makeStringItemProvider)
-                return action(providers)
-            },
-            isTargeted: targetCallback
-        )
-    }
-
-    func onDrop(
-        of supportedContentTypes: [UTType],
-        isTargeted: Binding<Bool>?,
-        perform action: @escaping @MainActor ([NSItemProvider], CGPoint) -> Bool
-    ) -> DropDestinationModifierView<Self> {
-        _ = supportedContentTypes
-        let targetCallback: (@MainActor @Sendable (Bool) -> Void)? = isTargeted.map { binding in
-            { @MainActor @Sendable targeted in binding.wrappedValue = targeted }
-        }
-        return DropDestinationModifierView(
-            content: self,
-            onDrop: { items, point in
-                let providers = items.map(_makeStringItemProvider)
-                return action(providers, CGPoint(x: point.x, y: point.y))
-            },
-            isTargeted: targetCallback
-        )
-    }
-}

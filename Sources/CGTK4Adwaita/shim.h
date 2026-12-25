@@ -5869,13 +5869,37 @@ static inline gboolean tepui_simulate_key_press(GtkWidget *w, guint keyval, guin
     return handled;
 }
 
+/// The text to drag, to be freed, or NULL not to drag.
+typedef char *(*tepui_drag_begin_fn)(const char *payload, double x, double y);
+typedef void (*tepui_drag_end_fn)(int accepted);
+
+static inline char *tepui_copy_text(const char *text) { return text ? strdup(text) : NULL; }
+
 static inline GdkContentProvider *tepui_on_drag_prepare(GtkDragSource *src, double x, double y, gpointer user_data) {
     const char *payload = (const char *)user_data;
     if (!payload) return NULL;
+    tepui_drag_begin_fn begin = (tepui_drag_begin_fn)g_object_get_data(G_OBJECT(src), "tepui-begin");
+    char *text = begin ? begin(payload, x, y) : strdup(payload);
+    if (!text) return NULL;
+    g_object_set_data(G_OBJECT(src), "tepui-cancelled", NULL);
     GdkPaintable *picture = gtk_widget_paintable_new(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(src)));
     gtk_drag_source_set_icon(src, picture, (int)x, (int)y);
     g_object_unref(picture);
-    return gdk_content_provider_new_typed(G_TYPE_STRING, payload);
+    GdkContentProvider *content = gdk_content_provider_new_typed(G_TYPE_STRING, text);
+    free(text);
+    return content;
+}
+
+static inline gboolean tepui_on_item_drag_cancel(GtkDragSource *src, GdkDrag *drag, GdkDragCancelReason reason, gpointer user_data) {
+    (void)drag; (void)reason; (void)user_data;
+    g_object_set_data(G_OBJECT(src), "tepui-cancelled", GINT_TO_POINTER(1));
+    return FALSE;
+}
+
+static inline void tepui_on_item_drag_end(GtkDragSource *src, GdkDrag *drag, gboolean delete_data, gpointer user_data) {
+    (void)drag; (void)delete_data; (void)user_data;
+    tepui_drag_end_fn end = (tepui_drag_end_fn)g_object_get_data(G_OBJECT(src), "tepui-end");
+    if (end) end(g_object_get_data(G_OBJECT(src), "tepui-cancelled") ? 0 : 1);
 }
 
 static inline void tepui_free_str_closure(gpointer data, GClosure *closure) {
@@ -5893,7 +5917,7 @@ static inline void tepui_detach_drag_source(GtkWidget *w) {
     }
 }
 
-static inline void tepui_attach_drag_source(GtkWidget *w, const char *payload) {
+static inline void tepui_attach_drag_source(GtkWidget *w, const char *payload, tepui_drag_begin_fn begin, tepui_drag_end_fn end) {
     if (!w) return;
     const char *old = (const char *)g_object_get_data(G_OBJECT(w), "tepui-drag-payload");
     if (old && payload && strcmp(old, payload) == 0) return;
@@ -5903,6 +5927,10 @@ static inline void tepui_attach_drag_source(GtkWidget *w, const char *payload) {
     gtk_drag_source_set_actions(src, GDK_ACTION_COPY);
     char *copy = strdup(payload);
     g_signal_connect_data(G_OBJECT(src), "prepare", G_CALLBACK(tepui_on_drag_prepare), copy, tepui_free_str_closure, (GConnectFlags)0);
+    g_object_set_data(G_OBJECT(src), "tepui-begin", (gpointer)begin);
+    g_object_set_data(G_OBJECT(src), "tepui-end", (gpointer)end);
+    g_signal_connect(G_OBJECT(src), "drag-cancel", G_CALLBACK(tepui_on_item_drag_cancel), NULL);
+    g_signal_connect(G_OBJECT(src), "drag-end", G_CALLBACK(tepui_on_item_drag_end), NULL);
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(src));
     g_object_set_data(G_OBJECT(w), "tepui-drag-source", src);
     g_object_set_data_full(G_OBJECT(w), "tepui-drag-payload", g_strdup(payload), g_free);
@@ -5916,17 +5944,28 @@ static inline const char *tepui_get_drag_payload(GtkWidget *w) {
 
 typedef gboolean (*tepui_drop_fn)(void *ctx, const char *payload);
 
+/// Whether the view would take the drop there.
+typedef gboolean (*tepui_drop_move_fn)(void *ctx, double x, double y);
+
 typedef struct {
     tepui_drop_fn drop_fn;
+    tepui_drop_move_fn move_fn;
     tepui_bool_fn hover_fn;
     void *ctx;
 } tepui_drop_closure;
 
 static inline GdkDragAction tepui_on_drop_enter(GtkDropTarget *t, double x, double y, gpointer user_data) {
-    (void)t; (void)x; (void)y;
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(t));
+    if (w) tepui_widget_set_event_point(w, x, y);
     tepui_drop_closure *c = (tepui_drop_closure *)user_data;
     if (c && c->hover_fn) c->hover_fn(c->ctx, TRUE);
-    return GDK_ACTION_COPY;
+    return !c || !c->move_fn || c->move_fn(c->ctx, x, y) ? GDK_ACTION_COPY : 0;
+}
+
+static inline GdkDragAction tepui_on_drop_motion(GtkDropTarget *t, double x, double y, gpointer user_data) {
+    (void)t;
+    tepui_drop_closure *c = (tepui_drop_closure *)user_data;
+    return !c || !c->move_fn || c->move_fn(c->ctx, x, y) ? GDK_ACTION_COPY : 0;
 }
 
 static inline void tepui_on_drop_leave(GtkDropTarget *t, gpointer user_data) {
@@ -5939,12 +5978,17 @@ static inline gboolean tepui_on_drop_received(GtkDropTarget *t, const GValue *va
     GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(t));
     if (w) tepui_widget_set_event_point(w, x, y);
     tepui_drop_closure *c = (tepui_drop_closure *)user_data;
-    if (c && c->hover_fn) c->hover_fn(c->ctx, FALSE);
+    gboolean taken = FALSE;
     if (c && c->drop_fn && value && G_VALUE_HOLDS_STRING(value)) {
         const char *str = g_value_get_string(value);
-        return c->drop_fn(c->ctx, str ? str : "");
+        // What it does may take the view away.
+        g_object_ref(t);
+        taken = c->drop_fn(c->ctx, str ? str : "");
+        c = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(t)) ? c : NULL;
+        g_object_unref(t);
     }
-    return FALSE;
+    if (c && c->hover_fn) c->hover_fn(c->ctx, FALSE);
+    return taken;
 }
 
 static inline void tepui_detach_drop_target(GtkWidget *w) {
@@ -5957,7 +6001,7 @@ static inline void tepui_detach_drop_target(GtkWidget *w) {
     }
 }
 
-static inline void tepui_attach_drop_target(GtkWidget *w, tepui_drop_fn drop_fn, tepui_bool_fn hover_fn, void *ctx) {
+static inline void tepui_attach_drop_target(GtkWidget *w, tepui_drop_fn drop_fn, tepui_drop_move_fn move_fn, tepui_bool_fn hover_fn, void *ctx) {
     if (!w) return;
     if (!drop_fn && !hover_fn) {
         tepui_detach_drop_target(w);
@@ -5968,6 +6012,7 @@ static inline void tepui_attach_drop_target(GtkWidget *w, tepui_drop_fn drop_fn,
         tepui_drop_closure *ec = (tepui_drop_closure *)g_object_get_data(G_OBJECT(w), "tepui-drop-closure");
         if (ec) {
             ec->drop_fn = drop_fn;
+            ec->move_fn = move_fn;
             ec->hover_fn = hover_fn;
             ec->ctx = ctx;
             return;
@@ -5981,9 +6026,11 @@ static inline void tepui_attach_drop_target(GtkWidget *w, tepui_drop_fn drop_fn,
         return;
     }
     c->drop_fn = drop_fn;
+    c->move_fn = move_fn;
     c->hover_fn = hover_fn;
     c->ctx = ctx;
     g_signal_connect(G_OBJECT(target), "enter", G_CALLBACK(tepui_on_drop_enter), c);
+    g_signal_connect(G_OBJECT(target), "motion", G_CALLBACK(tepui_on_drop_motion), c);
     g_signal_connect(G_OBJECT(target), "leave", G_CALLBACK(tepui_on_drop_leave), c);
     g_signal_connect(G_OBJECT(target), "drop", G_CALLBACK(tepui_on_drop_received), c);
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(target));

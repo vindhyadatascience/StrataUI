@@ -864,7 +864,8 @@ public final class Reconciler {
         if let row = descriptor.properties.movableRow {
             let own = dropReceived, ownGeometry = geometryChanged
             dropReceived = { [weak self] items in
-                row.receive(items, at: self?.backend.eventLocation ?? .zero) || own?(items) ?? false
+                // First what the view itself takes: one item dropped on another to combine them.
+                own?(items) ?? false || row.receive(items, at: self?.backend.eventLocation ?? .zero)
             }
             if node.environment.reorderContainer != nil {
                 geometryChanged = {

@@ -45,6 +45,7 @@ struct Screens: View {
         case "chartTouch": ChartTouchScreen()
         case "sliders": SlidersScreen()
         case "reorder": ReorderScreen()
+        case "dragItems": DragItemsScreen()
         case "anchors": AnchorsScreen()
         case "layoutCases": LayoutCasesScreen()
         case "scrolling": ScrollingScreen()
@@ -306,10 +307,19 @@ private struct FilesScreen: View {
     @State private var picksFolder = false
     @State private var folder = "none"
     @State private var photos: [PhotosPickerItem] = []
+    @State private var picksEither = false
+    @State private var either = "none"
 
     var body: some View {
         VStack {
             Text(verbatim: "folder \(folder)")
+            Text(verbatim: "either \(either)")
+            Button("Pick either") { picksEither = true }
+                .fileImporter(isPresented: $picksEither, allowedContentTypes: [.folder, .json], allowsMultipleSelection: false) { result in
+                    either = (try? result.get().first?.lastPathComponent) ?? "failed"
+                } onCancellation: {
+                    either = "cancelled"
+                }
             Button("Pick folder") { picksFolder = true }
                 .fileImporter(isPresented: $picksFolder, allowedContentTypes: [.folder]) { result in
                     do {

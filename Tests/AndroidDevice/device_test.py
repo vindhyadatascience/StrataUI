@@ -82,6 +82,12 @@ def expect(what, text):
     failures.append(what)
 
 
+def carry(item, target, x=None):
+    (left, top, right, bottom), (x1, y1, x2, y2) = bounds(find(item)), bounds(find(target))
+    if x: left = right = x1 = x2 = x
+    shell(f"input draganddrop {(left + right) // 2} {(top + bottom) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2} 1500")
+
+
 def tap(text):
     node = find(text)
     for _ in range(2):  # It may be below the edge of a small screen.
@@ -762,6 +768,13 @@ def screens():
     check("a link is as large as its label", credit is not None and bounds(credit)[3] - bounds(credit)[1] < 30 * dp)
 
     show("files", "folder none")
+    tap("Pick either")
+    time.sleep(3)
+    check("an importer of files and folders asks for a file", "documentsui" in shell("dumpsys window | grep mCurrentFocus"))
+    shell("input keyevent 4")
+    if find("either cancelled", seconds=3) is None:
+        shell("input keyevent 4")  # the first closed a drawer
+    expect("and it can be cancelled", "either cancelled")
     if int(shell("getprop ro.build.version.sdk")) >= 30:
         # The dialog says other things before. The scorecard can't name this check: it wants its
         # checks from every version that CI runs.
@@ -930,16 +943,23 @@ def screens():
     expect("a held button repeats", r"count ([5-9]|1\d)")
 
     show("reorder", "rows Ape Bee Cat")
-    def carry(item, target, x=None):
-        (left, top, right, bottom), (x1, y1, x2, y2) = bounds(find(item)), bounds(find(target))
-        if x: left = right = x1 = x2 = x
-        shell(f"input draganddrop {(left + right) // 2} {(top + bottom) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2} 1500")
     carry("One", "Four")
     expect("an item of a grid is dragged to another place", "cells Two Three Four One")
     carry("Ape", "Cat", x=600)  # beside the words
     expect("a row with onMove is dragged to another place", "rows Bee Cat Ape")
     tap("Bee")
     expect("a tap still selects a row that can be dragged", "chosen Bee")
+
+    show("dragItems", "got nothing")
+    carry("card 2", "drop here")
+    check("an item that its container doesn't have can't be dragged", find("drag none") is not None)
+    carry("card 1", "not here")
+    expect("a drop that is forbidden is cancelled", "drag cancelled")
+    check("and nothing is done with it", find("refused 0") is not None)
+    carry("card 1", "drop here")
+    expect("the selected items of an app's own type arrive together", "got 1 and 3")
+    expect("a drop session tells where the pointer is in the view", "over inside")
+    expect("a drag session ends when all is handed over", "drag dataTransferCompleted")
 
     show("layoutCases", "layout cases")
     expect("a view larger than its room is measured whole", "measured 80 by 10")

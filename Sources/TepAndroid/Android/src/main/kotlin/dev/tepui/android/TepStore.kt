@@ -357,6 +357,10 @@ class TepStore {
     var rootHandle by mutableStateOf<Long?>(null)
     /** Whether Swift took the key press that was last sent. */
     internal var keyWasHandled = false
+    /** What Swift said to the last drag that was about to begin; null before it answered. */
+    internal var dragAnswer: TepDragAnswer? = null
+    /** Whether something of this app is being dragged. */
+    internal var isDragging = false
 
     /** Where each `matchedGeometryEffect` was last shown, in the window, and by which widget. */
     internal val matchedPlaces = mutableMapOf<String, Pair<Long, Rect>>()
@@ -482,6 +486,7 @@ class TepStore {
                 "requestFiles" -> send(TepHostCommand.RequestFiles(TepFileRequest(item.getJSONObject("files"))))
 
                 "keyHandled" -> keyWasHandled = true
+                "dragBegins" -> dragAnswer = TepDragAnswer(item.optStringOrNull("text"))
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
                 "shareText" -> send(TepHostCommand.ShareText(item.getString("text")))
                 "openWindow" -> send(
@@ -919,3 +924,6 @@ data class TepScrollAnchors(
         fun JSONObject.place(name: String): Double? = if (has(name)) getDouble(name) else null
     }
 }
+
+/** The text to drag, or null if the view can't be dragged now. */
+internal class TepDragAnswer(val text: String?)

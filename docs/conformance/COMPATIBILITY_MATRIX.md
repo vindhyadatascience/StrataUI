@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 120 | 5 | 40 |
 | Linux | 99 | 41 | 25 |
-| Windows | 93 | 32 | 40 |
+| Windows | 96 | 31 | 38 |
 | Android | 145 | 12 | 8 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -196,7 +196,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Table` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `ContentUnavailableView` | untested | ✅ works | ✅ works | 🟡 shown |
 | `HSplitView / VSplitView` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
-| `EditButton / .onDelete / .onMove` | untested | ✅ works | untested | ✅ works |
+| `EditButton / .onDelete / .onMove` | untested | ✅ works | ✅ works | ✅ works |
 
 ### Navigation & Chrome
 
@@ -248,7 +248,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Picker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DatePicker` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ColorPicker` | ✅ works | ✅ works | untested | ✅ works |
-| `Slider` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `Slider` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Stepper` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ProgressView` | untested | ✅ works | ✅ works | 🟡 shown |
 | `Gauge` | ✅ works | ✅ works | untested | 🟡 shown |
@@ -310,7 +310,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.onTapGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onLongPressGesture` | ✅ works | ✅ works | untested | ✅ works |
 | `DragGesture / MagnificationGesture` | ✅ works | ✅ works | untested | ✅ works |
-| `.onHover` | ✅ works | ✅ works | untested | ✅ works |
+| `.onHover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onKeyPress / KeyPress` | ✅ works | ✅ works | untested | ✅ works |
 | `.keyboardShortcut` | untested | ✅ works | ✅ works | ✅ works |
 | `.draggable / .dropDestination` | ✅ works | ✅ works | ✅ works | ✅ works |
