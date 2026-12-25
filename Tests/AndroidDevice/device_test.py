@@ -20,12 +20,22 @@ failures = []
 SAVED = "/sdcard/Download/tepui-device-test.txt"
 
 
-def adb(*command, check=True, binary=False):
+def adb(*command, check=True, binary=False, timeout=120):
     full = [ADB] + (["-s", options.serial] if options.serial else []) + list(command)
-    result = subprocess.run(full, capture_output=True, timeout=120)
+    result = subprocess.run(full, capture_output=True, timeout=timeout)
     if check and result.returncode:
         raise RuntimeError(f"{' '.join(command)}: {result.stderr.decode()}{result.stdout.decode()}")
     return result.stdout if binary else result.stdout.decode(errors="replace").replace("\r", "")
+
+
+def screenshot(*options):
+    """The picture of the screen. An emulator can take forever over one, and make the next at once."""
+    for _ in range(3):
+        try:
+            return adb("exec-out", "screencap", *options, binary=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            print("      (a screenshot hung)", flush=True)
+    raise RuntimeError("no screenshot in three tries")
 
 
 #: The last reading of the screen, until something may have changed it. A reading takes seconds.
@@ -38,9 +48,13 @@ def shell(command, **more):
     return adb("shell", command, **more)
 
 
+#: "--windows" to see windows without the focus as well, such as suggestions. Not before Android 12.
+which_windows = ""
+
+
 def nodes():
     """What is on screen, or nothing if it is still moving."""
-    shell("rm -f /sdcard/tepui.xml; uiautomator dump /sdcard/tepui.xml", check=False)
+    shell(f"rm -f /sdcard/tepui.xml; uiautomator dump {which_windows} /sdcard/tepui.xml", check=False)
     text = shell("cat /sdcard/tepui.xml", check=False)
     try:
         return list(ET.fromstring(text[text.index("<?xml"):]).iter("node"))
@@ -70,7 +84,7 @@ def seen_on_screen(name):
     """The texts on screen, for a message; also saves a screenshot."""
     name = re.sub(r"\W+", "-", name)
     with open(os.path.join(options.out, f"{name}.png"), "wb") as file:
-        file.write(adb("exec-out", "screencap", "-p", binary=True))
+        file.write(screenshot("-p"))
     return [node.get("text") for node in nodes() if node.get("text")]
 
 
@@ -151,7 +165,7 @@ class Picture:
     """What is on screen, as colors."""
 
     def __init__(self, places=None):
-        data = adb("exec-out", "screencap", binary=True)
+        data = screenshot()
         self.width, self.height = int.from_bytes(data[:4], "little"), int.from_bytes(data[4:8], "little")
         self.data = data[len(data) - self.width * self.height * 4:]
         if places:
@@ -186,7 +200,7 @@ def stands_still(seconds=10):
     """Waits until two pictures of the screen are the same: a page can still be coming in when its texts are there."""
     end, last = time.time() + seconds, None
     while time.time() < end:
-        now = adb("exec-out", "screencap", binary=True)
+        now = screenshot()
         if now == last: break
         last = now
         time.sleep(0.3)
@@ -1370,14 +1384,22 @@ def screens():
     shell("input text new")
     expect("what the app selects is typed over", "first new")
     expect("and the cursor is after it", "selected at 9")
-    tap("fruit")
-    expect("a field in use has suggestions", "try banana")
-    shell("input text apr")
-    time.sleep(1)
-    latest.clear()
-    check("which follow what is typed", find("try apricot") is not None and find("try banana", seconds=1) is None)
-    tap("try apricot")
-    expect("a suggestion fills the field in", "fruit apricot")
+    global which_windows
+    if int(shell("getprop ro.build.version.sdk")) >= 31:
+        below = bounds(find("fruit "))
+        tap("fruit")
+        which_windows = "--windows"
+        time.sleep(1)
+        expect("a field in use has suggestions", "try banana")
+        check("over the page, which stays as it is", bounds(find("fruit "))[1] == below[1] and bounds(find("try apple"))[1] < below[3] + 40, below)
+        shell("input text apr")
+        time.sleep(1)
+        latest.clear()
+        check("which follow what is typed", find("try apricot") is not None and find("try banana", seconds=1) is None)
+        tap("try apricot")
+        which_windows = ""
+        time.sleep(1)
+        expect("a suggestion fills the field in", "fruit apricot")
 
     show("spacers", "spacers")
     if "mInputShown=true" in shell("dumpsys input_method"):

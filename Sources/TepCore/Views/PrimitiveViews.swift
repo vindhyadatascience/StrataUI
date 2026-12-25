@@ -662,6 +662,7 @@ public struct TextField<Label: View>: _BuiltinView {
         suggesting?.text = text
         var focusChanged = modifiers.focusChanged
         if let suggesting {
+            suggesting.shown.follow(props, after: node.lastDescriptor)
             let own = focusChanged
             focusChanged = { isFocused in
                 if isFocused { suggesting.shown.set(true) } else { suggesting.shown.fieldLostFocus() }

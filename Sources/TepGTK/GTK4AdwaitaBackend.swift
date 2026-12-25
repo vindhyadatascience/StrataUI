@@ -6514,6 +6514,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let isPresented = descriptor.properties.isPresented == true
             if isPresented, children.count >= 2, let popChild = nativePointers[children[1]] {
                 tepui_popover_set_child(pop, popChild)
+                if descriptor.properties.textFieldStyleName == "suggestions" { tepui_popover_suggest(pop) }
                 tepui_popover_popup(pop)
             } else {
                 programmaticallyClosingPresentations.insert(handle)

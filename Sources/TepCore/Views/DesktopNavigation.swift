@@ -644,6 +644,8 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
                 own?()
             }
         }
+        if scopes != nil { inUse.follow(barProps, after: node.lastDescriptor) }
+        if suggestions != nil { shown.follow(barProps, after: node.lastDescriptor) }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .searchBar, properties: barProps),

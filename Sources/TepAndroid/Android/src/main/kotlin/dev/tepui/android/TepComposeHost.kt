@@ -3043,7 +3043,9 @@ internal fun TepRenderNode(
                     TepRenderNode(baseChild, store, bridge)
                 }
                 if (node.isPresented && popoverChild != null) {
-                    if (isWideWindow) {
+                    if (node.textFieldStyle == "suggestions") {
+                        TepSuggestions { TepRenderNode(popoverChild, store, bridge) }
+                    } else if (isWideWindow) {
                         DropdownMenu(
                             expanded = true,
                             onDismissRequest = { bridge.onClick(handle) },
