@@ -304,6 +304,10 @@ def run():
     shell(f"rm -f {SAVED}")
 
     tap("Sheet")
+    # A slow emulator loses a touch right after the system's own screen. Without the sheet, Back would leave the app.
+    if find("in the sheet", seconds=15) is None and find("Sheet", seconds=1) is not None:
+        print("       (tapped twice)", flush=True)
+        tap("Sheet")
     expect("a sheet opens", "in the sheet")
     expect("the app delegate is created and called", "delegate launched active")
     back()
