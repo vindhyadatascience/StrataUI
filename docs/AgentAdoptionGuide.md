@@ -55,6 +55,8 @@ Most SwiftUI views and modifiers compile on TepUI. How well each one works diffe
 
 Much of the migration work is separating non-UI Apple frameworks from SwiftUI views.
 
+If the app is an Xcode project, begin with `tepui adopt <folder> --dry-run`: it lists the frameworks without a counterpart and the files that import them. Without `--dry-run` it writes the package. See [From an Xcode project](GettingStarted.md#from-an-xcode-project).
+
 ### Step-by-Step Playbook for Agents
 
 1. **Inventory non-UI imports in your UI target.**

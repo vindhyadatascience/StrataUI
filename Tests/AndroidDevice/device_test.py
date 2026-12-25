@@ -304,6 +304,10 @@ def run():
     shell(f"rm -f {SAVED}")
 
     tap("Sheet")
+    # A slow emulator loses a touch right after the system's own screen. Without the sheet, Back would leave the app.
+    if find("in the sheet", seconds=15) is None and find("Sheet", seconds=1) is not None:
+        print("       (tapped twice)", flush=True)
+        tap("Sheet")
     expect("a sheet opens", "in the sheet")
     expect("the app delegate is created and called", "delegate launched active")
     back()
@@ -1425,6 +1429,12 @@ def screens():
         "turned", (0.5, 0.5, (0, 0, 255)), (0.5, 0.75, (255, 0, 0)), (0.75, 0.5, (255, 255, 255))))
     check("a shape without another", *all_about("ring", (0.5, 0.5, (255, 255, 255)), (0.1, 0.5, (0, 0, 255))))
     check("the second level of a color", *all_about("secondary", (0.5, 0.5, (128, 128, 255))))
+    check("a color's gradient is lighter at the top", *all_about(
+        "gradient", (0.5, 0.05, (47, 47, 47)), (0.5, 0.35, (26, 26, 26)), (0.5, 0.9, (0, 0, 0))))
+    check("a style has a shadow", *all_about("drop", (0.5, 0.5, (0, 0, 255)), (0.75, 0.75, (255, 0, 0)), (0.25, 0.25, (255, 255, 255))))
+    check("which isn't seen through what it is of", *all_about("clear drop", (0.5, 0.5, (128, 128, 255)), (0.75, 0.75, (255, 128, 128))))
+    check("or falls inside", *all_about(
+        "inner", (0.35, 0.5, (255, 0, 0)), (0.5, 0.35, (255, 0, 0)), (0.6, 0.6, (0, 0, 255)), (0.75, 0.75, (255, 255, 255))))
 
     show("modifierForms", "search false .*")
     picture = Picture()

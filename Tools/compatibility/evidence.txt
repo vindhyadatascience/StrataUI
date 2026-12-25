@@ -602,6 +602,10 @@ winui works theme: theme.named-colors: .blue text
 gtk works test: Colors, shapes and gradients fill the room
 android works device: colors and foreground styles fill
 [Shape (Rect/Circle/Capsule/RoundedRect)]
+gtk works test: A style has shadows around it and inside, and a color a soft gradient
+android works device: a style has a shadow
+android works device: or falls inside
+gap winui the shadow of a style isn't drawn (strata-9r6d.61)
 shared works An app's own shape is drawn from its path
 shared works Rings, dashes and circles in wide frames keep their form
 android works device: an app's own shape is drawn
@@ -700,6 +704,7 @@ gtk shown test: GTK4StyleRenderer emits scoped CSS
 winui works navigation: ctx.TextBlockWith("Inbox")!.FontSize
 android works test: harmonyWave3TypographyHoistedToolbarPillSearchAndDesktopBounds
 [.foregroundStyle / .foregroundColor]
+shared works A text has the shadow of its style, unless it has one of its own
 gtk shown test: GTK4StyleRenderer maps theme-dependent semantic colors
 winui works theme: TextFillColorSecondaryBrush
 android works device: a shape has its foreground style

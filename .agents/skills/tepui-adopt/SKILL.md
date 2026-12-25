@@ -157,7 +157,21 @@ public func tepui_app_create_winui_session() -> UInt64 {
 
 ## 4. Incremental Migration from an Existing SwiftUI or Skip Android App
 
-Do **not** attempt a big-bang rewrite. Follow this phased sequence:
+Do **not** attempt a big-bang rewrite. If the app is an Xcode project, start with `tepui adopt`, not a manifest written by hand:
+
+```bash
+tepui adopt path/to/project --dry-run   # nothing is written; read the notes first
+tepui adopt path/to/project             # --target <app>, --bundle-id <id>, --apple-only <package products>
+```
+
+It writes `Package.swift` (Strategy A, one target for the app and one for each framework), `TepUI/App/AppEntry.swift`,
+`TepUI/Launcher` and an `Android` project beside the `.xcodeproj`, and changes no source file. The app's `@main` stays.
+Its notes list what needs work: frameworks without a counterpart and the files that import them, files in other languages,
+extensions. Package products that only build for Apple platforms go in `--apple-only`, with their imports behind
+`#if canImport(<Module>)`. `--force` writes `Package.swift` again and drops edits made to it, so ask before using it on a
+package that the command didn't write.
+
+Then follow this phased sequence:
 
 1. **Audit non-UI imports first.**
    - List every non-`SwiftUI`/non-`Foundation` import in the UI target (`UIKit`, `AppKit`, `Security`, `CryptoKit`, `SwiftData`, `AuthenticationServices`, `Firebase*`, etc.).
@@ -231,6 +245,9 @@ tepui sdk list
 
 # 2. Scaffold a new multiplatform SwiftUI app (includes Package.swift, UI, Bridge, and AGENTS.md)
 tepui init MyApp --bundle-id com.example.myapp
+
+# or write a package beside an existing Xcode project
+tepui adopt path/to/project --dry-run
 
 # 3. Install cross-compilation SDKs (if missing)
 tepui sdk install android

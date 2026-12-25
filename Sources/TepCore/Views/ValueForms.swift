@@ -92,6 +92,7 @@ extension Color.Resolved: ShapeStyle, CustomStringConvertible {
     }
 }
 
+#if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
 extension ColorScheme {
     /// Nil for `unspecified`.
     nonisolated public init?(_ style: UIUserInterfaceStyle) {
@@ -102,6 +103,7 @@ extension ColorScheme {
         }
     }
 }
+#endif
 
 // MARK: Springs and curves
 
@@ -346,8 +348,10 @@ extension Text {
     }
 
     nonisolated public func textScale(_ scale: Scale, isEnabled: Bool = true) -> Text {
-        if scale.isSecondary, isEnabled { _hasNoEffectYet() }
-        return self
+        guard isEnabled else { return self }
+        var text = self
+        text.style.isSecondaryScale = text.style.isSecondaryScale ?? scale.isSecondary
+        return text
     }
 
     nonisolated public func fontWidth(_ width: Font.Width?) -> Text {

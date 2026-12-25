@@ -14,7 +14,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 121 | 5 | 39 |
+| Shared logic | 122 | 5 | 38 |
 | Linux | 102 | 40 | 23 |
 | Windows | 97 | 31 | 37 |
 | Android | 146 | 12 | 7 |
@@ -38,6 +38,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
 | `TextEditor` | Windows | an editor doesn't show attributes, nor what the find bar finds (strata-rzy9) |
+| `Shape (Rect/Circle/Capsule/RoundedRect)` | Windows | the shadow of a style isn't drawn (strata-9r6d.61) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
 | `Canvas / GraphicsContext / Path` | Windows | filters, blend modes and the opacity of a layer are missing in a canvas, and a path clips to its frame (strata-9r6d.61) |
@@ -56,13 +57,13 @@ Modifiers that TepUI accepts but ignores say so once in the console of a debug b
 
 ## Do existing apps compile?
 
-Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12-23 (commit eeec563). Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as another package, are left out, and count as not compiling.
+Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12-25 (commit 29c9c5c). Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as another package, are left out, and count as not compiling.
 
 **For an app of your own, expect something like the last group.** The first has guided the work on TepUI, so it does better.
 
 ### Reference apps
 
-Gaps found in these were fixed. 6 of 14 compile completely. 372 of 448 files have no errors, which is 83%, or 88% of the 420 that could be tried.
+Gaps found in these were fixed. 6 of 14 compile completely. 373 of 448 files have no errors, which is 83%, or 88% of the 420 that could be tried.
 
 | App | Files without errors | Tried | Left out, for importing |
 | --- | ---: | ---: | --- |
@@ -79,33 +80,33 @@ Gaps found in these were fixed. 6 of 14 compile completely. 372 of 448 files hav
 | NavMultiplatform (tunds) | 29 of 32 | 30 | `UserNotifications`, `FirebaseCore`, `FirebaseMessaging` |
 | GithubUsers (meetAhmed) | 18 of 19 | 19 |  |
 | Basic-Car-Maintenance (mikaelacaron) | 13 of 47 | 31 | `FirebaseFirestore`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit`, `CryptoKit` … |
-| NativeAppTemplate-Free-iOS | 135 of 143 | 141 | `Security`, `Network` |
+| NativeAppTemplate-Free-iOS | 136 of 143 | 141 | `Security`, `Network` |
 
 ### New apps used to find gaps
 
-Chosen by a rule in `corpus-manifest.json`, before any was compiled. When they were first compiled, 524 files had no errors. 0 of 6 compile completely. 524 of 1426 files have no errors, which is 36%, or 51% of the 1009 that could be tried.
+Chosen by a rule in `corpus-manifest.json`, before any was compiled. When they were first compiled, 524 files had no errors. 0 of 6 compile completely. 570 of 1426 files have no errors, which is 39%, or 56% of the 1013 that could be tried.
 
 | App | Files without errors | Tried | Left out, for importing |
 | --- | ---: | ---: | --- |
-| CodeEdit | 273 of 630 | 513 | `LanguageServerProtocol`, `CodeEditSourceEditor`, `CodeEditTextView`, `CodeEditSymbols`, `SwiftTerm`, `WelcomeWindow`, `CodeEditLanguages`, `CodeEditKit` … |
-| Queryable (mazzzystar) | 4 of 31 | 8 | `Photos`, `os.log`, `CoreML`, `Accelerate`, `CoreImage`, `MetalPerformanceShadersGraph`, `MetalPerformanceShaders`, `Metal` … |
-| swift-paperless (paulgessinger) | 1 of 78 | 2 | `AppShared`, `AppViews`, `DataModel`, `Networking`, `Persistence`, `Common`, `Nuke`, `MarkdownUI` … |
-| Harbour (rrroyal) | 32 of 183 | 65 | `PortainerKit`, `CommonHaptics`, `CommonFoundation`, `CommonOSLog`, `CoreSpotlight`, `IndicatorsKit`, `AppIntents`, `UserNotifications` … |
-| legado-ios (Aminark) | 1 of 77 | 37 | `LegadoCore`, `AVFoundation`, `ImageIO`, `WebKit`, `CryptoKit`, `MediaPlayer`, `Photos`, `ReadiumShared` … |
-| Grocy-SwiftUI (supergeorg) | 213 of 427 | 384 | `AppIntents`, `Vision`, `WebKit`, `AVFoundation`, `FoundationModels`, `Translation`, `ImageIO`, `WidgetKit` … |
+| CodeEdit | 299 of 630 | 513 | `LanguageServerProtocol`, `CodeEditSourceEditor`, `CodeEditTextView`, `CodeEditSymbols`, `SwiftTerm`, `WelcomeWindow`, `CodeEditLanguages`, `CodeEditKit` … |
+| Queryable (mazzzystar) | 4 of 31 | 12 | `Photos`, `CoreML`, `Accelerate`, `CoreImage`, `MetalPerformanceShaders`, `MetalPerformanceShadersGraph`, `Metal`, `AVFoundation` … |
+| swift-paperless (paulgessinger) | 2 of 78 | 2 | `AppShared`, `AppViews`, `DataModel`, `Networking`, `Persistence`, `Common`, `Nuke`, `MarkdownUI` … |
+| Harbour (rrroyal) | 34 of 183 | 65 | `PortainerKit`, `CommonHaptics`, `CommonFoundation`, `CommonOSLog`, `CoreSpotlight`, `IndicatorsKit`, `AppIntents`, `UserNotifications` … |
+| legado-ios (Aminark) | 1 of 77 | 37 | `LegadoCore`, `AVFoundation`, `ImageIO`, `WebKit`, `CryptoKit`, `MediaPlayer`, `Photos`, `ReadiumNavigator` … |
+| Grocy-SwiftUI (supergeorg) | 230 of 427 | 384 | `AppIntents`, `Vision`, `WebKit`, `AVFoundation`, `FoundationModels`, `Translation`, `ImageIO`, `WidgetKit` … |
 
 ### New apps that are only measured
 
-Chosen by the same rule. Their errors aren't looked at, so this is the fairest number. When they were first compiled, 114 files had no errors. 0 of 6 compile completely. 114 of 416 files have no errors, which is 27%, or 45% of the 248 that could be tried.
+Chosen by the same rule. Their errors aren't looked at, so this is the fairest number. When they were first compiled, 114 files had no errors. 0 of 6 compile completely. 119 of 416 files have no errors, which is 28%, or 47% of the 248 that could be tried.
 
 | App | Files without errors | Tried | Left out, for importing |
 | --- | ---: | ---: | --- |
-| CountriesSwiftUI (nalexn) | 23 of 36 | 32 | `EnvironmentOverrides`, `UserNotifications` |
-| Edhita (tnantoka) | 8 of 20 | 15 | `AppTrackingTransparency`, `GoogleMobileAds`, `UserMessagingPlatform`, `Introspect`, `Ink`, `WebKit`, `SafariServices` |
-| macai (Renset) | 13 of 86 | 40 | `CoreData`, `AttributedText`, `Highlightr`, `PDFKit`, `Sparkle`, `CloudKit`, `UserNotifications`, `SQLite3` … |
+| CountriesSwiftUI (nalexn) | 24 of 36 | 32 | `EnvironmentOverrides`, `UserNotifications` |
+| Edhita (tnantoka) | 9 of 20 | 15 | `AppTrackingTransparency`, `GoogleMobileAds`, `UserMessagingPlatform`, `Introspect`, `WebKit`, `Ink`, `SafariServices` |
+| macai (Renset) | 14 of 86 | 40 | `CoreData`, `AttributedText`, `Highlightr`, `PDFKit`, `Sparkle`, `CloudKit`, `UserNotifications`, `SQLite3` … |
 | V2exOS (isaced) | 4 of 20 | 8 | `V2exAPI`, `Kingfisher`, `MarkdownUI`, `KeychainAccess`, `SwiftUIIntrospect`, `RichText` |
-| Hacker News (IronsideXXVI) | 6 of 21 | 16 | `Sparkle`, `WebKit`, `Security` |
-| Cronica (eggerco) | 60 of 233 | 137 | `CronicaCore`, `NukeUI`, `CoreData`, `AppIntents`, `WidgetKit`, `CoreSpotlight`, `ActivityKit`, `EventKit` … |
+| Hacker News (IronsideXXVI) | 7 of 21 | 16 | `Sparkle`, `WebKit`, `Security` |
+| Cronica (eggerco) | 61 of 233 | 137 | `CronicaCore`, `NukeUI`, `CoreData`, `AppIntents`, `WidgetKit`, `CoreSpotlight`, `ActivityKit`, `EventKit` … |
 
 ## Everything
 
@@ -265,7 +266,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Image` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `AsyncImage` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
 | `Color` | untested | ✅ works | ✅ works | ✅ works |
-| `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `LinearGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `RadialGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `AngularGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
@@ -284,7 +285,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `.font / Font` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `.foregroundStyle / .foregroundColor` | untested | 🟡 shown | ✅ works | ✅ works |
+| `.foregroundStyle / .foregroundColor` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.tint` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.opacity` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |

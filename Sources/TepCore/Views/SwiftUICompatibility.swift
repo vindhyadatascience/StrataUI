@@ -595,7 +595,8 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             state = _LayoutMeasureState()
             node.stateBackings[_LayoutMeasureState.slot] = state
         }
-        let extracted = _extractSubviewsCollection(from: content)
+        node.environment = environment
+        let extracted = _SubviewOwner.during(node) { _extractSubviewsCollection(from: content) }
         var childNodes: [ViewNode] = []
         childNodes.reserveCapacity(extracted.count)
         let ids = extracted.map(\.id)
@@ -718,6 +719,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 || (state.containerWidth != nil && (settles || state.passes > 6))
         }
 
+        // The container takes the width offered, to know it. A layout that needs less is where its stack would put it.
+        let room = (state.containerWidth ?? 0) - Double(fittedSize.width)
+        let inset = room > 0.5 ? CGFloat((room * node.horizontalPlaceInStack(modifiers.frame)).rounded(.down)) : 0
+
         // Apply placed offsets directly onto each child's root widget descriptor.
         for (idx, childNode) in childNodes.enumerated() {
             guard let placement = placedOrigins[idx],
@@ -726,7 +731,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                   var desc = leafNode.lastDescriptor else {
                 continue
             }
-            desc.properties.offsetX = Double(placement.origin.x)
+            desc.properties.offsetX = Double(placement.origin.x + inset)
             desc.properties.offsetY = Double(placement.origin.y)
             if desc != leafNode.lastDescriptor {
                 leafNode.lastDescriptor = desc
@@ -837,6 +842,21 @@ final class _LayoutMeasureState {
 }
 
 private extension ViewNode {
+    /// Where a view narrower than its room goes in what is around it: 0 for the leading edge, 1 for the trailing one.
+    func horizontalPlaceInStack(_ frame: FrameConstraints?) -> Double {
+        func place(_ alignment: HorizontalAlignment) -> Double { alignment == .leading ? 0 : alignment == .trailing ? 1 : 0.5 }
+        if let frame, frame.width != nil || frame.maxWidth != nil { return place(frame.alignment.horizontal) }
+        var ancestor = parent
+        while let node = ancestor, node.lastDescriptor == nil { ancestor = node.parent }
+        guard let around = ancestor?.lastDescriptor else { return 0.5 }
+        switch around.kind {
+        case .vStack: return place(around.properties.horizontalAlignment ?? .center)
+        case .zStack, .group: return place((around.properties.alignment ?? around.properties.frame?.alignment ?? .center).horizontal)
+        case .list, .form, .section, .hStack: return 0
+        default: return 0.5
+        }
+    }
+
     /// The width this view would take by itself, when a text field in it stretches to the width
     /// offered. Nil when nothing in it does.
     func stretchedIdealWidth(_ backend: any DesktopBackend) -> Double? {
@@ -2945,6 +2965,14 @@ public struct AnyShapeStyle: ShapeStyle, Sendable {
         self.viewStyle = style as? any _ViewPaintingStyle
         self.resolvedColorValue = style.resolvedColorValue
         self.paint = (style as? any _PaintingStyle)?.paint
+    }
+
+    nonisolated init<S: ShapeStyle>(_ style: S, shadow: ShadowStyle) {
+        self.viewStyle = nil
+        self.resolvedColorValue = style.resolvedColorValue
+        var paint = style.gradientPaint ?? _ShapePaint(color: style.resolvedColorValue ?? .primary)
+        paint.shadows.append(shadow)
+        self.paint = paint
     }
 }
 

@@ -829,7 +829,7 @@ public struct GraphicsContext: Sendable {
         /// The color or gradient of a style. A gradient is as large as the path.
         nonisolated public static func style<S: ShapeStyle>(_ style: S) -> Shading {
             var shading = Shading(color: style.resolvedColorValue ?? .primary)
-            if let paint = style.gradientPaint, paint.stops.count > 1 { shading.style = paint }
+            if let paint = style.gradientPaint, paint.stops.count > 1 || !paint.isPlain { shading.style = paint }
             return shading
         }
 
@@ -955,7 +955,14 @@ public struct GraphicsContext: Sendable {
 
     public func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
         if let tile = shading.tile { return emit(tiles(tile, in: path, style), opacity: opacity) }
-        emit(CanvasDrawCommand.painting(path.elements, with: shading.paint(for: path).opacity(opacity), eoFill: style.isEOFilled))
+        emit(painting(path, with: shading, eoFill: style.isEOFilled))
+    }
+
+    private func painting(_ path: Path, with shading: Shading, stroke: CanvasStroke? = nil, eoFill: Bool = false) -> [CanvasDrawCommand] {
+        if let style = shading.style?.opacity(opacity), !style.isPlain {
+            return style.commands(path.elements, placed: style.placed(in: path.boundingRect), stroke: stroke, eoFill: eoFill)
+        }
+        return CanvasDrawCommand.painting(path.elements, with: shading.paint(for: path).opacity(opacity), stroke: stroke, eoFill: eoFill)
     }
 
     func draw(_ mesh: CanvasMesh) {
@@ -970,7 +977,7 @@ public struct GraphicsContext: Sendable {
 
     public func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
         let stroke = CanvasStroke(lineWidth: style.lineWidth, dash: style.dash, ends: StrokeEnds(style))
-        emit(CanvasDrawCommand.painting(path.elements, with: shading.paint(for: path).opacity(opacity), stroke: stroke))
+        emit(painting(path, with: shading, stroke: stroke))
     }
 
     public func resolve(_ image: Image) -> ResolvedImage {

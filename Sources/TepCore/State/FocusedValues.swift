@@ -61,12 +61,12 @@ public final class FocusedValuesStore {
         if old == nil { node.cleanupActions.append { [weak self] in self?.withdraw(id) } }
         clock += 1
         var offer = old ?? Offer(node: node, order: clock)
-        offer.value = value
+        offer.value = Self.comparable(value)
         offer.apply = value.map { value in { $0[keyPath: keyPath] = value } }
         offers[id] = offer
         guard let old, (old.apply == nil) == (value == nil) else { return tellReaders() }
-        // Values that can't be compared, such as bindings, are read anew when they are used.
-        if let new = value as? any Equatable, let last = old.value, !Self.isEqual(new, last) { tellReaders() }
+        // Others that can't be compared are read anew when they are used.
+        if let new = Self.comparable(value), let last = old.value, !Self.isEqual(new, last) { tellReaders() }
     }
 
     func gainedFocus(in nodes: [ViewNode]) {
@@ -90,7 +90,19 @@ public final class FocusedValuesStore {
         for reader in readers.values { reader.node?.markDirty() }
     }
 
+    /// What tells whether an offered value has changed: of a binding, what it has now.
+    private static func comparable<Value>(_ value: Value?) -> (any Equatable)? {
+        (value as? any _HoldsValue)?.heldValue as? any Equatable ?? value as? any Equatable
+    }
+
     private static func isEqual<T: Equatable>(_ value: T, _ other: Any) -> Bool { value == other as? T }
+}
+
+@MainActor
+private protocol _HoldsValue { var heldValue: Any { get } }
+
+extension Binding: _HoldsValue {
+    fileprivate var heldValue: Any { wrappedValue }
 }
 
 public struct FocusedValueModifierView<Content: View, Value>: _BuiltinView {

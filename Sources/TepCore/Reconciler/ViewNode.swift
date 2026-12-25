@@ -70,6 +70,9 @@ public final class ViewNode {
     /// Whether this widget's children were attached before.
     var hasShownChildren = false
 
+    /// The views whose bodies this one looked into for their subviews. They are only here for their state.
+    var seenThrough: [ViewIdentity: ViewNode] = [:]
+
     /// Keyed child lookup for O(1) structural / `ForEach` reconciliation.
     var childrenByIdentity: [ViewIdentity: ViewNode] = [:]
 

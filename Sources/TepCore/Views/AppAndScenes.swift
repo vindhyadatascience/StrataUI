@@ -1710,7 +1710,7 @@ public extension App {
         let sceneTitle = TepAppLauncher.primaryTitle(of: appInstance) ?? appInstance.body._resolvePrimarySceneTitle()
         TepAppLauncher.register(Self.self, title: sceneTitle)
         TepAppLauncher.primaryWindowSize = TepAppLauncher.primaryWindowSize(of: appInstance)
-        let title = sceneTitle ?? TepAppLauncher.registeredAppTitle ?? String(describing: Self.self)
+        let title = sceneTitle ?? TepAppLauncher.appName ?? TepAppLauncher.registeredAppTitle ?? String(describing: Self.self)
         let factory: @MainActor () -> AnyView = {
             AnyView(AppSceneView(Self()))
         }
@@ -1733,6 +1733,8 @@ public enum TepAppLauncher {
     public static var runner: (@MainActor (_ rootFactory: @escaping @MainActor () -> AnyView, _ title: String) -> Void)?
     public private(set) static var registeredAppFactory: (@MainActor () -> AnyView)?
     public private(set) static var registeredAppTitle: String?
+    /// What the app is called in its windows, unless they have titles. Set before the app starts.
+    public static var appName: String?
     /// The `.defaultSize` of the app's main window, for the runner.
     public internal(set) static var primaryWindowSize: CGSize?
 
@@ -1776,7 +1778,7 @@ public enum TepAppLauncher {
     }
 
     public static func register<A: App>(_ appType: A.Type, title: String? = nil) {
-        registeredAppTitle = title ?? String(describing: appType)
+        registeredAppTitle = title ?? appName ?? String(describing: appType)
         registeredAppFactory = {
             AnyView(AppSceneView(appType.init()))
         }

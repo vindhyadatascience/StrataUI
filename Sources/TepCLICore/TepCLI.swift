@@ -38,6 +38,8 @@ public struct TepCLI {
             return 0
         case "init":
             return runInit(arguments: rest)
+        case "adopt":
+            return runAdopt(arguments: rest)
         case "add":
             return runAdd(arguments: rest)
         case "run":
@@ -380,6 +382,68 @@ public struct TepCLI {
         }
     }
 
+    private func runAdopt(arguments: [String]) -> Int32 {
+        let path = arguments.first.flatMap { $0.hasPrefix("-") ? nil : $0 } ?? "."
+        let flags = path == arguments.first ? Array(arguments.dropFirst()) : arguments
+        let known: Set = ["--target", "--bundle-id", "--tepui-path", "--apple-only", "--force", "--dry-run"]
+        if let unknown = flags.first(where: { $0.hasPrefix("-") && !known.contains(String($0.prefix { $0 != "=" })) }) {
+            writeErr("error: unknown option '\(unknown)' for tepui adopt (expected \(known.sorted().joined(separator: ", ")))")
+            return 2
+        }
+        let force = flags.contains("--force")
+        do {
+            let adoption = try TepAdoption(
+                project: TepXcodeProject.find(at: path), target: value(forFlag: "--target", in: flags),
+                tepuiPath: value(forFlag: "--tepui-path", in: flags), bundleID: value(forFlag: "--bundle-id", in: flags),
+                appleOnly: Set((value(forFlag: "--apple-only", in: flags) ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }),
+                force: force
+            )
+            for line in adoption.summary { writeOut(line) }
+            for file in adoption.files {
+                writeOut("  [write] \(file.path)")
+                if flags.contains("--dry-run") {
+                    writeOut(file.contents)
+                    continue
+                }
+                let url = URL(fileURLWithPath: file.path)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(file.contents.utf8).write(to: url)
+            }
+            var notes = adoption.notes, hasAndroid = false
+            if !flags.contains("--dry-run"), adoption.isStarted {
+                let folder = "\(adoption.root)/Android"
+                hasAndroid = FileManager.default.fileExists(atPath: folder)
+                if !hasAndroid {
+                    do {
+                        let files = try TepAndroidProject.add(
+                            toPackageAt: adoption.root, product: adoption.bridge, name: adoption.module, bundleID: adoption.bundleID,
+                            icon: nil, urlScheme: adoption.urlScheme, force: false, runner: runner
+                        )
+                        writeOut("  [write] \(folder) (\(files.count) files)")
+                        hasAndroid = true
+                    } catch {
+                        notes.append("There is no Android project yet: \(error) `tepui add android` makes it.")
+                    }
+                }
+            }
+            if !notes.isEmpty {
+                writeOut("\nTo look at (docs/AppleFrameworks.md has ways to go for each framework):")
+                for note in notes { writeOut("  - \(note)") }
+            }
+            guard !flags.contains("--dry-run") else { return 0 }
+            writeOut("""
+
+            Next, in \(adoption.root):
+              swift build                              on Linux or Windows shows what is left to do
+            \(hasAndroid ? "  tepui run --target android               opens the app on an attached device" : "")
+            """)
+            return 0
+        } catch {
+            writeErr("error: \(error)")
+            return 1
+        }
+    }
+
     private func runAdd(arguments: [String]) -> Int32 {
         let flags = Array(arguments.dropFirst())
         guard arguments.first == "android" else {
@@ -584,6 +648,10 @@ public struct TepCLI {
                                Flags: --dir <path> --tepui-path <local-path>
                                       --bundle-id <id> --url-scheme <name>
                                       --opens <text/plain,image/png> --force
+      adopt [<App.xcodeproj>]  Write a Swift package beside an Xcode project that builds its app
+                               for the other platforms, and list what has no counterpart there
+                               Flags: --target <app> --bundle-id <id> --tepui-path <local-path>
+                                      --apple-only <package products> --force --dry-run
       add android              Add an Android app to an existing Swift package
                                Flags: --product <library> --app-name <Name> --bundle-id <id>
                                       --icon <png> --url-scheme <name>

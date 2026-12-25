@@ -234,7 +234,11 @@ public final class Reconciler {
     /// Tears down the entire live tree and destroys all native widgets.
     public func unmount() {
         if let existing = rootNode {
+            // What views do as they go away changes state, which must not draw the ones that are left again.
+            let wasFlushing = isFlushing
+            isFlushing = true
             unmountNode(existing)
+            isFlushing = wasFlushing
             rootNode = nil
         }
         if lastRootHandle != nil {
@@ -657,7 +661,7 @@ public final class Reconciler {
 
         // Evaluate `view.body` inside `Observation.withObservationTracking` so any
         // `@Observable` property read automatically invalidates only this node.
-        let bodyView: V.Body = tracked(node) { view.body }
+        let bodyView: V.Body = _SubviewOwner.during(node) { tracked(node) { view.body } }
 
         node.reevaluateSelf = { [weak self, weak node] in
             guard let self, let node else { return }
@@ -685,6 +689,32 @@ public final class Reconciler {
         replaceChildren(of: node, with: [childNode])
     }
 
+    /// The body of a view that `owner` looks through, to lay out what is in it one by one. The view has a node for
+    /// its state, but nothing is shown there. When it changes, its owner is evaluated again.
+    func bodySeenThrough<V: View>(_ view: V, at identity: ViewIdentity, by owner: ViewNode) -> V.Body {
+        let typeID = ObjectIdentifier(V.self), node: ViewNode
+        if let existing = owner.seenThrough[identity], existing.viewTypeID == typeID {
+            node = existing
+        } else {
+            if let other = owner.seenThrough[identity] { unmountNode(other) }
+            node = allocateNode(identity: identity, viewTypeID: typeID, parent: owner)
+            owner.seenThrough[identity] = node
+            node.reevaluateSelf = { [weak owner] in owner?.reevaluateSelf?() }
+        }
+        evaluationCount += 1
+        node.lastEvaluation = evaluationCount
+        node.environment = owner.environment
+        installDynamicProperties(of: view, into: node, environment: owner.environment)
+        return tracked(node) { view.body }
+    }
+
+    func forgetSeenThrough(of owner: ViewNode, allBut used: Set<ViewIdentity>) {
+        for (identity, node) in owner.seenThrough where !used.contains(identity) {
+            owner.seenThrough[identity] = nil
+            unmountNode(node)
+        }
+    }
+
     /// A `ViewModifier` is evaluated like a composite view: its `@State`, `@Environment` and
     /// other dynamic properties live on its node, and a change to them re-evaluates its body
     /// (and so the wrapped content) in place, as in SwiftUI.
@@ -710,7 +740,7 @@ public final class Reconciler {
             )
         }
 
-        let bodyView = tracked(node) { modifier.body(content: placeholder) }
+        let bodyView = _SubviewOwner.during(node) { tracked(node) { modifier.body(content: placeholder) } }
 
         let bodyID = node.identity.appending(.slot(0))
         let childNode = reconcile(
@@ -832,6 +862,15 @@ public final class Reconciler {
                 run.foregroundColor = run.foregroundColor?.resolved(tint: tint, scheme)
                 run.backgroundColor = run.backgroundColor?.resolved(tint: tint, scheme)
                 return run
+            }
+        }
+        if let shadow = descriptor.properties.foregroundShadow {
+            descriptor.properties.foregroundShadow = nil
+            if descriptor.properties.shadowRadius == nil, descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
+                descriptor.properties.shadowColor = shadow.color.resolved(tint: tint, scheme)
+                descriptor.properties.shadowRadius = shadow.radius
+                descriptor.properties.shadowX = shadow.x
+                descriptor.properties.shadowY = shadow.y
             }
         }
         if var painted = descriptor.properties.foregroundPaint {
@@ -1078,9 +1117,10 @@ public final class Reconciler {
         node.clockTask?.cancel()
         node.clockTask = nil
         node.lastTaskID = nil
-        for child in node.children + node.leaving.map(\.node) {
+        for child in node.children + node.leaving.map(\.node) + node.seenThrough.values {
             unmountNode(child)
         }
+        node.seenThrough = [:]
         node.leaving.removeAll()
         if let onDisappear = node.onDisappear {
             node.onDisappear = nil
@@ -1307,7 +1347,9 @@ public struct ModifierContext {
             if let resolvedFG {
                 properties.foregroundColor = applyActiveTint(resolvedFG)
             }
-            properties.foregroundPaint = ForegroundPaint(foregroundColor == nil ? environment.foregroundPaint : foregroundPaint)
+            let paint = foregroundColor == nil ? environment.foregroundPaint : foregroundPaint
+            properties.foregroundPaint = ForegroundPaint(paint)
+            properties.foregroundShadow = paint?.shadows.first { $0.kind == .drop }
             if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
             if let resolvedTint { properties.tintColor = resolvedTint }
             if let borderColor { properties.borderColor = applyActiveTint(borderColor) }

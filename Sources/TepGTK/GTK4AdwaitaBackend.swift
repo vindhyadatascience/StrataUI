@@ -903,6 +903,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private static let baseAdwaitaHarmonyCSS = """
     list.tepui-list > row.tepui-list-row { padding: 8px 12px; }
+    row.tepui-list-row > button.tepui-link { font-weight: inherit; min-height: 0; margin: -8px -12px; padding: 8px 12px; }
     list > row.tepui-list-row.tepui-no-separator { border-bottom-color: transparent; }
     list.tepui-list > row.tepui-list-row.tepui-lazy-rows { padding: 0; min-height: 0; border: none; }
     .tepui-group-box { padding: 12px; }
@@ -1162,6 +1163,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var widgetCSSRules: [WidgetHandle: String] = [:]
     private var appliedAdwaitaClasses: [WidgetHandle: Set<String>] = [:]
     private var isInFlushBatch: Bool = false
+    private var scrolledToPlace: Set<WidgetHandle> = []
     private var sharedCSSDirty: Bool = false
     /// Enabled by `GTK4AppHost` so top-level `NavigationStack` / `NavigationSplitView` enable native CSD title buttons.
     var managesWindowChrome: Bool = false
@@ -1274,10 +1276,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let wasSelectedRow = liveWidgets[handle]?.properties.listRowIsSelected
         let hadSelectedIndices = liveWidgets[handle]?.properties.selectedIndices
         let oldHidesToolbar = liveWidgets[handle]?.properties.hidesWindowToolbar == true
+        let oldFrame = liveWidgets[handle]?.properties.frame
         liveWidgets[handle] = descriptor
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = nativePointers[handle] {
             applyNativeProperties(descriptor, handle: handle, to: ptr)
+            if descriptor.properties.frame != oldFrame { placeInScroll(around: handle) }
             if descriptor.kind == .button {
                 for (alert, buttons) in presentedAlertButtonMap where buttons["btn-\(handle.rawValue)"] != nil {
                     tepui_adw_alert_dialog_set_response_enabled(
@@ -1498,6 +1502,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return
         }
         let childPtrs: [UnsafeMutablePointer<GtkWidget>?] = children.map { nativePointers[$0] }
+        defer { placeInScroll(around: parent) }
         switch descriptor.kind {
         case .vStack where descriptor.properties.hostsCommandMenus == true:
             let parts = GTK4StyleRenderer.partitionCommandMenuHost(
@@ -1901,6 +1906,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     gtk_widget_set_vexpand(childPtr, 1)
                     tepui_widget_set_align(childPtr, -1, 0)
                 }
+                if isGeometry, !isLayoutSlot, !childExpV, !pushesApart(childHandle) {
+                    // What a GeometryReader shows starts at its top.
+                    stackPlaces[childHandle] = (-1, 1)
+                    tepui_widget_set_align(childPtr, -1, 1)
+                }
             }
             if !isLayoutSlot {
                 if descriptor.properties.frame?.width == nil && descriptor.properties.fixedSizeHorizontal != true && (anyChildExpandsH || (isGeometry && descriptor.properties.frame?.maxWidth != nil)) {
@@ -2054,6 +2064,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if allowV && childDesc.properties.frame?.maxHeight != .infinity && !expandsVertically(childHandle) {
                     tepui_widget_set_align(childPtr, -1, 1)
                 }
+                placeInScroll(childHandle)
                 if let alignment = descriptor.properties.scrollAlignment {
                     func code(_ place: CGFloat) -> Int32 { place < 0.25 ? 1 : place > 0.75 ? 3 : 2 }
                     tepui_widget_set_align(childPtr, allowH ? code(alignment.x) : -1, allowV && !expandsVertically(childHandle) ? code(alignment.y) : -1)
@@ -3235,6 +3246,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
         hoverHandlers[handle]?(isHovering)
     }
 
+    /// Without a display, nothing is laid out.
+    public var reportsLaidOutSizes: Bool {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        isLiveDisplayActive
+        #else
+        false
+        #endif
+    }
+
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
         guard let descriptor = liveWidgets[handle] else {
             return .zero
@@ -3251,6 +3271,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         defer {
             activeBatchAnimationName = prev
             isInFlushBatch = prevFlush
+            if !isInFlushBatch, !scrolledToPlace.isEmpty {
+                let scrolled = scrolledToPlace
+                scrolledToPlace = []
+                for view in scrolled { placeInScroll(view) }
+            }
             if !isInFlushBatch && sharedCSSDirty {
                 flushSharedCSSProvider()
             }
@@ -4492,11 +4517,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func shouldFillHorizontallyInVStack(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
         guard depth < 12, let descriptor = liveWidgets[handle] else { return false }
         if descriptor.properties.frame?.maxWidth == .infinity { return true }
-        if descriptor.properties.frame?.width != nil { return false }
+        if descriptor.properties.frame?.width != nil || limit(of: handle, .horizontal) > 0 { return false }
         switch descriptor.kind {
         case .progress:
-            return descriptor.properties.progressViewStyleName == "linear"
-                || (descriptor.properties.progressViewStyleName != "circular" && descriptor.properties.doubleValue != nil)
+            return isBar(descriptor.properties)
         case .toggle:
             return descriptor.properties.toggleStyleName != "checkbox"
                 && descriptor.properties.toggleStyleName != "button"
@@ -4526,6 +4550,27 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return true
         default:
             return false
+        }
+    }
+
+    /// What is narrower than its ScrollView is in the middle of it.
+    private func placeInScroll(_ handle: WidgetHandle) {
+        guard let ptr = nativePointers[handle], let scroll = parentMap[handle].flatMap({ liveWidgets[$0] }), scroll.kind == .scrollView,
+              scroll.properties.scrollAxes?.contains(.horizontal) != true, scroll.properties.scrollAlignment == nil else { return }
+        let fills = liveWidgets[handle]?.properties.frame?.width == nil && (expandsHorizontally(handle) || shouldFillHorizontallyInVStack(handle))
+        stackPlaces[handle] = (fills ? 0 : 2, -1)
+        tepui_widget_set_align(ptr, fills ? 0 : 2, -1)
+    }
+
+    /// After what is in the ScrollView has changed: it may fill the width now, or no longer.
+    private func placeInScroll(around handle: WidgetHandle) {
+        var child = handle, hops = 0
+        while let parent = parentMap[child], let view = liveWidgets[parent], hops < 96 {
+            if view.kind == .scrollView {
+                if isInFlushBatch { scrolledToPlace.insert(child) } else { placeInScroll(child) }
+                return
+            }
+            (child, hops) = (parent, hops + 1)
         }
     }
 
@@ -4568,7 +4613,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// Controls that are as wide as they can be in a row.
-    private static let takesRowWidth: Set<WidgetKind> = [.textField, .secureField, .searchBar, .textEditor, .slider]
+    private static let takesRowWidth: Set<WidgetKind> = [.textField, .secureField, .searchBar, .textEditor, .slider, .progress]
+
+    /// Whether a progress view is a bar, which takes the width there is.
+    private func isBar(_ progress: WidgetProperties) -> Bool {
+        progress.progressViewStyleName == "linear" || (progress.progressViewStyleName != "circular" && progress.doubleValue != nil)
+    }
 
     /// Whether a view of this kind takes all the room that it is offered.
     private func fillsItsRoom(_ kind: WidgetKind?) -> Bool {
@@ -4620,17 +4670,40 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+/// The width or height that the view's frame limits it to, or 0. Where a view has its ideal size, it has no limit.
+    private func limit(of handle: WidgetHandle, _ axis: Axis) -> Int32 {
+        guard let descriptor = liveWidgets[handle], let frame = descriptor.properties.frame else { return 0 }
+        let props = descriptor.properties, isWidth = axis == .horizontal
+        guard isWidth ? frame.width == nil && props.fixedSizeHorizontal != true : frame.height == nil && props.fixedSizeVertical != true,
+              let limit = isWidth ? frame.maxWidth : frame.maxHeight, limit.isFinite, limit > 0,
+              descriptor.kind != .image, props.gestureKind != "geometry", !hasFixedRatio(handle) else { return 0 }
+        var ancestor = parentMap[handle], hops = 0
+        while let current = ancestor, hops < 96, let view = liveWidgets[current] {
+            if view.kind == .popover || view.kind == .menu { return 0 }
+            if view.kind == .scrollView {
+                let axes = view.properties.scrollAxes ?? .vertical
+                return axes.contains(isWidth ? .horizontal : .vertical) ? 0 : Int32(limit.rounded())
+            }
+            (ancestor, hops) = (parentMap[current], hops + 1)
+        }
+        return Int32(limit.rounded())
+    }
+
     private func expandsHorizontally(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
         guard depth < 96, let desc = liveWidgets[handle] else { return false }
         if desc.properties.fixedSizeHorizontal == true { return false }
         if desc.properties.frame?.maxWidth == .infinity { return true }
-        if desc.properties.frame?.width != nil { return false }
+        if desc.properties.frame?.width != nil || limit(of: handle, .horizontal) > 0 { return false }
         switch desc.kind {
         case .scrollView, .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView,
-             .textField, .secureField, .searchBar, .slider:
+             .textField, .secureField, .searchBar, .slider, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
             return true
         case .group where hasFixedRatio(handle) || desc.properties.windowTabs != nil:
             return true
+        case .lazyVGrid:
+            return true
+        case .progress:
+            return isBar(desc.properties)
         case .color, .shape, .linearGradient, .radialGradient:
             return desc.properties.frame?.maxWidth == nil
         case .grid:
@@ -4642,7 +4715,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             return false
-        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .toolbar:
             if let first = childMap[handle]?.first {
                 return expandsHorizontally(first, depth: depth + 1)
             }
@@ -4680,7 +4753,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard depth < 96, let desc = liveWidgets[handle] else { return false }
         if desc.properties.fixedSizeVertical == true { return false }
         if desc.properties.frame?.maxHeight == .infinity { return true }
-        if desc.properties.frame?.height != nil { return false }
+        if desc.properties.frame?.height != nil || limit(of: handle, .vertical) > 0 { return false }
         switch desc.kind {
         case .scrollView:
             return desc.properties.scrollAxes?.contains(.vertical) ?? true
@@ -4688,11 +4761,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return true
         case .group where hasFixedRatio(handle):
             return false
-        case .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView:
+        case .searchBar: // with what is searched under it
+            return (childMap[handle] ?? []).contains { expandsVertically($0, depth: depth + 1) }
+        case .lazyHGrid:
+            return true
+        case .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
             return true
         case .color, .shape, .linearGradient, .radialGradient:
             return desc.properties.frame?.maxHeight == nil
-        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .toolbar:
             if let first = childMap[handle]?.first {
                 return expandsVertically(first, depth: depth + 1)
             }
@@ -6892,7 +6969,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             return sv
         case .navigationLink:
-            return gtk_button_new_with_label(descriptor.properties.title ?? "")
+            let link = gtk_button_new_with_label(descriptor.properties.title ?? "")
+            tepui_widget_add_css_class(link, "tepui-link")
+            return link
         case .window:
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
         }
@@ -7475,9 +7554,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         // After the focus: an entry that gets it selects all its text.
         if let offsets = props.textSelection?.offsets { applyTextSelection(offsets, to: handle) }
-        if let opacity = props.opacity {
-            gtk_widget_set_opacity(ptr, opacity)
-        }
+        gtk_widget_set_opacity(ptr, props.opacity ?? 1)
         if let help = props.helpText, !help.isEmpty {
             gtk_widget_set_tooltip_text(ptr, help)
         } else if props.helpText != nil {
@@ -7518,6 +7595,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if width > 0 { gtk_widget_set_hexpand(ptr, 0) }
                 if height > 0 { gtk_widget_set_vexpand(ptr, 0) }
             }
+            let maxWidth = limit(of: handle, .horizontal), maxHeight = limit(of: handle, .vertical)
+            tepui_widget_set_limits(ptr, maxWidth, maxHeight)
             let expandH = frame.maxWidth == .infinity && props.fixedSizeHorizontal != true
             let expandV = frame.maxHeight == .infinity && props.fixedSizeVertical != true
             let isGeometryClamp = descriptor.kind == .group && props.gestureKind == "geometry"
@@ -7549,14 +7628,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if expandV || inheritV {
                 gtk_widget_set_vexpand(ptr, 1)
             }
-            if frame.width != nil && !expandH {
+            if (frame.width != nil || maxWidth > 0) && !expandH {
                 gtk_widget_set_hexpand(ptr, 0)
             }
-            if frame.height != nil && !expandV {
+            if (frame.height != nil || maxHeight > 0) && !expandV {
                 gtk_widget_set_vexpand(ptr, 0)
             }
             let align = frame.alignment
-            if descriptor.kind == .text && props.textAlignment == nil && (finiteW > 0 || finiteH > 0 || expandH) {
+            if descriptor.kind == .text && props.textAlignment == nil && (finiteW > 0 || finiteH > 0 || expandH || maxWidth > 0) {
                 let labelCode: Int32 = switch align.horizontal.kind {
                 case .leading, .listRowSeparatorLeading: 0
                 case .center: 1
@@ -7571,6 +7650,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 0
             } else if let place, place.horizontal >= 0 {
                 place.horizontal
+            } else if maxWidth > 0 {
+                2
             } else {
                 switch align.horizontal.kind {
                 case .leading, .listRowSeparatorLeading: 1
@@ -7578,12 +7659,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 case .trailing, .listRowSeparatorTrailing: 3
                 }
             }
-            let vCode: Int32 = if expandV || inheritV || (finiteH <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || descriptor.kind == .textEditor || fillsItsRoom(descriptor.kind))) {
+            let vCode: Int32 = if expandV || inheritV || (finiteH <= 0 && maxHeight <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || descriptor.kind == .textEditor || fillsItsRoom(descriptor.kind))) {
                 0
             } else if let place, place.vertical >= 0 {
                 place.vertical
             } else if isDirectChildOfVerticalScroll(handle) {
                 1
+            } else if maxHeight > 0 {
+                2
             } else {
                 switch align.vertical.kind {
                 case .top, .firstTextBaseline: 1

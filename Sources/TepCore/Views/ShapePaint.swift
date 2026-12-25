@@ -171,7 +171,7 @@ extension Shape {
         guard let paint = modifiers.foregroundColor == nil ? environment.foregroundPaint : modifiers.foregroundPaint else { return false }
         let first = paint.stops.first?.color ?? .primary
         var view: FilledShapeView<Self>
-        if paint.kind == .linear {
+        if paint.kind == .linear, paint.isPlain {
             view = FilledShapeView(shape: self, fillColor: first, gradientStops: paint.stops, gradientStart: paint.start, gradientEnd: paint.end)
         } else {
             view = FilledShapeView(shape: self, fillColor: first)
@@ -192,6 +192,9 @@ struct _ShapePaint: Hashable, Sendable {
     /// Radii, or for an ellipse parts of the frame, or angles in degrees.
     var from = 0.0
     var to = 0.0
+    var shadows: [ShadowStyle] = []
+    /// Lighter at the top, for a color that only the host knows.
+    var hasSheen = false
 
     nonisolated func placed(in size: CGSize) -> CanvasPaint {
         let width = Double(size.width), height = Double(size.height)
@@ -216,6 +219,13 @@ struct _ShapePaint: Hashable, Sendable {
     nonisolated func opacity(_ opacity: Double) -> _ShapePaint {
         var paint = self
         for index in paint.stops.indices { paint.stops[index].color.opacity *= opacity }
+        // The one that falls outside follows what it is the shadow of.
+        paint.shadows = shadows.map { shadow in
+            guard shadow.kind == .inner else { return shadow }
+            var color = shadow.color
+            color.opacity *= opacity
+            return ShadowStyle(kind: .inner, color: color, radius: shadow.radius, x: shadow.x, y: shadow.y)
+        }
         return paint
     }
 }
