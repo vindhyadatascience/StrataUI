@@ -1547,6 +1547,7 @@ struct TepUndoDemoApp: App {
         .commands {
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo Step") { undone += 1 }.keyboardShortcut("z")
+                Button("Redo Step") { undone += 10 }.keyboardShortcut("z", modifiers: [.command, .shift])
             }
         }
     }
