@@ -157,7 +157,8 @@ extension GTK4LiveBackendTests {
             #expect(table.got == [1, 3])
             #expect(table.drags.first == "initial")
             #expect(table.drags.last == "dataTransferCompleted")
-            #expect(table.drops.first == "entering")
+            #expect(table.drops.first == "entering", "\(table.drops) \(table.drags)")
+            #expect(table.drops.filter { $0 == "entering" }.count == 1, "the mouse alone is no drag: \(table.drops)")
             #expect(table.drops.contains("active"))
             #expect(table.drops.last == "dataTransferCompleted")
 

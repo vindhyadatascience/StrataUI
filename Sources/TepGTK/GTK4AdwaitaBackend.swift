@@ -2805,7 +2805,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if liveWidgets[handle]?.properties.acceptsDrop == true {
             syncDropTarget(for: handle, ptr: ptr)
         }
-        if handler != nil {
+        // A view that takes drops wants to know of drags over it, which its drop target tells, not of the mouse alone.
+        if handler != nil, liveWidgets[handle]?.properties.acceptsDrop != true {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
             let properties = liveWidgets[handle]?.properties
             tepui_widget_set_tracks_pointer(ptr, properties?.gestureKind == "hover" && properties?.doubleValue == 1 ? 1 : 0)
