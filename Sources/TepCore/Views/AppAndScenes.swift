@@ -638,12 +638,19 @@ public final class TepPlatformWindowManager {
     }
 }
 
+/// What a test has of its own, so that others at the same time don't change its windows. Nil in apps.
+enum _OwnWindows {
+    @TaskLocal static var host: TepHostWindow?
+    @TaskLocal static var links: TepPlatformIncomingURLCenter?
+}
+
 /// A window of the host, as what is in it sees it. A host makes one for each window, puts it into
 /// the window's environment, and calls `didClose()` when the window is gone.
 @MainActor
 public final class TepHostWindow {
     /// What document commands and questions go through where the host has no such windows.
-    static let shared = TepHostWindow()
+    static var shared: TepHostWindow { _OwnWindows.host ?? app }
+    private static let app = TepHostWindow()
     static private(set) var open: [TepHostWindow] = []
 
     private let setTitle: @MainActor (String) -> Void
@@ -680,7 +687,7 @@ public final class TepHostWindow {
     /// What views ask before the window closes. Each gets what to do if the person lets it go.
     var closeQuestions: [UUID: @MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void] = [:]
 
-    private init() {
+    init() {
         setTitle = { _ in }
         present = {}
     }

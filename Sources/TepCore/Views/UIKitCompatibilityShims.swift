@@ -74,7 +74,8 @@ public enum TepPlatformURLOpener {
 /// `.onOpenURL` handler registers.
 @MainActor
 public final class TepPlatformIncomingURLCenter {
-    public static let shared = TepPlatformIncomingURLCenter()
+    public static var shared: TepPlatformIncomingURLCenter { _OwnWindows.links ?? app }
+    private static let app = TepPlatformIncomingURLCenter()
 
     private var handlers: [UInt64: @MainActor (URL) -> Void] = [:]
     private var orderedKeys: [UInt64] = []
@@ -82,7 +83,7 @@ public final class TepPlatformIncomingURLCenter {
     /// The windows of a `DocumentGroup`, by their session, from the oldest to the newest.
     private var documentWindows: [_DocumentWindow] = []
 
-    private init() {}
+    init() {}
 
     /// Files go to one window with documents, and to each `.onOpenURL`.
     func setDocumentWindow(_ window: _DocumentWindow) {
