@@ -3341,15 +3341,17 @@ public static class Scenarios
         var under = ctx.Find<Border>(b => b.Background is not null && b.Child is Border color && Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(color) == "padded color");
         ctx.Expect(under is not null && Math.Abs(ctx.BoundsOf(under).Width - 44) <= 1.5, "layout.frame.padding: the background should show under the padding around a color");
         // decor.background.button: it is around the button, which keeps its bezel and its height.
+        // That isn't the same on every Windows (30 or 32): a button without a background tells it.
+        var plainHeight = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Add 0") is { } plain ? ctx.BoundsOf(plain).Height : 0;
         foreach (var (name, width) in new[] { ("Go", 0.0), ("Go wide", 180.0) })
         {
             var go = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == name);
             var around = go is null ? null : VisualTreeHelper.GetParent(go) as Border;
             var (inner, outer) = (go is null ? default : ctx.BoundsOf(go), around is null ? default : ctx.BoundsOf(around));
             ctx.Expect(around?.Background is not null && !Equals((go!.Background as SolidColorBrush)?.Color, (around.Background as SolidColorBrush)?.Color) &&
-                Math.Abs(outer.Width - inner.Width - 20) <= 1.5 && Math.Abs(outer.Height - inner.Height - 20) <= 1.5 && Math.Abs(inner.Height - 32) <= 1.5 &&
+                Math.Abs(outer.Width - inner.Width - 20) <= 1.5 && Math.Abs(outer.Height - inner.Height - 20) <= 1.5 && Math.Abs(inner.Height - plainHeight) <= 1.5 &&
                 (width == 0 ? inner.Width < 100 : Math.Abs(inner.Width - width) <= 1.5),
-                $"decor.background.button: '{name}' should have the background around it (button {inner.Width:F0}x{inner.Height:F0}, background {outer.Width:F0}x{outer.Height:F0})");
+                $"decor.background.button: '{name}' should have the background around it (button {inner.Width:F0}x{inner.Height:F0}, background {outer.Width:F0}x{outer.Height:F0}, another button {plainHeight:F0} high)");
         }
         await ctx.InvokeButtonAsync("Add 0");
         var button = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Add 1");
