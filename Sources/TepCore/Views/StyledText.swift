@@ -36,10 +36,7 @@ struct TextStyle: Hashable, Sendable {
         style.isBold = style.isBold ?? (weight == nil ? outer.isBold : nil)
         style.isItalic = style.isItalic ?? outer.isItalic
         style.isMonospacedDigit = style.isMonospacedDigit ?? outer.isMonospacedDigit
-        if style.color == nil {
-            style.color = outer.color
-            style.paint = outer.paint
-        }
+        style.fillColor(from: outer.color, outer.paint)
         style.backgroundColor = style.backgroundColor ?? outer.backgroundColor
         style.isUnderlined = style.isUnderlined ?? outer.isUnderlined
         style.isStruckThrough = style.isStruckThrough ?? outer.isStruckThrough
@@ -49,6 +46,12 @@ struct TextStyle: Hashable, Sendable {
         style.link = style.link ?? outer.link
         if let marks = outer.marks { style.marks = style.marks?.filled(from: marks) ?? marks }
         return style
+    }
+
+    /// Takes a color from further out if there is none, or if this is a level of that one.
+    mutating func fillColor(from outer: ColorValue?, _ outerPaint: _ShapePaint?) {
+        guard let own = color else { return (color, paint) = (outer, outerPaint) }
+        if own.level != 0, let outer, outer.level == 0 { color = own.leveled(outer.levels(in: [])) }
     }
 
     /// Sets what a modifier can set for a whole view.
@@ -235,15 +238,13 @@ public extension Text {
     nonisolated func tracking(_ tracking: CGFloat) -> Text { styled { $0.tracking = $0.tracking ?? Double(tracking) } }
     nonisolated func kerning(_ kerning: CGFloat) -> Text { tracking(kerning) }
     nonisolated func baselineOffset(_ offset: CGFloat) -> Text { styled { $0.baselineOffset = $0.baselineOffset ?? Double(offset) } }
-    nonisolated func foregroundColor(_ color: Color?) -> Text { styled { $0.color = $0.color ?? color?.value } }
+    nonisolated func foregroundColor(_ color: Color?) -> Text { styled { $0.fillColor(from: color?.value, nil) } }
 
     @MainActor func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text {
-        let color = style.resolvedColorValue, paint = style.gradientPaint
-        return styled {
-            guard $0.color == nil else { return }
-            $0.color = color
-            $0.paint = paint
-        }
+        var color = style.resolvedColorValue
+        if let level = color?.level { color?.level = -abs(level) }
+        let paint = style.gradientPaint
+        return styled { $0.fillColor(from: color, paint) }
     }
 
     /// The line has the color of the text.

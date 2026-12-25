@@ -112,10 +112,9 @@ extension HierarchicalShapeStyle {
 }
 
 extension ShapeStyle where Self == HierarchicalShapeStyle {
-    // The first three are also colors here, which come first where either fits.
-    @_disfavoredOverload nonisolated public static var primary: HierarchicalShapeStyle { .init(level: 1) }
-    @_disfavoredOverload nonisolated public static var secondary: HierarchicalShapeStyle { .init(level: 2) }
-    @_disfavoredOverload nonisolated public static var tertiary: HierarchicalShapeStyle { .init(level: 3) }
+    nonisolated public static var primary: HierarchicalShapeStyle { .init(level: 1) }
+    nonisolated public static var secondary: HierarchicalShapeStyle { .init(level: 2) }
+    nonisolated public static var tertiary: HierarchicalShapeStyle { .init(level: 3) }
     nonisolated public static var quinary: HierarchicalShapeStyle { .init(level: 5) }
 }
 

@@ -76,6 +76,13 @@ public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable 
     #endif
 
     public var resolvedColorValue: ColorValue? {
+        var color = Self.color(ofLevel: level)
+        color.level = Int8(min(max(level, 1), 5))
+        return color
+    }
+
+    /// What it is where no style is set.
+    static func color(ofLevel level: Int) -> ColorValue {
         switch level {
         case 1: return .primary
         case 2: return .secondary
@@ -102,9 +109,6 @@ public struct Material: ShapeStyle, Equatable, Hashable, Sendable {
 }
 
 public extension ShapeStyle where Self == Color {
-    static var primary: Color { .primary }
-    static var secondary: Color { .secondary }
-    static var tertiary: Color { .tertiary }
     static var accentColor: Color { .accentColor }
     static var clear: Color { .clear }
     static var red: Color { .red }
@@ -1114,9 +1118,19 @@ public extension View {
         }
     }
 
+    internal func foregroundStyle<S: ShapeStyle>(levels primary: S, _ others: [ColorValue?]) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            let first = primary.resolvedColorValue ?? .primary
+            $0.foregroundColor = first
+            // It is one of the styles further out, and those inside are of this one.
+            if first.level != 0 { $0.foregroundColor = HierarchicalShapeStyle.primary.resolvedColorValue }
+            $0.foregroundPaint = primary.gradientPaint
+            $0.foregroundLevels = [first] + others.map { $0 ?? .primary }
+        }
+    }
+
     func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> ModifierView<Self> {
-        _ = secondary
-        return foregroundStyle(primary)
+        foregroundStyle(levels: primary, [secondary.resolvedColorValue])
     }
 
     func tint(_ color: Color?) -> EnvironmentModifierView<ModifierView<Self>> {

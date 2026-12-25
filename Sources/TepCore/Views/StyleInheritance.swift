@@ -154,8 +154,10 @@ extension EnvironmentValues {
     mutating func inheritStyles(set own: ModifierContext, resolved: ModifierContext) {
         if own.font != nil { font = resolved.font }
         if own.foregroundColor != nil {
+            let outerLevels = foregroundLevels
             foregroundColor = own.foregroundColor
             foregroundPaint = own.foregroundPaint
+            if let levels = own.foregroundLevels { foregroundLevels = levels.map { $0.leveled(outerLevels) } }
         }
         if own.buttonStyleName != nil {
             inheritedStyles.buttonStyleName = own.buttonStyleName

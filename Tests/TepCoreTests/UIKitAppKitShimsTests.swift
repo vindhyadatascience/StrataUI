@@ -184,6 +184,10 @@ struct UIKitAppKitShimsTests {
         #expect(NSWorkspace.shared.open(docURL) == true)
         #expect(openedURL == docURL)
 
+        // A host session of another test may still have it read the system's clipboard.
+        let (prevRead, prevWrite) = (UIPasteboard.general.onReadString, UIPasteboard.general.onWriteString)
+        (UIPasteboard.general.onReadString, UIPasteboard.general.onWriteString) = (nil, nil)
+        defer { (UIPasteboard.general.onReadString, UIPasteboard.general.onWriteString) = (prevRead, prevWrite) }
         NSPasteboard.general.clearContents()
         #expect(NSPasteboard.general.setString("mac-clip", forType: .string) == true)
         #expect(InMemoryClipboard.shared.getString() == "mac-clip")

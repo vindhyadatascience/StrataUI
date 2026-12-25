@@ -509,6 +509,9 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
     }
     /// Whether it stands for the tint of where it is used, which isn't known before that. Hosts never see it.
     var isTint = false
+    /// 1 to 5 if it stands for `.primary` to `.quinary` of the styles around where it is used, which aren't known before
+    /// that either. Of a `Text`'s own style it is below 0: that one is of the first style only, as in SwiftUI.
+    var level: Int8 = 0
     /// What it is in a dark theme, if that is another color. Hosts never see it either.
     private var darkOne: [ColorValue] = []
 
@@ -537,17 +540,37 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
     }
 
     /// Whether the real color depends on where it is used.
-    var needsPlace: Bool { isTint || !darkOne.isEmpty }
+    var needsPlace: Bool { isTint || level != 0 || !darkOne.isEmpty }
 
-    /// The real color where the tint and the theme are these.
-    func resolved(tint: ColorValue?, _ scheme: ColorScheme) -> ColorValue {
+    /// The real color where the tint, the theme and the levels of the style around are these.
+    func resolved(tint: ColorValue?, _ scheme: ColorScheme, levels: [ColorValue] = []) -> ColorValue {
         guard needsPlace else { return self }
+        if level != 0 { return leveled(levels).resolved(tint: tint, scheme) }
         var color = tinted(tint)
         if let dark = color.dark {
             if scheme == .dark { return dark.resolved(tint: tint, scheme) }
             color.dark = nil
         }
         return color
+    }
+
+    /// Itself, or the one of `levels` that it stands for. One style has the others as weaker ones of itself.
+    func leveled(_ levels: [ColorValue]) -> ColorValue {
+        guard level != 0 else { return self }
+        var plain = self
+        plain.level = 0
+        guard let first = levels.first else { return plain }
+        let index = Int(abs(level)) - 1, whole = HierarchicalShapeStyle.color(ofLevel: index + 1).opacity
+        let isOfFirst = levels.count == 1 || level < 0
+        var color = isOfFirst ? first : levels[min(index, levels.count - 1)]
+        color.opacity *= opacity / whole * (isOfFirst ? [1, 0.5, 0.25, 0.18, 0.18][index] : 1)
+        return color
+    }
+
+    /// The levels where this is the style: those around it if it is one of them or a label color.
+    func levels(in outer: [ColorValue]) -> [ColorValue] {
+        if level != 0 { return outer }
+        return [.primary, .secondary, .tertiary].contains(self) ? [] : [self]
     }
 
     private enum CodingKeys: String, CodingKey { case semantic, red, green, blue, opacity }

@@ -10263,6 +10263,33 @@ static inline void tepui_scroll_content_by(GtkWidget *w, double distance) {
     gtk_adjustment_set_value(adj, gtk_adjustment_get_value(adj) + distance);
 }
 
+/// How far the lower edge of `w` is below the upper edge of the scrolled window around it. Below 0 it is above the view.
+static inline double tepui_bottom_in_scroller(GtkWidget *w) {
+    GtkWidget *scroller = w ? gtk_widget_get_ancestor(w, GTK_TYPE_SCROLLED_WINDOW) : NULL;
+    graphene_rect_t bounds;
+    if (!scroller || !gtk_widget_compute_bounds(w, scroller, &bounds)) return 0;
+    return bounds.origin.y + bounds.size.height;
+}
+
+/// The height that `w` wants at the width it has.
+static inline double tepui_measure_at_own_width(GtkWidget *w) {
+    int least = 0, height = 0;
+    if (!w) return 0;
+    gtk_widget_measure(w, GTK_ORIENTATION_HORIZONTAL, -1, &least, NULL, NULL, NULL);
+    gtk_widget_measure(w, GTK_ORIENTATION_VERTICAL, MAX(least, gtk_widget_get_width(w)), &height, NULL, NULL, NULL);
+    return height;
+}
+
+/// Before a layout in which something above the view gets taller by `distance`: scrolls so that what is seen stays.
+static inline void tepui_scroll_for_growth_above(GtkWidget *w, double distance) {
+    GtkWidget *scroller = gtk_widget_get_ancestor(w, GTK_TYPE_SCROLLED_WINDOW);
+    if (!scroller) return;
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller));
+    // The end is further away too, which the layout would tell only after the value was cut off at the old one.
+    gtk_adjustment_set_upper(adj, gtk_adjustment_get_upper(adj) + distance);
+    gtk_adjustment_set_value(adj, gtk_adjustment_get_value(adj) + distance);
+}
+
 static inline void tepui_lazy_placeholder_set_height(GtkWidget *w, double height) {
     if (!w) return;
     gtk_widget_set_size_request(w, -1, (int)(height + 0.5));

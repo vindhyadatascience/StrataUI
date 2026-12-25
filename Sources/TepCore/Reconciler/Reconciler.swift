@@ -951,23 +951,24 @@ public final class Reconciler {
         }
         let tint = node.environment.tintColor
         let scheme = node.environment.colorScheme
+        let levels = node.environment.foregroundLevels
         for property in Self.colorProperties {
             if let color = descriptor.properties[keyPath: property], color.needsPlace {
-                descriptor.properties[keyPath: property] = color.resolved(tint: tint, scheme)
+                descriptor.properties[keyPath: property] = color.resolved(tint: tint, scheme, levels: levels)
             }
         }
         if let runs = descriptor.properties.textRuns, runs.contains(where: { $0.foregroundColor?.needsPlace == true || $0.backgroundColor?.needsPlace == true }) {
             descriptor.properties.textRuns = runs.map { run in
                 var run = run
-                run.foregroundColor = run.foregroundColor?.resolved(tint: tint, scheme)
-                run.backgroundColor = run.backgroundColor?.resolved(tint: tint, scheme)
+                run.foregroundColor = run.foregroundColor?.resolved(tint: tint, scheme, levels: levels)
+                run.backgroundColor = run.backgroundColor?.resolved(tint: tint, scheme, levels: levels)
                 return run
             }
         }
         if let shadow = descriptor.properties.foregroundShadow {
             descriptor.properties.foregroundShadow = nil
             if descriptor.properties.shadowRadius == nil, descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
-                descriptor.properties.shadowColor = shadow.color.resolved(tint: tint, scheme)
+                descriptor.properties.shadowColor = shadow.color.resolved(tint: tint, scheme, levels: levels)
                 descriptor.properties.shadowRadius = shadow.radius
                 descriptor.properties.shadowX = shadow.x
                 descriptor.properties.shadowY = shadow.y
@@ -975,7 +976,7 @@ public final class Reconciler {
         }
         if var painted = descriptor.properties.foregroundPaint {
             if descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
-                for index in painted.paint.stops.indices { painted.paint.stops[index].color = painted.paint.stops[index].color.resolved(tint: tint, scheme) }
+                for index in painted.paint.stops.indices { painted.paint.stops[index].color = painted.paint.stops[index].color.resolved(tint: tint, scheme, levels: levels) }
                 descriptor.properties.foregroundPaint = painted
                 // Hosts may cut the gradient out with the text.
                 descriptor.properties.foregroundColor?.opacity = 1
@@ -984,7 +985,7 @@ public final class Reconciler {
             }
         }
         if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.needsPlace) {
-            descriptor.properties.canvasCommands = commands.map { $0.resolved(tint: tint, scheme) }
+            descriptor.properties.canvasCommands = commands.map { $0.resolved(tint: tint, scheme, levels: levels) }
         }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadTextSelection = node.lastDescriptor?.properties.textSelection != nil
@@ -1275,7 +1276,9 @@ public struct ModifierContext {
         public var toolbarPlacement: String?
         public var frame: FrameConstraints?
         public var font: Font?
-        public var foregroundColor: ColorValue? { didSet { foregroundPaint = nil } }
+        public var foregroundColor: ColorValue? { didSet { (foregroundPaint, foregroundLevels) = (nil, nil) } }
+        /// If the style has several levels. Set after the color.
+        var foregroundLevels: [ColorValue]?
         /// Set after its first color.
         var foregroundPaint: _ShapePaint?
         public var backgroundColor: ColorValue?

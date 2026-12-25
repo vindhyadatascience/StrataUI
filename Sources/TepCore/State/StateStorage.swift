@@ -177,6 +177,10 @@ private struct ForegroundPaintKey: EnvironmentKey {
     static var defaultValue: _ShapePaint? { nil }
 }
 
+private struct ForegroundLevelsKey: EnvironmentKey {
+    static var defaultValue: [ColorValue] { [] }
+}
+
 private struct ForegroundStyleKey: EnvironmentKey {
     static let defaultValue: ColorValue? = nil
 }
@@ -323,7 +327,15 @@ public struct EnvironmentValues {
         set {
             self[ForegroundStyleKey.self] = newValue
             foregroundPaint = nil
+            let levels = newValue?.levels(in: foregroundLevels) ?? []
+            if levels != foregroundLevels { foregroundLevels = levels }
         }
+    }
+
+    /// What `.primary`, `.secondary` and so on stand for here, if a style is set.
+    var foregroundLevels: [ColorValue] {
+        get { self[ForegroundLevelsKey.self] }
+        set { self[ForegroundLevelsKey.self] = newValue }
     }
 
     /// The gradient whose first color is `foregroundColor`. Set after it.
