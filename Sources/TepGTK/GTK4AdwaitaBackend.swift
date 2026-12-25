@@ -7228,6 +7228,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                         _ = tepui_picture_set_from_file_scaled(ptr, Self.resolveNamedImagePath(name), targetW, targetH)
                     }
                 }
+                tepui_picture_keep_size(ptr)
             } else if let rawData = props.imageData, !rawData.isEmpty {
                 rawData.withUnsafeBytes { rawBuf in
                     if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
@@ -7661,7 +7662,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let shouldClipOverflow = (
             (effectiveProps.cornerRadius ?? 0) > 0 || ["circle", "capsule", "ellipse"].contains(props.shapeKind)
         ) && descriptor.kind != .text && descriptor.kind != .button
-        tepui_widget_set_overflow_hidden(ptr, shouldClipOverflow || props.isClipped == true ? 1 : 0)
+        // An image larger than its frame is drawn over it, but not over the views beside one that the window has no room for.
+        let cutsImage = descriptor.kind == .image && props.isOn != true && props.frame == nil
+        tepui_widget_set_overflow_hidden(ptr, shouldClipOverflow || cutsImage || props.isClipped == true ? 1 : 0)
         gtk_widget_set_can_target(ptr, props.allowsHitTesting == false ? 0 : 1)
         tepui_stack_set_solid(ptr, props.backgroundColor != nil ? 1 : 0)
         if [.scrollView, .list, .form, .table].contains(descriptor.kind) { tepui_set_scroll_disabled(ptr, props.scrollDisabled == true ? 1 : 0) }

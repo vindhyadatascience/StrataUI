@@ -4378,7 +4378,7 @@ static inline gboolean tepui_picture_set_from_file_scaled(
     return is_set;
 }
 
-/// An image's own size is the least it takes up to this size. A larger one is made smaller where
+/// An image's own size is the least it takes up to this size. Of a larger one the middle is shown where
 /// it doesn't fit, so that a photo doesn't keep the window from shrinking.
 #define TEPUI_IMAGE_KEEPS_SIZE_UP_TO 256
 
@@ -4403,7 +4403,6 @@ static inline void tepui_picture_measure(
     switch (gtk_picture_get_content_fit(GTK_PICTURE(pic))) {
         case GTK_CONTENT_FIT_FILL: break;
         case GTK_CONTENT_FIT_SCALE_DOWN:
-            if (across >= 0 && across < other) size = own * across / other;
             if (MAX(width, height) <= TEPUI_IMAGE_KEEPS_SIZE_UP_TO) *minimum = (int)ceil(size);
             break;
         default:
@@ -4428,7 +4427,7 @@ static inline GtkWidget *tepui_picture_new(void) {
     return pic;
 }
 
-/// 0 contain, 1 cover, 2 fill, 3 the image's own size, or smaller where that doesn't fit.
+/// 0 contain, 1 cover, 2 fill, 3 the image's own size, see `tepui_picture_keep_size`.
 static inline void tepui_picture_set_content_fit(GtkWidget *pic, int fit_code) {
     if (!pic || !GTK_IS_PICTURE(pic)) return;
     GtkContentFit fit = GTK_CONTENT_FIT_CONTAIN;
@@ -4571,6 +4570,63 @@ static inline gboolean tepui_picture_set_resized(
     gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(image));
     g_object_unref(image);
     return TRUE;
+}
+
+/// Draws an image in its own size around the middle of the place it is given, which can be smaller.
+typedef struct { GObject parent; GdkPaintable *image; } TepuiWholeImage;
+
+static inline void tepui_whole_image_snapshot(GdkPaintable *paintable, GdkSnapshot *snapshot, double width, double height) {
+    GdkPaintable *image = ((TepuiWholeImage *)paintable)->image;
+    double own_width = gdk_paintable_get_intrinsic_width(image), own_height = gdk_paintable_get_intrinsic_height(image);
+    gtk_snapshot_save(GTK_SNAPSHOT(snapshot));
+    gtk_snapshot_translate(GTK_SNAPSHOT(snapshot), &GRAPHENE_POINT_INIT((float)round((width - own_width) / 2), (float)round((height - own_height) / 2)));
+    gdk_paintable_snapshot(image, snapshot, own_width, own_height);
+    gtk_snapshot_restore(GTK_SNAPSHOT(snapshot));
+}
+
+static inline int tepui_whole_image_width(GdkPaintable *paintable) {
+    return gdk_paintable_get_intrinsic_width(((TepuiWholeImage *)paintable)->image);
+}
+
+static inline int tepui_whole_image_height(GdkPaintable *paintable) {
+    return gdk_paintable_get_intrinsic_height(((TepuiWholeImage *)paintable)->image);
+}
+
+static inline void tepui_whole_image_interface_init(gpointer interface, gpointer data) {
+    (void)data;
+    GdkPaintableInterface *paintable = (GdkPaintableInterface *)interface;
+    paintable->snapshot = tepui_whole_image_snapshot;
+    paintable->get_intrinsic_width = tepui_whole_image_width;
+    paintable->get_intrinsic_height = tepui_whole_image_height;
+}
+
+static inline void tepui_whole_image_finalize(GObject *object) {
+    g_clear_object(&((TepuiWholeImage *)object)->image);
+    ((GObjectClass *)g_type_class_peek(G_TYPE_OBJECT))->finalize(object);
+}
+
+static inline void tepui_whole_image_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    G_OBJECT_CLASS(klass)->finalize = tepui_whole_image_finalize;
+}
+
+/// GtkPicture makes an image smaller where it doesn't fit. After this it keeps its size, if it is to have its own.
+static inline void tepui_picture_keep_size(GtkWidget *pic) {
+    if (!pic || !GTK_IS_PICTURE(pic) || gtk_picture_get_content_fit(GTK_PICTURE(pic)) != GTK_CONTENT_FIT_SCALE_DOWN) return;
+    GdkPaintable *shown = gtk_picture_get_paintable(GTK_PICTURE(pic));
+    GType type = g_type_from_name("TepuiWholeImage");
+    if (!shown || (type && G_TYPE_CHECK_INSTANCE_TYPE(shown, type))) return;
+    if (!type) {
+        type = g_type_register_static_simple(
+            G_TYPE_OBJECT, "TepuiWholeImage", sizeof(GObjectClass), tepui_whole_image_class_init, sizeof(TepuiWholeImage), NULL, (GTypeFlags)0
+        );
+        const GInterfaceInfo info = { tepui_whole_image_interface_init, NULL, NULL };
+        g_type_add_interface_static(type, GDK_TYPE_PAINTABLE, &info);
+    }
+    TepuiWholeImage *whole = (TepuiWholeImage *)g_object_new(type, NULL);
+    whole->image = (GdkPaintable *)g_object_ref(shown);
+    gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(whole));
+    g_object_unref(whole);
 }
 
 static inline int tepui_picture_get_content_fit(GtkWidget *pic) {

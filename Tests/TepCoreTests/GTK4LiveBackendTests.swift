@@ -1697,6 +1697,34 @@ struct GTK4LiveBackendTests {
         withExtendedLifetime(reconciler) {}
     }
 
+    @Test("GTK4: an image that is larger than its place keeps its size, and shows its middle")
+    func largeImages() async throws {
+        // Red, with 100 points of blue at its left and right.
+        let pixels = Data((0..<300).flatMap { _ in (0..<400).flatMap { x in (100..<300).contains(x) ? [255, 0, 0, 255] : [0, 0, 255, 255] as [UInt8] } })
+        let png = try #require(TepRasterImageEncoder.encodePNG(rgba: pixels, width: 400, height: 300, premultiplied: false))
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack(spacing: 0) {
+            Color.green.frame(width: 300, height: 100).overlay { Image(data: png).frame(width: 20, height: 20) }
+            Image(data: png)
+        })
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            guard let root = backend.currentRoot, let large = backend.children(of: root).last else { return }
+            #expect(backend.liveSize(of: large).width == 300)
+            // 50 of the 100 points of blue are left on each side, in the image's own scale.
+            let colors = [0.1, 0.2, 0.8, 0.9].map { backend.liveColor(of: large, x: $0, y: 0.5) }
+            #expect(colors == [0x0000FF, 0xFF0000, 0xFF0000, 0x0000FF])
+            #expect(backend.liveColor(of: root, x: 0.5, y: 0.02) == 0xFF0000, "drawn past its frame")
+        }
+    }
+
     @Test("GTK4: single-line text with minimumScaleFactor shrinks to fit inside a fixed-width HStack")
     func hStackConstrainedMinimumScaleFactorText() async throws {
         struct FixedWidthRow: View {
