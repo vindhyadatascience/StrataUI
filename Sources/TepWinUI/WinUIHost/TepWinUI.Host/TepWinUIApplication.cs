@@ -172,9 +172,11 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             bridge.Dispose();
             SessionWindows.Remove(sessionId);
             if (_mainWindow == window) _mainWindow = null;
+            QueuePhase();
         };
         beforeInitialSync?.Invoke(window);
         bridge.SyncInitialTree(); // after the window: the renderer subscribes to store events
+        FollowPhase(window.DispatcherQueue);
         return window;
     }
 

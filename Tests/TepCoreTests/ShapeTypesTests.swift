@@ -42,6 +42,92 @@ struct ShapeTypesTests {
         #expect(ConcentricRectangle().path(in: frame).contains(CGPoint(x: 1, y: 1)), "no container has no round corners")
     }
 
+    @Test("A gradient as the foreground reaches texts, symbols and bare shapes, until another style")
+    func foregroundGradients() throws {
+        struct Line: Shape { func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width, height: 2)) } }
+        let fade = LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing)
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            VStack {
+                Text("inherits")
+                Text("green").foregroundStyle(.green)
+                Text("sweeps").foregroundStyle(AngularGradient(colors: [.red, .blue], center: .center))
+                Label("label", systemImage: "star")
+                Circle()
+                Line()
+                Path(CGRect(x: 0, y: 0, width: 9, height: 9))
+            }
+            .foregroundStyle(fade)
+            Text("own").foregroundStyle(fade)
+            Text("tinted").foregroundStyle(LinearGradient(colors: [.clear, .blue], startPoint: .top, endPoint: .bottom).opacity(0.5))
+            Text("plain")
+        })
+        defer { reconciler.unmount() }
+        func paint(_ text: String) -> ForegroundPaint? {
+            backend.findWidgets { $0.descriptor.properties.text == text }.first?.descriptor.properties.foregroundPaint
+        }
+        let linear = try #require(paint("inherits"))
+        #expect(linear.paint.kind == .linear && linear.paint.stops.map(\.color) == [.red, .blue])
+        #expect(linear.placed(in: CGSize(width: 80, height: 20)).end == LayoutPoint(x: 80, y: 10))
+        #expect(paint("own") == linear && paint("label") == linear)
+        #expect(paint("green") == nil && paint("plain") == nil && paint("sweeps")?.paint.kind == .angular)
+        #expect(backend.findWidgets { $0.descriptor.kind == .image }.first?.descriptor.properties.foregroundPaint == linear)
+        // A host cuts the gradient out with the text, whose color must not be clear then.
+        #expect(backend.findWidgets { $0.descriptor.properties.text == "tinted" }.first?.descriptor.properties.foregroundColor?.opacity == 1)
+        let circle = try #require(backend.findWidgets { $0.descriptor.properties.shapeKind == "circle" }.first?.descriptor.properties)
+        #expect(circle.gradientStops?.count == 2 && circle.gradientEnd == .trailing && circle.foregroundPaint == nil)
+        let drawn = backend.findWidgets { $0.descriptor.properties.canvasCommands?.isEmpty == false }.compactMap(\.descriptor.properties.canvasCommands)
+        #expect(drawn.count == 2 && drawn.allSatisfy { if case .fillLinearGradient = $0[0] { true } else { false } })
+    }
+
+    @Test("A mesh's colors are where its points are, on the curves between them")
+    func meshes() throws {
+        func mesh(_ points: [SIMD2<Double>], _ columns: Int, isSmooth: Bool = true) throws -> CanvasMesh {
+            try #require(CanvasMesh(
+                columns: columns, rows: points.count / columns, places: CanvasMesh.places(through: points, columns: columns, rows: points.count / columns),
+                colors: points.map { _ in .red }, isSmooth: isSmooth, in: CGSize(width: 100, height: 100)
+            ))
+        }
+        let bent = try mesh([[0, 0], [0.5, 0.4], [1, 0], [0, 1], [0.5, 1], [1, 1]], 3)
+        #expect(bent.cornersInRow == 17 && bent.cornersInColumn == 9 && bent.corners.count == 17 * 9 * 2)
+        #expect(bent.corners[16] == 50 && bent.corners[17] == 40 && Array(bent.corners.suffix(2)) == [100, 100])
+        // SwiftUI on macOS 27 has the edge at these heights, for every tenth of the width up to the middle.
+        for (x, y) in [(10.0, 9.9), (20, 21.4), (30, 31.6), (40, 37.9)] {
+            let edge = (0..<17).map { (bent.corners[2 * $0], bent.corners[2 * $0 + 1]) }
+            let after = try #require(edge.firstIndex { $0.0 >= x }), (a, b) = (edge[after - 1], edge[after])
+            let height = a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0)
+            #expect(abs(height - y) < 0.6, "\(x): \(height)")
+        }
+        #expect((0...8).map { bent.mix(at: $0).part }[2] == 0.15625 && bent.mix(at: 8) == (1, 0) && bent.mix(at: 16) == (2, 0))
+        #expect(try mesh([[0, 0], [1, 0], [0, 1], [1, 1]], 2, isSmooth: false).mix(at: 2).part == 0.25)
+
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        let gradient = MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [.red, .blue, .red, .blue])
+        reconciler.mount(VStack { Circle().fill(gradient); Rectangle().fill(AnyShapeStyle(gradient)).frame(width: 20, height: 20) })
+        defer { reconciler.unmount() }
+        #expect(backend.findWidgets { $0.descriptor.kind == .canvas }.count == 2, "a shape can be filled with one")
+    }
+
+    @Test("Caps, tiles and image paints say how an image fills its size")
+    func resizing() {
+        let image = Image(decorativeRGBA: Data(repeating: 255, count: 16), width: 2, height: 2)
+        func found(_ view: some View) -> (ImageResizing?, String?) {
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            defer { reconciler.unmount() }
+            let properties = backend.findWidgets { $0.descriptor.kind == .image }.first?.descriptor.properties
+            return (properties?.imageResizing, properties?.imageContentMode)
+        }
+        #expect(found(image.resizable()).0 == nil)
+        #expect(found(image.resizable(resizingMode: .tile).interpolation(.none).aspectRatio(contentMode: .fit)) == (ImageResizing(isTiled: true), "fit"))
+        let caps = EdgeInsets(top: 1, leading: 2, bottom: 3, trailing: 4)
+        #expect(found(image.resizable(capInsets: caps)).0 == ImageResizing(top: 1, leading: 2, bottom: 3, trailing: 4))
+        let paint = ImageResizing(isTiled: true, x: 0.5, width: 0.5, scale: 2)
+        let part = CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
+        #expect(found(Circle().fill(ImagePaint(image: image, sourceRect: part, scale: 2))).0 == paint)
+        #expect(found(Circle().fill(.image(image, sourceRect: part, scale: 2))).0 == paint)
+    }
+
     @Test("A partial sweep fills the rest with its last and first colors, half each")
     func angularStops() {
         let red = ColorValue(semantic: .custom, red: 1, green: 0, blue: 0), blue = ColorValue(semantic: .custom, red: 0, green: 0, blue: 1)

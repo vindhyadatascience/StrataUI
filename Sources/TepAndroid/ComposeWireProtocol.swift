@@ -50,8 +50,12 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let link: String?
     public let materialIcon: String?
     public let imageName: String?
+    public let imageWidth: Double?
+    public let imageHeight: Double?
 
     public init(_ run: TextRun) {
+        imageWidth = run.imageSize?.width
+        imageHeight = run.imageSize?.height
         text = run.text
         fontTextStyle = run.textStyle?.rawValue
         fontSize = run.pointSize
@@ -111,6 +115,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let rangeLower: Double?
     public let rangeUpper: Double?
     public let stepValue: Double?
+    public let sliderDetails: SliderDetails?
     public let urlString: String?
     public let isExpanded: Bool?
     public let buttonRole: String?
@@ -145,7 +150,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let textFieldStyle: String?
     public let listStyle: String?
     public let tabViewStyle: String?
+    public let pageDots: String?
     public let gestureKind: String?
+    public let gestureGoesFirst: Bool?
+    public let foregroundPaint: ForegroundPaint?
     public let nativeViewType: String?
     public let nativeViewData: [String: String]?
     public let spacing: Double?
@@ -171,6 +179,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let scrollAxes: String?
     public let scrollAnchorX: Double?
     public let scrollAnchorY: Double?
+    public let scrollSizeAnchorX: Double?
+    public let scrollSizeAnchorY: Double?
+    public let scrollAlignmentX: Double?
+    public let scrollAlignmentY: Double?
     public let fontSize: Double?
     public let fontTextStyle: String?
     public let fontWeight: String?
@@ -249,10 +261,13 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let imagePointWidth: Double?
     public let imagePointHeight: Double?
     public let imageInterpolation: String?
+    public let imageResizing: ImageResizing?
+    public let isTemplateImage: Bool?
     public let animationName: String?
     public let transitionName: String?
     public let dragPayload: String?
     public let acceptsDrop: Bool?
+    public let isMovable: Bool?
     public let commandMenuRole: String?
     public let windowTabs: WindowTabsDescriptor?
     public let acceleratorKey: String?
@@ -363,6 +378,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.rangeLower = p.rangeLower
         self.rangeUpper = p.rangeUpper
         self.stepValue = p.stepValue
+        self.sliderDetails = p.sliderDetails
         self.urlString = p.urlString
         self.isExpanded = p.isExpanded
         self.buttonRole = p.buttonRole
@@ -397,7 +413,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.textFieldStyle = p.textFieldStyleName
         self.listStyle = p.listStyleName
         self.tabViewStyle = p.tabViewStyleName
+        self.pageDots = p.pageDots
         self.gestureKind = p.gestureKind
+        self.gestureGoesFirst = p.gestureGoesFirst
+        self.foregroundPaint = p.foregroundPaint
         self.nativeViewType = p.nativeViewType
         self.nativeViewData = p.nativeViewData
         self.spacing = p.spacing
@@ -422,6 +441,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.textAlignment = p.textAlignment?.rawValue
         self.scrollAnchorX = p.scrollAnchor.map { Double($0.x) }
         self.scrollAnchorY = p.scrollAnchor.map { Double($0.y) }
+        self.scrollSizeAnchorX = p.scrollSizeAnchor.map { Double($0.x) }
+        self.scrollSizeAnchorY = p.scrollSizeAnchor.map { Double($0.y) }
+        self.scrollAlignmentX = p.scrollAlignment.map { Double($0.x) }
+        self.scrollAlignmentY = p.scrollAlignment.map { Double($0.y) }
         if let axes = p.scrollAxes {
             if axes.contains(.horizontal) && axes.contains(.vertical) {
                 self.scrollAxes = "both"
@@ -517,10 +540,13 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.imagePointWidth = p.imagePointWidth
         self.imagePointHeight = p.imagePointHeight
         self.imageInterpolation = p.imageInterpolation
+        self.imageResizing = p.imageResizing
+        self.isTemplateImage = p.isTemplateImage
         self.animationName = p.animationName
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload
         self.acceptsDrop = p.acceptsDrop
+        self.isMovable = p.movableRow == nil ? nil : true
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.windowTabs = p.windowTabs
         self.acceleratorKey = p.keyboardShortcut?.key

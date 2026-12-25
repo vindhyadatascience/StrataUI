@@ -81,3 +81,149 @@ struct ChartsScreen: View {
 private extension View {
     func named(_ name: String) -> some View { accessibilityElement(children: .contain).accessibilityLabel(name) }
 }
+
+/// A chart that scrolls, and one in which values are picked.
+struct ChartTouchScreen: View {
+    private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+    @State private var place = 20.0
+    @State private var value: Int?
+    @State private var last = "nothing"
+    @State private var range: ClosedRange<Int>?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(verbatim: "place \(Int(place.rounded()))")
+            Chart(0..<40, id: \.self) { index in
+                BarMark(x: .value("x", Double(index) + 0.5), y: .value("y", 10.0), width: .ratio(1))
+                    .foregroundStyle(index / 5 % 2 == 0 ? red : blue).cornerRadius(0)
+            }
+            .chartXAxis(.hidden).chartYAxis(.hidden).chartXScale(domain: 0.0...40.0)
+            .chartScrollableAxes(.horizontal).chartXVisibleDomain(length: 10.0).chartScrollPosition(x: $place)
+            .chartScrollTargetBehavior(.valueAligned(unit: 5.0))
+            .frame(height: 130).named("scrolling")
+            Button("Go to 5") { place = 5 }
+            Text(verbatim: "value \(last)")
+            Text(verbatim: "range \(range.map { "\($0.lowerBound) to \($0.upperBound)" } ?? "nothing")")
+            chart.chartXSelection(value: $value).frame(height: 130).named("values")
+            chart.chartXSelection(range: $range).frame(height: 130).named("ranges")
+            Chart { AreaPlot(x: "x", y: "y") { x in x < 0 ? 1 : 10 }.foregroundStyle(red) }
+                .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 100).named("function")
+        }
+        .onChange(of: value) { _, new in last = new.map { "\($0)" } ?? "\(last) and gone" }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.white)
+    }
+
+    private var chart: some View {
+        Chart(0..<11, id: \.self) { LineMark(x: .value("x", $0), y: .value("y", $0)) }.chartXAxis(.hidden).chartYAxis(.hidden)
+    }
+}
+
+struct SlidersScreen: View {
+    @State private var stepped = 0.0
+    @State private var level = 8.0
+    @State private var count = 0
+    @State private var events = ""
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(verbatim: "steps \(stepped) \(events)")
+            Slider(value: $stepped, in: 0...1, step: 0.25) { events += $0 ? "begin " : "end " }.accessibilityLabel("steps")
+            Slider(value: $level, in: 0...10, neutralValue: 5, enabledBounds: 2...9) { Text("Level") }
+                minimumValueLabel: { Text("lo") } maximumValueLabel: { Text("hi") } ticks: { SliderTick("Five", 5) }
+            Slider(value: $level, in: 0...10, neutralValue: 5, enabledBounds: 2...9) { Text("Bare") }
+                .sliderThumbVisibility(.hidden).tint(Color(red: 1, green: 0, blue: 0)).background(Color.white).named("neutral")
+            Text(verbatim: "level \(Int(level.rounded()))")
+            Button("More") { count += 1 }.buttonStyle(.bordered).buttonRepeatBehavior(.enabled)
+            Text(verbatim: "count \(count)")
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.white)
+    }
+}
+
+struct ReorderScreen: View {
+    private struct Letter: Identifiable { var id: String }
+    @State private var rows = ["Ape", "Bee", "Cat"].map(Letter.init(id:))
+    @State private var cells = ["One", "Two", "Three", "Four"].map(Letter.init(id:))
+    @State private var selection: String?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(verbatim: "rows \(rows.map(\.id).joined(separator: " "))")
+            Text(verbatim: "cells \(cells.map(\.id).joined(separator: " "))")
+            Text(verbatim: "chosen \(selection ?? "none")")
+            List(selection: $selection) {
+                ForEach(rows) { Text($0.id) }.onMove { rows.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .frame(height: 260)
+            LazyVGrid(columns: [GridItem(), GridItem()]) {
+                ForEach(cells) { Text($0.id).frame(maxWidth: .infinity, minHeight: 70) }.reorderable()
+            }
+            .reorderContainer(for: Letter.self) { difference in
+                let moving = cells.filter { difference.sources.contains($0.id) }
+                cells.removeAll { difference.sources.contains($0.id) }
+                var place = cells.endIndex
+                if case .before(let id) = difference.destination.position { place = cells.firstIndex { $0.id == id } ?? place }
+                cells.insert(contentsOf: moving, at: place)
+            }
+        }
+        .padding()
+    }
+}
+
+/// The cases of docs/conformance/layout.md that are about frames, fixed sizes and overlays.
+struct LayoutCasesScreen: View {
+    @State private var measured = CGSize.zero
+    private let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("layout cases")
+            red.frame(width: 40, height: 10).background(alignment: .topLeading) {
+                green.frame(width: 80, height: 10).onGeometryChange(for: CGSize.self, of: { $0.size }) { measured = $0 }
+            }
+            Text(verbatim: "measured \(Int(measured.width)) by \(Int(measured.height))")
+            VStack(spacing: 0) { red }.padding(.leading, 30).frame(width: 150, height: 40).background(blue.accessibilityLabel("padding"))
+            VStack(alignment: .leading, spacing: 0) { red.frame(width: 40, height: 20); green.frame(width: 80, height: 20) }
+                .frame(width: 200, height: 40).background(blue.accessibilityLabel("stack"))
+            HStack(spacing: 0) {
+                Text("Several long words that give way").background(red)
+                Text("These stay whole").fixedSize(horizontal: true, vertical: false).background(green)
+            }
+            .frame(width: 180).background(blue.accessibilityLabel("fixed"))
+            red.aspectRatio(1, contentMode: .fit).overlay(alignment: .leading) { GeometryReader { _ in green }.frame(width: 10) }
+                .frame(width: 80, height: 160).background(blue.accessibilityLabel("meter"))
+            red.frame(width: 40, height: 20).overlay { green.frame(width: 60, height: 60) }
+                .frame(width: 100, height: 100).background(blue.accessibilityLabel("larger"))
+            red.frame(width: 80, height: 60).overlay { Text("Several words here") }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.white)
+    }
+}
+
+struct AnchorsScreen: View {
+    @State private var count = 2
+    @State private var isLong = false
+
+    var body: some View {
+        VStack {
+            HStack {
+                Button("Add lines") { count += 60 }
+                Button("Another") { isLong = true }
+            }
+            Group {
+                if isLong {
+                    ScrollView { VStack { ForEach(0..<count, id: \.self) { Text(verbatim: "other \($0)") } } }
+                } else {
+                    ScrollView { VStack { ForEach(0..<count, id: \.self) { Text(verbatim: "line \($0)") } } }
+                        .defaultScrollAnchor(.bottom, for: .alignment)
+                }
+            }
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        }
+    }
+}

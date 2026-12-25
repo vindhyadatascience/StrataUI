@@ -89,6 +89,8 @@ struct _SelectionEntry {
     var traits = _TabTraits()
     /// Among all tabs, also those that aren't shown.
     var position = 0
+    /// What the entry does, if it is a button that can be used.
+    var accessibilityActions: [AccessibilityActionEntry] = []
     /// What is in a `Section`, which is one entry here: its rows, one after another.
     var sectionEntries: (@MainActor () -> [_SelectionEntry])?
 
@@ -132,6 +134,7 @@ func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
         hasTabItem: false,
         buildView: { AnyView(view) }
     )
+    if let action = (view as? any _AccessibilityActionProvider)?._accessibilityEntry { entry.accessibilityActions = [action] }
     if let section = view as? any _SectionEntryProvider {
         entry.sectionEntries = { section._collectSectionEntries() }
     }
@@ -361,6 +364,7 @@ extension ModifierView: _SelectionEntryProvider {
             if let probedBadge {
                 updated.badgeText = probedBadge
             }
+            if probe.isDisabled == true { updated.accessibilityActions = [] }
             let innerBuild = entry.buildView
             updated.buildView = {
                 AnyView(ModifierView<AnyView>(content: innerBuild(), transform: modTransform))
@@ -373,8 +377,12 @@ extension ModifierView: _SelectionEntryProvider {
 extension EnvironmentModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         let envTransform = transform
+        var probe = EnvironmentValues()
+        envTransform(&probe)
+        let isEnabled = probe.isEnabled
         return _extractEntries(from: content).map { entry in
             var updated = entry
+            if !isEnabled { updated.accessibilityActions = [] }
             let innerBuild = entry.buildView
             updated.buildView = {
                 AnyView(EnvironmentModifierView<AnyView>(content: innerBuild(), transform: envTransform))
@@ -466,7 +474,8 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
     ) {
         var entries = _extractEntries(from: content)
         for index in entries.indices { entries[index].position = index }
-        let usesTabbedSelection = selection != nil || entries.contains(where: \.hasTabItem)
+        let isPages = (modifiers.tabViewStyleName.flatMap { $0 == "automatic" ? nil : $0 } ?? environment.defaultTabViewStyle) == "page"
+        let usesTabbedSelection = selection != nil || isPages || entries.contains(where: \.hasTabItem)
 
         guard usesTabbedSelection, !entries.isEmpty else {
             node.presentedChildren = nil
@@ -506,6 +515,11 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         let customization = environment.tabViewCustomization?.wrappedValue
         let shown = entries.filter { $0.traits.isVisible(in: isTabBar ? .tabBar : .sidebar, customization: customization) }
         if !shown.isEmpty { entries = shown }
+        if isPages {
+            // A single page has no dot unless the app says so.
+            if props.pageDots != "always", entries.count < 2 { props.pageDots = "never" }
+            if props.pageDots != "never" { props.pageDots = environment.pageDotsHaveBackground ? "background" : "always" }
+        }
 
         // Unmanaged tab index storage when `selection:` is nil
         let internalIndexBacking: StateBacking<Int>

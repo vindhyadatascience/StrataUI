@@ -1341,6 +1341,7 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if shape.reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         if shape.isDrawn(in: modifiers.frame) {
             _ShapeDrawing(path: { shape.outline(in: $0, environment) }, fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
                 .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
@@ -1544,74 +1545,6 @@ public struct SharePreview<PreviewImage, PreviewIcon> {
 }
 
 // MARK: - Mask, MeshGradient, VisualEffect, ScrollTransition & ScrollTargetBehavior
-
-public struct MeshGradient: View, ShapeStyle, Sendable {
-    public let width: Int
-    public let height: Int
-    public let points: [SIMD2<Float>]
-    public let colors: [Color]
-    public let background: Color
-    public let smoothsColors: Bool
-    public let colorSpace: Gradient.ColorSpace
-
-    nonisolated public init(
-        width: Int,
-        height: Int,
-        points: [SIMD2<Float>],
-        colors: [Color],
-        background: Color = .clear,
-        smoothsColors: Bool = true,
-        colorSpace: Gradient.ColorSpace = .device
-    ) {
-        self.width = width
-        self.height = height
-        self.points = points
-        self.colors = colors
-        self.background = background
-        self.smoothsColors = smoothsColors
-        self.colorSpace = colorSpace
-    }
-
-    nonisolated public var resolvedColorValue: ColorValue? {
-        colors.first?.value ?? background.value
-    }
-
-    public var body: some View {
-        Canvas { context, size in
-            let w = Double(size.width)
-            let h = Double(size.height)
-            guard width >= 2, height >= 2, colors.count >= width * height else {
-                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(colors.first ?? background))
-                return
-            }
-            let subSteps = 4
-            let cols = (width - 1) * subSteps
-            let rows = (height - 1) * subSteps
-            let cellW = w / Double(cols)
-            let cellH = h / Double(rows)
-            for r in 0..<rows {
-                let v = (Double(r) + 0.5) / Double(rows) * Double(height - 1)
-                let r0 = min(height - 2, Int(v))
-                let ty = v - Double(r0)
-                for c in 0..<cols {
-                    let u = (Double(c) + 0.5) / Double(cols) * Double(width - 1)
-                    let c0 = min(width - 2, Int(u))
-                    let tx = u - Double(c0)
-                    let c00 = colors[r0 * width + c0].value
-                    let c10 = colors[r0 * width + c0 + 1].value
-                    let c01 = colors[(r0 + 1) * width + c0].value
-                    let c11 = colors[(r0 + 1) * width + c0 + 1].value
-                    let red = (1 - tx) * (1 - ty) * c00.red + tx * (1 - ty) * c10.red + (1 - tx) * ty * c01.red + tx * ty * c11.red
-                    let green = (1 - tx) * (1 - ty) * c00.green + tx * (1 - ty) * c10.green + (1 - tx) * ty * c01.green + tx * ty * c11.green
-                    let blue = (1 - tx) * (1 - ty) * c00.blue + tx * (1 - ty) * c10.blue + (1 - tx) * ty * c01.blue + tx * ty * c11.blue
-                    let alpha = (1 - tx) * (1 - ty) * c00.opacity + tx * (1 - ty) * c10.opacity + (1 - tx) * ty * c01.opacity + tx * ty * c11.opacity
-                    let rect = CGRect(x: Double(c) * cellW, y: Double(r) * cellH, width: cellW + 0.75, height: cellH + 0.75)
-                    context.fill(Path(rect), with: .color(Color(red: red, green: green, blue: blue, opacity: alpha)))
-                }
-            }
-        }
-    }
-}
 
 public struct _ContainerRelativeFrameView<Content: View>: _BuiltinView {
     public typealias Body = Never
@@ -2197,6 +2130,8 @@ public extension AnyTransition {
 }
 
 // MARK: - ToolbarSpacer, toolbarVisibility, PickerStyle structs & LocalizedStringResource Label/Picker/Button
+
+public typealias SpacerSizing = ToolbarSpacerSizing
 
 public enum ToolbarSpacerSizing: Equatable, Hashable, Sendable {
     case fixed
@@ -3142,95 +3077,6 @@ public struct AngularGradient: _BuiltinView, ShapeStyle, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         Rectangle().fill(self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
-    }
-}
-
-public protocol ControlGroupStyle: Sendable {}
-
-public struct AutomaticControlGroupStyle: ControlGroupStyle, Sendable {
-    nonisolated public init() {}
-}
-
-public struct NavigationControlGroupStyle: ControlGroupStyle, Sendable {
-    nonisolated public init() {}
-}
-
-public struct MenuControlGroupStyle: ControlGroupStyle, Sendable {
-    nonisolated public init() {}
-}
-
-public struct CompactMenuControlGroupStyle: ControlGroupStyle, Sendable {
-    nonisolated public init() {}
-}
-
-public struct PaletteControlGroupStyle: ControlGroupStyle, Sendable {
-    nonisolated public init() {}
-}
-
-public extension ControlGroupStyle where Self == AutomaticControlGroupStyle {
-    nonisolated static var automatic: AutomaticControlGroupStyle { AutomaticControlGroupStyle() }
-}
-
-public extension ControlGroupStyle where Self == NavigationControlGroupStyle {
-    nonisolated static var navigation: NavigationControlGroupStyle { NavigationControlGroupStyle() }
-}
-
-public extension ControlGroupStyle where Self == MenuControlGroupStyle {
-    nonisolated static var menu: MenuControlGroupStyle { MenuControlGroupStyle() }
-}
-
-public extension ControlGroupStyle where Self == CompactMenuControlGroupStyle {
-    nonisolated static var compactMenu: CompactMenuControlGroupStyle { CompactMenuControlGroupStyle() }
-}
-
-public extension ControlGroupStyle where Self == PaletteControlGroupStyle {
-    nonisolated static var palette: PaletteControlGroupStyle { PaletteControlGroupStyle() }
-}
-
-public struct ControlGroup<Content: View>: View {
-    nonisolated(unsafe) public let content: Content
-
-    nonisolated public init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    nonisolated public init<Label: View>(
-        @ViewBuilder content: () -> Content,
-        @ViewBuilder label: () -> Label
-    ) {
-        _ = label
-        self.content = content()
-    }
-
-    nonisolated public init<S: StringProtocol>(
-        _ title: S,
-        @ViewBuilder content: () -> Content
-    ) {
-        _ = title
-        self.content = content()
-    }
-
-    nonisolated public init<S: StringProtocol>(
-        _ title: S,
-        systemImage: String,
-        @ViewBuilder content: () -> Content
-    ) {
-        _ = (title, systemImage)
-        self.content = content()
-    }
-
-    public var body: some View {
-        HStack(spacing: 8) {
-            content
-        }
-    }
-}
-
-public extension View {
-    nonisolated func controlGroupStyle<S: ControlGroupStyle>(_ style: S) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
     }
 }
 

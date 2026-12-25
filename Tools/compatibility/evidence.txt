@@ -60,7 +60,7 @@ shared works The phase reaches views
 gtk shown test: The scene phase is that of all windows together
 android works test: theScenePhaseFollowsTheActivity
 android works device: scenePhase was reported
-gap winui always .active (strata-czz)
+winui works scenephase: scenes.phase
 
 [@State]
 shared works @State persists across parent updates
@@ -530,7 +530,7 @@ gtk works test: Live GTK4 ColorPicker GtkColorDialogButton
 android works test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
 [Slider]
 shared works Interactive Slider, Stepper, SecureField
-gtk shown controls.slider
+gtk works test: A slider moves in steps, tells when it is held
 winui shown controls: controls.slider: expected native Slider
 android works device: a slider follows the finger
 [Stepper]
@@ -607,9 +607,10 @@ winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
 android works device: an angular gradient goes around
 [MeshGradient]
 shared works MeshGradient renders real vector Canvas draw commands
-gtk shown drawing.canvas-and-gradients
+gtk works test: A mesh gradient follows its points
 winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
 android works device: a mesh gradient has its corners' colors
+gap winui the colors are cells of one color (strata-9r6d.39)
 [Canvas / GraphicsContext / Path]
 shared works Canvas + GraphicsContext + Path emit
 gtk shown drawing.canvas-bounds
@@ -799,9 +800,9 @@ winui works changes: shortcuts: .defaultAction is Enter
 android works test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
 [.draggable / .dropDestination]
 shared works Drop and drag-hover events reach
-gtk shown motion.drag-source
+gtk works test: Rows and other items are dragged to new places with the mouse
 winui works motion: Dropped: hello,world
-android shown test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
+android works device: an item of a grid is dragged to another place
 [.help (Tooltip)]
 gtk shown controls.disabled-help
 android works device: help shows as a tooltip
@@ -826,6 +827,9 @@ android works device: dark mode reaches the views
 [Asset Catalog (.xcassets)]
 shared works TepAssetCatalog parses Xcode AccentColor
 shared works A catalog's symbols: namespaces
+shared works The sharpest file is used
+gtk works test: An asset has its size in points
+android works device: an asset has another file in the dark
 [NativeRepresentable Escape Hatch]
 shared works PasteButton, TepClipboard, Gauge
 gtk shown scenes.descriptors-and-media

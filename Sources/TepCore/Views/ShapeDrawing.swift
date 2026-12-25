@@ -73,6 +73,7 @@ extension CanvasDrawCommand {
         switch self {
         case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): color.isTint
         case .paint(_, let paint, _, _): paint.stops.contains(where: \.color.isTint)
+        case .mesh(let mesh): mesh.colors.contains(where: \.isTint)
         default: false
         }
     }
@@ -89,6 +90,11 @@ extension CanvasDrawCommand {
             {
                 for index in paint.stops.indices { paint.stops[index].color = paint.stops[index].color.tinted(tint) }
                 return .paint(path: path, paint: paint, stroke: stroke, eoFill: eoFill)
+            }()
+        case .mesh(var mesh):
+            {
+                mesh.colors = mesh.colors.map { $0.tinted(tint) }
+                return .mesh(mesh)
             }()
         default: self
         }

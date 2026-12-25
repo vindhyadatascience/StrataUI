@@ -84,22 +84,33 @@ struct TepChartScale {
     var domain: ClosedRange<Double> = 0...1
     var start = 0.0
     var end = 1.0
+    var type = ScaleType.linear
 
     /// `rounds` widens the domain to round numbers, unless `fixed` is given.
-    init(values: [TepChartAxisValue], fixed: ClosedRange<Double>?, order: [String]?, includesZero: Bool, rounds: Bool) {
+    init(values: [TepChartAxisValue], fixed: ClosedRange<Double>?, order: [String]?, includesZero: Bool, rounds: Bool, type: ScaleType = .linear) {
+        self.type = type
+        let isLog = type == .log
         var numbers: [Double] = []
         for value in values {
             switch value {
             case .categorical(let name): if !categories.contains(name) { categories.append(name) }
             case .date(let date): isDate = true; numbers.append(date.timeIntervalSince1970)
-            case .numeric(let number): if number.isFinite { numbers.append(number) }
+            case .numeric(let number): if number.isFinite, !isLog || number > 0 { numbers.append(number) }
             }
         }
         if let order { categories = order + categories.filter { !order.contains($0) } }
-        if includesZero, !isDate { numbers.append(0) }
+        if includesZero, !isDate, !isLog { numbers.append(0) }
         var low = fixed?.lowerBound ?? numbers.min() ?? 0, high = fixed?.upperBound ?? numbers.max() ?? 1
+        if isLog {
+            if high <= 0 { high = 1 }
+            if low <= 0 { low = min(1, high / 10) }
+            if fixed == nil {
+                (low, high) = (pow(10, log10(low).rounded(.down)), pow(10, log10(high).rounded(.up)))
+                if high <= low { high = low * 10 }
+            }
+        }
         if high <= low { high = low + 1 }
-        if rounds, fixed == nil, !isDate {
+        if rounds, fixed == nil, !isDate, !isLog {
             let step = Self.step(from: low, to: high, count: 5)
             low = (low / step).rounded(.down) * step
             high = (high / step).rounded(.up) * step
@@ -112,7 +123,10 @@ struct TepChartScale {
     var band: Double { abs(end - start) / Double(max(1, categories.count)) }
 
     func place(_ number: Double) -> Double {
-        start + (number - domain.lowerBound) / (domain.upperBound - domain.lowerBound) * (end - start)
+        // Nothing is so small that a logarithm would have a place for zero.
+        let number = type == .log ? max(number, domain.lowerBound / 1000) : number
+        let low = type.bent(domain.lowerBound), high = type.bent(domain.upperBound)
+        return start + (type.bent(number) - low) / (high - low) * (end - start)
     }
 
     func place(_ value: TepChartAxisValue) -> Double? {
@@ -121,14 +135,26 @@ struct TepChartScale {
         return start + (Double(index) + 0.5) / Double(categories.count) * (end - start)
     }
 
-    /// The opposite of `place`. Nothing for a place beyond the ends.
+    /// The opposite of `place`. Numbers go on beyond the ends, categories don't.
     func value(at place: Double) -> TepChartAxisValue? {
         let part = (place - start) / (end - start)
-        guard part >= 0, part <= 1 else { return nil }
+        guard part.isFinite, !isCategorical || (part >= 0 && part <= 1) else { return nil }
         if isCategorical { return .categorical(categories[min(Int(part * Double(categories.count)), categories.count - 1)]) }
-        let number = domain.lowerBound + part * (domain.upperBound - domain.lowerBound)
+        let low = type.bent(domain.lowerBound), high = type.bent(domain.upperBound)
+        let number = type == .linear ? domain.lowerBound + part * (domain.upperBound - domain.lowerBound) : type.straight(low + part * (high - low))
         return isDate ? .date(Date(timeIntervalSince1970: number)) : .numeric(number)
     }
+
+    /// The value at the leading end of the visible part when the plot is scrolled to `place`.
+    func leading(at place: Double) -> TepChartAxisValue? {
+        value(at: isCategorical ? min(max(place, min(start, end)), max(start, end) - 0.01) + band / 2 : place)
+    }
+
+    /// Where the plot has to be scrolled to for `value` to be at the leading end.
+    func leadingPlace(of value: TepChartAxisValue) -> Double? { place(value).map { isCategorical ? $0 - band / 2 : $0 } }
+
+    /// In values, or in categories.
+    var length: Double { isCategorical ? Double(categories.count) : domain.upperBound - domain.lowerBound }
 
     /// 1, 2 or 5 times a power of ten that divides the range in about `count` parts.
     static func step(from low: Double, to high: Double, count: Int) -> Double {
@@ -139,22 +165,28 @@ struct TepChartScale {
     }
 
     /// The values with a mark, and the part of a date in which they differ.
-    func ticks(_ values: TepChartAxisValues, calendar: Calendar = .current) -> (values: [TepChartAxisValue], unit: Calendar.Component?) {
+    /// `zoom` is how many times longer than the visible part the axis is.
+    func ticks(_ values: TepChartAxisValues, zoom: Double = 1, calendar: Calendar = .current) -> (values: [TepChartAxisValue], unit: Calendar.Component?) {
         let low = domain.lowerBound, high = domain.upperBound
         switch values {
         case .explicit(let values):
             return (values.filter { value in value.numericValue.map(domain.contains) ?? (place(value) != nil) }, nil)
         case .dates(let unit, let count):
-            guard isDate else { return ticks(.automatic(count: nil), calendar: calendar) }
+            guard isDate else { return ticks(.automatic(count: nil), zoom: zoom, calendar: calendar) }
             return (dates(unit, max(1, count), calendar), unit)
         case .stride(let step):
             return isCategorical ? (categories.map { .categorical($0) }, nil) : (multiples(of: abs(step)), nil)
         case .automatic(let count):
             if isCategorical {
-                let every = max(1, Int((Double(categories.count) / Double(max(1, count ?? 8))).rounded(.up)))
+                let every = max(1, Int((Double(categories.count) / (Double(max(1, count ?? 8)) * zoom)).rounded(.up)))
                 return (stride(from: 0, to: categories.count, by: every).map { .categorical(categories[$0]) }, nil)
             }
-            let wanted = max(1, count ?? 5)
+            let wanted = Int(Double(max(1, count ?? 5)) * zoom)
+            if type == .log, high / low >= 10 {
+                let first = log10(low).rounded(.up), last = (log10(high) + 1e-9).rounded(.down)
+                let every = max(1, ((last - first) / Double(wanted)).rounded(.up))
+                return (stride(from: first, through: last, by: every).map { .numeric(pow(10, $0)) }, nil)
+            }
             guard isDate else { return (multiples(of: Self.step(from: low, to: high, count: wanted)), nil) }
             let steps: [(Calendar.Component, Int, Double)] = [
                 (.second, 1, 1), (.second, 5, 5), (.second, 15, 15), (.second, 30, 30),
@@ -173,7 +205,7 @@ struct TepChartScale {
 
     private func multiples(of step: Double) -> [TepChartAxisValue] {
         let low = domain.lowerBound, high = domain.upperBound
-        guard step > 0, (high - low) / step <= 1000 else { return [] }
+        guard step > 0, (high - low) / step <= 10000 else { return [] }
         // A little beyond the ends, where 0.1 + 0.2 isn't 0.3.
         let first = (low / step - 1e-9).rounded(.up), last = (high / step + 1e-9).rounded(.down)
         guard first <= last else { return [] }
@@ -250,9 +282,9 @@ struct TepChartAxisLayout {
 
     static let fontSize = 10.0
 
-    init(_ axis: TepChartAxis, scale: TepChartScale) {
+    init(_ axis: TepChartAxis, scale: TepChartScale, zoom: Double = 1) {
         marks = axis.marks.map { marks in
-            let (values, unit) = scale.ticks(marks.values)
+            let (values, unit) = scale.ticks(marks.values, zoom: zoom)
             return (marks.isOpposite, values.enumerated().map { index, value in
                 let tick = TepChartTick(value: value, index: index, count: values.count)
                 return Mark(tick: tick, label: TepChartScale.label(value, unit: unit), parts: marks.parts(tick))
@@ -302,7 +334,10 @@ struct TepChartAxisLayout {
     }
 
     @MainActor
-    func draw(scale: TepChartScale, plot: CGRect, isVertical: Bool, into context: inout TepCore.GraphicsContext) {
+    func draw(
+        scale: TepChartScale, plot: CGRect, isVertical: Bool, hasLines: Bool = true, hasLabels: Bool = true, window: CGRect? = nil,
+        into context: inout TepCore.GraphicsContext
+    ) {
         let gridColor = TepCore.Color(red: 0.5, green: 0.5, blue: 0.55, opacity: 0.3)
         for (isOpposite, marks) in marks {
             let places = marks.map { scale.place($0.tick.value) }
@@ -312,6 +347,8 @@ struct TepChartAxisLayout {
             var ends: [Double] = []
             for (index, mark) in marks.enumerated() {
                 guard let place = places[index] else { continue }
+                // Far outside of what is drawn. A long label or one that overlaps can still reach into it.
+                if let window, place < (isVertical ? window.minY : window.minX) - 300 || place > (isVertical ? window.maxY : window.maxX) + 300 { continue }
                 // To the middle between this mark and the next. The last is as far from it as the one before.
                 func moved(_ isCentered: Bool?) -> Double {
                     if scale.isCategorical {
@@ -334,11 +371,14 @@ struct TepChartAxisLayout {
                 for part in mark.parts {
                     switch part {
                     case .gridLine(let isCentered, let stroke, let color):
+                        guard hasLines else { continue }
                         let place = moved(isCentered ?? false)
                         isVertical ? line(plot.minX, plot.maxX, at: place, stroke, color) : line(plot.minY, plot.maxY, at: place, stroke, color)
                     case .tick(let isCentered, let length, let stroke, let color):
+                        guard hasLabels else { continue }
                         line(edge, edge + away * (length ?? 4), at: moved(isCentered ?? false), stroke, color)
                     case .label(let label):
+                        guard hasLabels else { continue }
                         let lines = Self.lines(of: label, in: mark), size = Self.size(lines)
                         var place = moved(label.isCentered ?? scale.isCategorical)
                         guard size.width > 0 else { continue }
@@ -348,7 +388,9 @@ struct TepChartAxisLayout {
                         guard place >= limits.lowerBound - 1, place <= limits.upperBound + 1 else { continue }
                         if !isVertical {
                             // Not cut off at the end of the chart.
-                            place = min(place, max(limits.upperBound + 12 - half, limits.lowerBound))
+                            place = min(place, max(limits.upperBound + (window == nil ? 12 : 0) - half, limits.lowerBound))
+                            // What scrolls ends at the plot.
+                            if window != nil { place = max(place, limits.lowerBound + half) }
                         }
                         // One that would lie on the one before is left out.
                         if !label.allowsOverlap, ends.contains(where: { abs($0 - place) < half * 2 }) { continue }

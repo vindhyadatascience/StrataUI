@@ -232,12 +232,10 @@ public struct ScrollView<Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.scrollAxes = axes
         if !showsIndicators || environment.hidesScrollIndicators(along: axes) { props.scrollIndicatorsHidden = true }
-        // For this scroll view, not for those inside it.
-        props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
         props.scrollSnap = modifiers.scrollSnap ?? environment.inheritedStyles.scrollSnap
         var environment = environment
-        environment.inheritedStyles.scrollAnchor = nil
         environment.inheritedStyles.scrollSnap = nil
+        _ScrollAnchors.take(modifiers, &environment, into: &props)
         var contentModifiers = ModifierContext()
         contentModifiers.padding = environment.inheritedStyles.contentMargins
         modifiers.applying(to: &props, environment: environment)
@@ -422,10 +420,9 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        // For this list, not for scroll views inside it.
-        props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
         var environment = environment
-        environment.inheritedStyles.scrollAnchor = nil
+        _ScrollAnchors.take(modifiers, &environment, into: &props)
+        props.scrollAlignment = nil
         if environment.hidesScrollIndicators(along: .vertical) { props.scrollIndicatorsHidden = true }
         modifiers.applying(to: &props, environment: environment)
 

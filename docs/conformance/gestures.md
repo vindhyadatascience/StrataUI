@@ -26,4 +26,8 @@ TepCore recognizes gestures (`Sources/TepCore/Views/GestureRecognition.swift`); 
   fingers. `startAnchor` is always the center.
 - **Windows:** a manipulation begins with the first movement, so combined gestures use the host's own recognizer for each kind,
   two at most, and a long press before a drag has to be the host's. Rotation isn't sent yet.
-- `including:` (`GestureMask`) and `highPriorityGesture` have no effect on which view gets a touch.
+- **`highPriorityGesture`** sees a touch before the views inside, and takes it from them once it has recognized its
+  gesture: a tap in place of a button's click, but a click for the button where the gesture is a drag. A drag takes the
+  touch as soon as it can't be a tap any more, also with a longer `minimumDistance`. No effect on Windows yet.
+- **`including:`** (`GestureMask`): without `.gesture`, touches go on to what is around the view; without `.subviews`, the
+  views inside can't be hit, so also not by the mouse pointer.

@@ -32,6 +32,9 @@ data class TepTextRun(
     /** What is shown in place of the text. */
     val materialIcon: String? = null,
     val imageName: String? = null,
+    /** In points, if a pixel of the image isn't one. */
+    val imageWidth: Float? = null,
+    val imageHeight: Float? = null,
 )
 
 data class TepWindowTab(
@@ -102,6 +105,7 @@ data class TepWidgetNode(
     val hasRangeUpper: Boolean = false,
     val stepValue: Double = 1.0,
     val hasStepValue: Boolean = false,
+    val sliderDetails: TepSliderDetails? = null,
     val urlString: String? = null,
     val isExpanded: Boolean = true,
     val buttonRole: String? = null,
@@ -116,6 +120,7 @@ data class TepWidgetNode(
     val isTextSelectable: Boolean = false,
     val interactiveDismissDisabled: Boolean = false,
     val scrollDismissesKeyboard: String? = null,
+    val scrollAnchors: TepScrollAnchors = TepScrollAnchors(),
     val scrollDisabled: Boolean = false,
     val textContentType: String? = null,
     val listRowBackground: TepColor? = null,
@@ -138,7 +143,13 @@ data class TepWidgetNode(
     val textFieldStyle: String? = null,
     val listStyle: String? = null,
     val tabViewStyle: String? = null,
+    /// "never", "always" or "background", for pages.
+    val pageDots: String? = null,
     val gestureKind: String? = null,
+    /// Before the gestures of the views inside.
+    val gestureGoesFirst: Boolean = false,
+    /** A gradient for a text or a symbol, as JSON (`ForegroundPaint` of Swift). */
+    val foregroundPaint: String? = null,
     val nativeViewType: String? = null,
     /** What a registered native view is to show: `nativeViewData` of the Swift view. */
     val nativeViewData: Map<String, String> = emptyMap(),
@@ -164,8 +175,6 @@ data class TepWidgetNode(
     val textAlignment: String? = null,
     val scrollAxes: String? = null,
     /** Where the scroll view starts and stays, 0 to 1, until someone scrolls away. */
-    val scrollAnchorX: Double? = null,
-    val scrollAnchorY: Double? = null,
     val fontSizeSp: Float? = null,
     val fontTextStyle: String? = null,
     val fontWeightName: String? = null,
@@ -246,10 +255,14 @@ data class TepWidgetNode(
     val imagePointWidthDp: Float? = null,
     val imagePointHeightDp: Float? = null,
     val imageInterpolation: String? = null,
+    val imageResizing: TepImageResizing? = null,
+    val isTemplateImage: Boolean = false,
     val animationName: String? = null,
     val transitionName: String? = null,
     val dragPayload: String? = null,
     val acceptsDrop: Boolean = false,
+    /** Others can be dropped on it to take its place. */
+    val isMovable: Boolean = false,
     val commandMenuRole: String? = null,
     val windowTabs: TepWindowTabs? = null,
     val acceleratorKey: String? = null,
@@ -587,6 +600,7 @@ class TepStore {
             hasRangeUpper = obj.has("rangeUpper") && !obj.isNull("rangeUpper"),
             stepValue = obj.optDouble("stepValue", 1.0),
             hasStepValue = obj.has("stepValue") && !obj.isNull("stepValue"),
+            sliderDetails = obj.optJSONObject("sliderDetails")?.let(::TepSliderDetails),
             urlString = obj.optStringOrNull("urlString"),
             isExpanded = obj.optBoolean("isExpanded", true),
             buttonRole = obj.optStringOrNull("buttonRole"),
@@ -595,6 +609,7 @@ class TepStore {
             isTextSelectable = obj.optBoolean("isTextSelectable", false),
             interactiveDismissDisabled = obj.optBoolean("interactiveDismissDisabled", false),
             scrollDismissesKeyboard = obj.optStringOrNull("scrollDismissesKeyboard"),
+            scrollAnchors = TepScrollAnchors(obj),
             scrollDisabled = obj.optBoolean("scrollDisabled", false),
             textContentType = obj.optStringOrNull("textContentType"),
             listRowInsets = obj.optJSONObject("listRowInsets")?.let {
@@ -628,7 +643,10 @@ class TepStore {
             textFieldStyle = obj.optStringOrNull("textFieldStyle"),
             listStyle = obj.optStringOrNull("listStyle"),
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
+            pageDots = obj.optStringOrNull("pageDots"),
             gestureKind = obj.optStringOrNull("gestureKind"),
+            gestureGoesFirst = obj.optBoolean("gestureGoesFirst", false),
+            foregroundPaint = obj.optJSONObject("foregroundPaint")?.toString(),
             nativeViewType = obj.optStringOrNull("nativeViewType"),
             nativeViewData = obj.optJSONObject("nativeViewData")?.let { data -> data.keys().asSequence().associateWith { data.getString(it) } }.orEmpty(),
             spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
@@ -652,8 +670,6 @@ class TepStore {
             alignment = obj.optStringOrNull("alignment"),
             textAlignment = obj.optStringOrNull("textAlignment"),
             scrollAxes = obj.optStringOrNull("scrollAxes"),
-            scrollAnchorX = if (obj.has("scrollAnchorX")) obj.getDouble("scrollAnchorX") else null,
-            scrollAnchorY = if (obj.has("scrollAnchorY")) obj.getDouble("scrollAnchorY") else null,
             fontSizeSp = if (obj.has("fontSize")) obj.optDouble("fontSize").toFloat() else null,
             fontTextStyle = obj.optStringOrNull("fontTextStyle"),
             fontWeightName = obj.optStringOrNull("fontWeight"),
@@ -733,10 +749,13 @@ class TepStore {
             imagePointWidthDp = if (obj.has("imagePointWidth")) obj.optDouble("imagePointWidth").toFloat() else null,
             imagePointHeightDp = if (obj.has("imagePointHeight")) obj.optDouble("imagePointHeight").toFloat() else null,
             imageInterpolation = obj.optStringOrNull("imageInterpolation"),
+            isTemplateImage = obj.optBoolean("isTemplateImage", false),
+            imageResizing = obj.optJSONObject("imageResizing")?.let(::TepImageResizing),
             animationName = obj.optStringOrNull("animationName"),
             transitionName = obj.optStringOrNull("transitionName"),
             dragPayload = obj.optStringOrNull("dragPayload"),
             acceptsDrop = obj.optBoolean("acceptsDrop", false),
+            isMovable = obj.optBoolean("isMovable", false),
             commandMenuRole = obj.optStringOrNull("commandMenuRole"),
             windowTabs = parseWindowTabs(obj.optJSONObject("windowTabs")),
             acceleratorKey = obj.optStringOrNull("acceleratorKey"),
@@ -837,6 +856,8 @@ class TepStore {
                 link = run.optStringOrNull("link"),
                 materialIcon = run.optStringOrNull("materialIcon"),
                 imageName = run.optStringOrNull("imageName"),
+                imageWidth = number("imageWidth"),
+                imageHeight = number("imageHeight"),
             )
         }
     }
@@ -882,3 +903,19 @@ class TepStore {
 
 internal fun JSONObject.optStringOrNull(key: String): String? =
     if (has(key) && !isNull(key)) optString(key) else null
+
+/** Where a scroll view starts, where it stays as sizes change, and where content is that is smaller; from 0 to 1. */
+data class TepScrollAnchors(
+    val startX: Double? = null, val startY: Double? = null,
+    val heldX: Double? = null, val heldY: Double? = null,
+    val alignX: Double? = null, val alignY: Double? = null,
+) {
+    constructor(obj: JSONObject) : this(
+        obj.place("scrollAnchorX"), obj.place("scrollAnchorY"), obj.place("scrollSizeAnchorX"), obj.place("scrollSizeAnchorY"),
+        obj.place("scrollAlignmentX"), obj.place("scrollAlignmentY"),
+    )
+
+    private companion object {
+        fun JSONObject.place(name: String): Double? = if (has(name)) getDouble(name) else null
+    }
+}

@@ -52,6 +52,24 @@ struct ScrollBehaviorTests {
         #expect(anchored.first?.scrollAnchor == .bottom)
     }
 
+    @Test("Anchors for one role win over the one for all, in any order and from around the scroll view")
+    func anchorRoles() throws {
+        func anchors(_ view: some View) throws -> [UnitPoint?] {
+            let properties = try #require(scrollViews(view).first)
+            return [properties.scrollAnchor, properties.scrollSizeAnchor, properties.scrollAlignment]
+        }
+        let view = TepCore.ScrollView { TepCore.Text("a") }
+        #expect(try anchors(view) == [nil, nil, nil])
+        #expect(try anchors(view.defaultScrollAnchor(.bottom)) == [.bottom, nil, .bottom])
+        #expect(try anchors(view.defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .alignment)) == [.bottom, nil, .top])
+        #expect(try anchors(view.defaultScrollAnchor(.top, for: .alignment).defaultScrollAnchor(.bottom)) == [.bottom, nil, .top])
+        #expect(try anchors(view.defaultScrollAnchor(.bottom, for: .sizeChanges)) == [nil, .bottom, nil])
+        #expect(try anchors(view.defaultScrollAnchor(nil, for: .sizeChanges).defaultScrollAnchor(.bottom)) == [.bottom, .topLeading, .bottom])
+        #expect(try anchors(view.defaultScrollAnchor(.top, for: .initialOffset).defaultScrollAnchor(.bottom)) == [.top, .bottom, .bottom])
+        #expect(try anchors(TepCore.VStack { view }.defaultScrollAnchor(.bottom, for: .sizeChanges)) == [nil, .bottom, nil])
+        #expect(try anchors(TepCore.VStack { view.defaultScrollAnchor(.center) }.defaultScrollAnchor(.bottom, for: .alignment)) == [.center, nil, .center])
+    }
+
     @Test("A page is where most of it shows, and not beyond the end")
     func paging() {
         func page(_ y: CGFloat) -> CGFloat {

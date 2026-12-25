@@ -15,7 +15,7 @@ struct _InheritedStyles {
     var isTextSelectable: Bool?
     var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
     var scrollDisabled: Bool?
-    var scrollAnchor: UnitPoint?
+    var scrollAnchors = _ScrollAnchors()
     var scrollSnap: String?
     var textContentType: String?
     var toggleStyleName: String?
@@ -107,7 +107,10 @@ extension EnvironmentValues {
     /// Passes the styles a modifier sets (`own`, with their final values in `resolved`) down.
     mutating func inheritStyles(set own: ModifierContext, resolved: ModifierContext) {
         if own.font != nil { font = resolved.font }
-        if own.foregroundColor != nil { foregroundColor = own.foregroundColor }
+        if own.foregroundColor != nil {
+            foregroundColor = own.foregroundColor
+            foregroundPaint = own.foregroundPaint
+        }
         if own.buttonStyleName != nil {
             inheritedStyles.buttonStyleName = own.buttonStyleName
             inheritedStyles.customButtonStyle = own.customButtonStyle
@@ -122,7 +125,7 @@ extension EnvironmentValues {
         if let value = own.isTextSelectable { inheritedStyles.isTextSelectable = value }
         if let value = own.scrollDismissesKeyboard { inheritedStyles.scrollDismissesKeyboard = value }
         if let value = own.scrollDisabled { inheritedStyles.scrollDisabled = value }
-        if let value = own.scrollAnchor { inheritedStyles.scrollAnchor = value }
+        if own.scrollAnchor != nil || own.scrollAnchorRoles != nil { inheritedStyles.scrollAnchors.apply(own) }
         if let value = own.scrollSnap { inheritedStyles.scrollSnap = value }
         if let value = own.textContentType { inheritedStyles.textContentType = value }
         if let value = own.controlSize { inheritedStyles.controlSize = value }
@@ -284,6 +287,7 @@ extension ModifierContext {
         move(\.helpText)
         move(\.pointerStyle)
         move(\.dragPayload)
+        move(\.movableRow)
         box.animationName = self.animationName
         return (box, rest)
     }

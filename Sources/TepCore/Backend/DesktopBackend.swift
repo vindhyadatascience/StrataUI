@@ -123,6 +123,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var rangeLower: Double?
         public var rangeUpper: Double?
         public var stepValue: Double?
+        public var sliderDetails: SliderDetails?
         public var urlString: String?
         public var isExpanded: Bool?
         /// A Section whose first child is its header view (`Section { } header: { }`).
@@ -150,12 +151,18 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// Sampling quality from `Image.interpolation(_:)` or `CGImage.shouldInterpolate`:
         /// "none" (nearest-neighbor), "low", "medium", or "high".
         public var imageInterpolation: String?
+        public var imageResizing: ImageResizing?
+        /// Whether the image is drawn as a shape in the foreground color.
+        public var isTemplateImage: Bool?
         public var nativeViewType: String?
         /// For `nativeHost`: what its factory gets to show.
         public var nativeViewData: [String: String]?
         /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
         /// Backends need it because all three share `.group` and an action.
         public var gestureKind: String?
+        /// `.highPriorityGesture`: the wrapper gets touches before the views in it, and takes them away
+        /// from those once it has recognized its gesture.
+        public var gestureGoesFirst: Bool?
         /// A custom `Layout`'s subview slot: the host lays its content out at its ideal height
         /// (unbounded, as when a layout proposes only a width) and reports that size.
         public var measuresIdealHeight: Bool?
@@ -166,6 +173,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// A `.group` that stands in for rows a lazy container has not built (`LazyRowsSpan`).
         public var lazyRows: LazyRowsSpan?
         public var dragPayload: String?
+        /// An item that others can be dropped on to take its place. Hosts show which one that is.
+        public var movableRow: _MovableRow?
         public var acceptsDrop: Bool?
         public var selectedIndex: Int?
         /// For a `List` with a `Set` selection: which of its tagged rows are selected. Rows with a
@@ -213,6 +222,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var frame: FrameConstraints?
         public var font: Font?
         public var foregroundColor: ColorValue?
+        /// What a text or a symbol is painted with in place of `foregroundColor`, which is then its first color.
+        public var foregroundPaint: ForegroundPaint?
         public var backgroundColor: ColorValue?
         public var tintColor: ColorValue?
         public var borderColor: ColorValue?
@@ -326,6 +337,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// `.defaultScrollAnchor(_:)`: where a scroll view starts, and stays as its content or its own
         /// size changes, until someone scrolls away from there.
         public var scrollAnchor: UnitPoint?
+        /// Where it stays instead once it has started, if that is another place.
+        public var scrollSizeAnchor: UnitPoint?
+        /// Where content is that is smaller than its scroll view, along the axes that scroll.
+        public var scrollAlignment: UnitPoint?
         /// Where a scroll view stops: "paging", or "aligned" to the views in a stack with `isScrollTargetLayout`.
         public var scrollSnap: String?
         public var isScrollTargetLayout: Bool?
@@ -334,6 +349,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var pickerStyleName: String?
         public var listStyleName: String?
         public var tabViewStyleName: String?
+        /// Whether a dot for each page shows, where `tabViewStyleName` is "page": "never", "always" or
+        /// "background", on a background of their own.
+        public var pageDots: String?
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?
@@ -764,6 +782,8 @@ public enum DefaultMetricEstimator {
 public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
     public enum Kind: String, Hashable, Sendable { 
         case `default`, escape, magicTap, named, adjustable
+        /// `.accessibilityScrollAction`: the flag says whether it goes forward.
+        case scroll
         /// `.accessibilityFocused`: whether the view should have the screen reader's focus is in
         /// `name`, "true" or "false". The flag that comes back says whether it has it.
         case focus
