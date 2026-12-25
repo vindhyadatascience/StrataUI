@@ -692,8 +692,31 @@ public final class Reconciler {
 
     /// The body of a view that `owner` looks through, to lay out what is in it one by one. The view has a node for
     /// its state, but nothing is shown there. When it changes, its owner is evaluated again.
-    func bodySeenThrough<V: View>(_ view: V, at identity: ViewIdentity, by owner: ViewNode) -> V.Body {
-        let typeID = ObjectIdentifier(V.self), node: ViewNode
+    func bodySeenThrough<V: View>(_ view: V, at identity: ViewIdentity, by owner: ViewNode, _ environment: EnvironmentValues) -> V.Body {
+        let node = nodeSeenThrough(ObjectIdentifier(V.self), at: identity, by: owner, environment)
+        installDynamicProperties(of: view, into: node, environment: environment)
+        return tracked(node) { view.body }
+    }
+
+    func bodySeenThrough<M: ViewModifier>(
+        _ target: M, around content: some View, at identity: ViewIdentity, by owner: ViewNode, _ environment: EnvironmentValues
+    ) -> M.Body {
+        let node = nodeSeenThrough(ObjectIdentifier(M.self), at: identity, by: owner, environment)
+        let modifier = animator.shown(target, on: node)
+        installDynamicProperties(of: modifier, into: node, environment: environment)
+        return tracked(node) { modifier.body(content: contentPlaceholder(for: content)) }
+    }
+
+    /// Something that shows nothing and belongs to a view which looks through others, such as their `task`.
+    func keepAlongside(_ view: some View, at identity: ViewIdentity, of owner: ViewNode, _ environment: EnvironmentValues) {
+        owner.seenThrough[identity] = reconcile(
+            view: view, existing: owner.seenThrough[identity], identity: identity,
+            environment: environment, modifiers: ModifierContext(), parent: owner
+        )
+    }
+
+    private func nodeSeenThrough(_ typeID: ObjectIdentifier, at identity: ViewIdentity, by owner: ViewNode, _ environment: EnvironmentValues) -> ViewNode {
+        let node: ViewNode
         if let existing = owner.seenThrough[identity], existing.viewTypeID == typeID {
             node = existing
         } else {
@@ -704,9 +727,23 @@ public final class Reconciler {
         }
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
-        node.environment = owner.environment
-        installDynamicProperties(of: view, into: node, environment: owner.environment)
-        return tracked(node) { view.body }
+        node.environment = environment
+        return node
+    }
+
+    /// What a modifier gets as its content.
+    private func contentPlaceholder<Content: View, Modifier: ViewModifier>(for content: Content) -> _ViewModifier_Content<Modifier> {
+        _ViewModifier_Content<Modifier>(wrapped: content) { holderNode, rec, env, mods in
+            let innerID = holderNode.identity.appending(.slot(0))
+            return rec.reconcile(
+                view: content,
+                existing: holderNode.childrenByIdentity[innerID],
+                identity: innerID,
+                environment: env,
+                modifiers: mods,
+                parent: holderNode
+            )
+        }
     }
 
     func forgetSeenThrough(of owner: ViewNode, allBut used: Set<ViewIdentity>) {
@@ -729,17 +766,7 @@ public final class Reconciler {
         let modifier = animator.shown(target, on: node)
         installDynamicProperties(of: modifier, into: node, environment: environment)
 
-        let placeholder = _ViewModifier_Content<Modifier> { holderNode, rec, env, mods in
-            let innerID = holderNode.identity.appending(.slot(0))
-            return rec.reconcile(
-                view: content,
-                existing: holderNode.childrenByIdentity[innerID],
-                identity: innerID,
-                environment: env,
-                modifiers: mods,
-                parent: holderNode
-            )
-        }
+        let placeholder: _ViewModifier_Content<Modifier> = contentPlaceholder(for: content)
 
         let bodyView = _SubviewOwner.during(node) { tracked(node) { modifier.body(content: placeholder) } }
 

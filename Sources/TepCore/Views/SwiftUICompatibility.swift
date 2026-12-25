@@ -199,6 +199,7 @@ public struct _ViewModifier_Content<Modifier: ViewModifier>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
+    nonisolated(unsafe) var wrapped: (any View)?
     let reconcileWrapped: @MainActor (ViewNode, Reconciler, EnvironmentValues, ModifierContext) -> ViewNode
 
     func _reconcile(

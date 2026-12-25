@@ -491,10 +491,12 @@ public struct AnyView: _BuiltinView {
     public var body: Never { fatalError() }
 
     private let wrappedTypeID: ObjectIdentifier
+    nonisolated(unsafe) private let wrapped: any View
     private let reconcileBody: @MainActor (ViewNode, Reconciler, EnvironmentValues, ModifierContext) -> ViewNode
 
     nonisolated public init<V: View>(_ view: V) {
         self.wrappedTypeID = ObjectIdentifier(V.self)
+        self.wrapped = view
         nonisolated(unsafe) let capturedView = view
         self.reconcileBody = { parentNode, reconciler, environment, modifiers in
             let childIdentity = parentNode.identity.appending(.slot(0))
@@ -518,5 +520,13 @@ public struct AnyView: _BuiltinView {
     ) {
         let childNode = reconcileBody(node, reconciler, environment, modifiers)
         reconciler.replaceChildren(of: node, with: [childNode])
+    }
+
+    var _holdsSeveral: Bool { _SubviewOwner.holdsSeveral(wrapped) }
+
+    func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
+        // Another type is another view.
+        var inner = nextID.inner(.explicit(AnyHashableSendable(wrappedTypeID)))
+        _collectSubviews(from: wrapped, into: &result, nextID: &inner, inheritedValues: inheritedValues)
     }
 }

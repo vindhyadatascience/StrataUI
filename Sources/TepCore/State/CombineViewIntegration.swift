@@ -104,3 +104,7 @@ public extension View {
         OnReceiveModifierView(content: self, publisher: publisher, perform: action)
     }
 }
+
+extension OnReceiveModifierView: _OnceForSeveral {
+    var alone: some View { OnReceiveModifierView<EmptyView, P>(content: EmptyView(), publisher: publisher, perform: action) }
+}
