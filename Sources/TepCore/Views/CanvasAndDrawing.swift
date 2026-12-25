@@ -897,12 +897,7 @@ public struct GraphicsContext: Sendable {
 
     func draw(_ text: CanvasText, at point: CGPoint, anchor: UnitPoint) {
         let point = LayoutPoint(x: Double(point.x), y: Double(point.y))
-        #if os(Windows)
-        let isPlain = true
-        #else
-        let isPlain = text.isPlain
-        #endif
-        guard isPlain else {
+        guard text.isPlain else {
             return _storage.draw(.styledText(text, at: point, anchor: LayoutPoint(x: anchor.x, y: anchor.y)), in: _state)
         }
         guard let run = text.runs.first else { return }
@@ -916,7 +911,6 @@ public struct GraphicsContext: Sendable {
     public func draw(_ text: Text, in rect: CGRect) { draw(text, color: nil, in: rect) }
 
     private func draw(_ text: Text, color: ColorValue?, in rect: CGRect) {
-        #if !os(Windows)
         let styled = CanvasText(text, color: color, opacity: opacity).fitted(in: rect.size, _measuring)
         let layout = _measuring.layout(styled)
         guard layout.lines.count <= 1, !layout.isTruncated else {
@@ -924,7 +918,6 @@ public struct GraphicsContext: Sendable {
                 styled, at: LayoutPoint(x: Double(rect.minX), y: Double(rect.minY)), anchor: LayoutPoint(x: 0, y: 0)
             ), in: _state)
         }
-        #endif
         draw(text, color: color, at: rect.origin, anchor: .topLeading)
     }
 

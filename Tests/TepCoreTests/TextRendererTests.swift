@@ -65,7 +65,6 @@ struct TextRendererTests {
         #expect(large.measure(in: CGSize(width: 1000, height: 1000)) == CGSize(width: 208, height: 36))
     }
 
-    #if !os(Windows)
     @Test("A canvas draws a text with several styles, and the color it is resolved in")
     func styles() throws {
         let context = GraphicsContext()
@@ -84,7 +83,6 @@ struct TextRendererTests {
         guard case .styledText(let broken, _, _)? = context.commands.last else { Issue.record("no lines"); return }
         #expect(broken.width == 60)
     }
-    #endif
 
     @Test("A renderer gets lines, runs and characters with their attributes, and the host shows what it draws")
     func layout() throws {

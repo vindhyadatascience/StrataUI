@@ -294,6 +294,42 @@ struct TepWinUIBridgeTests {
         #expect(lightJSON.contains("WinUI: light | 1"))
     }
 
+    @Test("tepui_winui_set_text_measurer: canvases ask the host for the size of a text, once, and send its styles and colors")
+    func canvasTextsViaCAbi() throws {
+        nonisolated(unsafe) var asked: [String] = []
+        CanvasAsking.note = { asked.append($0) }
+        tepui_winui_set_text_measurer { text in
+            CanvasAsking.note?(text.map { String(cString: $0) } ?? "")
+            // "é👋x" counted in UTF-16
+            tepui_winui_answer_text(#"{"width":30,"height":20,"isTruncated":false,"lines":[{"start":0,"end":4,"x":1,"baseline":15,"width":30,"ascent":15,"descent":5,"edges":[1,8,8,21,31]}]}"#)
+        }
+        defer { tepui_winui_set_text_measurer(nil) }
+        let backend = WinUI3Backend(), text = CanvasText(runs: [.init(text: "é👋x", size: 14)])
+        let layout = try #require(backend.layout(text))
+        #expect(layout.lines[0].edges == [1, 8, 21, 31])
+        var red = text
+        red.runs[0].color = Color.red.value
+        #expect(backend.layout(red) == layout)
+        #expect(asked.count == 1)
+        #expect(asked[0].contains("é👋x"))
+        let session = TepWinUISessionRegistry.shared.createSession {
+            Canvas { context, _ in
+                context.draw(Text(verbatim: "a ") + Text(verbatim: "b").italic().foregroundColor(Color(red: 1, green: 0, blue: 0)), at: .zero)
+            }
+            .frame(width: 50, height: 50)
+        }
+        defer { tepui_winui_destroy_session(session) }
+        let batch = try #require(tepui_winui_drain_batch(session)), json = String(cString: batch)
+        tepui_winui_string_free(batch)
+        #expect(json.contains("styledText"))
+        let canvas = try #require(JSONDecoder().decode(WinUIMutationBatch.self, from: Data(json.utf8)).mutations.compactMap(\.widget).first { $0.kind == "canvas" })
+        #expect(canvas.canvasColors == ["theme:TextFillColorPrimaryBrush", "#FFFF0000"])
+        tepui_winui_set_text_measurer(nil)
+        #expect(backend.layout(text) == nil)
+    }
+
+    private enum CanvasAsking { nonisolated(unsafe) static var note: ((String) -> Void)? }
+
     @Test("tepui_winui_set_accessibility tells the windows there are, and later ones before their first view")
     func accessibilitySettingsViaCAbi() throws {
         struct Shown: View {

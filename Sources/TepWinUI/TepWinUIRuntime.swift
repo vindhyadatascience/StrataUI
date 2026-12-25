@@ -111,6 +111,18 @@ public final class TepWinUISessionRegistry {
     /// Whether the main window that closed took the app with it.
     private var hasEnded = false
     private var accessibility: AccessibilitySettings = []
+    let canvasTexts = HostTextMeasurer()
+    fileprivate var textAnswer: String?
+
+    func setTextMeasurer(_ measurer: (@convention(c) (UnsafePointer<CChar>?) -> Void)?) {
+        canvasTexts.ask = measurer.map { measurer in
+            { [unowned self] text in
+                textAnswer = nil
+                text.withCString { measurer($0) }
+                return textAnswer
+            }
+        }
+    }
     /// Whether the app has been told that it quits.
     private var isTerminating = false
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
@@ -546,6 +558,18 @@ public func tepui_winui_dispatch_event(
 @_cdecl("tepui_winui_set_accessibility")
 public func tepui_winui_set_accessibility(_ settings: Int32) {
     _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.setAccessibility(AccessibilitySettings(rawValue: settings)) }
+}
+
+@_cdecl("tepui_winui_set_text_measurer")
+public func tepui_winui_set_text_measurer(_ measurer: (@convention(c) (UnsafePointer<CChar>?) -> Void)?) {
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.setTextMeasurer(measurer) }
+}
+
+@_cdecl("tepui_winui_answer_text")
+public func tepui_winui_answer_text(_ layout: UnsafePointer<CChar>?) {
+    guard let layout else { return }
+    let answer = String(cString: layout)
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.textAnswer = answer }
 }
 
 @_cdecl("tepui_winui_set_color_scheme")

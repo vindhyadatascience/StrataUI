@@ -112,11 +112,29 @@ public sealed partial class TepWinUIRenderer
                         Text = value.TryGetProperty("text", out var t) ? t.GetString() ?? string.Empty : string.Empty,
                         FontSize = Math.Max(Number(value, "fontSize", 14), 0.1),
                         Foreground = NextBrush(),
+                        UseLayoutRounding = false, // as it is measured
                     };
-                    if (value.TryGetProperty("isBold", out var bold) && bold.ValueKind == JsonValueKind.True) text.FontWeight = FontWeights.Bold;
+                    if (value.TryGetProperty("isBold", out var bold) && bold.ValueKind == JsonValueKind.True) text.FontWeight = FontWeights.SemiBold;
                     text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                     Place(layer, text, value, text.DesiredSize);
                     KeepAnchored(layer, text, value); // it can measure differently in the window
+                    break;
+                }
+                case "styledText":
+                {
+                    var text = TepCanvasText.Block(value.GetProperty("_0"), NextBrush);
+                    var at = TepCanvasGeometry.PointIn(value, "at");
+                    var anchor = TepCanvasGeometry.PointIn(value, "anchor");
+                    if (anchor != new Point())
+                    {
+                        // With a width the lines are placed in it, and the text begins where the leftmost one does.
+                        var layout = TepCanvasText.LayoutOf(text);
+                        at.X -= (anchor.X != 0 ? layout.Left : 0) + anchor.X * layout.Width;
+                        at.Y -= anchor.Y * layout.Height;
+                    }
+                    Canvas.SetLeft(text, at.X);
+                    Canvas.SetTop(text, at.Y);
+                    layer.Children.Add(text);
                     break;
                 }
                 case "drawImage":

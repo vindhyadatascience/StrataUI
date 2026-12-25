@@ -30,6 +30,13 @@ char *tepui_winui_drain_batch(uint64_t session_id);
 /// Returns NULL on a decode failure or when called off the owning UI thread.
 char *tepui_winui_dispatch_event(uint64_t session_id, const char *event_json);
 
+/// Sets who measures the texts of canvases. It is called on the UI thread with a text and its styles
+/// as JSON, and calls `tepui_winui_answer_text` with the layout as JSON before it returns: `width`, `height`,
+/// `isTruncated` and `lines`, each with `start`, `end`, `x`, `baseline`, `width`, `ascent`, `descent` and `edges`, the places
+/// where its characters begin and the last one ends, counted in UTF-16. Setting it again forgets earlier answers.
+void tepui_winui_set_text_measurer(void (*measurer)(const char *text_json));
+void tepui_winui_answer_text(const char *layout_json);
+
 /// Tells every session, also those created later, what the person has set up to use the PC more
 /// easily: 1 a screen reader, 2 reduced motion, 4 more contrast, 8 bold text, 16 inverted colors.
 /// Wakes the host to drain the sessions.

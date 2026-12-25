@@ -3493,6 +3493,43 @@ public static class Scenarios
         ctx.Expect(corner is { } c && Math.Abs(c.X - 120) <= 1 && Math.Abs(c.Y - 70) <= 1, $"drawing.canvas-text: its corner should be at 120,70, not {corner}");
         ctx.Expect(text is { FontWeight.Weight: >= 600, Foreground: SolidColorBrush { Color: { R: 255, G: 0, B: 0 } } }, "drawing.canvas-text: it should be bold and red");
 
+        // drawing.canvas-measure: a text is as large as the app was told while it drew.
+        var fitted = ctx.Find<TextBlock>(t => TextOf(t) == "Will all of it fit");
+        var said = ctx.Find<TextBlock>(t => t.Text.Split(' ') is { Length: 2 } two && two.All(part => double.TryParse(part, System.Globalization.CultureInfo.InvariantCulture, out _)))?.Text
+            .Split(' ').Select(part => double.Parse(part, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var measured = fitted is null ? null : TepCanvasText.LayoutOf(fitted);
+        ctx.Expect(said is not null && measured is { Lines.Count: 2 } && Math.Abs(measured.Width - said[0]) < 0.6 && Math.Abs(measured.Height - said[1]) < 0.6,
+            $"drawing.canvas-measure: two lines of {(said is null ? "nothing" : string.Join("x", said))}, not {measured?.Lines.Count} of {measured?.Width:0.##}x{measured?.Height:0.##}");
+
+        // drawing.canvas-styles: a text with several styles, its corner at the anchor.
+        var styled = ctx.Find<TextBlock>(t => TextOf(t) == "a Big");
+        var big = styled?.Inlines.OfType<Microsoft.UI.Xaml.Documents.Run>().Last();
+        ctx.Expect(big is { FontSize: 24, FontStyle: Windows.UI.Text.FontStyle.Italic, TextDecorations: Windows.UI.Text.TextDecorations.Underline, Foreground: SolidColorBrush { Color: { R: 255, G: 0, B: 0 } } },
+            $"drawing.canvas-styles: 'Big' should be large, italic, underlined and red ({big?.FontSize} {big?.FontStyle} {big?.TextDecorations})");
+        var end = styled?.TransformToVisual((UIElement)styled.Parent).TransformPoint(new Windows.Foundation.Point(styled.ActualWidth, styled.ActualHeight));
+        ctx.Expect(end is { } e && Math.Abs(e.X - 200) <= 1 && Math.Abs(e.Y - 80) <= 1, $"drawing.canvas-styles: its corner should be at 200,80, not {end}");
+
+        // text.renderer: each letter as far along as the ones before it are wide.
+        var letters = "Wimple".Select(c => ctx.Find<TextBlock>(t => t.Text == c.ToString())).ToList();
+        if (letters.Contains(null))
+        {
+            ctx.Expect(false, $"text.renderer: letters missing ({string.Join("", letters.Select(l => l?.Text ?? "?"))})");
+        }
+        else
+        {
+            var starts = letters.Select(l => ctx.BoundsOf(l!).Left - ctx.BoundsOf(letters[0]!).Left).ToList();
+            var expected = Enumerable.Range(0, 6).Select(i =>
+            {
+                var start = new TextBlock { Text = "Wimple"[..i], FontSize = 20, UseLayoutRounding = false };
+                start.Measure(new Windows.Foundation.Size(1000, 1000));
+                start.Arrange(new Windows.Foundation.Rect(0, 0, 1000, 1000));
+                return i == 0 ? 0 : start.ActualWidth;
+            }).ToList();
+            ctx.Expect(starts.Zip(expected).All(p => Math.Abs(p.First - p.Second) < 1),
+                $"text.renderer: letters should be at {string.Join(" ", expected.Select(x => x.ToString("0.#")))}, not {string.Join(" ", starts.Select(x => x.ToString("0.#")))}");
+        }
+        static string TextOf(TextBlock t) => t.Inlines.Count > 0 ? string.Concat(t.Inlines.OfType<Microsoft.UI.Xaml.Documents.Run>().Select(r => r.Text)) : t.Text;
+
         // drawing.canvas-dash: an odd list of lengths repeats, so the dashes become gaps.
         var dashes = ctx.TepElements().OfType<Microsoft.UI.Xaml.Shapes.Path>().Where(p => p.StrokeDashArray?.Count > 0)
             .Select(p => string.Join(" ", p.StrokeDashArray.Select(d => d * p.StrokeThickness))).ToList();

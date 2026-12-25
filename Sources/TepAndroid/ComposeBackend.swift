@@ -37,7 +37,7 @@ public enum ComposeMutation: Equatable, Sendable {
 public final class ComposeBackend: TepBackend {
     var fileDialogs: AndroidFileDialogs?
     public let backendName = "AndroidComposeMaterial3"
-    public func layout(_ text: CanvasText) -> CanvasTextLayout? { TepAndroidSessionRegistry.shared.layout(text) }
+    public func layout(_ text: CanvasText) -> CanvasTextLayout? { TepAndroidSessionRegistry.shared.canvasTexts.layout(text) }
 
     /// Maps each logical SwiftUI control kind to its canonical Jetpack Compose Material 3 composable.
     public static func nativeComposableName(for kind: WidgetKind) -> String {

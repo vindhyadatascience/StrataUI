@@ -67,8 +67,18 @@ public final class TepAndroidSessionRegistry {
         }
     }
     /// Answers a `CanvasText` as JSON with its layout.
-    var textMeasurer: (@convention(c) (UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>?)?
-    private var textLayouts: [CanvasText: CanvasTextLayout] = [:]
+    var textMeasurer: (@convention(c) (UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>?)? {
+        didSet {
+            canvasTexts.ask = textMeasurer.map { measurer in
+                { text in
+                    guard let answer = text.withCString({ measurer($0) }) else { return nil }
+                    defer { free(answer) }
+                    return String(cString: answer)
+                }
+            }
+        }
+    }
+    let canvasTexts = HostTextMeasurer()
     private var restoredScene: String?
     var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
 
@@ -189,50 +199,6 @@ public final class TepAndroidSessionRegistry {
         ) else { return nil }
         defer { free(pixels) }
         return _ViewPicture(rgba: Data(bytes: pixels, count: Int(width) * Int(height) * 4), width: Int(width), height: Int(height))
-    }
-
-    private struct WireTextLayout: Decodable {
-        struct Line: Decodable {
-            var start: Int, end: Int
-            var x: Double, baseline: Double, width: Double, ascent: Double, descent: Double
-            var edges: [Double]
-        }
-        var width: Double, height: Double
-        var isTruncated: Bool
-        var lines: [Line]
-    }
-
-    func layout(_ text: CanvasText) -> CanvasTextLayout? {
-        guard let textMeasurer else { return nil }
-        // The colors have no part in it.
-        var key = text
-        for index in key.runs.indices { (key.runs[index].color, key.runs[index].background) = (.primary, nil) }
-        if let known = textLayouts[key] { return known }
-        guard let json = try? JSONEncoder().encode(key), let answer = String(decoding: json, as: UTF8.self).withCString({ textMeasurer($0) })
-        else { return nil }
-        defer { free(answer) }
-        guard let wire = try? JSONDecoder().decode(WireTextLayout.self, from: Data(String(cString: answer).utf8)) else { return nil }
-        // Android counts in UTF-16.
-        var starts: [Int] = [], unit = 0
-        for character in text.string {
-            starts.append(unit)
-            unit += character.utf16.count
-        }
-        starts.append(unit)
-        let layout = CanvasTextLayout(width: wire.width, height: wire.height, lines: wire.lines.map { line in
-            let first = starts.firstIndex { $0 >= line.start } ?? starts.count - 1
-            let end = max(first, starts.lastIndex { $0 <= line.end } ?? first)
-            return .init(
-                characters: first..<end, x: line.x, baseline: line.baseline, width: line.width, ascent: line.ascent, descent: line.descent,
-                edges: (first...end).map { index in
-                    let place = starts[index] - line.start
-                    return line.edges.indices.contains(place) ? line.edges[place] : line.x
-                })
-        }, isTruncated: wire.isTruncated)
-        // A canvas that counts asks for new ones all the time.
-        if textLayouts.count > 1000 { textLayouts = [:] }
-        textLayouts[key] = layout
-        return layout
     }
 
     private func readClipboard(onlyCheck: Bool) -> String? {
@@ -366,7 +332,7 @@ public final class TepAndroidSessionRegistry {
     ) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         // The size of the fonts can have changed too.
-        textLayouts = [:]
+        canvasTexts.forget()
         TepUIThread.drainMainQueue()
         session.reconciler.setViewportSize(CGSize(width: width, height: height))
         guard let data = try? session.backend.drainEncodedBatchJSON(),
