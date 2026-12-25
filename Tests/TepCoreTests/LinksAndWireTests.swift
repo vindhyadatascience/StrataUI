@@ -190,6 +190,17 @@ struct LinksAndWireTests {
         try answer(#"{"type":"filesChosen","handle":\#(write.id),"textValue":"No space"}"#)
         #expect(throws: (any Error).self) { try written[0].get() }
 
+        // Another app opens a file with this one. Nobody asked for it, and saving takes it back there.
+        TepPlatformIncomingURLCenter.shared.reset()
+        defer { TepPlatformIncomingURLCenter.shared.reset() }
+        var received: [URL] = []
+        TepPlatformIncomingURLCenter.shared.setHandler(forKey: 1) { received.append($0) }
+        let mail = folder.appendingPathComponent("mail.txt")
+        try answer(#"{"type":"filesChosen","handle":0,"files":[{"path":"\#(mail.path)","uri":"content://mail/1"}]}"#)
+        #expect(received.map(\.path) == [mail.path])
+        dialogs.write(Data("back".utf8), to: mail) { _ in }
+        #expect(try asked().uri == "content://mail/1")
+
         var saved: [Result<URL, any Error>] = []
         dialogs.save(Data("x".utf8), FileDialogRequest(mode: .save, allowedContentTypes: [.json], defaultFilename: "D.json")) {
             saved.append($0)

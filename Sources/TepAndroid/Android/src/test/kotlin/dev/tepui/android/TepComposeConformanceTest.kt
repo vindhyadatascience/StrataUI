@@ -2623,6 +2623,37 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aFileThatAnotherAppOpensIsCopiedForTheApp() {
+        val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
+        fun provide(authority: String, owner: String) = org.robolectric.Shadows.shadowOf(activity.packageManager).addOrUpdateProvider(
+            android.content.pm.ProviderInfo().apply { this.authority = authority; packageName = owner; name = "$owner.Files" },
+        )
+        provide("org.mail.files", "org.mail")
+        provide("own.files", activity.packageName)
+        val mail = android.net.Uri.parse("content://org.mail.files/1")
+        val own = android.net.Uri.parse("content://own.files/secret")
+        for (uri in listOf(mail, own)) {
+            org.robolectric.Shadows.shadowOf(activity.contentResolver).registerInputStream(uri, "Dear Ada".byteInputStream())
+        }
+        val received = java.util.concurrent.CopyOnWriteArrayList<Pair<Long, TepChosenFile>>()
+        val bridge = object : TepEventBridge by RecordingBridge() {
+            override fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String?) { files.forEach { received += id to it } }
+        }
+        composeRule.runOnIdle {
+            openFromOtherApp(activity, own, bridge)
+            openFromOtherApp(activity, mail, bridge)
+        }
+        composeRule.waitUntil(10_000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            received.isNotEmpty()
+        }
+        val (id, file) = received.single()
+        assertEquals(0L, id)
+        assertEquals(mail.toString(), file.uri)
+        assertEquals("Dear Ada", java.io.File(file.path).readText())
+    }
+
+    @Test
     fun theAppHearsWhatIsSetUpForAccessibility() {
         val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
         val manager = activity.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager

@@ -79,13 +79,31 @@ public final class TepPlatformIncomingURLCenter {
     private var handlers: [UInt64: @MainActor (URL) -> Void] = [:]
     private var orderedKeys: [UInt64] = []
     private var pendingURLs: [URL] = []
+    /// The windows of a `DocumentGroup`, by their session, from the oldest to the newest.
+    private var documentWindows: [(id: ObjectIdentifier, open: @MainActor (URL) -> Void)] = []
 
     private init() {}
+
+    /// Files go to one window with documents, and to each `.onOpenURL`.
+    func setDocumentWindow(_ id: ObjectIdentifier, _ open: @escaping @MainActor (URL) -> Void) {
+        removeDocumentWindow(id)
+        documentWindows.append((id, open))
+        let files = pendingURLs.filter(\.isFileURL)
+        pendingURLs.removeAll(where: \.isFileURL)
+        files.forEach(open)
+    }
+
+    func removeDocumentWindow(_ id: ObjectIdentifier) {
+        documentWindows.removeAll { $0.id == id }
+    }
 
     /// Delivers an incoming external URL to all mounted `.onOpenURL` handlers, or queues it
     /// until the first handler registers.
     public func deliver(_ url: URL) {
+        let window = url.isFileURL ? documentWindows.last : nil
+        window?.open(url)
         if orderedKeys.isEmpty {
+            if window != nil { return }
             pendingURLs.append(url)
             return
         }
@@ -126,6 +144,7 @@ public final class TepPlatformIncomingURLCenter {
         handlers.removeAll()
         orderedKeys.removeAll()
         pendingURLs.removeAll()
+        documentWindows.removeAll()
     }
 }
 

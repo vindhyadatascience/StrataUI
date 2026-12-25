@@ -213,6 +213,22 @@ On Windows, list the schemes as `"linkSchemes": ["myapp"]` in `tepui-app.json`, 
 in a package's manifest, or from your installer, which writes `Software\Classes\myapp` in the registry with the command
 `"MyApp.exe" "%1"`. `tepui package --target windows` doesn't do that part yet.
 
+### Files that the app opens
+
+`.onOpenURL` also receives files that another app opens with yours, and a `DocumentGroup` shows them. The system has to know
+which kinds of files those are. On Android, add this to the activity:
+
+```xml
+<intent-filter>
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <data android:scheme="content" android:mimeType="text/plain" />
+</intent-filter>
+```
+
+The app gets a copy in its cache, which stays for a day. When a `DocumentGroup` saves it, the changes go back to the other
+app's file, if that app allows it. Files that belong to your own app aren't opened this way.
+
 ## 5. Release Verification Checklist
 
 Before cutting a release tag, confirm:

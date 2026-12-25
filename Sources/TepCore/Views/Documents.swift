@@ -262,6 +262,7 @@ private struct _DocumentGroupHostView<Document>: View {
         let _ = prepare()
         window
             .onAppear { connect() }
+            .onDisappear { TepPlatformIncomingURLCenter.shared.removeDocumentWindow(ObjectIdentifier(session)) }
             .alert("Do you want to save the changes to this document?", isPresented: $asksToSave) {
                 Button("Save") { save(then: session.next ?? {}) }
                 Button("Don't Save", role: .destructive) { session.next?() }
@@ -293,6 +294,9 @@ private struct _DocumentGroupHostView<Document>: View {
             guard hasUnsavedChanges else { return true }
             afterSaving(proceed)
             return false
+        }
+        TepPlatformIncomingURLCenter.shared.setDocumentWindow(ObjectIdentifier(session)) { url in
+            if hasOwnWindows { show(url) } else { afterSaving { show(url) } }
         }
     }
 
@@ -348,22 +352,30 @@ private struct _DocumentGroupHostView<Document>: View {
         dialogs.present(FileDialogRequest(mode: .open, allowedContentTypes: access.readable())) { result in
             do {
                 guard let url = try result.get().first else { return }
-                if let window = TepHostWindow.open.first(where: { $0.documentURL == url.standardizedFileURL }) {
-                    return window.present()
-                }
-                let file = FileWrapper(regularFileWithContents: try Data(contentsOf: url))
-                file.preferredFilename = url.lastPathComponent
-                let contentType: UTType? = UTType(filenameExtension: url.pathExtension)
-                let type = contentType ?? access.readable().first ?? .data
-                let document = try access.read(FileDocumentReadConfiguration(contentType: type, file: file))
-                // A new document that nothing was done with gives way to the file.
-                let isUntouched = session.document == nil || (session.fileURL == nil && new != nil && !hasUnsavedChanges)
-                if !isUntouched, showInOwnWindow((document, url)) { return }
-                start(document, at: url)
-                version += 1
+                show(url)
             } catch {
                 fail(error)
             }
+        }
+    }
+
+    private func show(_ url: URL) {
+        do {
+            if let window = TepHostWindow.open.first(where: { $0.documentURL == url.standardizedFileURL }) {
+                return window.present()
+            }
+            let file = FileWrapper(regularFileWithContents: try Data(contentsOf: url))
+            file.preferredFilename = url.lastPathComponent
+            let contentType: UTType? = UTType(filenameExtension: url.pathExtension)
+            let type = contentType ?? access.readable().first ?? .data
+            let document = try access.read(FileDocumentReadConfiguration(contentType: type, file: file))
+            // A new document that nothing was done with gives way to the file.
+            let isUntouched = session.document == nil || (session.fileURL == nil && new != nil && !hasUnsavedChanges)
+            if !isUntouched, showInOwnWindow((document, url)) { return }
+            start(document, at: url)
+            version += 1
+        } catch {
+            fail(error)
         }
     }
 

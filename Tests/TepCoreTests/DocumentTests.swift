@@ -121,6 +121,28 @@ struct DocumentTests {
         #expect(try read(url) == "Hello!")
     }
 
+    @Test("A file that another app opens is shown, after the changes to the one before it are saved or given up")
+    func openedByOtherApps() throws {
+        let center = TepPlatformIncomingURLCenter.shared
+        center.reset()
+        defer { center.reset() }
+        // Before there is a window.
+        center.deliver(try file("a.txt", "Hello"))
+        let reconciler = mount(notes)
+        backend.drainFlushes()
+        #expect(texts.contains("Hello") && texts.contains("at a.txt"))
+        try press("Edit")
+        center.deliver(try file("b.txt", "Second"))
+        backend.drainFlushes()
+        #expect(asksToSave && texts.contains("Hello!"))
+        try press("Don't Save")
+        #expect(texts.contains("Second") && texts.contains("at b.txt"))
+        #expect(dialogs.requests.isEmpty)
+        reconciler.unmount()
+        center.deliver(try file("c.txt", "Third"))
+        #expect(!texts.contains("Third"), "the window is closed")
+    }
+
     @Test("A new document asks where to save, and Save As makes another file")
     func saveAs() throws {
         let reconciler = mount(notes)
