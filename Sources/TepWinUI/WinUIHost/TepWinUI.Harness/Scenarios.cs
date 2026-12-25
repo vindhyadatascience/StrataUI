@@ -871,6 +871,25 @@ public static class Scenarios
         var resources = Application.Current.Resources;
         Brush Theme(string key) => (Brush)resources[key];
 
+        // theme.text-on-accent: white on an app's accent, in both themes, unless the accent is too pale.
+        // Each theme goes by its own accent. Only the shown one's: a lookup in the other ends in this one's brushes.
+        var (strong, pale) = (Windows.UI.Color.FromArgb(255, 0x7A, 0x3F, 0xC8), Windows.UI.Color.FromArgb(255, 0xFF, 0xE0, 0x66));
+        foreach (var isStrong in new[] { true, false })
+        {
+            var own = new ResourceDictionary();
+            own.MergedDictionaries.Add(new XamlControlsResources());
+            TepWinUIApplication.ApplyAccent(own, light: isStrong != dark ? strong : pale, dark: isStrong == dark ? strong : pale);
+            var text = isStrong ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+            foreach (var key in new[] { "AccentButtonForeground", "ToggleSwitchKnobFillOn", "CheckBoxCheckGlyphForegroundChecked" })
+            {
+                var brush = AllDictionaries(own)
+                    .Select(d => d.ThemeDictionaries.TryGetValue(dark ? "Default" : "Light", out var t) && ((ResourceDictionary)t).TryGetValue(key, out var b) ? b as Brush : null)
+                    .FirstOrDefault(b => b is not null);
+                ctx.Expect(ColorOf(brush) == text, $"theme.text-on-accent: {key} on a {(isStrong ? "strong" : "pale")} accent should be {text}, not {ColorOf(brush)}");
+            }
+        }
+        static IEnumerable<ResourceDictionary> AllDictionaries(ResourceDictionary d) => d.MergedDictionaries.SelectMany(AllDictionaries).Prepend(d);
+
         // theme.secondary-text: .secondary/.tertiary text use the theme's text brushes.
         var secondary = ctx.TextBlockWith("Secondary text");
         var tertiary = ctx.TextBlockWith("Tertiary text");
