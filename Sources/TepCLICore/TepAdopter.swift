@@ -195,7 +195,8 @@ struct TepAdoption {
         for file in files.dropFirst() {
             common = Array(zip(common, file.split(separator: "/").dropLast()).prefix { $0 == $1 }.map(\.0))
         }
-        return "/" + common.joined(separator: "/")
+        // On Windows paths begin with the drive.
+        return (files.first?.hasPrefix("/") == false ? "" : "/") + common.joined(separator: "/")
     }
 
     static func relative(_ path: String, to root: String) -> String {
