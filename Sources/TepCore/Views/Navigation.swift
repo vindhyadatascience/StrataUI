@@ -331,8 +331,7 @@ public struct NavigationStack<Root: View>: _BuiltinView {
 
         var navEnv = environment
         navEnv.navigationCoordinator = coordinator
-        navEnv.listSelectValue = nil // links inside a stack push, even in a selecting List's row
-        navEnv.listIsSelected = nil
+        navEnv.listSelection = nil // links inside a stack push, even in a selecting List's row
 
         coordinator.removeUnsupported()
         let currentDepth = coordinator.depth
@@ -646,14 +645,14 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         var props = WidgetProperties()
         props.title = title
         modifiers.applying(to: &props, environment: environment)
-        if case .value(let value?, _) = target, let isSelected = environment.listIsSelected {
-            props.isSelected = isSelected(value)
+        let list = environment.listSelection
+        if case .value(let value?, _) = target, let list {
+            props.isSelected = list.isSelected(value)
         }
 
         let isDisabled = props.isDisabled ?? false
         let coordinator = environment.navigationCoordinator
         let column = isDetailLink ? environment.leadingColumn.flatMap { $0.detail === coordinator ? $0 : nil } : nil
-        let selectInList = environment.listSelectValue
         let linkTarget = target
         let source = node.nodeID
         if case .destination(let build) = target { coordinator?.updateDestination(from: source, build: build) }
@@ -670,7 +669,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
                 case .value(let value, let pushValue):
                     // In a List(selection:) (e.g. a NavigationSplitView sidebar) the value is the
                     // row's selection, as in SwiftUI; elsewhere it is pushed onto the stack.
-                    if let value, let selectInList, selectInList(value) { return }
+                    if let value, let list, list.select(value) { return }
                     guard let coordinator else { return }
                     if let column { column.link { pushValue(coordinator) } } else { pushValue(coordinator) }
                 }

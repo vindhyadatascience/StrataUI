@@ -206,19 +206,15 @@ public struct EnvironmentValues {
     var selectingColumn: _LeadingColumn? = nil
     /// Set by `.navigationViewStyle(.stack)`.
     var navigationViewIsStack = false
-    /// Set by a `List(selection:)` for its rows: a `NavigationLink(value:)` inside one selects
-    /// its value (returns true when the value's type matches the selection) instead of pushing.
-    var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil
-    /// Another one whenever the list was evaluated, as its rows ask it what is selected.
-    var listEvaluation: UInt64 = 0
-    /// Where the row with an id is in the enclosing `List(selection:)`, if its id can be selected.
-    var listRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
+    /// The enclosing `List(selection:)`, for its rows: a `NavigationLink(value:)` inside one selects
+    /// its value instead of pushing it.
+    var listSelection: _ListSelection? = nil
+    /// The same, for what numbers the rows by their ids.
+    var listOfRows: _ListSelection? = nil
     /// The same for the tags of rows, in a `List` with a `Set` selection.
-    var listTagIndex: (@MainActor (AnyHashable) -> Int?)? = nil
+    var listOfTags: _ListSelection? = nil
     /// The same, for the rows of a section that is itself made for an id.
-    var sectionRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
-    /// Whether a value is the current selection of the enclosing `List(selection:)`.
-    var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
+    var listOfSectionRows: _ListSelection? = nil
     /// Set by `.contextMenu(forSelectionType:)` for the list in it, and by that list for its rows.
     var selectionMenu: _SelectionMenu? = nil
     var rowMenu: (@MainActor (AnyHashable) -> _RowMenu?)? = nil

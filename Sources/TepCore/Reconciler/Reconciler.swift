@@ -258,6 +258,8 @@ public final class Reconciler {
         }
     }
 
+    func isMounted(_ node: ViewNode) -> Bool { nodesByID[node.nodeID] === node }
+
     /// Updates these at once, for the next frame of what they animate.
     func update(_ nodes: [ViewNode]) {
         for node in nodes where nodesByID[node.nodeID] != nil { addDirty(node) }

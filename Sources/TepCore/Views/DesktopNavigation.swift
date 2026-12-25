@@ -18,7 +18,11 @@ public enum NavigationSplitViewColumn: String, Equatable, Hashable, Sendable {
 
 /// What a leading column of a `NavigationSplitView` tells the columns after it.
 @MainActor
-struct _LeadingColumn {
+struct _LeadingColumn: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool {
+        column == other.column && controller === other.controller && detail === other.detail
+    }
+
     let column: NavigationSplitViewColumn
     weak var controller: TepSidebarController?
     weak var detail: NavigationCoordinator?
@@ -679,11 +683,14 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         var childEnv = environment
         childEnv.isSearching = presentation.hasFocus == true || isPresented?.wrappedValue == true || !text.wrappedValue.isEmpty
         let endFocus = environment.searchFocus?.changed
-        childEnv.dismissSearch = DismissSearchAction { [weak node, isPresented] in
+        let dismissible = node.stateBackings[111] as? _DismissibleSearch ?? _DismissibleSearch()
+        node.stateBackings[111] = dismissible
+        dismissible.dismiss = { [weak node, isPresented] in
             binding.wrappedValue = ""
             endFocus?(false)
             if presentation.end(isPresented) { node?.markDirty() }
         }
+        childEnv.dismissSearch = DismissSearchAction(dismissible)
         childEnv.searchSuggestions = nil
         childEnv.searchFocus = nil
         childEnv.searchSelection = nil
