@@ -826,6 +826,7 @@ struct TepSearchSuggestionsDemoView: View {
     @State private var query = ""
     @State private var submitted = "nothing"
     @FocusState private var isSearching: Bool
+    @State private var asksForFocus = true
     private var suggestions: [String] { ["Apple", "Apricot", "Grape"].filter { query.isEmpty || $0.lowercased().hasPrefix(query.lowercased()) } }
 
     var body: some View {
@@ -835,15 +836,19 @@ struct TepSearchSuggestionsDemoView: View {
                 Button("Search now") { isSearching = true }
                 Button("Leave the field") { isSearching = false }
                 Text(verbatim: isSearching ? "searching" : "not searching")
+                Button("Another field") { asksForFocus = false }
             }
-            VStack(alignment: .leading) { Text(verbatim: "Searched for \(submitted), field \(query)"); Spacer() }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .searchable(text: $query, prompt: "Search")
-                .searchSuggestions { ForEach(suggestions, id: \.self) { Text(verbatim: "Try \($0)").searchCompletion($0) } }
-                .onSubmit(of: .search) { submitted = query }
-                .searchFocused($isSearching)
+            if asksForFocus { page.searchFocused($isSearching) } else { page }
         }
         .padding(16)
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading) { Text(verbatim: "Searched for \(submitted), field \(query)"); Spacer() }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .searchable(text: $query, prompt: "Search")
+            .searchSuggestions { ForEach(suggestions, id: \.self) { Text(verbatim: "Try \($0)").searchCompletion($0) } }
+            .onSubmit(of: .search) { submitted = query }
     }
 }
 

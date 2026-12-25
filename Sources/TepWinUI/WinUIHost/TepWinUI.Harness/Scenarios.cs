@@ -3528,15 +3528,19 @@ public static class Scenarios
             "search.suggestions: an empty panel is over what was found");
 
         // A click on one takes the focus with it, searches for it and puts them away.
-        await ctx.SetTextAsync(field, "gr", "search field");
-        await ExpectAsync("with 'gr' in the field", "Grape");
-        if (ctx.Find<Button>(b => VisualTreeDump.TextOf(b)?.Contains("Try Grape") == true) is { } grape)
+        async Task ChooseAsync(string typed, string name)
         {
-            grape.Focus(FocusState.Programmatic);
-            await ctx.InvokeAsync(grape, "Try Grape");
+            await ctx.SetTextAsync(field, typed, "search field");
+            await ExpectAsync($"with '{typed}' in the field", name);
+            if (ctx.Find<Button>(b => VisualTreeDump.TextOf(b)?.Contains("Try " + name) == true) is { } suggestion)
+            {
+                suggestion.Focus(FocusState.Programmatic);
+                await ctx.InvokeAsync(suggestion, "Try " + name);
+            }
+            await ExpectAsync("once one is chosen");
+            ctx.ExpectText($"Searched for {name}, field {name}");
         }
-        await ExpectAsync("once one is chosen");
-        ctx.ExpectText("Searched for Grape, field Grape");
+        await ChooseAsync("gr", "Grape");
 
         // search.focus: the app gives the field the focus and takes it back; typing doesn't move it.
         elsewhere.Focus(FocusState.Programmatic);
@@ -3563,6 +3567,18 @@ public static class Scenarios
         await Task.Delay(500);
         ctx.Expect(field.FocusState != FocusState.Unfocused, "search.focus: the field should keep the focus that it was given");
         ctx.ExpectText("searching");
+
+        // The same for a field whose focus the app doesn't ask about.
+        await ctx.InvokeButtonAsync("Another field");
+        await Task.Delay(300);
+        if (ctx.Find<AutoSuggestBox>(b => b != box) is not { } other || VisualTreeDump.Walk(other).OfType<TextBox>().FirstOrDefault() is not { } inner)
+        {
+            ctx.Expect(false, "search.focus: no other field");
+            return;
+        }
+        field = inner;
+        field.Focus(FocusState.Programmatic);
+        await ChooseAsync("apr", "Apricot");
     }
 
     private static async Task CheckTextEditingAsync(HarnessContext ctx)
