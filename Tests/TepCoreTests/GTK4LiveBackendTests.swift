@@ -2828,6 +2828,11 @@ struct GTK4LiveBackendTests {
         )
         let brightCSS = GTK4AdwaitaBackend.accentColorCSS(for: brightAccent, isDark: false)
         #expect(brightCSS.contains("@define-color accent_fg_color #1A0A14;"))
+        // In the dark theme, text in a strong color is lighter, and what is on that color stays white.
+        let strong = ColorValue(semantic: .custom, red: 0.85, green: 0.35, blue: 0.2, opacity: 1)
+        let darkCSS = GTK4AdwaitaBackend.accentColorCSS(for: .init(light: strong, dark: strong), isDark: true)
+        #expect(darkCSS.contains("accent_bg_color #D95933;") && darkCSS.contains("accent_color #E28164;"))
+        #expect(darkCSS.contains("accent_fg_color #FFFFFF;"))
     }
 
     @Test("GTK4 rootContainsNavigationChrome traverses deep transparent wrapper chains")

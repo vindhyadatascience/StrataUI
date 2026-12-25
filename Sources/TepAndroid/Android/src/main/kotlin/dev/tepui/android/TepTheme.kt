@@ -23,7 +23,8 @@ fun tepAccentColorScheme(
     // Ensure dark-mode accent achieves legible contrast on dark Material surfaces while
     // preserving the brand hue.
     val accent = if (isDark && rawAccent.luminance() < 0.24f) {
-        lerp(rawAccent, Color.White, 0.24f)
+        // As far as white text on it can still be read.
+        listOf(0.24f, 0.18f, 0.12f, 0.06f, 0f).map { lerp(rawAccent, Color.White, it) }.first { it.luminance() <= 0.3f }
     } else {
         rawAccent
     }

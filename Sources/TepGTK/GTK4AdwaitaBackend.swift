@@ -967,16 +967,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         let base = isDark ? accent.dark : accent.light
         let lum = relativeLuminance(base.red, base.green, base.blue)
-        let r = isDark && lum < 0.24 ? base.red + (1.0 - base.red) * 0.24 : base.red
-        let g = isDark && lum < 0.24 ? base.green + (1.0 - base.green) * 0.24 : base.green
-        let b = isDark && lum < 0.24 ? base.blue + (1.0 - base.blue) * 0.24 : base.blue
-        let hex = String(format: "#%02X%02X%02X", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
-        let adjLum = relativeLuminance(r, g, b)
+        func hex(_ lighter: Double) -> String {
+            let parts = [base.red, base.green, base.blue].map { Int((($0 + (1 - $0) * lighter) * 255).rounded()) }
+            return String(format: "#%02X%02X%02X", parts[0], parts[1], parts[2])
+        }
         // White needs a contrast of 3.
-        let fgHex = adjLum > 0.3 ? "#1A0A14" : "#FFFFFF"
+        let fgHex = lum > 0.3 ? "#1A0A14" : "#FFFFFF"
+        // Text in a strong color is hard to read on a dark window; what is filled with it is as the app has it.
         return """
-        @define-color accent_bg_color \(hex);
-        @define-color accent_color \(hex);
+        @define-color accent_bg_color \(hex(0));
+        @define-color accent_color \(hex(isDark && lum < 0.24 ? 0.24 : 0));
         @define-color accent_fg_color \(fgHex);
         """
     }

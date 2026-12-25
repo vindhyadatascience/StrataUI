@@ -5,7 +5,7 @@ right in both Light and Dark Mode; run it in each.
 
 | Case | Expectation (SwiftUI) | WinUI 3 | GTK4 (Linux) | Android |
 | --- | --- | --- | --- | --- |
-| `theme.text-on-accent` | Labels of `.borderedProminent` buttons, check marks and switch knobs on an app's own `AccentColor` are white in both themes, and black on an accent too pale for white. | harness `theme` | not checked | not checked |
+| `theme.text-on-accent` | Labels of `.borderedProminent` buttons, check marks and switch knobs on an app's own `AccentColor` are white in both themes, and black on an accent too pale for white. | harness `theme` | test `accentColorCSSLinearizedLuminanceContrast` (the colors, not the picture) | test `tepAccentColorSchemeDerivesHarmoniousBrandSlotsInLightAndDark` (the colors, not the picture) |
 | `theme.secondary-text` | `.foregroundStyle(.secondary)` / `.tertiary` text is a dimmer shade of the theme's text color, legible on its background. | harness `theme` (TextFillColorSecondary/Tertiary) | harness `theme` (`alpha(@window_fg_color, …)`) | verified on device (onSurfaceVariant / 65% alpha) |
 | `theme.backgrounds` | `.background` and `.background.secondary` fills match the theme's window and grouped-content backgrounds (dark in Dark Mode). | harness `theme` (SolidBackgroundFillColorBase/Secondary) | harness `theme` (`@window_bg_color` / `@view_bg_color`) | verified on device (surface / surfaceVariant) |
 | `theme.material` | `.thinMaterial` (any material) is a translucent fill of the theme, not light grey in Dark Mode. | harness `theme` (AcrylicInAppFillColorDefault) | harness `theme` (`alpha(@headerbar_bg_color, …)`) | verified on device (surfaceContainer translucent) |
