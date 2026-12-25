@@ -6039,6 +6039,10 @@ static inline void tepui_on_map_focus(GtkWidget *w, gpointer user_data) {
 
 /// Focuses `w` now, or when it shows, or takes the focus away from it. A field that has the focus
 /// is left alone: focusing it again would select its text.
+static inline void tepui_drop_focus_within(GtkWidget *w) {
+    if (tepui_widget_has_focus_within(w)) gtk_root_set_focus(gtk_widget_get_root(w), NULL);
+}
+
 static inline void tepui_widget_set_focused(GtkWidget *w, gboolean focused) {
     if (!w) return;
     g_signal_handlers_disconnect_by_func(w, (gpointer)tepui_on_map_focus, NULL);

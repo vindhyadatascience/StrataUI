@@ -1318,6 +1318,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func destroyWidget(_ handle: WidgetHandle) {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        // GTK would give its focus to the next widget that takes it.
+        tepui_drop_focus_within(nativePointers[handle])
+        #endif
         let destroyedDescriptor = liveWidgets.removeValue(forKey: handle)
         directedWidgets.remove(handle)
         let kind = destroyedDescriptor?.kind
@@ -7612,6 +7616,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             break
         }
 
+        if props.isDisabled == true, gtk_widget_get_sensitive(ptr) != 0,
+           tepui_widget_has_focus_within(searchBarEntries[handle] ?? ptr) != 0 {
+            // First, or GTK's controller doesn't notice and says nothing when the focus comes again.
+            tepui_drop_focus_within(ptr)
+            // Nothing is passed on while an update is applied.
+            Task { @MainActor [weak self] in self?.focusHandlers[handle]?(false) }
+        }
         gtk_widget_set_sensitive(ptr, (props.isDisabled ?? false) ? 0 : 1)
         // Only when the app changes it: until then the user may move the focus.
         switch descriptor.kind {
