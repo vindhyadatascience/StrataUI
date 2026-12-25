@@ -4099,9 +4099,10 @@ public static class Scenarios
         if (ScrollerOf("List row 0") is { } list)
         {
             if (FindAncestor<Button>(ctx.TextBlockWith("List row 2")!, _ => true) is { } row) row.Focus(FocusState.Pointer);
-            for (var i = 0; i < 12; i++)
+            // Not from where the list is: a slow machine may not have done the last step yet.
+            for (var offset = 300; offset <= 3600; offset += 300)
             {
-                list.ChangeView(null, list.VerticalOffset + 300, null, disableAnimation: true);
+                list.ChangeView(null, offset, null, disableAnimation: true);
                 await Task.Delay(100);
             }
             ctx.Expect(Math.Abs(list.VerticalOffset - 3600) < 200, $"longlists.focus: the list should stay at 3600, it is at {list.VerticalOffset:0}");
