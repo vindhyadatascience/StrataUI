@@ -226,7 +226,7 @@ private fun safeName(name: String): String =
         .takeUnless { it.isBlank() || it == "." || it == ".." }?.takeLast(120) ?: "file"
 
 /** Copies from earlier days go. */
-private fun filesFolder(context: Context): File = File(context.cacheDir, "tmp/tepui-files").apply {
+internal fun filesFolder(context: Context): File = File(context.cacheDir, "tmp/tepui-files").apply {
     mkdirs()
     val old = System.currentTimeMillis() - 86_400_000
     listFiles()?.filter { it.lastModified() < old }?.forEach { it.deleteRecursively() }

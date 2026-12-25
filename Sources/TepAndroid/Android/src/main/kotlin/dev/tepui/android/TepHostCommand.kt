@@ -14,7 +14,7 @@ import android.view.View
 /** Something the app asks of the system rather than of a widget. */
 sealed interface TepHostCommand {
     data class OpenUrl(val url: String) : TepHostCommand
-    data class CopyText(val text: String) : TepHostCommand
+    data class CopyText(val text: String, val imageFile: String? = null) : TepHostCommand
     data class ShareText(val text: String) : TepHostCommand
     data class RequestFiles(val request: TepFileRequest) : TepHostCommand
     data class OpenWindow(val sceneId: String, val payload: String? = null) : TepHostCommand
@@ -46,7 +46,7 @@ internal fun TepHostCommand.run(context: Context) {
             context.startActivity(intent)
         }.onFailure { Log.w("TepUI", "No app opens this kind of link", it) }
         is TepHostCommand.CopyText -> context.getSystemService(ClipboardManager::class.java)
-            ?.setPrimaryClip(ClipData.newPlainText(null, text))
+            ?.setPrimaryClip(imageFile?.let { TepClipboardProvider.clip(context, it, text) } ?: ClipData.newPlainText(null, text))
         is TepHostCommand.ShareText -> {
             val chooser = Intent.createChooser(
                 Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null,

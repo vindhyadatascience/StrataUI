@@ -1035,6 +1035,18 @@ def screens():
         expect("a key with Shift types a capital", "pressed /-down /-up B-down [Bb]-up")  # Shift can come up first.
         expect("the held modifier keys are told", "held shift none")
 
+    show("clipboardImages", "clipboard images")
+    tap("Copy image")
+    time.sleep(1)
+    tap("Look")
+    expect("an image is copied and read back", "found 8 by 4, true, no text")
+    tap("Paste")
+    expect("a paste button gives the image", "pasted image")
+    tap("Copy text")
+    time.sleep(1)
+    tap("Look")
+    expect("a text takes the image's place", "found no image, false, words")
+
     show("alignmentCases", "alignment cases")
     stands_still()
     picture = Picture()

@@ -111,16 +111,19 @@ class TepJniBridge(
         private var appContext: Context? = null
 
         /**
-         * Called by `tepui_jni.c`. With [onlyCheck] it answers "" if there is text, without reading
-         * it: Android tells people when an app reads what they copied.
+         * Called by `tepui_jni.c`. [what] is 0 for the text and 2 for the path of a copy of the image. 1 and 3
+         * answer "" if there is one, without reading it: Android tells people when an app reads what they copied.
          */
         @JvmStatic
-        fun readClipboard(onlyCheck: Boolean): String? {
+        fun readClipboard(what: Int): String? {
             val context = appContext ?: return null
             val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return null
-            if (clipboard.primaryClipDescription?.hasMimeType("text/*") != true) return null
-            if (onlyCheck) return ""
-            return clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+            val isImage = what >= 2
+            if (clipboard.primaryClipDescription?.hasMimeType(if (isImage) "image/*" else "text/*") != true) return null
+            if (what % 2 == 1) return ""
+            val clip = clipboard.primaryClip ?: return null
+            if (isImage) return TepClipboardProvider.copyOfImage(context, clip)
+            return clip.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
         }
 
         /** Called by `tepui_jni.c`: where the lines and characters are of a text that a canvas draws. */

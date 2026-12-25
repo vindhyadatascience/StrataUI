@@ -130,6 +130,9 @@ struct LinksAndWireTests {
             UIPasteboard.general.onWriteString = nil
             UIPasteboard.general.onReadString = nil
             UIPasteboard.general.onCheckString = nil
+            UIPasteboard.general.onWriteImage = nil
+            UIPasteboard.general.onReadImage = nil
+            UIPasteboard.general.onCheckImage = nil
             registry.clipboardReader = nil
             registry.connectsToSystem = false
             registry.destroySession(id: id)
@@ -145,6 +148,26 @@ struct LinksAndWireTests {
         registry.clipboardReader = { _ in nil }
         #expect(UIPasteboard.general.string == nil)
         #expect(!UIPasteboard.general.hasStrings)
+
+        // An image goes to Android as a file, and comes from there as one.
+        let png = FocusAndCommandsTests.png
+        UIPasteboard.general.setImage(png, text: "red")
+        #expect(UIPasteboard.general.image?.size == CGSize(width: 8, height: 4), "before Android has it")
+        #expect(UIPasteboard.general.hasImages && UIPasteboard.general.string == "red")
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(try #require(registry.drainBatchJSON(sessionID: id)).utf8))
+        let copy = try #require(batch.mutations.first { $0.op == "copyText" })
+        #expect(copy.text == "red")
+        let file = URL(fileURLWithPath: try #require(copy.payload))
+        #expect(try file.pathExtension == "png" && Data(contentsOf: file) == png)
+        #expect(!UIPasteboard.general.hasImages, "Android says so")
+        registry.clipboardReader = { what in
+            if what == 3 { return strdup("") }
+            guard what == 2 else { return nil }
+            let theirs = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-test-\(UUID().uuidString)")
+            try? FocusAndCommandsTests.png.write(to: theirs)
+            return strdup(theirs.path)
+        }
+        #expect(UIPasteboard.general.hasImages && UIPasteboard.general.imageData == png)
     }
 
     @Test("Android: files are asked for, and saving again goes back to where they came from")

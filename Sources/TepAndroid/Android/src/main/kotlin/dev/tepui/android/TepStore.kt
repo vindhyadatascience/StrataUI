@@ -487,7 +487,7 @@ class TepStore {
 
                 "keyHandled" -> keyWasHandled = true
                 "dragBegins" -> dragAnswer = TepDragAnswer(item.optStringOrNull("text"))
-                "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
+                "copyText" -> send(TepHostCommand.CopyText(item.getString("text"), item.optStringOrNull("payload")))
                 "shareText" -> send(TepHostCommand.ShareText(item.getString("text")))
                 "openWindow" -> send(
                     TepHostCommand.OpenWindow(

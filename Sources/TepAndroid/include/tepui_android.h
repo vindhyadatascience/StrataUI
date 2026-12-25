@@ -65,9 +65,10 @@ void tepui_android_load_defaults(void);
 void tepui_android_restore_scene(const char *values);
 
 /// Answers what is on the system's clipboard, in memory that the caller frees with `free`, or NULL.
-/// With `only_check != 0` it answers "" if there is text, without reading it, as Android tells
-/// people when an app reads. Called on the Android Main Looper thread.
-typedef char *(*tepui_android_clipboard_reader_t)(int32_t only_check);
+/// `what`: 0 for the text; 1 for "" if there is a text, without reading it, as Android tells people when
+/// an app reads; 2 for the path of a copy of the image; 3 for "" if there is an image. Called on the
+/// Android Main Looper thread.
+typedef char *(*tepui_android_clipboard_reader_t)(int32_t what);
 void tepui_android_set_clipboard_reader(tepui_android_clipboard_reader_t reader);
 
 /// Answers where the lines and characters are of a text that a canvas draws, both as JSON in UTF-8, in memory that

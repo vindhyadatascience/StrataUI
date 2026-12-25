@@ -1,2 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- For images that the app copies: other apps read them when they paste. -->
+        <provider
+            android:name="dev.tepui.android.TepClipboardProvider"
+            android:authorities="${applicationId}.tepui.clipboard"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/tepui_clipboard_paths" />
+        </provider>
+    </application>
+</manifest>

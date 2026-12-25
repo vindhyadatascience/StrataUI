@@ -672,6 +672,7 @@ public final class NSPasteboard {
         nonisolated public static let string = PasteboardType(rawValue: "public.utf8-plain-text")
         nonisolated public static let html = PasteboardType(rawValue: "public.html")
         nonisolated public static let png = PasteboardType(rawValue: "public.png")
+        nonisolated public static let tiff = PasteboardType(rawValue: "public.tiff")
         nonisolated public static let pdf = PasteboardType(rawValue: "com.adobe.pdf")
         nonisolated public static let URL = PasteboardType(rawValue: "public.url")
     }
@@ -702,7 +703,12 @@ public final class NSPasteboard {
             #if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
             InMemoryClipboard.shared.setString(string)
             #else
-            UIPasteboard.general.string = string // the one a host connects to the system's clipboard
+            // The one a host connects to the system's clipboard.
+            if let image = copiedImage {
+                UIPasteboard.general.setImage(image, text: string)
+            } else {
+                UIPasteboard.general.string = string
+            }
             #endif
         }
         changeCountValue += 1
@@ -727,11 +733,55 @@ public final class NSPasteboard {
     public func setData(_ data: Data?, forType dataType: PasteboardType) -> Bool {
         dataStorage[dataType] = data
         changeCountValue += 1
+        #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+        if Self.imageTypes.contains(dataType), let image = copiedImage {
+            UIPasteboard.general.setImage(image, text: storage[.string])
+        }
+        #endif
         return true
     }
 
+    /// For an image, that of the system's clipboard, in the format that it has there.
     public func data(forType dataType: PasteboardType) -> Data? {
-        dataStorage[dataType]
+        #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+        if Self.imageTypes.contains(dataType), let image = UIPasteboard.general.imageData { return image }
+        #endif
+        return dataStorage[dataType]
+    }
+
+    private static let imageTypes: [PasteboardType] = [.png, .tiff]
+
+    private var copiedImage: Data? {
+        Self.imageTypes.lazy.compactMap { self.dataStorage[$0] }.first { _imageType(of: $0) != nil }
+    }
+
+    @discardableResult
+    public func writeObjects(_ objects: [any NSPasteboardWriting]) -> Bool {
+        var isWritten = false
+        for object in objects {
+            switch object {
+            case let image as NSImage:
+                if let data = image.tiffRepresentation { isWritten = setData(data, forType: .png) || isWritten }
+            case let text as NSString: isWritten = setString(text.description, forType: .string) || isWritten
+            case let url as NSURL: isWritten = setString(url.absoluteString ?? "", forType: .string) || isWritten
+            default: break
+            }
+        }
+        return isWritten
+    }
+}
+
+/// What `NSPasteboard.writeObjects` takes.
+public protocol NSPasteboardWriting {}
+extension NSImage: NSPasteboardWriting {}
+extension NSString: NSPasteboardWriting {}
+extension NSURL: NSPasteboardWriting {}
+
+extension NSImage {
+    /// The image on the clipboard, if there is one.
+    @MainActor public convenience init?(pasteboard: NSPasteboard) {
+        guard let data = pasteboard.data(forType: .png) else { return nil }
+        self.init(data: data)
     }
 }
 

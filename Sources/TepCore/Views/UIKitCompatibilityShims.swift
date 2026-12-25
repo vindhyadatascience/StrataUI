@@ -1196,6 +1196,10 @@ public final class UIPasteboard {
     public var onReadString: (@MainActor () -> String?)?
     /// Tells whether there is text without reading it, where the system tells people of each read.
     public var onCheckString: (@MainActor () -> Bool)?
+    /// The same for the contents of an image file, which is written together with a text.
+    public var onWriteImage: (@MainActor (Data, String?) -> Void)?
+    public var onReadImage: (@MainActor () -> Data?)?
+    public var onCheckImage: (@MainActor () -> Bool)?
 
     private var storedURL: URL?
     private var typedValues: [String: Any] = [:]
@@ -1212,6 +1216,32 @@ public final class UIPasteboard {
             onWriteString?(newValue)
         }
     }
+
+    func setImage(_ data: Data, text: String?) {
+        InMemoryClipboard.shared.setImage(data, text: text)
+        if let onWriteImage { onWriteImage(data, text) } else { onWriteString?(text) }
+    }
+
+    var imageData: Data? {
+        if let onReadImage { return onReadImage() }
+        // A host that knows of text only: the image is there for as long as its text is.
+        if let onReadString, (onReadString() ?? "") != (InMemoryClipboard.shared.getString() ?? "") { return nil }
+        return InMemoryClipboard.shared.getImage()
+    }
+
+    public var image: UIImage? {
+        get { imageData.flatMap { UIImage(data: $0) } }
+        set {
+            if let data = newValue?.pngData() { setImage(data, text: nil) } else { string = nil }
+        }
+    }
+
+    public var images: [UIImage]? {
+        get { image.map { [$0] } }
+        set { image = newValue?.first }
+    }
+
+    public var hasImages: Bool { onCheckImage?() ?? (imageData != nil) }
 
     public var strings: [String]? {
         get {
@@ -1246,6 +1276,10 @@ public final class UIPasteboard {
             self.string = str
         } else if let u = value as? URL {
             self.url = u
+        } else if let image = value as? UIImage {
+            self.image = image
+        } else if let data = value as? Data, _imageType(of: data) != nil {
+            setImage(data, text: nil)
         } else if let data = value as? Data, let str = String(data: data, encoding: .utf8) {
             self.string = str
         }
@@ -1257,7 +1291,9 @@ public final class UIPasteboard {
 
     public func setData(_ data: Data, forPasteboardType pasteboardType: String) {
         typedValues[pasteboardType] = data
-        if let str = String(data: data, encoding: .utf8) {
+        if _imageType(of: data) != nil {
+            setImage(data, text: nil)
+        } else if let str = String(data: data, encoding: .utf8) {
             self.string = str
         }
     }
@@ -1266,6 +1302,7 @@ public final class UIPasteboard {
         if let data = typedValues[pasteboardType] as? Data {
             return data
         }
+        if UTType(pasteboardType)?.conforms(to: .image) == true { return imageData }
         return string?.data(using: .utf8)
     }
 }

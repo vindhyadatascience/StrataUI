@@ -6881,37 +6881,122 @@ static inline void tepui_gtk_open_uri(GtkWidget *parent_window, const char *uri)
     g_object_unref(launcher);
 }
 
-static inline gboolean tepui_gtk_clipboard_set_text(const char *text) {
+/// Puts a text, the contents of an image file of the type `mime`, or both on the clipboard. `is_ours` is false
+/// in a test that stands in for another program.
+static inline gboolean tepui_clipboard_set(const char *text, const void *image, size_t length, const char *mime, gboolean is_ours) {
     GdkDisplay *display = gdk_display_get_default();
-    if (!display) return FALSE;
-    GdkClipboard *cb = gdk_display_get_clipboard(display);
-    if (!cb) return FALSE;
-    gdk_clipboard_set_text(cb, text ? text : "");
-    return TRUE;
+    GdkClipboard *clipboard = display ? gdk_display_get_clipboard(display) : NULL;
+    if (!clipboard) return FALSE;
+    GdkContentProvider *parts[3];
+    int count = 0;
+    if (image && length > 0) {
+        GBytes *bytes = g_bytes_new(image, length);
+        parts[count++] = gdk_content_provider_new_for_bytes(mime, bytes);
+        if (strcmp(mime, "image/png") != 0) { // which is the one that every program takes
+            GdkTexture *texture = gdk_texture_new_from_bytes(bytes, NULL);
+            if (texture) {
+                parts[count++] = gdk_content_provider_new_typed(GDK_TYPE_TEXTURE, texture);
+                g_object_unref(texture);
+            }
+        }
+        g_bytes_unref(bytes);
+    }
+    if (text || count == 0) parts[count++] = gdk_content_provider_new_typed(G_TYPE_STRING, text ? text : "");
+    GdkContentProvider *content = gdk_content_provider_new_union(parts, count);
+    // Before it is set, as "changed" comes during that.
+    if (is_ours) g_object_set_data_full(G_OBJECT(clipboard), "tepui-content", g_object_ref(content), g_object_unref);
+    gboolean is_set = gdk_clipboard_set_content(clipboard, content);
+    g_object_unref(content);
+    return is_set;
 }
 
-typedef void (*tepui_clipboard_fn)(const char *text);
+/// `image` has the contents of an image file; NULL without one.
+typedef void (*tepui_clipboard_fn)(const char *text, const void *image, size_t length);
 
-static inline void tepui_on_clipboard_text(GObject *source, GAsyncResult *result, gpointer user_data) {
-    char *text = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(source), result, NULL);
-    ((tepui_clipboard_fn)user_data)(text);
-    g_free(text);
+/// A text and then an image are being read, for the change with the number `change`.
+typedef struct {
+    GdkClipboard *clipboard;
+    tepui_clipboard_fn fn;
+    guint change;
+    gboolean has_image;
+    char *text;
+} TepuiClipboardRead;
+
+static inline guint tepui_clipboard_change(GdkClipboard *clipboard) {
+    return GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(clipboard), "tepui-change"));
 }
 
-static inline void tepui_on_clipboard_changed(GdkClipboard *clipboard, gpointer user_data) {
-    if (gdk_clipboard_is_local(clipboard)) return;
-    GdkContentFormats *formats = gdk_clipboard_get_formats(clipboard);
-    if (gdk_content_formats_contain_gtype(formats, G_TYPE_STRING) ||
-        gdk_content_formats_contain_mime_type(formats, "text/plain") ||
-        gdk_content_formats_contain_mime_type(formats, "text/plain;charset=utf-8")) {
-        gdk_clipboard_read_text_async(clipboard, NULL, tepui_on_clipboard_text, user_data);
+static inline void tepui_clipboard_read_ends(TepuiClipboardRead *read, const void *image, size_t length) {
+    // Something else may have been copied meanwhile.
+    if (read->change == tepui_clipboard_change(read->clipboard)) read->fn(read->text, image, length);
+    g_free(read->text);
+    g_object_unref(read->clipboard);
+    g_free(read);
+}
+
+static inline void tepui_on_clipboard_image(GObject *source, GAsyncResult *result, gpointer user_data) {
+    GMemoryOutputStream *memory = G_MEMORY_OUTPUT_STREAM(source);
+    gboolean is_read = g_output_stream_splice_finish(G_OUTPUT_STREAM(source), result, NULL) > 0;
+    tepui_clipboard_read_ends((TepuiClipboardRead *)user_data, is_read ? g_memory_output_stream_get_data(memory) : NULL,
+                              is_read ? g_memory_output_stream_get_data_size(memory) : 0);
+}
+
+static inline void tepui_on_clipboard_stream(GObject *source, GAsyncResult *result, gpointer user_data) {
+    const char *mime = NULL;
+    GInputStream *stream = gdk_clipboard_read_finish(GDK_CLIPBOARD(source), result, &mime, NULL);
+    if (!stream) {
+        tepui_clipboard_read_ends((TepuiClipboardRead *)user_data, NULL, 0);
+        return;
+    }
+    GOutputStream *memory = g_memory_output_stream_new_resizable();
+    g_output_stream_splice_async(
+        memory, stream, (GOutputStreamSpliceFlags)(G_OUTPUT_STREAM_SPLICE_CLOSE_SOURCE | G_OUTPUT_STREAM_SPLICE_CLOSE_TARGET),
+        G_PRIORITY_DEFAULT, NULL, tepui_on_clipboard_image, user_data);
+    g_object_unref(stream);
+    g_object_unref(memory);
+}
+
+static inline void tepui_clipboard_read_image(TepuiClipboardRead *read) {
+    static const char *mimes[] = {"image/png", "image/jpeg", "image/webp", "image/gif", NULL};
+    if (read->has_image) {
+        gdk_clipboard_read_async(read->clipboard, mimes, G_PRIORITY_DEFAULT, NULL, tepui_on_clipboard_stream, read);
     } else {
-        ((tepui_clipboard_fn)user_data)(NULL);
+        tepui_clipboard_read_ends(read, NULL, 0);
     }
 }
 
-/// Calls `fn` with the text that another app has on the clipboard, now and when that changes; with
-/// NULL if it is not text.
+static inline void tepui_on_clipboard_text(GObject *source, GAsyncResult *result, gpointer user_data) {
+    TepuiClipboardRead *read = (TepuiClipboardRead *)user_data;
+    read->text = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(source), result, NULL);
+    tepui_clipboard_read_image(read);
+}
+
+static inline void tepui_on_clipboard_changed(GdkClipboard *clipboard, gpointer user_data) {
+    guint change = tepui_clipboard_change(clipboard) + 1;
+    g_object_set_data(G_OBJECT(clipboard), "tepui-change", GUINT_TO_POINTER(change));
+    // What a text field of this app copied is read like that of another app.
+    GdkContentProvider *content = gdk_clipboard_get_content(clipboard);
+    if (content && content == g_object_get_data(G_OBJECT(clipboard), "tepui-content")) return;
+    GdkContentFormats *formats = gdk_clipboard_get_formats(clipboard);
+    TepuiClipboardRead *read = g_new0(TepuiClipboardRead, 1);
+    read->clipboard = (GdkClipboard *)g_object_ref(clipboard);
+    read->fn = (tepui_clipboard_fn)user_data;
+    read->change = change;
+    read->has_image = gdk_content_formats_contain_mime_type(formats, "image/png") ||
+        gdk_content_formats_contain_mime_type(formats, "image/jpeg") ||
+        gdk_content_formats_contain_mime_type(formats, "image/webp") ||
+        gdk_content_formats_contain_mime_type(formats, "image/gif") ||
+        gdk_content_formats_contain_gtype(formats, GDK_TYPE_TEXTURE);
+    if (gdk_content_formats_contain_gtype(formats, G_TYPE_STRING) ||
+        gdk_content_formats_contain_mime_type(formats, "text/plain") ||
+        gdk_content_formats_contain_mime_type(formats, "text/plain;charset=utf-8")) {
+        gdk_clipboard_read_text_async(clipboard, NULL, tepui_on_clipboard_text, read);
+    } else {
+        tepui_clipboard_read_image(read);
+    }
+}
+
+/// Calls `fn` with the text and the image that others have on the clipboard, now and when that changes.
 static inline void tepui_clipboard_watch(tepui_clipboard_fn fn) {
     GdkDisplay *display = gdk_display_get_default();
     GdkClipboard *clipboard = display ? gdk_display_get_clipboard(display) : NULL;

@@ -234,6 +234,9 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 `import UIKit` outright needs `TepUIKit` and a compiler flag for its target; the
 [adoption skill](../.agents/skills/tepui-adopt/SKILL.md) shows how. For the rest:
 
+`UIPasteboard` and `NSPasteboard` take texts, links and images (PNG, JPEG, GIF or WebP) to and from other programs, as
+`PasteButton`, `.copyable` and `.pasteDestination` do. On Windows other programs get the text only, so far.
+
 | UIKit or AppKit | Instead |
 | --- | --- |
 | `UIDocumentPickerViewController`, `NSOpenPanel`, `NSSavePanel` | `.fileImporter`, `.fileExporter` |

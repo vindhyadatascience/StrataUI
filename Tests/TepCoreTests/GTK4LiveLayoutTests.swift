@@ -353,5 +353,26 @@ extension GTK4LiveBackendTests {
             #expect(log.lines == ["a down", "a repeats", "a up", "home down", "home up"])
         }
     }
+
+    @Test("Images are copied to other programs and pasted from them")
+    func liveClipboardImages() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let clipboard = GTK4Clipboard(), png = FocusAndCommandsTests.png
+        clipboard.setImage(png, text: "ours")
+        #expect(clipboard.getImage() == png && clipboard.getString() == "ours")
+        // The same as another program offers it: GTK reads it through a pipe.
+        for text in ["theirs", nil] {
+            clipboard.setString("before")
+            #expect(clipboard.getImage() == nil)
+            GTK4Clipboard.offer(png, text: text, isOurs: false)
+            for _ in 0..<200 where clipboard.getImage() == nil {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try await Task.sleep(for: .milliseconds(17))
+            }
+            #expect(clipboard.getImage() == png)
+            #expect(clipboard.getString() == text)
+        }
+    }
 }
 #endif

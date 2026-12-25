@@ -365,6 +365,32 @@ struct FindingScreen: View {
     }
 }
 
+/// An image goes to the system's clipboard and comes back from there.
+struct ClipboardImagesScreen: View {
+    @State private var found = "nothing"
+    @State private var pasted: Image?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("clipboard images")
+            Text("found \(found)")
+            Button("Copy image") {
+                UIPasteboard.general.image = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAEklEQVR4nGP4z8CAFWEXJUsCAFpeH+EeQoQoAAAAAElFTkSuQmCC").flatMap { UIImage(data: $0) }
+            }
+            Button("Copy text") { UIPasteboard.general.string = "words" }
+            Button("Look") {
+                let clipboard = UIPasteboard.general
+                let size = clipboard.image.map { "\(Int($0.size.width)) by \(Int($0.size.height))" }
+                found = "\(size ?? "no image"), \(clipboard.hasImages), \(clipboard.string ?? "no text")"
+            }
+            PasteButton(payloadType: Image.self) { pasted = $0.first }
+            if let pasted {
+                pasted.resizable().frame(width: 80, height: 40).accessibilityLabel("pasted image")
+            }
+        }
+    }
+}
+
 struct KeysScreen: View {
     @FocusState private var isFocused: Bool
     @State private var presses: [String] = []

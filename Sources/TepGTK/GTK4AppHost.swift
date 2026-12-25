@@ -911,17 +911,22 @@ public func tepui_gtk4_bootstrap_launcher() {
     }
 }
 
-/// The system's clipboard. GTK reads it asynchronously, so its text is kept here, and up to date,
-/// for `getString()`.
+/// The system's clipboard. GTK reads it asynchronously, so its text and image are kept here, and up to date,
+/// for `getString()` and `getImage()`.
 @MainActor
 public final class GTK4Clipboard: TepClipboard {
     /// There is one clipboard, however many windows.
     private static var text: String?
+    private static var image: Data?
 
     public init() {
-        tepui_clipboard_watch { raw in
+        tepui_clipboard_watch { raw, bytes, length in
             let text = raw.map { String(cString: $0) }
-            MainActor.assumeIsolated { GTK4Clipboard.text = text }
+            let image = bytes.map { Data(bytes: $0, count: length) }
+            MainActor.assumeIsolated {
+                GTK4Clipboard.text = text
+                GTK4Clipboard.image = image
+            }
         }
     }
 
@@ -929,15 +934,35 @@ public final class GTK4Clipboard: TepClipboard {
     func connectPasteboards() {
         UIPasteboard.general.onReadString = { self.getString() }
         UIPasteboard.general.onWriteString = { self.setString($0 ?? "") }
+        UIPasteboard.general.onReadImage = { self.getImage() }
+        UIPasteboard.general.onWriteImage = { self.setImage($0, text: $1) }
     }
 
     public func setString(_ value: String) {
         Self.text = value
-        value.withCString { _ = tepui_gtk_clipboard_set_text($0) }
+        Self.image = nil
+        _ = tepui_clipboard_set(value, nil, 0, nil, 1)
     }
 
     public func getString() -> String? {
         Self.text
+    }
+
+    public func setImage(_ data: Data, text: String?) {
+        Self.text = text
+        Self.image = data
+        Self.offer(data, text: text, isOurs: true)
+    }
+
+    public func getImage() -> Data? {
+        Self.image
+    }
+
+    /// Without `isOurs`, as a test does it, that is as if another program did it.
+    static func offer(_ data: Data, text: String?, isOurs: Bool) {
+        let isPNG = data.starts(with: [0x89, 0x50, 0x4E, 0x47])
+        let mime = isPNG ? "image/png" : data.starts(with: [0xFF, 0xD8]) ? "image/jpeg" : data.starts(with: Array("GIF8".utf8)) ? "image/gif" : "image/webp"
+        data.withUnsafeBytes { _ = tepui_clipboard_set(text, $0.baseAddress, $0.count, mime, isOurs ? 1 : 0) }
     }
 }
 

@@ -13,19 +13,24 @@ private final class _SystemClipboard: TepClipboard {
     #if canImport(Darwin)
     func setString(_ value: String) { InMemoryClipboard.shared.setString(value) }
     func getString() -> String? { InMemoryClipboard.shared.getString() }
+    func setImage(_ data: Data, text: String?) { InMemoryClipboard.shared.setImage(data, text: text) }
+    func getImage() -> Data? { InMemoryClipboard.shared.getImage() }
     #else
     func setString(_ value: String) { UIPasteboard.general.string = value }
     func getString() -> String? { UIPasteboard.general.string }
+    func setImage(_ data: Data, text: String?) { UIPasteboard.general.setImage(data, text: text) }
+    func getImage() -> Data? { UIPasteboard.general.imageData }
+    var hasContents: Bool { UIPasteboard.general.hasStrings || UIPasteboard.general.hasImages }
     #endif
 }
 
-/// What was copied. Other programs get its text. The app itself gets everything back, as long as
+/// What was copied. Other programs get its text and its first image. The app itself gets everything back, as long as
 /// nothing else was copied since.
 @MainActor
 enum _Clipboard {
     typealias Item = [(type: UTType, data: Data)]
 
-    private static var held: (text: String, items: [Item])?
+    private static var held: (text: String, image: Data?, items: [Item])?
     /// The copy that is still being made: an app's own types are encoded in the background.
     private static var copying: Task<Void, Never>?
 
@@ -38,17 +43,26 @@ enum _Clipboard {
             (item.first { $0.type.conforms(to: .text) } ?? item.first { $0.type.conforms(to: .url) }).map { String(decoding: $0.data, as: UTF8.self) }
         }
         let text = lines.joined(separator: "\n")
-        system.setString(text)
-        held = (text, items)
+        let images = items.lazy.flatMap { $0 }.filter { _imageType(of: $0.data) != nil && $0.type.conforms(to: .image) }
+        if let image = images.first(where: { $0.type.conforms(to: .png) }) ?? images.first {
+            system.setImage(image.data, text: text.isEmpty ? nil : text)
+        } else {
+            system.setString(text)
+        }
+        held = (text, system.getImage(), items)
     }
 
     static func read() -> [Item] {
         let text = system.getString() ?? ""
-        if let held, held.text == text { return held.items }
-        guard !text.isEmpty else { return [] }
-        var item: Item = [(.utf8PlainText, Data(text.utf8))]
-        if let url = URL(string: text), url.scheme != nil { item.append((.url, Data(text.utf8))) }
-        return [item]
+        let image = system.getImage()
+        if let held, held.text == text, held.image == image { return held.items }
+        var item: Item = []
+        if let image, let type = _imageType(of: image) { item.append((type, image)) }
+        if !text.isEmpty {
+            item.append((.utf8PlainText, Data(text.utf8)))
+            if let url = URL(string: text), url.scheme != nil { item.append((.url, Data(text.utf8))) }
+        }
+        return item.isEmpty ? [] : [item]
     }
 
     static func copy(_ make: @escaping @MainActor () async -> [Item]) {
@@ -68,7 +82,8 @@ enum _Clipboard {
         }
     }
 
-    static var mayHaveItems: Bool { copying != nil || !read().isEmpty }
+    /// An app's own types may be all that was copied: the system then has an empty text.
+    static var mayHaveItems: Bool { copying != nil || system.hasContents || held?.text.isEmpty == true }
 
     static func finishCopying() async { await copying?.value }
 
@@ -99,7 +114,19 @@ enum _Clipboard {
         #endif
     }
 
+    static func values<T: Transferable>(_ type: T.Type, in items: [Item]) async -> [T] {
+        var values: [T] = []
+        for item in items {
+            if let value = await value(T.self, in: item) { values.append(value) }
+        }
+        return values
+    }
+
     // MARK: NSItemProvider
+
+    static func providers(of types: [UTType], in items: [Item]) -> [NSItemProvider] {
+        items.filter { item in item.contains { part in types.contains { part.type.conforms(to: $0) } } }.map(provider(of:))
+    }
 
     static func item(of provider: NSItemProvider) async -> Item {
         var item: Item = []
@@ -124,6 +151,16 @@ enum _Clipboard {
         }
         return provider
     }
+}
+
+/// What kind of image file `data` is the contents of, if programs exchange that kind.
+nonisolated func _imageType(of data: Data) -> UTType? {
+    let start = [UInt8](data.prefix(12))
+    if start.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return .png }
+    if start.starts(with: [0xFF, 0xD8, 0xFF]) { return .jpeg }
+    if start.starts(with: Array("GIF8".utf8)) { return .gif }
+    if start.count == 12, start.starts(with: Array("RIFF".utf8)), start[8...] == ArraySlice("WEBP".utf8) { return .webP }
+    return nil
 }
 
 extension View {
@@ -167,11 +204,7 @@ extension View {
         editCommand("v") {
             guard _Clipboard.mayHaveItems else { return false }
             _Clipboard.paste { items in
-                var values: [T] = []
-                for item in items {
-                    if let value = await _Clipboard.value(T.self, in: item) { values.append(value) }
-                }
-                let accepted = validator(values)
+                let accepted = validator(await _Clipboard.values(T.self, in: items))
                 if !accepted.isEmpty { action(accepted) }
             }
             return true
@@ -202,8 +235,8 @@ extension View {
         editCommand("v") {
             guard _Clipboard.mayHaveItems else { return false }
             _Clipboard.paste { items in
-                let fitting = items.filter { item in item.contains { part in supportedContentTypes.contains { part.type.conforms(to: $0) } } }
-                guard !fitting.isEmpty, let payload = validator(fitting.map(_Clipboard.provider(of:))) else { return }
+                let fitting = _Clipboard.providers(of: supportedContentTypes, in: items)
+                guard !fitting.isEmpty, let payload = validator(fitting) else { return }
                 payloadAction(payload)
             }
             return true

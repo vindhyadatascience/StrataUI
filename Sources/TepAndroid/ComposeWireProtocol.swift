@@ -723,10 +723,9 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.anchorX = anchor.map { Double($0.x) }
             self.anchorY = anchor.map { Double($0.y) }
-        case .openURL(let text), .copyText(let text), .shareText(let text), .sceneState(let text):
+        case .openURL(let text), .shareText(let text), .sceneState(let text):
             self.op = switch mutation {
             case .openURL: "openURL"
-            case .copyText: "copyText"
             case .shareText: "shareText"
             default: "sceneState"
             }
@@ -734,6 +733,13 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.widget = nil
             self.children = nil
             self.text = text
+        case .copyText(let text, let imageFile):
+            self.op = "copyText"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = text
+            self.payload = imageFile
         case .keyHandled:
             self.op = "keyHandled"
             self.handle = nil

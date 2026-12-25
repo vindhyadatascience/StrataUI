@@ -577,6 +577,8 @@ android works device: a multi-date picker takes a day back
 [PasteButton]
 shared works Android: text copied in other apps can be pasted
 android works test: textFromOtherAppsCanBeRead
+android works device: a paste button gives the image
+gtk works test: Images are copied to other programs and pasted from them
 shared works PasteButton, TepClipboard, Gauge
 [RenameButton]
 shared works OutlineGroup, MultiDatePicker, RenameButton
