@@ -1,7 +1,7 @@
 import Foundation
 
 private struct SearchSuggestionsKey: EnvironmentKey {
-    static var defaultValue: AnyView? { nil }
+    static var defaultValue: _SearchSuggestions? { nil }
 }
 
 private struct CompleteSearchKey: EnvironmentKey {
@@ -9,7 +9,7 @@ private struct CompleteSearchKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    var searchSuggestions: AnyView? {
+    var searchSuggestions: _SearchSuggestions? {
         get { self[SearchSuggestionsKey.self] }
         set { self[SearchSuggestionsKey.self] = newValue }
     }
@@ -25,7 +25,8 @@ public extension View {
     /// Shown under the search field of `.searchable` while it is in use: until one is chosen or
     /// the field loses the focus.
     func searchSuggestions<S: View>(@ViewBuilder _ suggestions: () -> S) -> some View {
-        let suggestions = AnyView(suggestions())
+        let views = suggestions()
+        let suggestions = _SearchSuggestions(views: AnyView(views), isEmpty: _extractEntries(from: views).isEmpty)
         return transformEnvironment(\.searchSuggestions) { $0 = suggestions }
     }
 
@@ -48,6 +49,12 @@ private struct _SearchCompletion<Content: View>: View {
             content
         }
     }
+}
+
+struct _SearchSuggestions {
+    let views: AnyView
+    /// None for this text: then there is nothing to show over what is found.
+    let isEmpty: Bool
 }
 
 /// Whether the suggestions of a search field are shown.

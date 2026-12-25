@@ -1129,6 +1129,14 @@ public sealed partial class TepWinUIRenderer
                     ReportText(handle, search, FieldIn(search)?.Text ?? search.Text);
                     _events.SendClick(handle);
                 };
+                search.GotFocus += (_, _) =>
+                {
+                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
+                };
+                search.LostFocus += (_, _) =>
+                {
+                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, false);
+                };
                 var host = new Grid { RowSpacing = 8 };
                 host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -1996,6 +2004,7 @@ public sealed partial class TepWinUIRenderer
                     if (TextToShow(search, search.Text, node.Text) is { } query) search.Text = query;
                     search.PlaceholderText = node.Placeholder ?? "Search";
                     search.IsEnabled = !node.IsDisabled;
+                    if (node.IsFocused && FieldIn(search) is not { FocusState: not FocusState.Unfocused }) search.Focus(FocusState.Programmatic);
                     break;
 
                 case ProgressBar bar:

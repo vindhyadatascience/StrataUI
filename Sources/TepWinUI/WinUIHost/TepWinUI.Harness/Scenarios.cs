@@ -131,6 +131,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_canvas_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_searchsuggestions_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_textediting_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -227,6 +229,7 @@ public static class Scenarios
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
         ["textediting"] = new Scenario("textediting", tepui_demo_create_winui_textediting_session, CheckTextEditingAsync),
+        ["searchsuggestions"] = new Scenario("searchsuggestions", tepui_demo_create_winui_searchsuggestions_session, CheckSearchSuggestionsAsync),
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
@@ -3458,6 +3461,54 @@ public static class Scenarios
         other.Close();
         await Task.Delay(2500);
         ctx.Expect(left.SelectedIndex == 1, "scenes.window-tabs: a closed window's strip should be left alone");
+    }
+
+    /// <summary>search.suggestions: over what is found while the field is used, and only if there are any.</summary>
+    private static async Task CheckSearchSuggestionsAsync(HarnessContext ctx)
+    {
+        if (ctx.Find<AutoSuggestBox>(_ => true) is not { } box || VisualTreeDump.Walk(box).OfType<TextBox>().FirstOrDefault() is not { } field ||
+            ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Elsewhere") is not { } elsewhere)
+        {
+            ctx.Expect(false, "search.suggestions: no search field, or no button beside it");
+            return;
+        }
+        async Task ExpectAsync(string after, params string[] names)
+        {
+            await Task.Delay(800); // they stay for a moment, for a click on one
+            var shown = new[] { "Apple", "Apricot", "Grape" }.Where(n => ctx.HasText("Try " + n)).ToArray();
+            ctx.Expect(shown.SequenceEqual(names), $"search.suggestions: {after}, [{string.Join(", ", shown)}] are shown, not [{string.Join(", ", names)}]");
+        }
+        elsewhere.Focus(FocusState.Programmatic);
+        await ExpectAsync("before the field is used");
+        field.Focus(FocusState.Programmatic);
+        await ExpectAsync("with the focus in the field", "Apple", "Apricot", "Grape");
+        await ctx.CaptureAsync("suggesting");
+        elsewhere.Focus(FocusState.Programmatic);
+        await ExpectAsync("with the focus elsewhere");
+
+        field.Focus(FocusState.Programmatic);
+        await ctx.SetTextAsync(field, "ap", "search field");
+        await ExpectAsync("with 'ap' in the field", "Apple", "Apricot");
+        if (VisualTreeDump.Walk(box).OfType<Button>().FirstOrDefault(b => b.Name == "QueryButton") is { } glass) await ctx.InvokeAsync(glass, "magnifying glass");
+        await ExpectAsync("once searched");
+        ctx.ExpectText("Searched for ap, field ap");
+
+        // Nothing starts with 'x': what was found stays in view, without an empty panel over it.
+        await ctx.SetTextAsync(field, "x", "search field");
+        await ExpectAsync("with 'x' in the field");
+        ctx.Expect(!VisualTreeDump.Walk(ctx.Root).OfType<Border>().Any(b => b.Background is SolidColorBrush && b.ActualHeight > 100 && b.ActualWidth > 200 && string.IsNullOrEmpty(VisualTreeDump.TextOf(b))),
+            "search.suggestions: an empty panel is over what was found");
+
+        // A click on one takes the focus with it, completes the text and puts them away.
+        await ctx.SetTextAsync(field, "gr", "search field");
+        await ExpectAsync("with 'gr' in the field", "Grape");
+        if (ctx.Find<Button>(b => VisualTreeDump.TextOf(b)?.Contains("Try Grape") == true) is { } grape)
+        {
+            grape.Focus(FocusState.Programmatic);
+            await ctx.InvokeAsync(grape, "Try Grape");
+        }
+        await ExpectAsync("once one is chosen");
+        ctx.ExpectText("Searched for ap, field Grape");
     }
 
     private static async Task CheckTextEditingAsync(HarnessContext ctx)
