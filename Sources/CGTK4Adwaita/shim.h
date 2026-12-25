@@ -10205,6 +10205,19 @@ static inline gboolean tepui_panel_get_viewport(GtkWidget *panel, double *top, d
     return *width > 0;
 }
 
+/// Whether `w` is in what shows of the scrolled windows around it, or within half a page of it.
+static inline gboolean tepui_is_near_view(GtkWidget *w) {
+    if (!w || !gtk_widget_get_mapped(w)) return FALSE;
+    for (GtkWidget *a = gtk_widget_get_parent(w); a; a = gtk_widget_get_parent(a)) {
+        graphene_rect_t bounds;
+        if (!GTK_IS_SCROLLED_WINDOW(a)) continue;
+        if (!gtk_widget_compute_bounds(w, a, &bounds)) return FALSE;
+        double page = gtk_widget_get_height(a);
+        if (page <= 0 || bounds.origin.y > page * 1.5 || bounds.origin.y + bounds.size.height < -page * 0.5) return FALSE;
+    }
+    return TRUE;
+}
+
 /// Scrolls the content that `w` is in, as if by hand.
 static inline void tepui_scroll_content_by(GtkWidget *w, double distance) {
     GtkWidget *scroller = gtk_widget_get_ancestor(w, GTK_TYPE_SCROLLED_WINDOW);

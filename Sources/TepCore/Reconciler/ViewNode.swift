@@ -79,6 +79,8 @@ public final class ViewNode {
     /// For a `ForEach` that built only some rows: makes it build the one with this id at its next
     /// update, if there is one.
     var revealRow: ((AnyHashableSendable) -> Bool)?
+    /// Of the `ForEach` of a short section that waits with one row: has it build the others.
+    var revealAllRows: (() -> Void)?
 
     /// Stored closure to re-reconcile this node when its own `@State` or tracked `@Observable` changes.
     var reevaluateSelf: (@MainActor () -> Void)?

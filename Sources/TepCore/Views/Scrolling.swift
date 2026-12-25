@@ -21,6 +21,15 @@ extension ViewNode {
         return nil
     }
 
+    /// The short sections in this subtree whose rows aren't all built, now set to build them.
+    func revealShortSections() -> [ViewNode] {
+        if let revealAllRows {
+            revealAllRows()
+            return [self]
+        }
+        return children.flatMap { $0.revealShortSections() }
+    }
+
     /// Has the first `ForEach` with such a row that is not built build it, and returns that `ForEach`.
     func revealRow(withID id: AnyHashableSendable) -> ViewNode? {
         if revealRow?(id) == true { return self }

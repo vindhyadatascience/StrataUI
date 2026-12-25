@@ -387,6 +387,9 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             _LazyRows.reveal(data.distance(from: data.startIndex, to: row), in: node)
             return true
         }
+        node.revealAllRows = built.count == total || total > _LazyRows.threshold ? nil : { [weak node] in
+            if let node { _LazyRows.reveal(0, in: node) }
+        }
         var newChildren: [ViewNode] = []
         newChildren.reserveCapacity(built.count)
         let rows = reconciler.tracked(node) {

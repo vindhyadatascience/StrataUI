@@ -44,6 +44,42 @@ struct LazyRowsTests {
         #expect(list.children.count == 41 && list.children.last == rest.handle)
     }
 
+    private struct Sections: View {
+        static let sizes = [10, 25, 8, 4, 2, 70, 5]
+        @State private var isLonger = false
+        var body: some View {
+            List {
+                Button("Longer") { isLonger = true }
+                ForEach(0..<Self.sizes.count, id: \.self) { section in
+                    Section("s\(section)") {
+                        ForEach(0..<(Self.sizes[section] + (isLonger ? 1 : 0)), id: \.self) { Text("\(section * 100 + $0)") }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test("Short sections after the first rows start with one row, and are whole once the host asks")
+    func shortSections() throws {
+        let backend = MockBackend(autoFlush: true)
+        (backend.buildsRowsLazily, backend.buildsShortSectionsLazily) = (true, true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Sections())
+        defer { reconciler.unmount() }
+        func built() -> [Int] { (0..<Sections.sizes.count).map { s in rows(backend).filter { $0 / 100 == s }.count } }
+        // 43 rows are built by the third section.
+        #expect(built() == [10, 25, 8, 1, 2, 40, 1])
+        #expect(placeholders(backend).filter(\.span.isOfShortSection).map(\.span.count).sorted() == [3, 4])
+        let fourth = try #require(placeholders(backend).first { $0.span.total == 4 })
+        backend.needRows(fourth.handle, 0..<4)
+        #expect(built() == [10, 25, 8, 4, 2, 40, 1])
+        // More rows in a section that is whole are built at once; one that waits goes on waiting.
+        backend.tap(try #require(backend.findFirst(kind: .button)).handle)
+        reconciler.flushIfNeeded()
+        #expect(built() == [11, 26, 9, 5, 3, 40, 1])
+        #expect(placeholders(backend).filter(\.span.isOfShortSection).map(\.span.total) == [6])
+    }
+
     @Test("The rows the host asks for replace the others, and rows in both stay")
     func buildsNeededRows() throws {
         let (backend, reconciler) = mount(LongList())

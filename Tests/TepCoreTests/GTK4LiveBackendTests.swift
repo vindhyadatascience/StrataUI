@@ -5915,6 +5915,57 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Short sections far down a list are built as they come near what shows")
+    func shortSectionsComeIntoView() async throws {
+        final class Seen { var scroll: (Int) -> Void = { _ in } }
+        struct Rows: View {
+            let seen: Seen
+            var body: some View {
+                ScrollViewReader { proxy in
+                    List {
+                        ForEach(0..<40, id: \.self) { section in
+                            Section("section \(section)") {
+                                ForEach(0..<5, id: \.self) { Text(verbatim: "row \($0)").id(section * 10 + $0).tag(section) }
+                            }
+                        }
+                    }
+                    .onAppear { seen.scroll = { proxy.scrollTo($0, anchor: .top) } }
+                }
+            }
+        }
+        let seen = Seen(), backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Rows(seen: seen))
+        @MainActor func settle(_ rounds: Int = 30) async {
+            for _ in 0..<rounds {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        func rows() -> Int { backend.liveWidgets.values.filter { $0.properties.text?.hasPrefix("row ") == true }.count }
+        func waiting() -> Int { backend.liveWidgets.values.filter { $0.properties.lazyRows != nil }.count }
+        #expect(rows() == 72 && waiting() == 32)
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            await settle()
+            #expect(rows() == 72 && waiting() == 32, "\(rows()) \(waiting())")
+            // Its first row is there from the start, and the others come.
+            seen.scroll(200)
+            await settle()
+            let near = 32 - waiting()
+            #expect((1...6).contains(near) && rows() == 72 + near * 4, "\(rows()) \(waiting())")
+            seen.scroll(300)
+            await settle()
+            #expect(32 - waiting() > near && waiting() > 15 && rows() == 200 - waiting() * 4, "\(rows()) \(waiting())")
+            // One that isn't there yet, by a name that nobody knows.
+            seen.scroll(384)
+            await settle()
+            #expect(rows() == 200 && waiting() == 0, "\(rows()) \(waiting())")
+        }
+        reconciler.unmount()
+    }
+
     @Test("A view put under the others in a ZStack leaves their widgets, focus and cursor alone")
     func viewUnderOthers() async throws {
         final class Seen { var toggle: () -> Void = {}; var focus: [Bool] = [] }

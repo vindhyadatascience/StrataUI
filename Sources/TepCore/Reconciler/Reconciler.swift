@@ -7,7 +7,11 @@ public final class Reconciler {
     public let backend: any DesktopBackend
 
     public private(set) var rootNode: ViewNode?
-    public private(set) var renderPassCount: Int = 0
+    public private(set) var renderPassCount: Int = 0 {
+        didSet { sectionRowsBuilt = 0 }
+    }
+    /// How many rows of sections this update has built, for `_LazyRows`.
+    var sectionRowsBuilt = 0
     /// When `true`, lifecycle side effects (`.onAppear`, `.onDisappear`, `.onChange`, `.task`)
     /// are suppressed because the reconciler is only probing candidate layout metrics.
     var isMeasurementProbe: Bool = false
@@ -350,6 +354,13 @@ public final class Reconciler {
                 if target == nil, let rows = node.revealRow(withID: id) {
                     addDirty(rows)
                     updateDirtyNodes()
+                    target = node.descendant(withID: id)
+                }
+                if target == nil {
+                    // A row can have an `.id` of its own, which isn't known before it is built.
+                    let sections = node.revealShortSections()
+                    sections.forEach { addDirty($0) }
+                    if !sections.isEmpty { updateDirtyNodes() }
                     target = node.descendant(withID: id)
                 }
                 guard let handle = target?.collectWidgetHandles().first else { continue }
