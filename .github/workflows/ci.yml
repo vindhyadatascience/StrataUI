@@ -44,7 +44,7 @@ jobs:
       - name: A package that `tepui adopt` writes for an Xcode project builds on a Mac
         run: |
           cp -R Tests/AdoptFixture "$RUNNER_TEMP/Harvest"
-          swift run tepui adopt "$RUNNER_TEMP/Harvest" --tepui-path "$PWD"
+          swift run tepui adopt "$RUNNER_TEMP/Harvest" --tepui-path "$PWD" --change-packages
           swift build --package-path "$RUNNER_TEMP/Harvest"
       - name: Verify tepui CLI doctor, 11-triple target matrix, and Windows NSIS packaging plan
         run: |
@@ -135,7 +135,7 @@ jobs:
       - name: An Xcode project's app opens a GTK4 window after `tepui adopt`
         run: |
           cp -R Tests/AdoptFixture "$RUNNER_TEMP/Harvest"
-          swift run tepui adopt "$RUNNER_TEMP/Harvest" --tepui-path "$PWD"
+          swift run tepui adopt "$RUNNER_TEMP/Harvest" --tepui-path "$PWD" --change-packages
           cd "$RUNNER_TEMP/Harvest"
           swift build --product Harvest
           SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals TEPUI_AUTO_EXIT_MS=800 TEPUI_AUTO_SCREENSHOT_PATH="$RUNNER_TEMP/gtk4-harness/adopted-app.png" xvfb-run -a "$(swift build --show-bin-path)/Harvest"

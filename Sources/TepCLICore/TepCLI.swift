@@ -385,7 +385,7 @@ public struct TepCLI {
     private func runAdopt(arguments: [String]) -> Int32 {
         let path = arguments.first.flatMap { $0.hasPrefix("-") ? nil : $0 } ?? "."
         let flags = path == arguments.first ? Array(arguments.dropFirst()) : arguments
-        let known: Set = ["--target", "--bundle-id", "--tepui-path", "--apple-only", "--force", "--dry-run"]
+        let known: Set = ["--target", "--bundle-id", "--tepui-path", "--apple-only", "--change-packages", "--force", "--dry-run"]
         if let unknown = flags.first(where: { $0.hasPrefix("-") && !known.contains(String($0.prefix { $0 != "=" })) }) {
             writeErr("error: unknown option '\(unknown)' for tepui adopt (expected \(known.sorted().joined(separator: ", ")))")
             return 2
@@ -396,7 +396,7 @@ public struct TepCLI {
                 project: TepXcodeProject.find(at: path), target: value(forFlag: "--target", in: flags),
                 tepuiPath: value(forFlag: "--tepui-path", in: flags), bundleID: value(forFlag: "--bundle-id", in: flags),
                 appleOnly: Set((value(forFlag: "--apple-only", in: flags) ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }),
-                force: force
+                changesPackages: flags.contains("--change-packages"), force: force
             )
             for line in adoption.summary { writeOut(line) }
             for file in adoption.files {
@@ -651,7 +651,7 @@ public struct TepCLI {
       adopt [<App.xcodeproj>]  Write a Swift package beside an Xcode project that builds its app
                                for the other platforms, and list what has no counterpart there
                                Flags: --target <app> --bundle-id <id> --tepui-path <local-path>
-                                      --apple-only <package products> --force --dry-run
+                                      --apple-only <package products> --change-packages --force --dry-run
       add android              Add an Android app to an existing Swift package
                                Flags: --product <library> --app-name <Name> --bundle-id <id>
                                       --icon <png> --url-scheme <name>

@@ -90,6 +90,46 @@ struct TepAdoptTests {
         }
     }
 
+    @Test("Local packages get TepUI at the end of their manifests, if that is asked for")
+    func localPackages() throws {
+        try withCopy { root in
+            let project = "\(root)/Harvest.xcodeproj", manifests = ["Barn", "Weather"].map { "\(root)/Packages/\($0)/Package.swift" }
+            let careful = try TepAdoption(project: project)
+            #expect(!careful.files.contains { manifests.contains($0.path) })
+            #expect(careful.notes.contains { $0.contains("Packages/Barn, Packages/Weather") && $0.contains("--change-packages") })
+
+            let adoption = try TepAdoption(project: project, tepuiPath: "../TepUI", changesPackages: true)
+            #expect(!adoption.notes.contains { $0.contains("--change-packages") })
+            let texts = manifests.map { path in adoption.files.first { $0.path == path }?.contents ?? "" }
+            // `Stock` needs nothing, and `Weather` only what Foundation is made of elsewhere.
+            #expect(texts[0].contains(#""Barn": ["Combine", "SwiftUI"],"#) && !texts[0].contains(#""Stock": ["#) && texts[1].contains(#""Weather": [],"#))
+            #expect(texts.map { $0.contains(#"package.dependencies.append(.package(path: "../../../TepUI"))"#) } == [true, false])
+            for (path, text) in zip(manifests, texts) {
+                #expect(text.hasPrefix(try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+                try text.write(toFile: path, atomically: true, encoding: .utf8)
+            }
+            // Once is enough.
+            let again = try TepAdoption(project: project, changesPackages: true)
+            #expect(!again.files.contains { manifests.contains($0.path) } && !again.notes.contains { $0.contains("local package") })
+        }
+    }
+
+    @Test("The targets that a manifest has, with their folders")
+    func manifestTargets() {
+        let targets = TepAdoption.LocalPackage.targets("""
+        targets: [
+            // .target(name: "Old"),
+            .target(name: "A", dependencies: [.target(name: "B"), .target(name: "C", condition: .when(platforms: [.iOS]))], path: "Code/A"),
+            .executableTarget(
+                name: "B"
+                , dependencies: []),
+            .testTarget(name: "ATests", path: "Checks"), .binaryTarget(name: "D", path: "D.xcframework"),
+            .target(name: "E"), .target(name: "C", resources: [.process("path: (")], path: "Code/C"),
+        ]
+        """)
+        #expect(targets.map { "\($0.name) \($0.path ?? "-")" } == ["A Code/A", "B -", "E -", "C Code/C"])
+    }
+
     @Test("Package requirements are as a manifest has them")
     func requirements() throws {
         let objects = """
