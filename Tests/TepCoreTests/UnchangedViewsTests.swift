@@ -234,6 +234,113 @@ struct UnchangedViewsTests {
         #expect(texts(test.backend).prefix(2) == ["model b", "old b"])
     }
 
+    private struct Record { var name = "a"; var isOn = false; var parts = ["p", "q"] }
+
+    private struct Middle: View {
+        @Binding var record: Record
+        @FocusState private var hasFocus: Bool
+        var body: some View { ran("middle"); return VStack { NameLeaf(name: $record.name); PartLeaf(part: $record.parts[1]); Toggle("on", isOn: $record.isOn) } }
+    }
+
+    private struct NameLeaf: View {
+        @Binding var name: String
+        var body: some View { ran("name"); return Text(verbatim: "name \(name)") }
+    }
+
+    private struct PartLeaf: View {
+        @Binding var part: String
+        var body: some View { Text(verbatim: "part \(part)") }
+    }
+
+    private struct Holder: View {
+        @State private var record = Record()
+        @State private var other = 0
+        var body: some View {
+            ran("holder")
+            return VStack {
+                Button("other") { other += 1 }
+                Button("rename") { record.name += "!"; record.parts[1] += "?" }
+                Text(verbatim: "\(other)")
+                Middle(record: $record)
+            }
+        }
+    }
+
+    @Test("A binding leaves the views alone that only pass it on, and reaches those that read it")
+    func bindings() throws {
+        let test = mounted(Holder())
+        try press("other", test)
+        #expect(bodies == ["holder": 2, "middle": 1, "name": 1] && texts(test.backend).first == "1", "\(bodies)")
+        try press("rename", test)
+        #expect(texts(test.backend).contains("name a!") && texts(test.backend).contains("part q?") && bodies["middle"] == 1 && bodies["name"] == 2, "\(bodies)")
+        let toggle = try #require(test.backend.findWidgets { $0.descriptor.kind == .toggle }.first)
+        test.backend.setToggle(toggle.handle, isOn: true)
+        test.reconciler.flushIfNeeded()
+        #expect(test.backend.findWidgets { $0.descriptor.kind == .toggle }.first?.descriptor.properties.isOn == true && bodies["middle"] == 1)
+    }
+
+    @Test("Bindings of an observable object, of an old one and with closures bring their changes through a view between")
+    func otherBindings() throws {
+        struct Between: View {
+            @Binding var name: String
+            var body: some View { ran("between"); return HStack { NameLeaf(name: $name) } }
+        }
+        struct Top: View {
+            @State private var count = 0
+            @Bindable var model: Model
+            @ObservedObject var old: OldModel
+            var body: some View {
+                Button("next") { count += 1 }
+                Button("write") { model.name += "+"; old.name += "+" }
+                Text(verbatim: "\(count)")
+                Between(name: $model.name)
+                Between(name: $old.name)
+                Between(name: Binding(get: { "own \(count)" }, set: { _ in }))
+            }
+        }
+        let test = mounted(VStack { Top(model: Model(), old: OldModel()) })
+        try press("next", test)
+        #expect(texts(test.backend) == ["1", "name a", "name a", "name own 1"])
+        #expect(bodies["between"] == 5, "\(bodies)")
+        try press("write", test)
+        #expect(texts(test.backend) == ["1", "name a+", "name a+", "name own 1"])
+    }
+
+    @Test("Rows over a binding go when the last one is removed, and stored values and scrolling text are left alone")
+    func rowsAndStores() throws {
+        struct Rows: View {
+            @Binding var parts: [String]
+            var body: some View { ForEach($parts, id: \.self) { PartLeaf(part: $0) } }
+        }
+        struct Stored: View {
+            @AppStorage("unchanged.views.test") private var stored = "s"
+            var body: some View { ran("stored"); return Button("store \(stored)") { stored += "!" } }
+        }
+        struct Top: View {
+            @State private var parts = ["a", "b", "c"]
+            @State private var count = 0
+            var body: some View {
+                VStack {
+                    Button("remove") { parts.removeLast() }
+                    Button("next") { count += 1 }
+                    Text(verbatim: "\(count)")
+                    Rows(parts: $parts)
+                    Stored()
+                }.defaultAppStorage(Self.store)
+            }
+            static let store = UserDefaults(suiteName: "unchanged.views")!
+        }
+        Top.store.removeObject(forKey: "unchanged.views.test")
+        let test = mounted(Top())
+        try press("next", test)
+        #expect(bodies["stored"] == 1 && texts(test.backend) == ["1", "part a", "part b", "part c"])
+        try press("remove", test)
+        #expect(texts(test.backend) == ["1", "part a", "part b"])
+        try press("store s", test)
+        #expect(bodies["stored"] == 2 && test.backend.findWidgets { $0.descriptor.properties.title == "store s!" }.count == 1)
+        Top.store.removeObject(forKey: "unchanged.views.test")
+    }
+
     @Test("equatable() asks only ==")
     func equatable() throws {
         let test = mounted(Parent { value, _ in
