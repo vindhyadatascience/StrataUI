@@ -47,6 +47,7 @@ public struct SecureField: _BuiltinView {
         props.placeholder = placeholder
         props.text = text.wrappedValue
         modifiers.applying(to: &props, environment: environment)
+        _LabeledFields.limit(&props, of: node, in: environment)
         let binding = text
         _ = reconciler.upsertWidget(
             on: node,
@@ -414,6 +415,8 @@ public struct Form<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .form, properties: props)
         )
+        var environment = environment
+        environment.isInGroupedForm = true
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,

@@ -59,4 +59,31 @@ struct FormColumnsTests {
         #expect(backend.findFirst(kind: .form) != nil && backend.findFirst(kind: .grid) == nil)
         withExtendedLifetime(reconciler) {}
     }
+
+    @Test("Text fields after a label in a grouped form have one width where a field has a box")
+    func labeledFields() {
+        struct Fields: View {
+            var body: some View {
+                LabeledContent("Name") { TextField("alone", text: .constant("")).disabled(false) }
+                LabeledContent("Password") { SecureField("secret", text: .constant("")) }
+                LabeledContent("Year") { TextField("own", text: .constant("")).frame(width: 60) }
+                LabeledContent("Path") { HStack { TextField("inside", text: .constant("")); Text("...") } }
+                TextField("no label", text: .constant(""))
+            }
+        }
+        func widths<V: View>(_ view: V) -> [String: Double?] {
+            let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            defer { reconciler.unmount() }
+            let fields = backend.widgets.values.map(\.descriptor).filter { $0.kind == .textField || $0.kind == .secureField }
+            return Dictionary(uniqueKeysWithValues: fields.map { ($0.properties.placeholder ?? "", $0.properties.frame?.maxWidth ?? $0.properties.frame?.width) })
+        }
+        let usual = _LabeledFields.width
+        defer { _LabeledFields.width = usual }
+        _LabeledFields.width = 200
+        #expect(widths(Form { Fields() }) == ["alone": 200, "secret": 200, "own": 60, "inside": nil, "no label": nil])
+        #expect(widths(VStack { Fields() }) == ["alone": nil, "secret": nil, "own": 60, "inside": nil, "no label": nil])
+        _LabeledFields.width = nil
+        #expect(widths(Form { Fields() }) == ["alone": nil, "secret": nil, "own": 60, "inside": nil, "no label": nil])
+    }
 }
