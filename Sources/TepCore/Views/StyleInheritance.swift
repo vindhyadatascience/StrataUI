@@ -119,6 +119,36 @@ struct _InheritedStyles {
     }
 }
 
+/// The `_InheritedStyles` in an environment, in a shared, copy-on-write box as in `ModifierContext`: every view on
+/// the way down has environments on the stack, and a Windows thread has 1 MB of that.
+@dynamicMemberLookup
+struct _SharedStyles: _ComparedInput {
+    private final class Storage {
+        var values: _InheritedStyles
+        init(_ values: _InheritedStyles) { self.values = values }
+    }
+
+    private var storage: Storage?
+    nonisolated(unsafe) private static let empty = _InheritedStyles()
+
+    subscript<T>(dynamicMember keyPath: WritableKeyPath<_InheritedStyles, T>) -> T {
+        get { (storage?.values ?? Self.empty)[keyPath: keyPath] }
+        set {
+            if storage == nil || !isKnownUniquelyReferenced(&storage) { storage = Storage(storage?.values ?? Self.empty) }
+            storage?.values[keyPath: keyPath] = newValue
+        }
+    }
+
+    subscript<T>(dynamicMember keyPath: KeyPath<_InheritedStyles, T>) -> T { (storage?.values ?? Self.empty)[keyPath: keyPath] }
+
+    @MainActor
+    func apply(to descriptor: inout WidgetDescriptor) { (storage?.values ?? Self.empty).apply(to: &descriptor) }
+
+    func isSameInput(as other: Self) -> Bool {
+        storage === other.storage || SameInputs.areSame(storage?.values ?? Self.empty, other.storage?.values ?? Self.empty)
+    }
+}
+
 extension EnvironmentValues {
     /// Passes the styles a modifier sets (`own`, with their final values in `resolved`) down.
     mutating func inheritStyles(set own: ModifierContext, resolved: ModifierContext) {

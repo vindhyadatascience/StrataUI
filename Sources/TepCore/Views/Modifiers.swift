@@ -18,20 +18,19 @@ public struct ModifierView<Content: View>: _BuiltinView {
         self.transform = transform
     }
 
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var own = ModifierContext()
-        transform(&own)
+    // These are on their own so that what they need isn't on the stack while the views inside are made.
+
+    /// Whether a frame with a guide of the app's, or a fixed ratio, shows the content in a way of its own.
+    @inline(never)
+    private func showsOtherwise(
+        _ own: ModifierContext, into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
         let childIdentity = node.identity.appending(.slot(0))
 
         if let frame = own.frame, frame.alignment.isCustom {
             _GuidedFrame(content: content, frame: frame)
                 .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
-            return
+            return true
         }
 
         if let ratio = own.aspectRatio, own.aspectRatioContentMode != "fill", reconciler.backend.boxesFixedRatios {
@@ -44,21 +43,43 @@ public struct ModifierView<Content: View>: _BuiltinView {
                 view: content, existing: node.childrenByIdentity[childIdentity], identity: childIdentity,
                 environment: environment, modifiers: ModifierContext(), parent: node
             )], to: node)
-            return
+            return true
         }
+        return false
+    }
+
+    /// Shows the box of the modifiers outside this one, and returns the others.
+    @inline(never)
+    private func showBox(
+        on node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> ModifierContext {
+        // The modifiers outside this one draw or size a box of their own, which one widget
+        // cannot also do for this one: `.background(.red).padding(4).background(.blue)`.
+        let (box, rest) = modifiers.splitForBox()
+        var props = WidgetProperties()
+        box.applying(to: &props, environment: environment)
+        props.font = nil
+        props.foregroundColor = nil
+        _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+        return rest
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var own = ModifierContext()
+        transform(&own)
+        let childIdentity = node.identity.appending(.slot(0))
+        if own.frame?.alignment.isCustom == true || own.aspectRatio != nil,
+           showsOtherwise(own, into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
 
         var inner = modifiers
         let needsBox = modifiers.needsOwnBox(around: own, hugging: (content as? any _HuggingContent)?._hugsContent == true)
         if needsBox {
-            // The modifiers outside this one draw or size a box of their own, which one widget
-            // cannot also do for this one: `.background(.red).padding(4).background(.blue)`.
-            let (box, rest) = modifiers.splitForBox()
-            inner = rest
-            var props = WidgetProperties()
-            box.applying(to: &props, environment: environment)
-            props.font = nil
-            props.foregroundColor = nil
-            _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+            inner = showBox(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
         } else {
             reconciler.releaseWidget(of: node)
         }

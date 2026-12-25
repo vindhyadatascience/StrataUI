@@ -24,18 +24,18 @@ public struct VStack<Content: View>: _BuiltinView {
         self.content = content()
     }
 
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
+    /// All but what is in it. False if something else shows this. On its own, so that what it needs isn't on the
+    /// stack while the views inside are made.
+    @inline(never)
+    private func showStack(
+        on node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
         if alignment.isCustom {
             _GuidedStack(axis: .vertical(alignment), spacing: spacing, content: content)
                 .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
-            return
+            return false
         }
-        if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
+        if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return false }
         var props = WidgetProperties()
         props.horizontalAlignment = alignment
         props.spacing = spacing ?? 8
@@ -49,6 +49,16 @@ public struct VStack<Content: View>: _BuiltinView {
         )
         node.laysOutRowsLazily = isLazy
         node.pinnedViews = pinnedViews
+        return true
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        guard showStack(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers) else { return }
         var environment = environment
         environment.stackAlignment = (alignment, nil)
         let childIdentity = node.identity.appending(.slot(0))
@@ -85,18 +95,18 @@ public struct HStack<Content: View>: _BuiltinView {
         self.content = content()
     }
 
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
+    /// All but what is in it. False if something else shows this. On its own, so that what it needs isn't on the
+    /// stack while the views inside are made.
+    @inline(never)
+    private func showStack(
+        on node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
         if alignment.isCustom {
             _GuidedStack(axis: .horizontal(alignment), spacing: spacing, content: content)
                 .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
-            return
+            return false
         }
-        if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
+        if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return false }
         var props = WidgetProperties()
         props.verticalAlignment = alignment
         props.spacing = spacing ?? 8
@@ -107,6 +117,16 @@ public struct HStack<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .hStack, properties: props)
         )
         node.pinnedViews = pinnedViews
+        return true
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        guard showStack(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers) else { return }
         var environment = environment
         environment.stackAlignment = (nil, alignment)
         let childIdentity = node.identity.appending(.slot(0))
