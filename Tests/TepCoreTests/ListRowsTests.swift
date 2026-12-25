@@ -53,7 +53,7 @@ struct ListRowsTests {
         backend.selectOption(try #require(backend.findWidgets { $0.descriptor.kind == .list }.first).handle, index: index)
     }
 
-    @Test("Only the rows whose selection changed are evaluated, also beside a search and in a sidebar")
+    @Test("Rows show another selection without being evaluated, also beside a search and in a sidebar")
     func onlyWhatChanged() throws {
         struct Window: View {
             @State var selected: Int? = 1
@@ -78,10 +78,8 @@ struct ListRowsTests {
         #expect(row("1 of 1", backend) != nil && bodies.isEmpty)
         try choose("row 3", backend)
         #expect(row("1 of 3", backend) != nil && selectedRows(backend) == ["row 3"])
-        #expect(bodies == ["row 1": 1, "row 3": 1])
-        bodies = [:]
         try press("none", backend)
-        #expect(selectedRows(backend).isEmpty && bodies == ["row 3": 1])
+        #expect(selectedRows(backend).isEmpty && bodies.isEmpty)
     }
 
     @Test("Links in rows of the app show the selection, from wherever it changes, and set the current one")

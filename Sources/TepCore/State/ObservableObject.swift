@@ -192,6 +192,8 @@ public struct EnvironmentObject<ObjectType: TepCombine.ObservableObject>: StateP
         location.object = values[ObjectType.self]
     }
 
+    func follow(_ values: EnvironmentValues) -> Bool { location.object === values[ObjectType.self] }
+
     func installState(into node: ViewNode, slot: Int) {
         guard let object = location.object else { return }
         let box: ObjectSubscriptionBox

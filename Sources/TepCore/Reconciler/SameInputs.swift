@@ -333,14 +333,28 @@ extension ModifierContext {
     }
 }
 
-/// What a view was evaluated with, to leave it alone while that stays the same.
+/// What a view was evaluated with, to leave it alone while that stays the same, and what came of it.
 @MainActor
 final class _EvaluatedInputs<V: View> {
     let view: V
-    let modifiers: ModifierContext
+    let body: V.Body
+    /// What was around it when it was last shown.
+    var modifiers: ModifierContext
+    /// Its properties that get the environment.
+    let properties: [any EnvironmentPropertyInstallable]
+    /// Whether the values that the body read from the environment still are the same.
+    let reads: [@MainActor () -> Bool]
 
-    init(view: V, modifiers: ModifierContext) {
-        self.view = view
-        self.modifiers = modifiers
+    init(
+        view: V, body: V.Body, modifiers: ModifierContext, properties: [any EnvironmentPropertyInstallable], reads: [@MainActor () -> Bool]
+    ) {
+        (self.view, self.body, self.modifiers, self.properties, self.reads) = (view, body, modifiers, properties, reads)
+    }
+
+    /// Gives the environment to the view. False if the body would be another one with it.
+    func follow(_ environment: EnvironmentValues) -> Bool {
+        let wasRead = WindowSize.wasRead
+        defer { WindowSize.wasRead = wasRead }
+        return properties.allSatisfy { $0.follow(environment) } && reads.allSatisfy { $0() }
     }
 }

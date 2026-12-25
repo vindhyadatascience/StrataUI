@@ -122,11 +122,97 @@ struct UnchangedViewsTests {
             EnvironmentLeaf().environment(\.colorScheme, .dark)
         })
         try press("next", test)
-        #expect(bodies == ["faded": 2, "environment": 3])
+        #expect(bodies == ["faded": 1, "environment": 3])
         #expect(texts(test.backend) == ["faded", "dark", "dark"])
         #expect(test.backend.findWidgets { $0.descriptor.properties.opacity == 0.5 }.count == 1)
         test.reconciler.setColorScheme(.dark)
         #expect(texts(test.backend) == ["faded", "dark", "dark"])
+    }
+
+    private struct Outside: View {
+        @Environment(\.colorScheme) private var scheme
+        let note: String
+        var told: (String) -> Void = { _ in }
+        var body: some View {
+            ran("outside " + note)
+            return VStack {
+                EnvironmentLeaf()
+                Button("tell") { told("\(scheme)") }
+            }
+        }
+    }
+
+    private struct Lister: View {
+        @Environment(\.colorScheme) private var scheme
+        var body: some View { ran("lister"); return List { ForEach(0..<2) { row in Text(verbatim: "\(row) \(scheme)") } } }
+    }
+
+    private struct ByFont: View {
+        @Environment(\.font) private var font
+        var body: some View { ran("font"); return Lister() }
+    }
+
+    @Test("A view is evaluated for the environment's values that it reads, and the views in it for theirs")
+    func environmentReads() throws {
+        var heard = ""
+        let test = mounted(Parent { value, _ in
+            VStack {
+                Outside(note: "x") { heard = $0 }
+                ByFont()
+            }.environment(\.colorScheme, value % 2 == 0 ? .light : .dark)
+        })
+        try press("next", test)
+        // It only reads the value in an action, which has the new one.
+        #expect(bodies["outside x"] == 1 && bodies["environment"] == 2 && bodies["font"] == 1, "\(bodies)")
+        #expect(texts(test.backend) == ["dark", "0 dark", "1 dark"])
+        try press("tell", test)
+        #expect(heard == "dark")
+        try press("next", test)
+        #expect(texts(test.backend) == ["light", "0 light", "1 light"] && bodies["outside x"] == 1 && bodies["font"] == 1)
+        try press("tell", test)
+        #expect(heard == "light")
+    }
+
+    @Test("A view that kept its body shows its own changes in the new environment, with the new modifiers")
+    func changesAfterwards() throws {
+        struct Counter: View {
+            @State private var count = 0
+            var body: some View { ran("counter"); return VStack { EnvironmentLeaf(); Button("count \(count)") { count += 1 } } }
+        }
+        let test = mounted(Parent { value, _ in
+            Counter().opacity(value == 0 ? 1 : 0.5).environment(\.colorScheme, value == 0 ? .light : .dark)
+        })
+        try press("next", test)
+        #expect(bodies["counter"] == 1)
+        try press("count 0", test)
+        #expect(bodies["counter"] == 2 && texts(test.backend) == ["dark"])
+        #expect(test.backend.findWidgets { $0.descriptor.properties.opacity == 0.5 }.count == 1)
+    }
+
+    @Test("Another object, language or size in the environment reaches the views that use it")
+    func otherReads() throws {
+        final class Old: TepCore.ObservableObject { let name: String; init(_ name: String) { self.name = name } }
+        struct OldReader: View {
+            @EnvironmentObject var old: Old
+            var body: some View { Text(verbatim: old.name) }
+        }
+        struct NewReader: View {
+            @Environment(Model.self) private var model
+            var body: some View { Text(verbatim: model.name) }
+        }
+        struct Dated: View { var body: some View { Text(verbatim: 1.5.formatted(.number.locale(Localization.viewLocale ?? Locale(identifier: "en_US")))) } }
+        let olds = [Old("old a"), Old("old b")], models = [Model(), Model()]
+        models[1].name = "b"
+        let test = mounted(Parent { value, _ in
+            VStack { OldReader(); NewReader(); Dated() }
+                .environmentObject(olds[value]).environment(models[value]).environment(\.locale, Locale(identifier: value == 0 ? "en_US" : "de_DE"))
+        })
+        #expect(texts(test.backend) == ["old a", "a", "1.5"])
+        try press("next", test)
+        #expect(texts(test.backend) == ["old b", "b", "1,5"])
+        models[1].name = "c"
+        test.reconciler.flushIfNeeded()
+        #expect(texts(test.backend) == ["old b", "c", "1,5"])
     }
 
     @Test("Models, bindings and closures still bring their changes")
@@ -193,7 +279,7 @@ struct UnchangedViewsTests {
             Controls(name: "built in").labelStyle(.titleOnly)
         })
         try press("next", test)
-        #expect(bodies == ["same": 1, "other": 2, "built in": 1])
+        #expect(bodies == ["same": 1, "other": 1, "built in": 1])
         #expect(texts(test.backend).filter { $0.hasPrefix("x") }.count == 3)
         #expect(texts(test.backend).filter { $0.hasPrefix("y") } == ["y1", "y1", "y1"])
     }
