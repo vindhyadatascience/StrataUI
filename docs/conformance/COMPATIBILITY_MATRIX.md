@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 122 | 5 | 38 |
 | Linux | 102 | 40 | 23 |
-| Windows | 98 | 31 | 36 |
+| Windows | 99 | 31 | 35 |
 | Android | 146 | 12 | 7 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -229,7 +229,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.contextMenu` | ✅ works | ✅ works | untested | ✅ works |
+| `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Menu` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ShareLink` | 🟡 shown | untested (gap) | untested (gap) | ✅ works |

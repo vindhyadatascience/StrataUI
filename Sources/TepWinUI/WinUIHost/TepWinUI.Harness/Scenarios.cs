@@ -175,6 +175,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_paint_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_menus_when_opened_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_lost_focus_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_canvas_layers_session();
@@ -242,6 +244,7 @@ public static class Scenarios
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["canvaslayers"] = new Scenario("canvaslayers", tepui_demo_create_winui_canvas_layers_session, CheckCanvasLayersAsync),
         ["lostfocus"] = new Scenario("lostfocus", tepui_demo_create_winui_lost_focus_session, CheckLostFocusAsync),
+        ["filledmenus"] = new Scenario("filledmenus", tepui_demo_create_winui_menus_when_opened_session, CheckFilledMenusAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
         ["overlaysizes"] = new Scenario("overlaysizes", tepui_demo_create_winui_overlaysizes_session, CheckOverlaySizesAsync),
@@ -2417,8 +2420,12 @@ public static class Scenarios
             ctx.ExpectText("Taps: 17");
         }
         else ctx.Expect(false, $"menu.native: a Menu should open a MenuFlyout (was {actions.Flyout?.GetType().Name})");
+        // It is made when it opens, see menu.context.filled.
+        FrameworkElementAutomationPeer.CreatePeerForElement(actions).ShowContextMenu();
+        await Task.Delay(400);
         var contextMenu = VisualTreeDump.Walk(ctx.Root).OfType<FrameworkElement>().Select(e => e.ContextFlyout).FirstOrDefault(f => f is not null and not TextCommandBarFlyout);
         ctx.Expect(contextMenu is MenuFlyout { Items: [MenuFlyoutItem { Text: "From context" }] }, $"menu.context: a .contextMenu should be a MenuFlyout (was {contextMenu?.GetType().Name})");
+        contextMenu?.Hide();
     }
 
     /// <summary>TepControlsDemoView: Slider, Stepper, ProgressView styles, Gauge, DatePicker, ColorPicker, TextEditor, Link, GroupBox, DisclosureGroup, disabled, help.</summary>
@@ -4307,12 +4314,64 @@ public static class Scenarios
             ctx.Expect(Name(Focused()) == "nothing", $"focus.lost: nothing should get the focus of a button made anew, not {Name(Focused())} (round {round})");
             ctx.ExpectText("First has no focus");
         }
+        await Press("Start over", "Start over");
+        ctx.Expect(!The("Start over").IsEnabled && ReferenceEquals(Focused(), Field("First")), $"focus.lost: a button that is disabled as the app moves the focus shouldn't keep it, {Name(Focused())} has it");
+        ctx.ExpectText("First has the focus");
         await Press("Goes away", "Goes away");
         ctx.Expect(Name(Focused()) == "nothing", $"focus.lost: nothing should get the focus of a button that is gone, not {Name(Focused())}");
         ctx.ExpectText("First has no focus");
         Next();
         await Task.Delay(100);
         ctx.ExpectText("First has the focus");
+    }
+
+    /// <summary>TepMenusWhenOpenedDemoView: menu.context.filled.</summary>
+    private static async Task CheckFilledMenusAsync(HarnessContext ctx)
+    {
+        IReadOnlyList<Microsoft.UI.Xaml.Controls.Primitives.Popup> Open() => VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot);
+        IEnumerable<MenuFlyoutItem> Items() => Open().SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<MenuFlyoutItem>();
+        // As a right click does, or the menu key.
+        async Task<List<MenuFlyoutItem>> Ask(string name)
+        {
+            var button = ctx.All().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == name);
+            FrameworkElementAutomationPeer.CreatePeerForElement(button).ShowContextMenu();
+            await Task.Delay(400);
+            return Items().ToList();
+        }
+        async Task CloseAll()
+        {
+            foreach (var popup in Open()) popup.IsOpen = false;
+            await Task.Delay(300);
+        }
+
+        await ctx.InvokeButtonAsync("Count");
+        ctx.ExpectText("Chosen: 0 made");
+        for (var round = 0; round < 2; round++)
+        {
+            var items = await Ask("Row 3");
+            ctx.Expect(items is [{ Text: "Choose 3 one" }], $"menu.context.filled: the menu should open with its item (round {round}: {string.Join(", ", items.Select(i => i.Text))})");
+            if (items is not [var item]) return;
+            ctx.Expect(item.KeyboardAcceleratorTextOverride == "Ctrl+Shift+K" && item.KeyboardAccelerators.All(a => !a.IsEnabled), $"menu.context.filled: the shortcut should only be written, was '{item.KeyboardAcceleratorTextOverride}'");
+            await CloseAll();
+        }
+        await ctx.InvokeButtonAsync("Count");
+        ctx.ExpectText("Chosen: 1 made");
+        // What was opened follows the app, and what wasn't is made as it is by then.
+        await ctx.InvokeButtonAsync("Rename");
+        ctx.Expect(await Ask("Row 3") is [{ Text: "Choose 3 two" }], "menu.context.filled: an opened menu should follow the app");
+        await CloseAll();
+        ctx.Expect(await Ask("Row 4") is [{ Text: "Choose 4 two" }], "menu.context.filled: a menu should open as the app is by then");
+        await ctx.InvokePopupButtonAsync("Choose 4 two");
+        await Task.Delay(300);
+        ctx.ExpectText("Chosen: 4 two");
+        await CloseAll();
+        ctx.Expect(await Ask("Swiped") is [{ Text: "Choose swipe" }], "menu.context.filled: swipe actions should open from a right click");
+        await CloseAll();
+        await Ask("Empty");
+        ctx.Expect(Open().Count == 0, "menu.context.filled: a menu with nothing in it shouldn't show");
+        await Ask("Slides");
+        ctx.Expect(Open().SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<Slider>().Any(), "menu.context.filled: a menu of views should show them");
+        await CloseAll();
     }
 
     /// <summary>TepPaddedFramesDemoView: layout.frame.padding.</summary>
