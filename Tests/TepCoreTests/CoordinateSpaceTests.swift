@@ -4,7 +4,7 @@ import Testing
 
 @Suite("Coordinate spaces") @MainActor
 struct CoordinateSpaceTests {
-    final class Log: @unchecked Sendable { var values: [CGFloat] = [] }
+    final class Log: @unchecked Sendable { var values: [CGFloat] = [], rects: [CGRect?] = [] }
 
     private func mount<V: View>(_ view: V) -> (Reconciler, MockBackend) {
         let backend = MockBackend(autoFlush: true)
@@ -78,6 +78,27 @@ struct CoordinateSpaceTests {
         #expect(log.values == [20])
         backend.place(host, at: CGPoint(x: 0, y: 5))
         #expect(log.values == [20, -5])
+    }
+
+    @Test("bounds(of:) is the part of the scroll view that is seen, from the view")
+    func boundsOfScrollView() throws {
+        let log = Log()
+        let (reconciler, backend) = mount(ScrollView {
+            Text("A").onGeometryChange(for: CGRect?.self) { $0.bounds(of: .scrollView) } action: { log.rects.append($0) }
+            GeometryReader { Text($0.bounds(of: .scrollView(axis: .vertical)) == nil ? "none yet" : "known") }
+        })
+        reconciler.flushIfNeeded()
+        let text = try #require(widgets(reconciler, .group).first), scroll = try #require(widgets(reconciler, .scrollView).first)
+        #expect(reports(backend, scroll) && log.rects.allSatisfy { $0 == nil })
+        backend.layOut(scroll, size: CGSize(width: 100, height: 200))
+        backend.place(scroll, at: CGPoint(x: 0, y: 50))
+        backend.layOut(text, size: CGSize(width: 50, height: 20))
+        backend.place(text, at: CGPoint(x: 10, y: 30))
+        reconciler.flushIfNeeded()
+        #expect(log.rects.last == CGRect(x: -10, y: 20, width: 100, height: 200))
+        #expect(backend.findWidgets { $0.descriptor.properties.text == "known" }.count + backend.findWidgets { $0.descriptor.properties.text == "none yet" }.count == 1)
+        let (alone, other) = mount(GeometryReader { Text($0.bounds(of: .scrollView) == nil ? "without" : "with") })
+        withExtendedLifetime(alone) { #expect(other.findFirst(kind: .text)?.descriptor.properties.text == "without") }
     }
 
     @Test("A space around padding begins at the padding")

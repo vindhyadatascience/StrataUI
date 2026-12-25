@@ -403,6 +403,12 @@ public extension CoordinateSpaceProtocol where Self == NamedCoordinateSpace {
     nonisolated static func named(_ name: some Hashable) -> NamedCoordinateSpace {
         NamedCoordinateSpace(name)
     }
+
+    /// The nearest scroll view around.
+    nonisolated static var scrollView: NamedCoordinateSpace { NamedCoordinateSpace(_ScrollContainer.space) }
+
+    /// The nearest scroll view around, whichever way it scrolls.
+    nonisolated static func scrollView(axis: Axis) -> NamedCoordinateSpace { scrollView }
 }
 
 public extension CoordinateSpaceProtocol where Self == GlobalCoordinateSpace {

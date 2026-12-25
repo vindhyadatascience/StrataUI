@@ -431,8 +431,53 @@ extension View {
     }
 }
 
+private extension URL {
+    /// A file in this folder with the name, or "name 2" and so on when there is one.
+    func appendingFileNumbered(_ name: String) -> URL {
+        // A name isn't a path.
+        let name = (name as NSString).lastPathComponent, base = (name as NSString).deletingPathExtension, ending = (name as NSString).pathExtension
+        var url = appendingPathComponent(name), number = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = appendingPathComponent("\(base) \(number)" + (ending.isEmpty ? "" : ".\(ending)"))
+            number += 1
+        }
+        return url
+    }
+}
+
 extension FileDialogHandler {
     public var movesIntoFolders: Bool { true }
+
+    /// Saves the files in a folder that the person chooses, or each where they say. Never over a file that is there.
+    func export(
+        _ files: [(name: String, data: Data)], _ contentTypes: [UTType], _ request: FileDialogRequest,
+        completion: @escaping @MainActor (Result<[URL], any Error>) -> Void
+    ) {
+        guard !movesIntoFolders else {
+            return present(request) { result in
+                completion(result.flatMap { folders in
+                    guard let folder = folders.first else { return .failure(FileDialogError.cancelled) }
+                    return Result {
+                        try files.map { file in
+                            let target = folder.appendingFileNumbered(file.name)
+                            try file.data.write(to: target, options: .withoutOverwriting)
+                            return target
+                        }
+                    }
+                })
+            }
+        }
+        func next(_ rest: ArraySlice<(name: String, data: Data)>, _ saved: [URL]) {
+            guard let file = rest.first else { return completion(.success(saved)) }
+            save(file.data, FileDialogRequest(mode: .save, allowedContentTypes: contentTypes, defaultFilename: file.name)) { result in
+                switch result {
+                case .failure(let error): completion(.failure(error))
+                case .success(let url): next(rest.dropFirst(), saved + [url])
+                }
+            }
+        }
+        next(files[...], [])
+    }
 
     fileprivate func move(_ files: [URL], _ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void) {
         guard !movesIntoFolders else {

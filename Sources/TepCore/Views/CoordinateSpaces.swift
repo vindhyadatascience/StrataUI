@@ -6,6 +6,9 @@ import Foundation
 /// Used on the main actor. `GeometryProxy.frame(in:)`, which reads it, is not isolated in SwiftUI.
 public final class PositionSource: Hashable, @unchecked Sendable {
     private(set) var origin: CGPoint?
+    /// Of a scroll view, once something asked for it.
+    var size: CGSize?
+    var onSizeUse: (@MainActor () -> Void)?
     /// The named spaces around the view, by name.
     var spaces: [String: PositionSource] = [:]
     /// Whether anything asked for a position. Until then the host does not report it.

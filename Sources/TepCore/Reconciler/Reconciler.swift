@@ -1294,6 +1294,7 @@ public struct ModifierContext {
         public var isMonospacedDigit: Bool?
         public var isUnderlined: Bool?
         public var isStruckThrough: Bool?
+        public var baselineOffset: Double?
         /// 0 is without a limit, whatever a container says.
         public var lineLimit: Int?
         public var truncationMode: Text.TruncationMode?

@@ -466,6 +466,7 @@ shared works Menus follow button styles, and menuStyle
 android works device: a menu without a border opens and acts
 [.fileImporter / .fileExporter]
 shared works .fileImporter and .fileExporter invoke
+shared works Several documents are saved in the folder that is chosen
 shared works An importer can take several files
 shared works A file dialog asks the WinUI host
 gtk works test: GTK4: a file dialog offers the allowed types

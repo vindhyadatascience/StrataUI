@@ -423,6 +423,91 @@ public extension View {
     }
     #endif
 
+    /// Asks for a folder and saves the documents there, under the names of their file wrappers. On Android, asks for the
+    /// place of one file after the other.
+    func fileExporter<C: Collection>(
+        isPresented: Binding<Bool>, documents: C, contentType: UTType,
+        onCompletion: @escaping @MainActor (Result<[URL], any Error>) -> Void
+    ) -> some View where C.Element: FileDocument {
+        fileExporter(isPresented: isPresented, documents: documents, contentTypes: [contentType], onCompletion: onCompletion)
+    }
+
+    func fileExporter<C: Collection>(
+        isPresented: Binding<Bool>, documents: C, contentTypes: [UTType] = [],
+        onCompletion: @escaping @MainActor (Result<[URL], any Error>) -> Void, onCancellation: @escaping @MainActor () -> Void = {}
+    ) -> some View where C.Element: FileDocument {
+        _filesExporter(
+            isPresented: isPresented, contentTypes: contentTypes.isEmpty ? C.Element.writableContentTypes : contentTypes,
+            files: documents.map { document in { type in
+                let file = try document.fileWrapper(configuration: .init(contentType: type))
+                return (file.preferredFilename, file.regularFileContents)
+            } },
+            onCompletion: onCompletion, onCancellation: onCancellation)
+    }
+
+    func fileExporter<C: Collection>(
+        isPresented: Binding<Bool>, documents: C, contentType: UTType,
+        onCompletion: @escaping @MainActor (Result<[URL], any Error>) -> Void
+    ) -> some View where C.Element: ReferenceFileDocument {
+        fileExporter(isPresented: isPresented, documents: documents, contentTypes: [contentType], onCompletion: onCompletion)
+    }
+
+    func fileExporter<C: Collection>(
+        isPresented: Binding<Bool>, documents: C, contentTypes: [UTType] = [],
+        onCompletion: @escaping @MainActor (Result<[URL], any Error>) -> Void, onCancellation: @escaping @MainActor () -> Void = {}
+    ) -> some View where C.Element: ReferenceFileDocument {
+        _filesExporter(
+            isPresented: isPresented, contentTypes: contentTypes.isEmpty ? C.Element.writableContentTypes : contentTypes,
+            files: documents.map { document in { type in
+                let file = try document.fileWrapper(snapshot: document.snapshot(contentType: type), configuration: .init(contentType: type))
+                return (file.preferredFilename, file.regularFileContents)
+            } },
+            onCompletion: onCompletion, onCancellation: onCancellation)
+    }
+
+    #if compiler(>=6.4)
+    @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
+    func fileExporter<C: Collection>(
+        isPresented: Binding<Bool>, documents: C, contentTypes: [UTType] = [],
+        onCompletion: @escaping @MainActor (Result<[URL], any Error>) -> Void, onCancellation: (@MainActor () -> Void)? = nil
+    ) -> some View where C.Element: WritableDocument, C.Element.Writer.Destination == URL {
+        _filesExporter(
+            isPresented: isPresented, contentTypes: contentTypes.isEmpty ? C.Element.writableContentTypes : contentTypes,
+            files: documents.map { document in { type in (nil, try await _writtenData(of: document, as: type)) } },
+            onCompletion: onCompletion, onCancellation: onCancellation ?? {})
+    }
+    #endif
+
+    internal func _filesExporter(
+        isPresented: Binding<Bool>, contentTypes: [UTType],
+        files: [@MainActor (UTType) async throws -> (name: String?, data: Data?)],
+        onCompletion: @escaping @MainActor (Result<[URL], any Error>) -> Void,
+        onCancellation: @escaping @MainActor () -> Void
+    ) -> some View {
+        FileDialogModifierView(
+            content: self, isPresented: isPresented, isReady: !files.isEmpty,
+            request: FileDialogRequest(mode: .open, allowedContentTypes: [.folder]),
+            present: { handler, request, finish in
+                Task { @MainActor in
+                    do {
+                        var written: [(name: String, data: Data)] = []
+                        for file in files {
+                            let (name, data) = try await file(contentTypes.first ?? .data)
+                            guard let data else { throw CocoaError(.fileWriteUnknown) }
+                            written.append((_suggestedFilename(name, for: contentTypes.first), data))
+                        }
+                        handler.export(written, contentTypes, request) { result in
+                            finish()
+                            if case .failure(let error) = result, error.isFileDialogCancellation { onCancellation() } else { onCompletion(result) }
+                        }
+                    } catch {
+                        finish()
+                        onCompletion(.failure(error))
+                    }
+                }
+            }, fail: { onCompletion(.failure($0)) })
+    }
+
     internal func _fileExporter(
         isPresented: Binding<Bool>, contentTypes: [UTType], defaultFilename: String?,
         write: (@MainActor (UTType, @escaping @MainActor (Result<Data?, any Error>) -> Void) -> Void)?,

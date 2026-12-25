@@ -155,6 +155,50 @@ struct DialogOptionsTests {
         #expect(!intoFolder || (handler.asked?.directory == place && handler.asked?.customizationID == "m"))
     }
 
+    private struct Note: FileDocument {
+        static let readableContentTypes = [UTType.plainText]
+        let name: String?, text: String
+        init(_ name: String?, _ text: String) { (self.name, self.text) = (name, text) }
+        init(configuration: ReadConfiguration) throws { self.init(nil, "") }
+        func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+            let file = FileWrapper(regularFileWithContents: Data(text.utf8))
+            if let name { file.preferredFilename = name }
+            return file
+        }
+    }
+
+    @Test("Several documents are saved in the folder that is chosen, and never over a file", arguments: [true, false])
+    func exporter(intoFolder: Bool) async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tep-exporter-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        if intoFolder { try Data("old".utf8).write(to: folder.appendingPathComponent("a.txt")) }
+        let handler = Folders()
+        handler.movesIntoFolders = intoFolder
+        func ask() async throws -> (saved: [URL]?, cancelled: Bool) {
+            var saved: [URL]?, cancelled = false, isDone = false
+            var environment = EnvironmentValues()
+            environment.fileDialogHandler = handler
+            let reconciler = Reconciler(backend: MockBackend(autoFlush: true), environment: environment)
+            reconciler.mount(Text("x").fileExporter(
+                isPresented: .constant(true), documents: [Note("a.txt", "one"), Note("../b", "two"), Note(nil, "three")], contentTypes: [.plainText],
+                onCompletion: { (saved, isDone) = (try? $0.get(), true) }, onCancellation: { (cancelled, isDone) = (true, true) }))
+            for _ in 0..<200 where !isDone { try await Task.sleep(for: .milliseconds(5)) }
+            reconciler.unmount()
+            return (saved, cancelled)
+        }
+        let first = try await ask()
+        #expect(first.saved == nil && first.cancelled)
+        handler.folder = folder
+        guard intoFolder else {
+            #expect(try await ask().saved?.count == 3)
+            return
+        }
+        #expect(try await ask().saved?.map(\.lastPathComponent) == ["a 2.txt", "b.txt", "Untitled.txt"])
+        #expect(try String(contentsOf: folder.appendingPathComponent("a.txt"), encoding: .utf8) == "old")
+        #expect(try String(contentsOf: folder.appendingPathComponent("b.txt"), encoding: .utf8) == "two")
+    }
+
     @Test("An action sheet is a confirmation dialog")
     func actionSheet() throws {
         var pressed = 0
