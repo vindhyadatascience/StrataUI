@@ -1538,6 +1538,13 @@ def screens():
         which_windows = ""
         time.sleep(1)
         expect("a suggestion fills the field in", "fruit apricot")
+        # With a keyboard, from the field that has the focus.
+        shell("input keyevent DEL")
+        time.sleep(1)
+        for key in "DPAD_DOWN", "ENTER":
+            shell("input keyevent " + key)
+            time.sleep(1)
+        expect("Down and Return choose a suggestion", "fruit apricot")
 
     show("spacers", "spacers")
     if "mInputShown=true" in shell("dumpsys input_method"):
