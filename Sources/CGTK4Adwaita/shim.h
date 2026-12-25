@@ -1211,6 +1211,75 @@ static inline void tepui_fixed_frame_set(GtkWidget *w, int width, int height) {
     gtk_widget_queue_resize(w);
 }
 
+// GTK has no greatest size. A view with one wants exactly that, so it gets less only where there is less room, and
+// its alignment places it in what is left over. What measures a widget is its layout, or else its class.
+typedef void (*tepui_layout_measure)(GtkLayoutManager *, GtkWidget *, GtkOrientation, int, int *, int *, int *, int *);
+typedef void (*tepui_class_measure)(GtkWidget *, GtkOrientation, int, int *, int *, int *, int *);
+
+static inline GQuark tepui_unlimited_measure_quark(void) { return g_quark_from_static_string("tepui-unlimited-measure"); }
+
+static inline gpointer tepui_unlimited_measure(GType type) {
+    gpointer plain = NULL;
+    for (; type && !plain; type = g_type_parent(type)) plain = g_type_get_qdata(type, tepui_unlimited_measure_quark());
+    return plain;
+}
+
+/// The greatest size of what is inside the padding, or 0.
+static inline int tepui_widget_limit(GtkWidget *w, GtkOrientation orientation) {
+    gboolean across = orientation == GTK_ORIENTATION_HORIZONTAL;
+    int limit = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), across ? "tepui-max-width" : "tepui-max-height"));
+    if (limit <= 0) return 0;
+    GtkBorder padding = { 0, 0, 0, 0 };
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    gtk_style_context_get_padding(gtk_widget_get_style_context(w), &padding);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    return MAX(limit - (across ? padding.left + padding.right : padding.top + padding.bottom), 1);
+}
+
+static inline void tepui_limited_layout_measure(
+    GtkLayoutManager *layout, GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *low, int *high
+) {
+    int limit = tepui_widget_limit(w, orientation);
+    ((tepui_layout_measure)tepui_unlimited_measure(G_OBJECT_TYPE(layout)))(layout, w, orientation, for_size, minimum, natural, low, high);
+    if (limit > 0) *natural = MAX(*minimum, limit);
+}
+
+static inline void tepui_limited_class_measure(
+    GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *low, int *high
+) {
+    int limit = tepui_widget_limit(w, orientation);
+    ((tepui_class_measure)tepui_unlimited_measure(G_OBJECT_TYPE(w)))(w, orientation, for_size, minimum, natural, low, high);
+    if (limit > 0) *natural = MAX(*minimum, limit);
+}
+
+/// After a widget has got another layout, too.
+static inline void tepui_widget_keep_limits(GtkWidget *w) {
+    if (!g_object_get_data(G_OBJECT(w), "tepui-max-width") && !g_object_get_data(G_OBJECT(w), "tepui-max-height")) return;
+    GtkLayoutManager *layout = gtk_widget_get_layout_manager(w);
+    if (layout) {
+        GtkLayoutManagerClass *klass = GTK_LAYOUT_MANAGER_GET_CLASS(layout);
+        if (klass->measure == tepui_limited_layout_measure) return;
+        g_type_set_qdata(G_OBJECT_TYPE(layout), tepui_unlimited_measure_quark(), (gpointer)klass->measure);
+        klass->measure = tepui_limited_layout_measure;
+    } else {
+        GtkWidgetClass *klass = GTK_WIDGET_GET_CLASS(w);
+        if (klass->measure == tepui_limited_class_measure) return;
+        g_type_set_qdata(G_OBJECT_TYPE(w), tepui_unlimited_measure_quark(), (gpointer)klass->measure);
+        klass->measure = tepui_limited_class_measure;
+    }
+}
+
+/// 0 for a side that isn't limited.
+static inline void tepui_widget_set_limits(GtkWidget *w, int width, int height) {
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-max-width")) != width
+        || GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-max-height")) != height) {
+        g_object_set_data(G_OBJECT(w), "tepui-max-width", GINT_TO_POINTER(width));
+        g_object_set_data(G_OBJECT(w), "tepui-max-height", GINT_TO_POINTER(height));
+        gtk_widget_queue_resize(w);
+    }
+    tepui_widget_keep_limits(w);
+}
+
 // GTK's boxes can't have negative spacing, nor offer a view of a fixed ratio its share of the room,
 // so a stack whose views overlap or have a ratio has a layout of its own.
 // (Its orientation is kept apart, as a box asks its box layout for it.)

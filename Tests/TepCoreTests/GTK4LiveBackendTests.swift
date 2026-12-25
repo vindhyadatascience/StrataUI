@@ -3914,7 +3914,7 @@ struct GTK4LiveBackendTests {
             #expect(sizes[0].width > 200)
             #expect(sizes[1].width == 100 && sizes[1].height > sizes[0].height * 2, "\(sizes)")
             #expect(sizes[2].width <= 150 && sizes[2].height > sizes[0].height, "\(sizes)")
-            #expect(sizes[3].width < 60, "\(sizes)")
+            #expect(sizes[3].width == 150, "\(sizes)")
             #expect(sizes[4].width == 100 && sizes[4].height == sizes[0].height, "\(sizes)")
             #expect(backend.liveTextFit(of: labels[4]).isCut)
         }
