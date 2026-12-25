@@ -903,6 +903,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private static let baseAdwaitaHarmonyCSS = """
     list.tepui-list > row.tepui-list-row { padding: 8px 12px; }
+    row.tepui-list-row > button.tepui-link { font-weight: inherit; min-height: 0; margin: -8px -12px; padding: 8px 12px; }
     list > row.tepui-list-row.tepui-no-separator { border-bottom-color: transparent; }
     list.tepui-list > row.tepui-list-row.tepui-lazy-rows { padding: 0; min-height: 0; border: none; }
     .tepui-group-box { padding: 12px; }
@@ -1900,6 +1901,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if childDesc.properties.frame?.height == nil && (parentFillsV || childExpV) {
                     gtk_widget_set_vexpand(childPtr, 1)
                     tepui_widget_set_align(childPtr, -1, 0)
+                }
+                if isGeometry, !isLayoutSlot, !childExpV, !pushesApart(childHandle) {
+                    // What a GeometryReader shows starts at its top.
+                    stackPlaces[childHandle] = (-1, 1)
+                    tepui_widget_set_align(childPtr, -1, 1)
                 }
             }
             if !isLayoutSlot {
@@ -3233,6 +3239,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func dispatchHoverChange(_ isHovering: Bool, on handle: WidgetHandle) {
         hoverHandlers[handle]?(isHovering)
+    }
+
+    /// Without a display, nothing is laid out.
+    public var reportsLaidOutSizes: Bool {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        isLiveDisplayActive
+        #else
+        false
+        #endif
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -4627,9 +4642,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if desc.properties.frame?.width != nil { return false }
         switch desc.kind {
         case .scrollView, .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView,
-             .textField, .secureField, .searchBar, .slider:
+             .textField, .secureField, .searchBar, .slider, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
             return true
         case .group where hasFixedRatio(handle) || desc.properties.windowTabs != nil:
+            return true
+        case .lazyVGrid:
             return true
         case .color, .shape, .linearGradient, .radialGradient:
             return desc.properties.frame?.maxWidth == nil
@@ -4642,7 +4659,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             return false
-        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .toolbar:
             if let first = childMap[handle]?.first {
                 return expandsHorizontally(first, depth: depth + 1)
             }
@@ -4688,11 +4705,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return true
         case .group where hasFixedRatio(handle):
             return false
-        case .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView:
+        case .searchBar: // with what is searched under it
+            return (childMap[handle] ?? []).contains { expandsVertically($0, depth: depth + 1) }
+        case .lazyHGrid:
+            return true
+        case .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView, .contentUnavailable, .form, .hSplitView, .vSplitView, .canvas:
             return true
         case .color, .shape, .linearGradient, .radialGradient:
             return desc.properties.frame?.maxHeight == nil
-        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .toolbar:
             if let first = childMap[handle]?.first {
                 return expandsVertically(first, depth: depth + 1)
             }
@@ -6892,7 +6913,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             return sv
         case .navigationLink:
-            return gtk_button_new_with_label(descriptor.properties.title ?? "")
+            let link = gtk_button_new_with_label(descriptor.properties.title ?? "")
+            tepui_widget_add_css_class(link, "tepui-link")
+            return link
         case .window:
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
         }
@@ -7475,9 +7498,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         // After the focus: an entry that gets it selects all its text.
         if let offsets = props.textSelection?.offsets { applyTextSelection(offsets, to: handle) }
-        if let opacity = props.opacity {
-            gtk_widget_set_opacity(ptr, opacity)
-        }
+        gtk_widget_set_opacity(ptr, props.opacity ?? 1)
         if let help = props.helpText, !help.isEmpty {
             gtk_widget_set_tooltip_text(ptr, help)
         } else if props.helpText != nil {

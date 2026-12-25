@@ -1697,7 +1697,8 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let candidates = _extractSubviewsCollection(from: content)
+        node.environment = environment
+        let candidates = _SubviewOwner.during(node) { _extractSubviewsCollection(from: content) }
         guard !candidates.isEmpty else {
             reconciler.replaceChildren(of: node, with: [])
             return

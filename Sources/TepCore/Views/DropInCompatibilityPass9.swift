@@ -423,7 +423,7 @@ public struct SectionCollection: RandomAccessCollection {
 /// Gives subviews and sections their IDs. Views that may come and go count as one, so that those
 /// after them keep theirs.
 struct _PlaceCounter {
-    private let prefix: [IdentityComponent]
+    let prefix: [IdentityComponent]
     private var count = 0
 
     init(_ prefix: [IdentityComponent] = []) { self.prefix = prefix }
@@ -471,6 +471,11 @@ private func _collectSubviews<V: View>(
     if view is EmptyView {
         return
     }
+    if _SubviewOwner.isSeveral(V.self, { $0 is any _SubviewContainerExtractable.Type }), let owner = _SubviewOwner.current {
+        var inner = nextID.inner(.slot(0))
+        _collectSubviews(from: owner.body(of: view, at: inner), into: &result, nextID: &inner, inheritedValues: inheritedValues)
+        return
+    }
     result.append(Subview(id: Subview.ID(path: nextID.next()), view: view, containerValues: inheritedValues))
 }
 
@@ -496,11 +501,70 @@ private func _collectSections<V: View>(
     if view is EmptyView {
         return
     }
+    if _SubviewOwner.isSeveral(V.self, { $0 is any _SectionContainerExtractable.Type }), let owner = _SubviewOwner.current {
+        var innerSection = nextSectionID.inner(.slot(0)), innerSubview = nextSubviewID.inner(.slot(0))
+        _collectSections(
+            from: owner.body(of: view, at: innerSubview), into: &result, pendingContent: &pendingContent,
+            nextSectionID: &innerSection, nextSubviewID: &innerSubview, inheritedValues: inheritedValues
+        )
+        return
+    }
     _collectSubviews(from: view, into: &pendingContent, nextID: &nextSubviewID, inheritedValues: inheritedValues)
+}
+
+/// The view that is being evaluated, while it may ask for the subviews of others.
+///
+/// A view of the app's own can be several, when its body is a `ForEach` or a list of views. Its body is evaluated
+/// to find them, and what it needs for that (its `@State` for one) is kept with the view that asked.
+@MainActor
+final class _SubviewOwner {
+    private(set) static var current: _SubviewOwner?
+
+    private let node: ViewNode
+    private let reconciler: Reconciler
+    private var used: Set<ViewIdentity> = []
+    /// How often it has asked. The places of subviews start at 0 each time.
+    fileprivate var requests = 0
+
+    private init(node: ViewNode, reconciler: Reconciler) { (self.node, self.reconciler) = (node, reconciler) }
+
+    static func during<T>(_ node: ViewNode, _ evaluate: () -> T) -> T {
+        guard let reconciler = node.reconciler else { return evaluate() }
+        let owner = _SubviewOwner(node: node, reconciler: reconciler), outer = current
+        current = owner
+        defer {
+            current = outer
+            if !node.seenThrough.isEmpty { reconciler.forgetSeenThrough(of: node, allBut: owner.used) }
+        }
+        return evaluate()
+    }
+
+    /// Whether the body of a view, or of the one that is its body, is made of several views.
+    fileprivate static func isSeveral<V: View>(_ type: V.Type, _ isContainer: (Any.Type) -> Bool) -> Bool {
+        guard V.Body.self != Never.self, !(type is any _BuiltinView.Type), isOfAnApp(type) else { return false }
+        return isContainer(V.Body.self) || isSeveral(V.Body.self, isContainer)
+    }
+
+    private static var appTypes: [ObjectIdentifier: Bool] = [:]
+
+    /// TepCore's own views are one each, whatever they are made of.
+    private static func isOfAnApp(_ type: Any.Type) -> Bool {
+        if let known = appTypes[ObjectIdentifier(type)] { return known }
+        let isOfAnApp = !String(reflecting: type).hasPrefix("TepCore.")
+        appTypes[ObjectIdentifier(type)] = isOfAnApp
+        return isOfAnApp
+    }
+
+    fileprivate func body<V: View>(of view: V, at place: _PlaceCounter) -> V.Body {
+        let identity = place.prefix.reduce(node.identity.appending(.slot(-1 - requests))) { $0.appending($1) }
+        used.insert(identity)
+        return reconciler.bodySeenThrough(view, at: identity, by: node)
+    }
 }
 
 @MainActor
 func _extractSubviewsCollection<V: View>(from view: V) -> SubviewsCollection {
+    _SubviewOwner.current?.requests += 1
     var result: [Subview] = []
     var nextID = _PlaceCounter()
     _collectSubviews(from: view, into: &result, nextID: &nextID, inheritedValues: ContainerValues())
@@ -509,6 +573,7 @@ func _extractSubviewsCollection<V: View>(from view: V) -> SubviewsCollection {
 
 @MainActor
 func _extractSectionCollection<V: View>(from view: V) -> SectionCollection {
+    _SubviewOwner.current?.requests += 1
     var sections: [SectionConfiguration] = []
     var pending: [Subview] = []
     var nextSectionID = _PlaceCounter()
