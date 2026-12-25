@@ -4359,6 +4359,41 @@ public func tepui_demo_create_winui_canvas_layers_session() -> UInt64 {
     } ?? 0
 }
 
+/// Pictures in canvases that get another size, one of them in a layer with a filter.
+public struct TepCanvasPicturesDemoView: View {
+    @State private var side = 40.0
+
+    public init() {}
+
+    private func canvas(_ picture: String, _ name: String, isFiltered: Bool = false) -> some View {
+        Canvas { context, _ in
+            if isFiltered { context.addFilter(.shadow(color: Color(red: 0, green: 0, blue: 1), radius: 0, x: 4, y: 0)) }
+            context.draw(Image(picture), in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        .frame(width: 120, height: 120).background(Color(red: 1, green: 1, blue: 1)).accessibilityIdentifier(name)
+    }
+
+    public var body: some View {
+        VStack {
+            Button("Size") { side = side < 100 ? side + 7 : 40 }
+            HStack {
+                canvas("tepui-styled", "vector")
+                canvas("tepui-pixels", "pixels")
+                canvas("tepui-styled", "filtered", isFiltered: true)
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_canvas_pictures_session")
+public func tepui_demo_create_winui_canvas_pictures_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepCanvasPicturesDemoView()
+        }
+    } ?? 0
+}
+
 /// What had the focus goes away, or can't be used for a while.
 public struct TepLostFocusDemoView: View {
     @State private var first = ""
