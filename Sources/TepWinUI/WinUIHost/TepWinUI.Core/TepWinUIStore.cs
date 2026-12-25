@@ -7,6 +7,12 @@ public sealed record TepWinUIInsets(double Left, double Top, double Right, doubl
 public sealed record TepWinUIGradientStop(string ColorHex, double Location);
 
 /// <summary>A part of a text with its own style; what is null is as on the text itself.</summary>
+public sealed record TepWinUISliderTick(double Value, string? Label);
+
+/// <summary>What a slider has besides its value, range and step.</summary>
+public sealed record TepWinUISliderDetails(
+    IReadOnlyList<TepWinUISliderTick> Ticks, double? NeutralValue, double? EnabledLower, double? EnabledUpper, bool HidesThumb);
+
 public sealed record TepWinUITextRun(
     string Text,
     double? FontSize = null,
@@ -18,7 +24,13 @@ public sealed record TepWinUITextRun(
     bool IsUnderlined = false,
     bool IsStruckThrough = false,
     double? Tracking = null,
-    string? Link = null);
+    string? Link = null,
+    string? FluentIcon = null,
+    string? FluentGlyph = null)
+{
+    /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
+    public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
+}
 
 public sealed record TepWinUIWidgetNode(
     ulong Handle,
@@ -43,11 +55,13 @@ public sealed record TepWinUIWidgetNode(
     double? ShadowRadius = null,
     double ShadowX = 0,
     double ShadowY = 0,
-    double StepValue = 1.0,
+    double StepValue = 0, // 0: any value
+    TepWinUISliderDetails? SliderDetails = null,
     string? UrlString = null,
     bool IsExpanded = true,
     bool MenuIndicatorHidden = false,
     bool ScrollIndicatorsHidden = false,
+    bool ScrollDisabled = false,
     bool SectionHasHeaderView = false,
     bool IsCollapsible = false,
     string? ButtonRole = null,
@@ -73,6 +87,10 @@ public sealed record TepWinUIWidgetNode(
     string? TransitionName = null,
     string? DragPayload = null,
     bool AcceptsDrop = false,
+    bool IsMovable = false,
+    int? ListRowIndex = null,
+    bool ListRowIsSelected = false,
+    bool SelectsSeveral = false,
     string? PickerStyle = null,
     string? TextFieldStyle = null,
     string? ListStyle = null,
@@ -98,9 +116,11 @@ public sealed record TepWinUIWidgetNode(
     double? FontSize = null,
     string? FluentFontWeight = null,
     string? FluentFontFamily = null,
+    bool IsMonospacedDigit = false,
     bool IsItalic = false,
     bool LabelsHidden = false,
     int? LineLimit = null,
+    double? MinimumScaleFactor = null,
     double? LineSpacing = null,
     double? Tracking = null,
     string? ForegroundHex = null,
@@ -135,6 +155,7 @@ public sealed record TepWinUIWidgetNode(
     string? AccessibilityIdentifier = null,
     string? AccessibilityValue = null,
     bool AccessibilityHidden = false,
+    IReadOnlyList<string>? AccessibilityActions = null,
     bool AllowsHitTesting = true,
     IReadOnlyList<string>? ColumnTitles = null,
     IReadOnlyList<string>? GridColumnSpecs = null,
@@ -154,6 +175,7 @@ public sealed record TepWinUIWidgetNode(
     IReadOnlyList<string>? TabGlyphs = null,
     IReadOnlyList<string>? TabFluentIcons = null,
     string? TabViewStyle = null,
+    string? PageDots = null,
     int SelectedIndex = 0,
     bool IsPresented = false,
     string? AlertTitle = null,
@@ -185,6 +207,7 @@ public sealed record TepWinUIWidgetNode(
     bool IgnoresSafeArea = false,
     bool IgnoresTopSafeArea = false,
     bool HidesWindowToolbar = false,
+    TepWinUIWindowTabs? WindowTabs = null,
     string? ProgressViewStyle = null,
     double? BlurRadius = null,
     bool GlassEffect = false,
@@ -200,6 +223,17 @@ public sealed record TepWinUIWidgetNode(
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
+
+    /// <summary>The text as it is read out: without the stand-ins of its symbols, unless there is nothing else.</summary>
+    public string? SpokenText
+    {
+        get
+        {
+            if (TextRuns?.Any(run => run.IsSymbol) != true) return Text;
+            var words = string.Concat(TextRuns.Where(run => !run.IsSymbol).Select(run => run.Text)).Trim();
+            return words.Length > 0 ? words : Text;
+        }
+    }
 
     private static readonly IReadOnlyDictionary<string, string> NoData = new Dictionary<string, string>();
 
@@ -360,6 +394,19 @@ public sealed class TepWinUIStore
             gradientStops = stops;
         }
 
+        TepWinUISliderDetails? sliderDetails = null;
+        if (el.TryGetProperty("sliderDetails", out var sliderEl) && sliderEl.ValueKind == JsonValueKind.Object)
+        {
+            sliderDetails = new TepWinUISliderDetails(
+                sliderEl.TryGetProperty("ticks", out var ticksEl) && ticksEl.ValueKind == JsonValueKind.Array
+                    ? ticksEl.EnumerateArray().Select(t => new TepWinUISliderTick(GetDouble(t, "value") ?? 0, GetString(t, "label"))).ToList()
+                    : [],
+                GetDouble(sliderEl, "neutralValue"),
+                GetDouble(sliderEl, "enabledLower"),
+                GetDouble(sliderEl, "enabledUpper"),
+                GetBool(sliderEl, "hidesThumb") ?? false);
+        }
+
         IReadOnlyList<TepWinUITextRun>? textRuns = null;
         if (el.TryGetProperty("textRuns", out var runsEl) && runsEl.ValueKind == JsonValueKind.Array && runsEl.GetArrayLength() > 0)
         {
@@ -374,7 +421,9 @@ public sealed class TepWinUIStore
                 GetBool(run, "isUnderlined") ?? false,
                 GetBool(run, "isStruckThrough") ?? false,
                 GetDouble(run, "tracking"),
-                GetString(run, "link"))).ToList();
+                GetString(run, "link"),
+                GetString(run, "fluentIcon"),
+                GetString(run, "fluentGlyph"))).ToList();
         }
 
         string? canvasCommandsJson = null;
@@ -406,11 +455,13 @@ public sealed class TepWinUIStore
             ShadowX: GetDouble(el, "shadowX") ?? 0,
             ShadowY: GetDouble(el, "shadowY") ?? 0,
             RangeUpper: GetDouble(el, "rangeUpper") ?? 1.0,
-            StepValue: GetDouble(el, "stepValue") ?? 1.0,
+            StepValue: GetDouble(el, "stepValue") ?? 0,
+            SliderDetails: sliderDetails,
             UrlString: GetString(el, "urlString"),
             IsExpanded: GetBool(el, "isExpanded") ?? true,
             MenuIndicatorHidden: GetBool(el, "menuIndicatorHidden") ?? false,
             ScrollIndicatorsHidden: GetBool(el, "scrollIndicatorsHidden") ?? false,
+            ScrollDisabled: GetBool(el, "scrollDisabled") ?? false,
             SectionHasHeaderView: GetBool(el, "sectionHasHeaderView") ?? false,
             IsCollapsible: GetBool(el, "isCollapsible") ?? false,
             ButtonRole: GetString(el, "buttonRole"),
@@ -436,6 +487,10 @@ public sealed class TepWinUIStore
             TransitionName: GetString(el, "transitionName"),
             DragPayload: GetString(el, "dragPayload"),
             AcceptsDrop: GetBool(el, "acceptsDrop") ?? false,
+            IsMovable: GetBool(el, "isMovable") ?? false,
+            ListRowIndex: GetInt(el, "listRowIndex"),
+            ListRowIsSelected: GetBool(el, "listRowIsSelected") ?? false,
+            SelectsSeveral: GetBool(el, "selectsSeveral") ?? false,
             PickerStyle: GetString(el, "pickerStyle"),
             TextFieldStyle: GetString(el, "textFieldStyle"),
             ListStyle: GetString(el, "listStyle"),
@@ -461,9 +516,11 @@ public sealed class TepWinUIStore
             FontSize: GetDouble(el, "fontSize"),
             FluentFontWeight: GetString(el, "fluentFontWeight"),
             FluentFontFamily: GetString(el, "fluentFontFamily"),
+            IsMonospacedDigit: GetBool(el, "isMonospacedDigit") ?? false,
             IsItalic: GetBool(el, "isItalic") ?? false,
             LabelsHidden: GetBool(el, "labelsHidden") ?? false,
             LineLimit: GetInt(el, "lineLimit"),
+            MinimumScaleFactor: GetDouble(el, "minimumScaleFactor"),
             LineSpacing: GetDouble(el, "lineSpacing"),
             Tracking: GetDouble(el, "tracking"),
             ForegroundHex: GetString(el, "foregroundHex"),
@@ -498,6 +555,7 @@ public sealed class TepWinUIStore
             AccessibilityIdentifier: GetString(el, "accessibilityIdentifier"),
             AccessibilityValue: GetString(el, "accessibilityValue"),
             AccessibilityHidden: GetBool(el, "accessibilityHidden") ?? false,
+            AccessibilityActions: GetStringList(el, "accessibilityActions"),
             AllowsHitTesting: GetBool(el, "allowsHitTesting") ?? true,
             ColumnTitles: GetStringList(el, "columnTitles"),
             GridColumnSpecs: GetStringList(el, "gridColumnSpecs"),
@@ -517,6 +575,7 @@ public sealed class TepWinUIStore
             TabGlyphs: GetStringList(el, "tabGlyphs"),
             TabFluentIcons: GetStringList(el, "tabFluentIcons"),
             TabViewStyle: GetString(el, "tabViewStyle"),
+            PageDots: GetString(el, "pageDots"),
             SelectedIndex: GetInt(el, "selectedIndex") ?? 0,
             IsPresented: GetBool(el, "isPresented") ?? false,
             AlertTitle: GetString(el, "alertTitle"),
@@ -548,6 +607,7 @@ public sealed class TepWinUIStore
             IgnoresSafeArea: GetBool(el, "ignoresSafeArea") ?? false,
             IgnoresTopSafeArea: GetBool(el, "ignoresTopSafeArea") ?? false,
             HidesWindowToolbar: GetBool(el, "hidesWindowToolbar") ?? false,
+            WindowTabs: TepWinUIWindowTabs.From(el),
             ProgressViewStyle: GetString(el, "progressViewStyle"),
             BlurRadius: GetDouble(el, "blurRadius"),
             GlassEffect: GetBool(el, "glassEffect") ?? false,

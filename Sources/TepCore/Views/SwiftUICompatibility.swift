@@ -222,6 +222,10 @@ public struct ModifiedContent<Content: View, Modifier: ViewModifier>: _BuiltinVi
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if Modifier.Body.self == Never.self, let effect = modifier as? any GeometryEffect {
+            effect.show(content, on: node, reconciler, environment, modifiers)
+            return
+        }
         reconciler.reconcileModifier(
             content: content,
             modifier: modifier,
@@ -428,10 +432,21 @@ public protocol Layout {
     typealias Subviews = LayoutSubviews
     associatedtype Cache = Void
 
+    static var layoutProperties: LayoutProperties { get }
     func makeCache(subviews: Self.Subviews) -> Self.Cache
     func updateCache(_ cache: inout Self.Cache, subviews: Self.Subviews)
     func sizeThatFits(proposal: ProposedViewSize, subviews: Self.Subviews, cache: inout Self.Cache) -> CGSize
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Self.Subviews, cache: inout Self.Cache)
+}
+
+public struct LayoutProperties: Sendable {
+    /// The way in which a stack puts its views, if the layout is one.
+    public var stackOrientation: Axis?
+    public init() {}
+}
+
+public extension Layout {
+    static var layoutProperties: LayoutProperties { LayoutProperties() }
 }
 
 public extension Layout where Cache == Void {
@@ -1063,12 +1078,15 @@ public extension View {
     }
 
     func foregroundStyle<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.foregroundColor = style.resolvedColorValue }
+        ModifierView(content: self) {
+            $0.foregroundColor = style.resolvedColorValue
+            $0.foregroundPaint = style.gradientPaint
+        }
     }
 
     func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> ModifierView<Self> {
         _ = secondary
-        return ModifierView(content: self) { $0.foregroundColor = primary.resolvedColorValue }
+        return foregroundStyle(primary)
     }
 
     func tint(_ color: Color?) -> EnvironmentModifierView<ModifierView<Self>> {
@@ -1444,7 +1462,7 @@ public extension View {
         return transformEnvironment(\.rowBackground) { $0 = background }
     }
 
-    /// A screen reader offers the action by name. On Android; GTK has no such actions.
+    /// A screen reader offers the action by name. On Android and Linux.
     func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> ModifierView<Self> {
         _accessibilityAction(.named, name: name) { _ in handler() }
     }
@@ -1457,17 +1475,11 @@ public extension View {
         _accessibilityAction(.default, name: "") { _ in handler() }
     }
 
-    func accessibilityActions<Content: View>(@ViewBuilder _ content: () -> Content) -> Self {
-        _hasNoEffectYet()
-        _ = content
-        return self
-    }
-
     nonisolated internal func _accessibilityAction(
         _ kind: AccessibilityActionEntry.Kind, name: String, _ handler: @escaping @MainActor (Bool) -> Void
     ) -> ModifierView<Self> {
         #if !os(Android)
-        _hasNoEffectYet(kind == .focus ? "accessibilityFocused" : kind == .adjustable ? "accessibilityAdjustableAction" : "accessibilityAction")
+        if kind == .focus { _hasNoEffectYet("accessibilityFocused") }
         #endif
         return ModifierView(content: self) {
             // Modifiers apply outermost first; the innermost action comes first in the list.
@@ -1533,30 +1545,27 @@ public extension View {
     }
 
     func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask)
     }
 
     func gesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews)
     }
 
     func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask)
     }
 
     func simultaneousGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews)
     }
 
     func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask, goesFirst: true)
     }
 
     func highPriorityGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews, goesFirst: true)
     }
 
     func onGeometryChange<T: Equatable>(
@@ -1679,15 +1688,16 @@ public extension AnyTransition {
     }
 
     static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition {
-        AnyTransition(
-            name: "asymmetric(\(insertion.name),\(removal.name))",
-            timing: insertion.timing == nil && removal.timing == nil
-                ? nil : _TransitionTiming(insertion: insertion.timing?.insertion, removal: removal.timing?.removal)
-        )
+        let timing = insertion.timing == nil && removal.timing == nil
+            ? nil : _TransitionTiming(insertion: insertion.timing?.insertion, removal: removal.timing?.removal)
+        if insertion.own != nil || removal.own != nil { return ownAsymmetric(insertion, removal, timing) }
+        return AnyTransition(name: "asymmetric(\(insertion.name),\(removal.name))", timing: timing)
     }
 
     func combined(with other: AnyTransition) -> AnyTransition {
-        AnyTransition(name: "\(name)+\(other.name)", timing: timing ?? other.timing)
+        let timing = timing ?? other.timing
+        if own != nil || other.own != nil { return .ownCombined(self, other, timing) }
+        return AnyTransition(name: "\(name)+\(other.name)", timing: timing)
     }
 }
 
@@ -1741,11 +1751,23 @@ public struct GestureMask: OptionSet, Equatable, Hashable, Sendable {
     public static let all: GestureMask = [.gesture, .subviews]
 }
 
-public protocol Gesture {
-    associatedtype Value
+public protocol Gesture<Value> {
+    associatedtype Body: Gesture
+    associatedtype Value = Body.Value
+    /// For a gesture of the app's own: the one it is made of.
+    @MainActor var body: Body { get }
+}
+
+public extension Gesture where Body == Never {
+    @MainActor var body: Never { fatalError("This gesture has no body") }
+}
+
+extension Never: Gesture {
+    public typealias Value = Never
 }
 
 public struct DragGesture: Gesture, Sendable {
+    public typealias Body = Never
     public struct Value: Equatable, Sendable {
         public var time: Date
         public var location: CGPoint
@@ -1784,11 +1806,13 @@ public struct DragGesture: Gesture, Sendable {
 
 public struct TapGesture: Gesture, Sendable {
     public typealias Value = Void
+    public typealias Body = Never
     public var count: Int
     nonisolated public init(count: Int = 1) { self.count = count }
 }
 
 public struct MagnifyGesture: Gesture, Sendable {
+    public typealias Body = Never
     public struct Value: Equatable, Sendable {
         public var time: Date
         public var magnification: CGFloat
@@ -1820,6 +1844,7 @@ public struct MagnifyGesture: Gesture, Sendable {
 
 public struct GestureCallbackWrapper<Base: Gesture>: Gesture {
     public typealias Value = Base.Value
+    public typealias Body = Never
     public let base: Base
     public let onChangedHandler: (@MainActor (Base.Value) -> Void)?
     public let onEndedHandler: (@MainActor (Base.Value) -> Void)?
@@ -2670,9 +2695,7 @@ public extension View {
         ModifierView(content: self) { $0.textContentType = textContentType?.name }
     }
 
-    func menuIndicator(_ visibility: Visibility) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.menuIndicatorHidden = visibility == .hidden ? true : nil }
-    }
+    func menuIndicator(_ visibility: Visibility) -> some View { environment(\.menuIndicatorVisibility, visibility) }
 
     /// The heights a sheet with this content can have. Android sheets with several start half
     /// open and can be dragged up to the largest. Dialogs in large windows only follow `.height`.
@@ -2886,8 +2909,10 @@ public extension View {
 public struct AnyShapeStyle: ShapeStyle, Sendable {
     public let resolvedColorValue: ColorValue?
     let paint: _ShapePaint?
+    let viewStyle: (any _ViewPaintingStyle)?
 
     nonisolated public init<S: ShapeStyle>(_ style: S) {
+        self.viewStyle = style as? any _ViewPaintingStyle
         self.resolvedColorValue = style.resolvedColorValue
         self.paint = (style as? any _PaintingStyle)?.paint
     }
@@ -3449,7 +3474,30 @@ public extension View {
 
 // MARK: - TimelineView & TimelineSchedule
 
-public protocol TimelineSchedule: Sendable {}
+public protocol TimelineSchedule: Sendable {
+    typealias Mode = TimelineScheduleMode
+    associatedtype Entries: Sequence where Entries.Element == Date
+    /// The dates to update at. The first is the one to show at `startDate`, so not after it if there is such a one.
+    nonisolated func entries(from startDate: Date, mode: Mode) -> Entries
+}
+
+/// Dates with the same time between them.
+public struct _EvenDates: Sequence, IteratorProtocol, Sendable {
+    private var upcoming: Date
+    let interval: TimeInterval
+
+    /// Those that are whole intervals from `origin`, starting with the last one before `date`.
+    nonisolated init(from origin: Date, by interval: TimeInterval, at date: Date) {
+        self.interval = Swift.max(interval, 0.01)
+        let passed = (date.timeIntervalSince(origin) / self.interval).rounded(.down)
+        upcoming = origin.addingTimeInterval(Swift.max(passed, 0) * self.interval)
+    }
+
+    nonisolated public mutating func next() -> Date? {
+        defer { upcoming += interval }
+        return upcoming
+    }
+}
 
 public struct AnimationTimelineSchedule: TimelineSchedule, Equatable, Sendable {
     public let minimumInterval: Double?
@@ -3458,6 +3506,10 @@ public struct AnimationTimelineSchedule: TimelineSchedule, Equatable, Sendable {
     nonisolated public init(minimumInterval: Double? = nil, paused: Bool = false) {
         self.minimumInterval = minimumInterval
         self.paused = paused
+    }
+
+    nonisolated public func entries(from startDate: Date, mode: TimelineScheduleMode) -> _EvenDates {
+        _EvenDates(from: startDate, by: paused ? .greatestFiniteMagnitude : minimumInterval ?? 1 / 30, at: startDate)
     }
 }
 
@@ -3469,10 +3521,18 @@ public struct PeriodicTimelineSchedule: TimelineSchedule, Equatable, Sendable {
         self.startDate = startDate
         self.interval = interval
     }
+
+    nonisolated public func entries(from startDate: Date, mode: TimelineScheduleMode) -> _EvenDates {
+        _EvenDates(from: self.startDate, by: interval, at: startDate)
+    }
 }
 
 public struct EveryMinuteTimelineSchedule: TimelineSchedule, Equatable, Sendable {
     nonisolated public init() {}
+
+    nonisolated public func entries(from startDate: Date, mode: TimelineScheduleMode) -> _EvenDates {
+        _EvenDates(from: Date(timeIntervalSinceReferenceDate: 0), by: 60, at: startDate)
+    }
 }
 
 public extension TimelineSchedule where Self == AnimationTimelineSchedule {
@@ -3534,23 +3594,24 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let cadence: TimelineViewDefaultContext.Cadence
-        let intervalSeconds: Double?
-        if schedule is EveryMinuteTimelineSchedule {
-            cadence = .minutes
-            intervalSeconds = 60.0
-        } else if let periodic = schedule as? PeriodicTimelineSchedule {
-            cadence = periodic.interval >= 60 ? .minutes : (periodic.interval >= 1 ? .seconds : .live)
-            intervalSeconds = max(0.01, periodic.interval)
-        } else if let anim = schedule as? AnimationTimelineSchedule {
-            cadence = .live
-            intervalSeconds = anim.paused ? nil : max(0.01, anim.minimumInterval ?? (1.0 / 30.0))
-        } else {
-            cadence = .live
-            intervalSeconds = nil
+        let cadence: TimelineViewDefaultContext.Cadence = switch schedule {
+        case is EveryMinuteTimelineSchedule: .minutes
+        case let periodic as PeriodicTimelineSchedule: periodic.interval >= 60 ? .minutes : periodic.interval >= 1 ? .seconds : .live
+        default: .live
         }
-
-        let ctx = TimelineViewDefaultContext(date: Date(), cadence: cadence)
+        let now = Date()
+        let isAnimation = schedule is AnimationTimelineSchedule
+        let dates: _TimelineDates
+        if let known = node.timeline, let last = known.schedule as? Schedule, SameInputs.areSame(schedule, last) {
+            dates = known
+            dates.advance(to: now)
+        } else {
+            node.activeTask?.cancel()
+            node.activeTask = nil
+            dates = _TimelineDates(schedule, from: now)
+            node.timeline = dates
+        }
+        let ctx = TimelineViewDefaultContext(date: isAnimation ? now : dates.current, cadence: cadence)
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: reconciler.tracked(node) { content(ctx) },
@@ -3562,18 +3623,16 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
         )
         reconciler.replaceChildren(of: node, with: [childNode])
 
-        if let intervalSeconds, node.activeTask == nil {
-            let nanos = UInt64(min(Double(UInt64.max / 2), intervalSeconds * 1_000_000_000))
-            node.activeTask = Task { @MainActor [weak node] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: nanos)
-                    guard !Task.isCancelled, let node else { break }
-                    node.markDirty()
-                }
+        guard node.activeTask == nil, (schedule as? AnimationTimelineSchedule)?.paused != true else { return }
+        node.activeTask = Task { @MainActor [weak node] in
+            while !Task.isCancelled, let next = dates.next {
+                let seconds = min(max(next.timeIntervalSinceNow, 0.001), 86_400)
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                guard !Task.isCancelled, let node else { break }
+                guard next <= Date() else { continue }
+                dates.advance(to: Date())
+                node.markDirty()
             }
-        } else if intervalSeconds == nil {
-            node.activeTask?.cancel()
-            node.activeTask = nil
         }
     }
 }

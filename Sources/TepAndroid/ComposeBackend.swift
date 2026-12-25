@@ -17,10 +17,15 @@ public enum ComposeMutation: Equatable, Sendable {
     case shareText(String)
     /// The key press that was just sent goes no further.
     case keyHandled
+    /// The answer to a drag that is about to begin: the text to drag, or nil not to.
+    case dragBegins(String?)
     case sceneState(String)
     case requestFiles(WireFileRequest)
     case openWindow(sceneID: String, payload: String?)
     case setFullscreen(Bool)
+    case keepScreenOn(Bool)
+    case haptic(String)
+    case finish
 }
 
 /// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
@@ -189,6 +194,14 @@ public final class ComposeBackend: TepBackend {
     func openURL(_ url: URL) {
         pendingMutations.append(.openURL(url.absoluteString))
     }
+
+    func keepScreenOn(_ keepsOn: Bool) { pendingMutations.append(.keepScreenOn(keepsOn)) }
+
+    /// Has the host vibrate, as for `sensoryFeedback`.
+    func vibrate(_ kind: String) { pendingMutations.append(.haptic(kind)) }
+
+    /// Has the host close the app's window.
+    func finish() { pendingMutations.append(.finish) }
 
     /// Has the host put text on the system's clipboard.
     func copyText(_ text: String) {
@@ -374,6 +387,10 @@ public final class ComposeBackend: TepBackend {
 
     public func dispatchDrop(handle: WidgetHandle, items: [String]) {
         _ = dropHandlers[handle]?(items)
+    }
+
+    public func dispatchDragBegan(payload: String, at location: CGPoint) {
+        pendingMutations.append(.dragBegins(_DragCenter.began(payload, at: location)))
     }
 
     public func dispatchHoverChange(handle: WidgetHandle, isHovering: Bool) {

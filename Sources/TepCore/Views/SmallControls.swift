@@ -11,7 +11,21 @@ private struct _ButtonSizingKey: EnvironmentKey { static var defaultValue: Butto
 private struct _ButtonRepeatKey: EnvironmentKey { static var defaultValue: ButtonRepeatBehavior { .automatic } }
 private struct _MenuOrderKey: EnvironmentKey { static var defaultValue: MenuOrder { .automatic } }
 
+private struct _MenuIndicatorKey: EnvironmentKey { static var defaultValue: Visibility { .automatic } }
+private struct _WheelItemHeightKey: EnvironmentKey { static var defaultValue: CGFloat { 32 } }
+
 extension EnvironmentValues {
+    public var menuIndicatorVisibility: Visibility {
+        get { self[_MenuIndicatorKey.self] }
+        set { self[_MenuIndicatorKey.self] = newValue }
+    }
+
+    /// Kept for an app's own wheels. No platform here has one.
+    public var defaultWheelPickerItemHeight: CGFloat {
+        get { self[_WheelItemHeightKey.self] }
+        set { self[_WheelItemHeightKey.self] = newValue }
+    }
+
     public var labelIconToTitleSpacing: CGFloat? {
         get { self[_LabelSpacingKey.self] }
         set { self[_LabelSpacingKey.self] = newValue }
@@ -87,10 +101,8 @@ extension View {
 
     public func buttonSizing(_ sizing: ButtonSizing) -> some View { environment(\.buttonSizing, sizing) }
 
-    public func buttonRepeatBehavior(_ behavior: ButtonRepeatBehavior) -> some View {
-        if behavior == .enabled { _hasNoEffectYet() }
-        return environment(\.buttonRepeatBehavior, behavior)
-    }
+    /// With `.enabled`, a button that is held keeps doing its action.
+    public func buttonRepeatBehavior(_ behavior: ButtonRepeatBehavior) -> some View { environment(\.buttonRepeatBehavior, behavior) }
 
     public func menuOrder(_ order: MenuOrder) -> some View { environment(\.menuOrder, order) }
 
@@ -99,19 +111,24 @@ extension View {
     public func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> some View { self }
 
     /// Shows the view mirrored where the language is read from right to left.
-    public func flipsForRightToLeftLayoutDirection(_ enabled: Bool) -> some View { _FlippingView(content: self, isEnabled: enabled) }
+    public func flipsForRightToLeftLayoutDirection(_ enabled: Bool) -> some View {
+        layoutDirectionBehavior(enabled ? .mirrors : .fixed)
+    }
+
+    /// Whether the view is shown mirrored in one of the directions.
+    public func layoutDirectionBehavior(_ behavior: LayoutDirectionBehavior) -> some View { _FlippingView(content: self, behavior: behavior) }
+
+    public func defaultWheelPickerItemHeight(_ height: CGFloat) -> some View { environment(\.defaultWheelPickerItemHeight, height) }
 
     /// Only widgets have content that the system invalidates.
     public func invalidatableContent(_ invalidatable: Bool = true) -> some View { self }
 
-    public func sliderThumbVisibility(_ visibility: Visibility) -> some View {
-        if visibility == .hidden { _hasNoEffectYet() }
-        return self
-    }
-
+    /// Hides the mouse's pointer while it is over the view.
     public func pointerVisibility(_ visibility: Visibility) -> some View {
+        #if os(Windows)
         if visibility == .hidden { _hasNoEffectYet() }
-        return self
+        #endif
+        return ModifierView(content: self) { if visibility == .hidden { $0.pointerStyle = "none" } }
     }
 
     public func contextMenu<MenuItems: View>(_ contextMenu: ContextMenu<MenuItems>?) -> some View {
@@ -121,12 +138,18 @@ extension View {
 
 private struct _FlippingView<Content: View>: View {
     let content: Content
-    let isEnabled: Bool
+    let behavior: LayoutDirectionBehavior
     @Environment(\.layoutDirection) private var direction
 
-    init(content: Content, isEnabled: Bool) { (self.content, self.isEnabled) = (content, isEnabled) }
+    init(content: Content, behavior: LayoutDirectionBehavior) { (self.content, self.behavior) = (content, behavior) }
 
-    var body: some View { content.scaleEffect(x: isEnabled && direction == .rightToLeft ? -1 : 1, y: 1) }
+    var body: some View { content.scaleEffect(x: behavior == .mirrors(in: direction) ? -1 : 1, y: 1) }
+}
+
+public enum LayoutDirectionBehavior: Hashable, Sendable {
+    case fixed
+    case mirrors(in: LayoutDirection)
+    public static var mirrors: LayoutDirectionBehavior { .mirrors(in: .rightToLeft) }
 }
 
 public struct ContextMenu<MenuItems: View> {
@@ -173,4 +196,47 @@ public struct SubscriptionView<PublisherType: Publisher, Content: View>: View wh
     }
 
     public var body: some View { content.onReceive(publisher, perform: action) }
+}
+
+// MARK: Held buttons
+
+/// Does a button's action again and again while the button is held.
+@MainActor
+final class _ButtonRepeating {
+    static let delay = Duration.milliseconds(500), interval = Duration.milliseconds(100)
+    var action: (@MainActor () -> Void)?
+    /// Whether the click that ends the press was already answered.
+    private var hasRepeated = false
+    private var timer: Task<Void, Never>?
+
+    func pressChanged(_ isPressed: Bool) {
+        timer?.cancel()
+        timer = nil
+        guard isPressed else {
+            // There is no click if the finger or pointer has left the button.
+            if hasRepeated {
+                timer = Task { [weak self] in
+                    try? await Task.sleep(for: Self.delay)
+                    if !Task.isCancelled { self?.hasRepeated = false }
+                }
+            }
+            return
+        }
+        hasRepeated = false
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: Self.delay)
+            while !Task.isCancelled, let self, let action = self.action {
+                hasRepeated = true
+                action()
+                try? await Task.sleep(for: Self.interval)
+            }
+        }
+    }
+
+    func click() {
+        defer { hasRepeated = false }
+        if !hasRepeated { action?() }
+    }
+
+    deinit { timer?.cancel() }
 }

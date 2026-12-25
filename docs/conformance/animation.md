@@ -9,6 +9,7 @@ Platform-neutral cases using `TepMotionDemoView` (`Examples/TepNativeDemo`).
 | `motion.transition` | `if showDetails { Text("Details panel").transition(.scale) }` | Inserted under an animation, the view grows from its center; removed under one, it shrinks away before it disappears. `.opacity` fades, `.slide` moves in from the leading edge and out to the trailing edge. Without an animation it appears and disappears at once. | harness `motion` (insert and remove; the animation itself is not measured) | harness `motion` (insert/remove with transition CSS) | verified on device (insert `.scale`/`.opacity`/`.slide` via `Animatable`) |
 | `motion.drag-source` | `Text("Drag me").draggable("tepui payload")` | The view can be dragged to other views and apps, carrying the text. | harness `motion` (`CanDrag`) | harness `motion` (`GtkDragSource`) | verified on device (`Modifier.dragAndDropSource` OS touch drag) |
 | `motion.drop-destination` | `.dropDestination(for: String.self) { items, _ in … } isTargeted: { … }` | The view, including the views inside it such as its label, accepts dropped text, links and files. `isTargeted` follows the drag in and out, and the action gets the dropped items. | harness `motion` (`AllowDrop`; items delivered through the renderer's drop path) | harness `motion` (`GtkDropTarget`) | verified on device (`Modifier.dragAndDropTarget` → `Dropped: tepui payload`) |
+| `motion.drag-items` | `.draggable(item)`, `.draggable(containerItemID:)` in a `.dragContainer(for:)` with `.dragContainerSelection`; `.dropDestination(for: Card.self) { items, session in … }`, `.onDragSessionUpdated`, `.onDropSessionUpdated`, `.dropConfiguration` | Items of the app's own types arrive as themselves, the selected ones together. An item that its container has no answer for can't be dragged. Sessions tell where the drag is over a view and how it ended. A forbidden drop does nothing. | shared `DragAndDropTests`; the host doesn't tell of a drag's start, movement and end yet | test `liveDragSessions` (real mouse) | `device_test.py` (screen `dragItems`) |
 
 Entry points: `tepui_demo_create_winui_motion_session`, `tepui_demo_create_android_motion_session`.
 
@@ -26,10 +27,33 @@ value to the new one a frame at a time, and hosts only show the frames.
   `repeatForever`, and the completion of `withAnimation`. An animation that is interrupted goes on from
   where it is, but not at the speed it had.
 - **`PhaseAnimator`** waits for each phase's animation; **`KeyframeAnimator`** follows its tracks.
-- **By the host:** views that slide because others changed, and `.transition`. These have an ease-in-out
-  curve and the animation's own duration, without its delay, speed or repeats.
+- **`.transition`:** the named ones and an app's own `Transition` or `AnyTransition.modifier(active:identity:)`,
+  coming in and leaving, with the animation's own curve. On Windows the host shows them: it knows fading,
+  scaling and sliding, and fades an app's own. One that comes back before it has left starts from outside if it is
+  the app's own.
+- **`GeometryEffect`** and `projectionEffect` move, turn and scale; perspective and shear are left out. The size
+  is zero until the view has been laid out.
+- **`CustomAnimation`** gives the part of the way at each time. `velocity` and `shouldMerge` aren't asked for: what
+  interrupts another animation starts from where that is.
+- **Texts that count by themselves** need no timer of the app's: `Text(date, style: .timer / .relative / .offset)`,
+  `Text(timerInterval:pauseTime:countsDown:showsHours:)`, `Text(.currentDate, format: .stopwatch(startingAt:))` and the
+  other `SystemFormatStyle`s, `Text(.durationOffset(to:), format:)`, and any of them within another text; also
+  `ProgressView(timerInterval:)`. They change when what they show does, at most about 30 times a second. The words are
+  those of SwiftUI, compared with its output in `ClockTextTests`. Differences: years and months have words in English,
+  German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Turkish, Japanese, Korean and Chinese, and other languages
+  count weeks and days instead; attributes that an app's own format gives to parts of its text are left out; a title given
+  as a string, as in `Button("\(date, style: .timer)")`, doesn't count on, but a `Text` in a button's label does.
+- **`TimelineView`** follows any `TimelineSchedule`, also an app's own.
+- **By the host:** views that slide because others changed. These have an ease-in-out curve and the
+  animation's own duration, without its delay, speed or repeats.
 - **Not animated:** font sizes, text contents, changes between a system color such as `.primary` and
   another color, and what `@Animatable` (the macro) would synthesize: write `animatableData`.
+
+Drag and drop:
+
+- **Other apps** get a text: a `String` or `URL` as it is, of other items their description. What they drop is read as the wanted type if its representation can read text or the file.
+- **Not there yet:** a picture other than the view's own (`preview:`), how the pictures of several items lie together, `DropSession.size`, and buttons that open when something is held over them (`springLoadingBehavior`). `DragSession.location` is where the drag began.
+- **`reorderable()`:** an item dropped on a child with a `dropDestination` of its own is combined with it, wherever on the child it falls; without one it takes the child's place.
 
 WinUI notes:
 - The animation of a `withAnimation` call goes with the next batch of changes (`animationName` on the batch). `.animation(_:value:)` goes on the view (`animationName` on the node).

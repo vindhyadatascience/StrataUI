@@ -15,7 +15,7 @@ struct _InheritedStyles {
     var isTextSelectable: Bool?
     var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
     var scrollDisabled: Bool?
-    var scrollAnchor: UnitPoint?
+    var scrollAnchors = _ScrollAnchors()
     var scrollSnap: String?
     var textContentType: String?
     var toggleStyleName: String?
@@ -107,7 +107,10 @@ extension EnvironmentValues {
     /// Passes the styles a modifier sets (`own`, with their final values in `resolved`) down.
     mutating func inheritStyles(set own: ModifierContext, resolved: ModifierContext) {
         if own.font != nil { font = resolved.font }
-        if own.foregroundColor != nil { foregroundColor = own.foregroundColor }
+        if own.foregroundColor != nil {
+            foregroundColor = own.foregroundColor
+            foregroundPaint = own.foregroundPaint
+        }
         if own.buttonStyleName != nil {
             inheritedStyles.buttonStyleName = own.buttonStyleName
             inheritedStyles.customButtonStyle = own.customButtonStyle
@@ -122,7 +125,7 @@ extension EnvironmentValues {
         if let value = own.isTextSelectable { inheritedStyles.isTextSelectable = value }
         if let value = own.scrollDismissesKeyboard { inheritedStyles.scrollDismissesKeyboard = value }
         if let value = own.scrollDisabled { inheritedStyles.scrollDisabled = value }
-        if let value = own.scrollAnchor { inheritedStyles.scrollAnchor = value }
+        if own.scrollAnchor != nil || own.scrollAnchorRoles != nil { inheritedStyles.scrollAnchors.apply(own) }
         if let value = own.scrollSnap { inheritedStyles.scrollSnap = value }
         if let value = own.textContentType { inheritedStyles.textContentType = value }
         if let value = own.controlSize { inheritedStyles.controlSize = value }
@@ -161,6 +164,8 @@ extension ModifierContext {
     mutating func accumulate(_ own: ModifierContext, over outer: ModifierContext) {
         if let value = own.opacity, let outer = outer.opacity { self.opacity = value * outer }
         if let value = own.offsetX, let outer = outer.offsetX { self.offsetX = value + outer }
+        if let value = own.shiftX, let outer = outer.shiftX { self.shiftX = value + outer }
+        if let value = own.shiftY, let outer = outer.shiftY { self.shiftY = value + outer }
         if let value = own.offsetY, let outer = outer.offsetY { self.offsetY = value + outer }
         if let value = own.colorEffects, let outer = outer.colorEffects { self.colorEffects = value + outer }
     }
@@ -193,7 +198,7 @@ extension ModifierContext {
         // What is outside of a moved, turned or scaled view stays where it is, and as it is.
         let isTransformed = own.rotationDegrees != nil || own.scaleX != nil || own.scaleY != nil
             || own.rotationX != nil || own.rotationY != nil
-        if isTransformed || own.offsetX != nil || own.offsetY != nil {
+        if isTransformed || own.offsetX != nil || own.offsetY != nil || own.shiftX != nil || own.shiftY != nil {
             if self.frame != nil || self.backgroundColor != nil || self.borderColor != nil { return true }
         }
         // One widget scales, then turns, both around one point.
@@ -258,6 +263,8 @@ extension ModifierContext {
         move(\.isClipped)
         move(\.zIndex)
         move(\.offsetX)
+        move(\.shiftX)
+        move(\.shiftY)
         move(\.offsetY)
         move(\.blurRadius)
         move(\.colorEffects)
@@ -280,6 +287,7 @@ extension ModifierContext {
         move(\.helpText)
         move(\.pointerStyle)
         move(\.dragPayload)
+        move(\.movableRow)
         box.animationName = self.animationName
         return (box, rest)
     }

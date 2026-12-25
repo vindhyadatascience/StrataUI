@@ -294,6 +294,31 @@ struct TepWinUIBridgeTests {
         #expect(lightJSON.contains("WinUI: light | 1"))
     }
 
+    @Test("tepui_winui_set_scene_phase updates @Environment(\\.scenePhase) and runs what follows from it")
+    func liveWinUIScenePhaseViaCAbi() throws {
+        struct PhaseView: View {
+            @Environment(\.scenePhase) private var phase
+            @State private var saves = 0
+
+            var body: some View {
+                Text("\(phase.rawValue) | \(saves)")
+                    .onChange(of: phase) { _, new in if new == .background { saves += 1 } }
+            }
+        }
+        let sessionID = TepWinUISessionRegistry.shared.createSession { PhaseView() }
+        defer { tepui_winui_destroy_session(sessionID) }
+        func text(_ pointer: UnsafeMutablePointer<CChar>?) throws -> String {
+            let pointer = try #require(pointer)
+            defer { tepui_winui_string_free(pointer) }
+            return String(cString: pointer)
+        }
+        // Before the window opens, so that an app sees itself become active.
+        #expect(try text(tepui_winui_drain_batch(sessionID)).contains("inactive | 0"))
+        #expect(try text(tepui_winui_set_scene_phase(sessionID, 2)).contains("\"active | 0"))
+        #expect(try text(tepui_winui_set_scene_phase(sessionID, 1)).contains("inactive | 0"))
+        #expect(try text(tepui_winui_set_scene_phase(sessionID, 0)).contains("background | 1"))
+    }
+
     @Test("WinUI payload carries stack alignment, ZStack alignment, and the gesture kind of .group wrappers")
     func layoutAndGestureFieldsReachWinUIPayload() {
         func payload(_ kind: WidgetKind, _ configure: (inout WidgetProperties) -> Void) -> WinUIWidgetPayload {
@@ -316,6 +341,7 @@ struct TepWinUIBridgeTests {
         #expect(payload(.group) { $0.gestureKind = "tap" }.gestureKind == "tap")
         #expect(payload(.nativeHost) { $0.nativeViewType = "MapView" }.nativeViewType == "MapView")
         #expect(payload(.nativeHost) { $0.nativeViewData = ["place": "Oslo"] }.nativeViewData == ["place": "Oslo"])
+        #expect(payload(.scrollView) { $0.scrollDisabled = true }.scrollDisabled == true)
         #expect(payload(.spacer) { $0.minLength = 40 }.minLength == 40)
         #expect(payload(.spacer) { $0.minLength = .infinity }.minLength == nil)
         #expect(payload(.lazyVGrid) { $0.gridColumnSpecs = ["fixed:80.0", "adaptive:60.0:inf"] }.gridColumnSpecs == ["fixed:80.0", "adaptive:60.0:inf"])

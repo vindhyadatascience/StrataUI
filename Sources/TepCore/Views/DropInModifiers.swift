@@ -79,6 +79,8 @@ public struct AnyTransition: Equatable, Hashable, Sendable {
     public static let identity = AnyTransition(name: "identity")
 
     var timing: _TransitionTiming?
+    /// For one that has no name.
+    var own: _OwnTransition?
 
     nonisolated init(name: String, timing: _TransitionTiming? = nil) {
         self.name = name
@@ -87,7 +89,9 @@ public struct AnyTransition: Equatable, Hashable, Sendable {
 
     /// Animates the transition with this and not with the animation of the update.
     nonisolated public func animation(_ animation: Animation?) -> AnyTransition {
-        AnyTransition(name: name, timing: animation.map { _TransitionTiming(insertion: $0, removal: $0) })
+        var result = self
+        result.timing = animation.map { _TransitionTiming(insertion: $0, removal: $0) }
+        return result
     }
 }
 
@@ -286,7 +290,10 @@ public extension View {
     }
 
     func tabViewStyle<S: TabViewStyle>(_ style: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.tabViewStyleName = style.tabViewStyleName }
+        ModifierView(content: self) {
+            $0.tabViewStyleName = style.tabViewStyleName
+            $0.pageDots = (style as? PageTabViewStyle)?.indexDisplayMode.rawValue
+        }
     }
 
     /// Sets the default `TabViewStyle` used by descendant `TabView`s whose style is `.automatic`.

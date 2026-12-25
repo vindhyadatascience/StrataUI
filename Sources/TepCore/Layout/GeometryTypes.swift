@@ -362,6 +362,8 @@ public struct Font: Equatable, Hashable, Sendable {
     public var fontWeight: Weight
     public var design: Design
     public var isItalic: Bool
+    /// Digits of equal width. Views show it as their own `isMonospacedDigit`.
+    var hasMonospacedDigits = false
 
     public init(
         style: TextStyle? = nil,
@@ -450,9 +452,10 @@ public struct Font: Equatable, Hashable, Sendable {
         return copy
     }
 
+    /// Keeps the font, and gives its digits the same width.
     public func monospacedDigit() -> Font {
         var copy = self
-        copy.design = .monospaced
+        copy.hasMonospacedDigits = true
         return copy
     }
 

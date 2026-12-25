@@ -30,15 +30,24 @@ struct Screens: View {
         case "tips": TipsScreen()
         case "map": MapScreen()
         case "chat": ChatScreen()
+        case "control-styles": ControlStylesScreen()
+        case "clocks": ClocksScreen()
+        case "gradients": GradientsScreen()
         case "columns": ColumnsScreen()
         case "menus": AppSceneView(GardenApp())
         case "paths": PathsScreen()
         case "tree": TreeScreen()
-        case "services": ServicesScreen()
+        case "system": SystemScreen()
         case "effects": EffectsScreen()
         case "styles": StylesScreen()
         case "drawing": DrawingScreen()
         case "charts": ChartsScreen()
+        case "chartTouch": ChartTouchScreen()
+        case "sliders": SlidersScreen()
+        case "reorder": ReorderScreen()
+        case "dragItems": DragItemsScreen()
+        case "anchors": AnchorsScreen()
+        case "layoutCases": LayoutCasesScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
         case "spacers": SpacersScreen()
@@ -48,6 +57,10 @@ struct Screens: View {
         case "dialogOptions": DialogOptionsScreen()
         case "barsAndTabs": BarsAndTabsScreen()
         case "ratios": RatiosScreen()
+        case "ownMotion": OwnMotionScreen()
+        case "gestures": GesturesScreen()
+        case "pinned": PinnedScreen()
+        case "services": ServicesScreen()
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
@@ -294,10 +307,19 @@ private struct FilesScreen: View {
     @State private var picksFolder = false
     @State private var folder = "none"
     @State private var photos: [PhotosPickerItem] = []
+    @State private var picksEither = false
+    @State private var either = "none"
 
     var body: some View {
         VStack {
             Text(verbatim: "folder \(folder)")
+            Text(verbatim: "either \(either)")
+            Button("Pick either") { picksEither = true }
+                .fileImporter(isPresented: $picksEither, allowedContentTypes: [.folder, .json], allowsMultipleSelection: false) { result in
+                    either = (try? result.get().first?.lastPathComponent) ?? "failed"
+                } onCancellation: {
+                    either = "cancelled"
+                }
             Button("Pick folder") { picksFolder = true }
                 .fileImporter(isPresented: $picksFolder, allowedContentTypes: [.folder]) { result in
                     do {
@@ -365,6 +387,60 @@ private struct LayersScreen: View {
             if !text.isEmpty { Text("below").offset(y: -120) }
             TextField("Layered", text: $text)
             Text(verbatim: "typed \(text)").offset(y: 120)
+        }
+    }
+}
+
+/// Sections of 460, with a header of 40 that stays and a footer of 20 that doesn't; below it a grid with a section.
+private struct PinnedScreen: View {
+    @State private var place = ScrollPosition()
+    @State private var across = ScrollPosition()
+    private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+
+    var body: some View {
+        VStack {
+            HStack {
+                Button("To 200") { place.scrollTo(y: 200); across.scrollTo(x: 200) }
+                Button("To 440") { place.scrollTo(y: 440) }
+            }
+            ScrollView {
+                LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                    ForEach(0..<4) { index in
+                        Section {
+                            Color.white.frame(height: 400)
+                        } header: {
+                            red.frame(height: 40)
+                        } footer: {
+                            blue.frame(height: 20)
+                        }
+                    }
+                }
+            }
+            .scrollPosition($place)
+            .frame(height: 200)
+            .accessibilityElement()
+            .accessibilityLabel("down")
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0, pinnedViews: [.sectionHeaders, .sectionFooters]) {
+                    Section {
+                        Color.white.frame(width: 1000, height: 60)
+                    } header: {
+                        red.frame(width: 40, height: 60)
+                    } footer: {
+                        blue.frame(width: 20, height: 60)
+                    }
+                }
+            }
+            .scrollPosition($across)
+            .frame(width: 300, height: 60)
+            .accessibilityElement()
+            .accessibilityLabel("across")
+            LazyVGrid(columns: [GridItem(), GridItem()], spacing: 0) {
+                Section { blue.frame(height: 40); red.frame(height: 40) } header: { red.frame(height: 40) }
+            }
+            .frame(height: 80)
+            .accessibilityElement()
+            .accessibilityLabel("grid")
         }
     }
 }
@@ -496,13 +572,17 @@ private struct ColumnsScreen: View {
 /// The scenes of an app besides its main window, and the commands of its menus.
 private struct GardenApp: App {
     var body: some Scene {
+        AlertScene("Frost", isPresented: Bindable(Garden.shared).isFreezing) { Button("Cover") { Garden.shared.log += " covered" } }
         WindowGroup { GardenView() }
             .commands {
                 SidebarCommands()
-                CommandMenu("Garden") { Button("Water") { Garden.shared.log += " watered" } }
+                CommandMenu("Garden") { Button("Water") { Garden.shared.log += " watered" }.keyboardShortcut("w") }
                 CommandGroup(after: .newItem) { Button("Plant") { Garden.shared.log += " planted" } }
             }
         Window("Almanac", id: "almanac") { Text("moon phases") }
+        WindowGroup("Bed", for: Int.self) { number in
+            Button("bed \(number.wrappedValue ?? 0)") { number.wrappedValue = (number.wrappedValue ?? 0) + 1 }
+        }
         Settings { Text("watering times") }
     }
 }
@@ -510,6 +590,7 @@ private struct GardenApp: App {
 @Observable private final class Garden {
     @MainActor static let shared = Garden()
     var log = ""
+    var isFreezing = false
 }
 
 private struct GardenView: View {
@@ -522,6 +603,9 @@ private struct GardenView: View {
                 Text(verbatim: "garden\(Garden.shared.log)")
                 Button("Open almanac") { openWindow(id: "almanac") }
                 Button("Open settings") { openSettings() }
+                SettingsLink { Text("Preferences") }
+                Button("Open bed") { openWindow(value: 4) }
+                Button("Freeze") { Garden.shared.isFreezing = true }
                 NavigationLink("Beds", destination: Text("four beds"))
             }
             Text("the second column")
@@ -660,6 +744,136 @@ private struct StylesScreen: View {
     }
 }
 
+private struct SystemScreen: View {
+    @State private var picture: UIImage?
+    @State private var info = "no picture"
+    @State private var activity: (any NSObjectProtocol)?
+
+    var body: some View {
+        VStack {
+            Text(verbatim: info)
+            Button("Stay on") { UIApplication.shared.isIdleTimerDisabled = true }
+            Button("May go off") { UIApplication.shared.isIdleTimerDisabled = false }
+            Button("Vibrate") {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                info = "vibrated"
+            }
+            Button("Draw") {
+                let renderer = ImageRenderer(content: Drawing())
+                renderer.scale = 2
+                picture = renderer.pngData.flatMap { UIImage(data: $0) }
+                info = renderer.cgImage.map { "picture \($0.width) x \($0.height)" } ?? "nothing drawn"
+            }
+            Button("Quit") { NSApplication.shared.terminate(nil) }
+            if let picture { Image(uiImage: picture).accessibilityLabel("the picture") }
+        }
+    }
+
+    /// Red on the left, and on the right a part that is cyan once it knows its width.
+    private struct Drawing: View {
+        var body: some View {
+            HStack(spacing: 0) {
+                Color(red: 1, green: 0, blue: 0)
+                GeometryReader { proxy in
+                    Color(red: 0, green: proxy.size.width == 60 ? 1 : 0, blue: 1)
+                }
+            }
+            .frame(width: 120, height: 60)
+        }
+    }
+}
+
+private struct GesturesScreen: View {
+    @State private var drag = "not dragged"
+    @State private var taps = "not tapped"
+    @State private var choice = "none"
+    @GestureState private var isPressing = false
+
+    var body: some View {
+        VStack {
+            Text(verbatim: drag)
+            Text(verbatim: taps)
+            Text("tap here").frame(width: 200, height: 60).background(Color.gray.opacity(0.3)).gesture(
+                TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { value in
+                    if case .first = value { taps = "tapped twice" } else { taps = "tapped once" }
+                }
+            )
+            HStack {
+                Button("First") { taps = "button" }.highPriorityGesture(TapGesture().onEnded { taps = "gesture first" })
+                Button("Masked") { taps = "button" }.highPriorityGesture(TapGesture().onEnded { taps = "gesture" }, including: .subviews)
+            }
+            Picker("Tree", selection: $choice) {
+                Text("None").tag("none")
+                Section("Tall") { Text("Fir").tag("fir") }
+            }
+            ScrollView {
+                VStack {
+                    Text(isPressing ? "held" : "drag here").frame(maxWidth: .infinity, minHeight: 300).background(Color.gray.opacity(0.3)).gesture(
+                        LongPressGesture().sequenced(before: DragGesture())
+                            .updating($isPressing) { value, state, _ in if case .second = value { state = true } }
+                            .onEnded { value in
+                                guard case .second(true, let drag?) = value else { return }
+                                self.drag = drag.translation.height < -50 ? "dragged up" : "dragged a little"
+                            }
+                    )
+                    ForEach(0..<30) { Text(verbatim: "below \($0)") }
+                }
+            }
+        }
+    }
+}
+
+/// Comes from the left and leaves to the right.
+private struct Passing: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View { content.offset(x: 300 * phase.value) }
+}
+
+/// Moves by a part of its own width.
+private struct Push: GeometryEffect {
+    var part: Double
+    var animatableData: Double {
+        get { part }
+        set { part = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: size.width * part, y: 0)) }
+}
+
+/// Goes halfway at once, and stays there for a time.
+private struct Halfway: CustomAnimation {
+    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
+        guard time < 10 else { return nil }
+        var half = value
+        half.scale(by: 0.5)
+        return half
+    }
+}
+
+private struct OwnMotionScreen: View {
+    @State private var shows = false
+    @State private var isPushed = false
+    private let start = Date()
+    private let red = Color(red: 1, green: 0, blue: 0)
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("own motion")
+            Button("Pass") { withAnimation(.linear(duration: 10)) { shows.toggle() } }
+            Button("Push") { withAnimation(Animation(Halfway())) { isPushed = true } }
+            Color.white.frame(width: 300, height: 30).overlay(alignment: .leading) {
+                if shows { red.frame(width: 300, height: 30).transition(Passing()) }
+            }
+            .clipped().accessibilityLabel("passing")
+            Color.white.frame(width: 300, height: 30).overlay(alignment: .leading) {
+                red.frame(width: 300, height: 30).modifier(Push(part: isPushed ? 1 : 0))
+            }
+            .clipped().accessibilityLabel("pushed")
+            TimelineView(.explicit([start, start + 1, start + 2])) { Text("entry \(Int($0.date.timeIntervalSince(start).rounded()))") }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.white)
+    }
+}
+
 private struct EffectsScreen: View {
     @State private var shows = false
     @State private var moved = false
@@ -698,6 +912,59 @@ private struct EffectsScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { Color.white.ignoresSafeArea().accessibilityElement().accessibilityLabel("everywhere") }
+    }
+}
+
+private struct GradientsScreen: View {
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("gradients")
+            Group {
+                Text("███████").font(.system(size: 40)).accessibilityLabel("painted text")
+                Image(systemName: "stop.fill").font(.system(size: 80)).accessibilityLabel("painted symbol")
+                Rectangle().frame(width: 200, height: 60).accessibilityLabel("painted shape")
+            }
+            .foregroundStyle(LinearGradient(
+                stops: [.init(color: red, location: 0.3), .init(color: blue, location: 0.7)], startPoint: .leading, endPoint: .trailing
+            ))
+        }
+    }
+    private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+}
+
+private struct ClocksScreen: View {
+    private let start = Date()
+    var body: some View {
+        VStack {
+            Text("clocks")
+            Text("Left \(timerInterval: start...start.addingTimeInterval(4000))")
+            Text(.currentDate, format: .stopwatch(startingAt: start.addingTimeInterval(-3600), maxPrecision: .seconds(1)))
+            Text(start.addingTimeInterval(-90_061), style: .relative)
+            Text(.currentDate, format: .offset(to: start.addingTimeInterval(-40_000_000)))
+            Text(.currentDate, format: .reference(to: start.addingTimeInterval(-7300)))
+            ProgressView(timerInterval: start...start.addingTimeInterval(60)).frame(width: 200)
+        }
+        .environment(\.locale, Locale(identifier: "en_US"))
+    }
+}
+
+private struct ControlStylesScreen: View {
+    @State private var log = "nothing"
+    @State private var note = "a plain note"
+    var body: some View {
+        VStack {
+            Text("did \(log)")
+            ControlGroup("Edit") {
+                Button("Cut") { log = "cut" }
+                Button("Copy") { log = "copy" }
+            }
+            .controlGroupStyle(.menu)
+            TextEditor(text: $note).textEditorStyle(.plain).frame(height: 90)
+            TabView { Text("first card"); Text("second card") }
+                .tabViewStyle(.page(indexDisplayMode: .never)).frame(height: 120)
+            ArrangementView { Text("primary") } secondary: { Text("secondary") }
+                .arrangementViewStyle(.split.axes(.horizontal)).frame(height: 60)
+        }
     }
 }
 
@@ -806,10 +1073,32 @@ private struct DrawingScreen: View {
         try? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAHUlEQVR42mP4z8CAB+GV/M8wqnlU86jmUc0DqxkAoz+OgGX8fzkAAAAASUVORK5CYII=")?.write(to: file)
         return file.path
     }()
+    /// A catalog with an image of 60 pixels for a screen of three pixels to the point: red, and blue in the dark.
+    private let assets: Bundle? = {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("drawing-assets")
+        let set = folder.appendingPathComponent("Assets.xcassets/logo.imageset")
+        try? FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
+        for (name, color) in [("light", [255, 0, 0, 255] as [UInt8]), ("dark", [0, 0, 255, 255])] {
+            try? TepRasterImageEncoder.encodePNG(rgba: Data((0..<3600).flatMap { _ in color }), width: 60, height: 60)?
+                .write(to: set.appendingPathComponent("\(name).png"))
+        }
+        try? Data("""
+            {"images": [{"idiom": "universal", "scale": "3x", "filename": "light.png"},
+                {"idiom": "universal", "scale": "3x", "filename": "dark.png", "appearances": [{"appearance": "luminosity", "value": "dark"}]}]}
+            """.utf8).write(to: set.appendingPathComponent("Contents.json"))
+        return Bundle(path: folder.path)
+    }()
     private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
 
     var body: some View {
         VStack(spacing: 6) {
+            HStack {
+                let logo = Image("logo", bundle: assets)
+                logo.accessibilityElement().accessibilityLabel("asset")
+                logo.environment(\.colorScheme, .dark).accessibilityElement().accessibilityLabel("darkAsset")
+                logo.renderingMode(.template).foregroundStyle(blue).accessibilityElement().accessibilityLabel("template")
+                Text(logo).accessibilityElement().accessibilityLabel("assetText")
+            }
             HStack {
                 red.swatch("color")
                 Color.black.opacity(0.5).swatch("opacity")
@@ -822,6 +1111,10 @@ private struct DrawingScreen: View {
                 AngularGradient(colors: [red, blue], center: .center).swatch("angular")
                 MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [red, blue, red, blue])
                     .swatch("mesh")
+                Circle().fill(MeshGradient(
+                    width: 3, height: 2, points: [[0, 0], [0.2, 0], [1, 0], [0, 1], [0.2, 1], [1, 1]], colors: [red, blue, red, red, blue, red]
+                ))
+                .swatch("meshCircle")
             }
             HStack {
                 Canvas { context, size in
@@ -831,6 +1124,15 @@ private struct DrawingScreen: View {
                 red.clipShape(Circle()).swatch("clip")
                 Color.white.border(blue, width: 6).swatch("border")
                 Color.white.overlay(alignment: .trailing) { blue.frame(width: 20) }.swatch("overlay")
+            }
+            HStack {
+                let striped = Image(decorativeRGBA: Data((0..<100).flatMap { $0 % 10 < 5 ? [255, 0, 0, 255] : [0, 0, 255, 255] }), width: 10, height: 10)
+                striped.resizable(resizingMode: .tile).swatch("tiles")
+                striped.resizable(capInsets: EdgeInsets(top: 0, leading: 5, bottom: 0, trailing: 4)).swatch("caps")
+                striped.resizable().swatch("plain")
+                Circle().fill(ImagePaint(image: striped, scale: 2)).swatch("paint")
+                striped.accessibilityElement().accessibilityLabel("natural")
+                Image(filePath: halves).accessibilityElement().accessibilityLabel("naturalFile")
             }
             HStack {
                 // 20 x 20, the left half red and the right half blue: over all of it, and in its own size in the middle.

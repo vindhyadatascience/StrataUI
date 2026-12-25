@@ -329,9 +329,7 @@ extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
             defaultHeight: 280,
             makeView: { menuView }
         )
-        if collected.primaryView == nil {
-            collected.primaryView = menuView
-        }
+        collected.offer(rank: 0) { menuView }
     }
 }
 

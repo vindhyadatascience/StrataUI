@@ -38,7 +38,8 @@ public sealed partial class TepWinUIRenderer
         return false;
     }
 
-    private static bool CanDecorateNatively(UIElement element) => element is StackPanel or Grid or Control or Border;
+    // A TepModifiedViewPanel lays out by itself, without the padding that a Grid would have inside its background.
+    private static bool CanDecorateNatively(UIElement element) => element is StackPanel or Grid and not TepModifiedViewPanel or Control or Border;
 
     /// <summary>
     /// A text, image or icon in a fixed .frame is laid out through a wrapper Border the frame's
@@ -48,7 +49,34 @@ public sealed partial class TepWinUIRenderer
     private static bool WantsFrameWrapper(TepWinUIWidgetNode node, UIElement content) =>
         (node.Width is not null || node.Height is not null) &&
         content is TextBlock or RichTextBlock or Image or IconElement ||
+        HasPaddingInFrame(node) ||
         content is ProgressRing && (IsRoomy(node.Width) || IsRoomy(node.Height) || IsRoomy(node.MinWidth) || IsRoomy(node.MinHeight));
+
+    /// <summary>
+    /// Padding that came before a frame takes its room from the frame. As a Margin it would add to it.
+    /// Not around a background that came before the padding: the wrapper would draw that under the padding too.
+    /// </summary>
+    private static bool HasPaddingInFrame(TepWinUIWidgetNode node) =>
+        node is { PaddingInsideFrame: true, Padding: { } padding } && ToThickness(padding) != default &&
+        (node.PaddingInsideBackground || !WantsDecoration(node));
+
+    /// <summary>
+    /// The room of padding that came after a frame and before a background: the element that draws the background
+    /// is larger than the frame by that much. Nothing after a frame with only a maximum, which looks the same as one
+    /// that came after the background.
+    /// </summary>
+    private static Windows.Foundation.Size PaddingAroundFrame(TepWinUIWidgetNode node) =>
+        node is { PaddingInsideBackground: true, PaddingInsideFrame: false, Padding: { } padding } &&
+        (node.Width is not null || node.Height is not null || node.MinWidth is > 0 || node.MinHeight is > 0)
+            ? new(Math.Max(0, padding.Left + padding.Right), Math.Max(0, padding.Top + padding.Bottom)) : new(0, 0);
+
+    /// <summary>A color or shape paints only itself, so a background under the padding around it needs a wrapper.</summary>
+    private static bool WantsBackgroundWrapper(TepWinUIWidgetNode node, UIElement content) =>
+        content is Border && node is { PaddingInsideBackground: true, BackgroundHex: not null, Padding: { } padding } && ToThickness(padding) != default;
+
+    /// <summary>One line that gets smaller to fit, in a <see cref="TepShrinkHost"/> inside its wrapper.</summary>
+    private static bool WantsShrinking(TepWinUIWidgetNode node, UIElement content) =>
+        node is { MinimumScaleFactor: not null, LineLimit: 1, FixedSizeHorizontal: false } && content is TextBlock;
 
     /// <summary>More than a spinner's own size: it sits in such a frame rather than stretching to it.</summary>
     private static bool IsRoomy(double? size) => size > 32;
@@ -68,7 +96,7 @@ public sealed partial class TepWinUIRenderer
         var hasWrapper = _decorations.TryGetValue(node.Handle, out var decoration);
         var content = hasWrapper ? decoration!.Content : element;
 
-        if (!hasWrapper && (WantsOverlay(node) || WantsFrameWrapper(node, content) || (WantsDecoration(node) && !CanDecorateNatively(content))))
+        if (!hasWrapper && (WantsOverlay(node) || WantsActionHost(node, content) || WantsFrameWrapper(node, content) || WantsBackgroundWrapper(node, content) || WantsShrinking(node, content) || (WantsDecoration(node) && !CanDecorateNatively(content))))
         {
             var wrapper = new Border();
             decoration = new Decoration(wrapper, content);
@@ -78,9 +106,34 @@ public sealed partial class TepWinUIRenderer
             hasWrapper = true;
         }
 
+        TepActionHost? pressable = null;
         if (hasWrapper)
         {
-            ApplyWrapper(node, decoration!.Wrapper, decoration.Content);
+            // Both hosts stay once made. With 1 as its limit the first changes nothing.
+            var wrapper = decoration!.Wrapper;
+            if (WantsShrinking(node, content) && ShrinkHostIn(wrapper) is null)
+            {
+                if (wrapper.Child is TepActionHost around)
+                {
+                    around.Children.Clear();
+                    around.Children.Add(new TepShrinkHost(content));
+                }
+                else
+                {
+                    wrapper.Child = null;
+                    wrapper.Child = new TepShrinkHost(content);
+                }
+            }
+            if (ShrinkHostIn(wrapper) is { } host) host.Minimum = WantsShrinking(node, content) ? node.MinimumScaleFactor!.Value : 1;
+            if (WantsActionHost(node, content) && wrapper.Child is not TepActionHost)
+            {
+                var view = wrapper.Child;
+                wrapper.Child = null;
+                wrapper.Child = new TepActionHost(view);
+            }
+            pressable = wrapper.Child as TepActionHost;
+            if (pressable is not null) MoveSpeech(node, content, pressable);
+            ApplyWrapper(node, decoration.Wrapper, decoration.Content);
             SyncShadow(node, decoration, attached);
         }
         else if (WantsDecoration(node) || node.CornerRadius is not null)
@@ -92,7 +145,11 @@ public sealed partial class TepWinUIRenderer
         {
             RemoveNativeDecoration(content);
         }
+        SyncAccessibilityActions(node, content, pressable);
     }
+
+    private static TepShrinkHost? ShrinkHostIn(Border wrapper) =>
+        (wrapper.Child is TepActionHost { Children: [var view] } ? view : wrapper.Child) as TepShrinkHost;
 
     /// <summary>Panels and controls whose own background or corners a modifier set.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> _nativelyDecorated = new();
@@ -116,6 +173,20 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    /// <summary>What applies to a view with all that is drawn around it (see ApplyProperties), for a wrapper it gets.</summary>
+    private static void MoveEffects(UIElement element, UIElement wrapper)
+    {
+        wrapper.Opacity = element.Opacity;
+        element.Opacity = 1;
+        foreach (var property in new[] { UIElement.IsHitTestVisibleProperty, UIElement.RenderTransformOriginProperty, UIElement.RenderTransformProperty })
+        {
+            if (!_beforeModifiers.TryGetValue(element, out var set) || !set.ContainsKey(property)) continue;
+            var value = element.GetValue(property);
+            SetOptional(element, property, null);
+            SetOptional(wrapper, property, value);
+        }
+    }
+
     /// <summary>Puts a new wrapper where the element was: in its aspect-ratio box, or in the parent.</summary>
     private void Rewrap(ulong handle, UIElement element, UIElement wrapper, bool attached)
     {
@@ -125,6 +196,7 @@ public sealed partial class TepWinUIRenderer
             return;
         }
         _elements[handle] = wrapper;
+        MoveEffects(element, wrapper);
         if (attached) ReattachToParent(handle, element);
     }
 
@@ -179,12 +251,13 @@ public sealed partial class TepWinUIRenderer
         if (content is FrameworkElement fe)
         {
             fe.Margin = new Thickness(0);
-            MoveSize(fe, wrapper, FrameworkElement.WidthProperty, node.Width);
-            MoveSize(fe, wrapper, FrameworkElement.HeightProperty, node.Height);
-            MoveSize(fe, wrapper, FrameworkElement.MinWidthProperty, node.MinWidth);
-            MoveSize(fe, wrapper, FrameworkElement.MaxWidthProperty, node.MaxWidth);
-            MoveSize(fe, wrapper, FrameworkElement.MinHeightProperty, node.MinHeight);
-            MoveSize(fe, wrapper, FrameworkElement.MaxHeightProperty, node.MaxHeight);
+            var room = PaddingAroundFrame(node);
+            MoveSize(fe, wrapper, FrameworkElement.WidthProperty, node.Width + room.Width);
+            MoveSize(fe, wrapper, FrameworkElement.HeightProperty, node.Height + room.Height);
+            MoveSize(fe, wrapper, FrameworkElement.MinWidthProperty, node.MinWidth + room.Width);
+            MoveSize(fe, wrapper, FrameworkElement.MaxWidthProperty, node.MaxWidth + room.Width);
+            MoveSize(fe, wrapper, FrameworkElement.MinHeightProperty, node.MinHeight + room.Height);
+            MoveSize(fe, wrapper, FrameworkElement.MaxHeightProperty, node.MaxHeight + room.Height);
             // A leaf centers in a frame larger than itself, as in SwiftUI; a container fills the
             // wrapper so its own alignment and greedy children keep working.
             var fills = content is Panel or Border; // shapes and colors fill their frame
@@ -193,6 +266,12 @@ public sealed partial class TepWinUIRenderer
             fe.VerticalAlignment = node.FillMaxHeight || fills ? FillVertical(node, fe) : ToVertical(node.FrameVerticalAlignment);
             if (node.FillMaxWidth) wrapper.HorizontalAlignment = HorizontalAlignment.Stretch;
             if (node.FillMaxHeight) wrapper.VerticalAlignment = VerticalAlignment.Stretch;
+            // The outermost of the hosts around it sits there instead.
+            if (wrapper.Child is Panel host and (TepActionHost or TepShrinkHost))
+            {
+                (host.HorizontalAlignment, host.VerticalAlignment) = (fe.HorizontalAlignment, fe.VerticalAlignment);
+                (fe.HorizontalAlignment, fe.VerticalAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Stretch);
+            }
         }
     }
 

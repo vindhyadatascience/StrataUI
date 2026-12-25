@@ -1186,8 +1186,19 @@ public struct ToolbarRole: Equatable, Hashable, Sendable {
     nonisolated public static let editor = ToolbarRole("editor")
 }
 
-public struct MatchedTransitionSourceConfiguration: Sendable {
+public protocol MatchedTransitionSourceConfiguration: Sendable {}
+
+public struct EmptyMatchedTransitionSourceConfiguration: MatchedTransitionSourceConfiguration {
     nonisolated public init() {}
+}
+
+/// `matchedTransitionSource` has no effect yet, and neither has what is set here.
+public extension MatchedTransitionSourceConfiguration {
+    nonisolated func shadow(
+        color: Color = Color(.sRGBLinear, white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0
+    ) -> some MatchedTransitionSourceConfiguration { self }
+    nonisolated func clipShape<S: Shape>(_ shape: S) -> some MatchedTransitionSourceConfiguration { self }
+    nonisolated func background<S: ShapeStyle>(_ style: S) -> some MatchedTransitionSourceConfiguration { self }
 }
 
 public extension View {
@@ -1267,7 +1278,7 @@ public extension View {
     nonisolated func matchedTransitionSource(
         id: some Hashable,
         in namespace: Namespace.ID,
-        configuration: (MatchedTransitionSourceConfiguration) -> MatchedTransitionSourceConfiguration
+        configuration: (EmptyMatchedTransitionSourceConfiguration) -> some MatchedTransitionSourceConfiguration
     ) -> Self {
         _ = (id, namespace, configuration)
         _hasNoEffectYet()
@@ -1294,19 +1305,9 @@ public extension View {
         return self
     }
 
-    /// Generic `Transferable`/custom-payload `.draggable` overload for non-String/URL drag sources.
+    /// For what isn't `Transferable`, which Apple's doesn't take: its description is dragged.
     @_disfavoredOverload
     nonisolated func draggable<T>(_ payload: @autoclosure @escaping () -> T) -> ModifierView<Self> {
-        let description = String(describing: payload())
-        return ModifierView(content: self) { $0.dragPayload = description }
-    }
-
-    @_disfavoredOverload
-    nonisolated func draggable<T, V: View>(
-        _ payload: @autoclosure @escaping () -> T,
-        @ViewBuilder preview: () -> V
-    ) -> ModifierView<Self> {
-        _ = preview
         let description = String(describing: payload())
         return ModifierView(content: self) { $0.dragPayload = description }
     }
@@ -1330,6 +1331,7 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if shape.reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         if shape.isDrawn(in: modifiers.frame) {
             _ShapeDrawing(path: { shape.outline(in: $0, environment) }, fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
                 .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
@@ -1533,74 +1535,6 @@ public struct SharePreview<PreviewImage, PreviewIcon> {
 }
 
 // MARK: - Mask, MeshGradient, VisualEffect, ScrollTransition & ScrollTargetBehavior
-
-public struct MeshGradient: View, ShapeStyle, Sendable {
-    public let width: Int
-    public let height: Int
-    public let points: [SIMD2<Float>]
-    public let colors: [Color]
-    public let background: Color
-    public let smoothsColors: Bool
-    public let colorSpace: Gradient.ColorSpace
-
-    nonisolated public init(
-        width: Int,
-        height: Int,
-        points: [SIMD2<Float>],
-        colors: [Color],
-        background: Color = .clear,
-        smoothsColors: Bool = true,
-        colorSpace: Gradient.ColorSpace = .device
-    ) {
-        self.width = width
-        self.height = height
-        self.points = points
-        self.colors = colors
-        self.background = background
-        self.smoothsColors = smoothsColors
-        self.colorSpace = colorSpace
-    }
-
-    nonisolated public var resolvedColorValue: ColorValue? {
-        colors.first?.value ?? background.value
-    }
-
-    public var body: some View {
-        Canvas { context, size in
-            let w = Double(size.width)
-            let h = Double(size.height)
-            guard width >= 2, height >= 2, colors.count >= width * height else {
-                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(colors.first ?? background))
-                return
-            }
-            let subSteps = 4
-            let cols = (width - 1) * subSteps
-            let rows = (height - 1) * subSteps
-            let cellW = w / Double(cols)
-            let cellH = h / Double(rows)
-            for r in 0..<rows {
-                let v = (Double(r) + 0.5) / Double(rows) * Double(height - 1)
-                let r0 = min(height - 2, Int(v))
-                let ty = v - Double(r0)
-                for c in 0..<cols {
-                    let u = (Double(c) + 0.5) / Double(cols) * Double(width - 1)
-                    let c0 = min(width - 2, Int(u))
-                    let tx = u - Double(c0)
-                    let c00 = colors[r0 * width + c0].value
-                    let c10 = colors[r0 * width + c0 + 1].value
-                    let c01 = colors[(r0 + 1) * width + c0].value
-                    let c11 = colors[(r0 + 1) * width + c0 + 1].value
-                    let red = (1 - tx) * (1 - ty) * c00.red + tx * (1 - ty) * c10.red + (1 - tx) * ty * c01.red + tx * ty * c11.red
-                    let green = (1 - tx) * (1 - ty) * c00.green + tx * (1 - ty) * c10.green + (1 - tx) * ty * c01.green + tx * ty * c11.green
-                    let blue = (1 - tx) * (1 - ty) * c00.blue + tx * (1 - ty) * c10.blue + (1 - tx) * ty * c01.blue + tx * ty * c11.blue
-                    let alpha = (1 - tx) * (1 - ty) * c00.opacity + tx * (1 - ty) * c10.opacity + (1 - tx) * ty * c01.opacity + tx * ty * c11.opacity
-                    let rect = CGRect(x: Double(c) * cellW, y: Double(r) * cellH, width: cellW + 0.75, height: cellH + 0.75)
-                    context.fill(Path(rect), with: .color(Color(red: red, green: green, blue: blue, opacity: alpha)))
-                }
-            }
-        }
-    }
-}
 
 public struct _ContainerRelativeFrameView<Content: View>: _BuiltinView {
     public typealias Body = Never
@@ -2009,40 +1943,32 @@ public extension View {
 
 // MARK: - Transition / SymbolEffectTransition
 
-public protocol Transition: Sendable {
-    var transitionName: String { get }
-}
-
-public extension Transition {
-    var transitionName: String { String(describing: Self.self) }
-}
-
-public struct IdentityTransition: Transition {
+public struct IdentityTransition: _NamedTransition {
     nonisolated public init() {}
-    public var transitionName: String { "identity" }
+    nonisolated public var transitionName: String { "identity" }
 }
 
-public struct OpacityTransition: Transition {
+public struct OpacityTransition: _NamedTransition {
     nonisolated public init() {}
-    public var transitionName: String { "opacity" }
+    nonisolated public var transitionName: String { "opacity" }
 }
 
-public struct SlideTransition: Transition {
+public struct SlideTransition: _NamedTransition {
     nonisolated public init() {}
-    public var transitionName: String { "slide" }
+    nonisolated public var transitionName: String { "slide" }
 }
 
-public struct MoveTransition: Transition {
+public struct MoveTransition: _NamedTransition {
     public let edge: Edge
     nonisolated public init(edge: Edge) { self.edge = edge }
-    public var transitionName: String { "move(\(edge))" }
+    nonisolated public var transitionName: String { "move(\(edge))" }
 }
 
 /// Comes in from one edge and leaves at the other, fading.
-public struct PushTransition: Transition {
+public struct PushTransition: _NamedTransition {
     public let edge: Edge
     nonisolated public init(edge: Edge) { self.edge = edge }
-    public var transitionName: String {
+    nonisolated public var transitionName: String {
         let other: Edge = switch edge {
         case .top: .bottom
         case .bottom: .top
@@ -2053,24 +1979,24 @@ public struct PushTransition: Transition {
     }
 }
 
-public struct OffsetTransition: Transition {
+public struct OffsetTransition: _NamedTransition {
     public let offset: CGSize
     nonisolated public init(_ offset: CGSize) { self.offset = offset }
-    public var transitionName: String { "offset(\(offset.width),\(offset.height))" }
+    nonisolated public var transitionName: String { "offset(\(offset.width),\(offset.height))" }
 }
 
-public struct ScaleTransition: Transition {
+public struct ScaleTransition: _NamedTransition {
     public let scale: Double
     public let anchor: UnitPoint
     nonisolated public init(_ scale: Double, anchor: UnitPoint = .center) {
         self.scale = scale
         self.anchor = anchor
     }
-    public var transitionName: String { "scale(\(scale),\(anchor.x),\(anchor.y))" }
+    nonisolated public var transitionName: String { "scale(\(scale),\(anchor.x),\(anchor.y))" }
 }
 
 /// Fades and blurs while it grows or shrinks a little.
-public struct BlurReplaceTransition: Transition {
+public struct BlurReplaceTransition: _NamedTransition {
     public struct Configuration: Equatable, Sendable {
         let name: String
         /// Leaves smaller, and comes in growing.
@@ -2081,24 +2007,40 @@ public struct BlurReplaceTransition: Transition {
 
     public let configuration: Configuration
     nonisolated public init(configuration: Configuration) { self.configuration = configuration }
-    public var transitionName: String { "blurReplace(\(configuration.name))" }
+    nonisolated public var transitionName: String { "blurReplace(\(configuration.name))" }
 }
 
 public struct AsymmetricTransition<Insertion: Transition, Removal: Transition>: Transition {
-    public let insertion: Insertion
-    public let removal: Removal
+    nonisolated(unsafe) public var insertion: Insertion
+    nonisolated(unsafe) public var removal: Removal
     nonisolated public init(insertion: Insertion, removal: Removal) {
         self.insertion = insertion
         self.removal = removal
     }
-    public var transitionName: String { "asymmetric(\(insertion.transitionName),\(removal.transitionName))" }
+    nonisolated public var _name: String? {
+        guard let insertion = insertion._name, let removal = removal._name else { return nil }
+        return "asymmetric(\(insertion),\(removal))"
+    }
+    /// Both are always there, so that the view stays the same one from coming in to leaving.
+    public func body(content: Content, phase: TransitionPhase) -> some View {
+        insertion.apply(
+            content: removal.apply(content: content, phase: phase == .didDisappear ? phase : .identity),
+            phase: phase == .willAppear ? phase : .identity)
+    }
 }
 
 /// Two transitions at once.
 public struct _CombinedTransition<First: Transition, Second: Transition>: Transition {
-    let first: First
-    let second: Second
-    public var transitionName: String { "\(first.transitionName)+\(second.transitionName)" }
+    nonisolated(unsafe) let first: First
+    nonisolated(unsafe) let second: Second
+    nonisolated init(first: First, second: Second) { (self.first, self.second) = (first, second) }
+    nonisolated public var _name: String? {
+        guard let first = first._name, let second = second._name else { return nil }
+        return "\(first)+\(second)"
+    }
+    public func body(content: Content, phase: TransitionPhase) -> some View {
+        second.apply(content: first.apply(content: content, phase: phase), phase: phase)
+    }
 }
 
 public extension Transition {
@@ -2142,10 +2084,6 @@ public extension Transition where Self == BlurReplaceTransition {
     }
 }
 
-public extension View {
-    func transition<T: Transition>(_ transition: T) -> ModifierView<Self> { self.transition(AnyTransition(transition)) }
-}
-
 public struct TransitionSymbolEffect: Equatable, Hashable, Sendable {
     public let name: String
     nonisolated public init(_ name: String) { self.name = name }
@@ -2157,9 +2095,9 @@ public struct TransitionSymbolEffect: Equatable, Hashable, Sendable {
     nonisolated public static let automatic = TransitionSymbolEffect("automatic")
 }
 
-public struct SymbolEffectTransition: Transition, Equatable, Hashable, Sendable {
+public struct SymbolEffectTransition: _NamedTransition, Equatable, Hashable, Sendable {
     public let effect: TransitionSymbolEffect
-    public var transitionName: String { "symbolEffect(\(effect.name))" }
+    nonisolated public var transitionName: String { "symbolEffect(\(effect.name))" }
 
     nonisolated public init(_ effect: TransitionSymbolEffect) {
         self.effect = effect
@@ -2177,15 +2115,13 @@ public extension Transition where Self == SymbolEffectTransition {
 }
 
 public extension AnyTransition {
-    nonisolated init<T: Transition>(_ transition: T) {
-        self.init(name: transition.transitionName)
-    }
-
     nonisolated static func push(from edge: Edge) -> AnyTransition { AnyTransition(PushTransition(edge: edge)) }
     nonisolated static var blurReplace: AnyTransition { AnyTransition(BlurReplaceTransition(configuration: .downUp)) }
 }
 
 // MARK: - ToolbarSpacer, toolbarVisibility, PickerStyle structs & LocalizedStringResource Label/Picker/Button
+
+public typealias SpacerSizing = ToolbarSpacerSizing
 
 public enum ToolbarSpacerSizing: Equatable, Hashable, Sendable {
     case fixed
@@ -2594,7 +2530,7 @@ public struct KeyframeTrackContentBuilder<Value> {
     }
 }
 
-public protocol Keyframes {
+public protocol Keyframes<Value> {
     associatedtype Value
     nonisolated var _duration: Double { get }
     /// Changes `value` from what it is at the start to what it is at `time`.
@@ -3131,95 +3067,6 @@ public struct AngularGradient: _BuiltinView, ShapeStyle, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         Rectangle().fill(self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
-    }
-}
-
-public protocol ControlGroupStyle: Sendable {}
-
-public struct AutomaticControlGroupStyle: ControlGroupStyle, Sendable {
-    nonisolated public init() {}
-}
-
-public struct NavigationControlGroupStyle: ControlGroupStyle, Sendable {
-    nonisolated public init() {}
-}
-
-public struct MenuControlGroupStyle: ControlGroupStyle, Sendable {
-    nonisolated public init() {}
-}
-
-public struct CompactMenuControlGroupStyle: ControlGroupStyle, Sendable {
-    nonisolated public init() {}
-}
-
-public struct PaletteControlGroupStyle: ControlGroupStyle, Sendable {
-    nonisolated public init() {}
-}
-
-public extension ControlGroupStyle where Self == AutomaticControlGroupStyle {
-    nonisolated static var automatic: AutomaticControlGroupStyle { AutomaticControlGroupStyle() }
-}
-
-public extension ControlGroupStyle where Self == NavigationControlGroupStyle {
-    nonisolated static var navigation: NavigationControlGroupStyle { NavigationControlGroupStyle() }
-}
-
-public extension ControlGroupStyle where Self == MenuControlGroupStyle {
-    nonisolated static var menu: MenuControlGroupStyle { MenuControlGroupStyle() }
-}
-
-public extension ControlGroupStyle where Self == CompactMenuControlGroupStyle {
-    nonisolated static var compactMenu: CompactMenuControlGroupStyle { CompactMenuControlGroupStyle() }
-}
-
-public extension ControlGroupStyle where Self == PaletteControlGroupStyle {
-    nonisolated static var palette: PaletteControlGroupStyle { PaletteControlGroupStyle() }
-}
-
-public struct ControlGroup<Content: View>: View {
-    nonisolated(unsafe) public let content: Content
-
-    nonisolated public init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    nonisolated public init<Label: View>(
-        @ViewBuilder content: () -> Content,
-        @ViewBuilder label: () -> Label
-    ) {
-        _ = label
-        self.content = content()
-    }
-
-    nonisolated public init<S: StringProtocol>(
-        _ title: S,
-        @ViewBuilder content: () -> Content
-    ) {
-        _ = title
-        self.content = content()
-    }
-
-    nonisolated public init<S: StringProtocol>(
-        _ title: S,
-        systemImage: String,
-        @ViewBuilder content: () -> Content
-    ) {
-        _ = (title, systemImage)
-        self.content = content()
-    }
-
-    public var body: some View {
-        HStack(spacing: 8) {
-            content
-        }
-    }
-}
-
-public extension View {
-    nonisolated func controlGroupStyle<S: ControlGroupStyle>(_ style: S) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
     }
 }
 

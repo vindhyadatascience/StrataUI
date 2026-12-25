@@ -251,13 +251,28 @@ if the class is based on `NSObject` or `UIResponder`. TepUI creates it once and 
 | --- | --- |
 | `willFinishLaunching`, `didFinishLaunching` (without options), `configurationForConnecting` and the scene delegate's `willConnectTo` | everywhere |
 | becoming active, resigning, entering the background and foreground, for the app and its scene | Linux and Android |
-| `applicationWillTerminate` | Linux |
+| `applicationWillTerminate` | Linux, and Windows, as the last window goes |
+| `applicationShouldTerminate`, with `reply(toApplicationShouldTerminate:)` for later | Linux, when the main window closes; Windows, when the last window closes; both, and Android, for `NSApplication.shared.terminate(_:)` |
 
 On Android and Windows, start from the `App` for this, as `tepui init` does: `createAppSession(MyApp())` rather than
 `createSession { ContentView() }`, which shows only that view.
 
-`registerForRemoteNotifications()` reports a failure to the delegate, as there is no push service behind it. Quick actions,
-background fetches and `applicationShouldTerminate` aren't called. Changing the app's icon throws an error.
+`registerForRemoteNotifications()` reports a failure to the delegate, as there is no push service behind it. Quick actions
+and background fetches aren't called. Changing the app's icon throws an error.
+
+**The screen and vibration.** `UIApplication.shared.isIdleTimerDisabled = true` keeps the screen on while the app shows, as
+does the Mac's `ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason:)`, on Linux, Android and
+Windows.
+`UIImpactFeedbackGenerator` and the like, `NSHapticFeedbackManager` and `.sensoryFeedback` vibrate on Android, if the phone
+has such effects and the person hasn't turned touch feedback off.
+
+**Sounds.** `NSSound(named:)` plays a sound file of the app or, for the Mac's own names such as "Tink", the nearest sound
+of Windows; `NSSound(contentsOf:byReference:)` plays a file. Windows plays WAV files, one at a time, and `play()` returns
+false for others, as it does on Linux and Android, which play none yet. `canImport(AppKit)` stays false, so an app asks
+`#if canImport(AppKit) || os(Windows)`.
+
+**Pictures of views.** `ImageRenderer` draws on Linux and Android; on Windows its images are nil. On Android it needs a
+window of the app, and what loads later, such as `AsyncImage`, isn't in the picture. `render` draws pixels.
 
 `TepNativeViewRepresentable` shows a control of your own. On Linux, `makeNativeView` returns an object that conforms to
 `TepGTKWidget` and holds a `GtkWidget`, which `updateNativeView` keeps up to date. Give it a `frame`.
@@ -409,7 +424,14 @@ only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipK
 
 The `Charts` stand-in draws bars, lines, areas, points, rules, rectangles and sectors, with stacks, axis marks, scales,
 legends, annotations, overlays and `ChartProxy`. Labels and annotations show the texts in their views, but no images or
-views of your own. Selection (`chartXSelection`), scrolling charts, 3D charts and plots of functions are missing.
+views of your own. `LinePlot`, `BarPlot` and the others draw a collection, and `LinePlot` and `AreaPlot` a function. Axes can
+be logarithmic, bent or reversed. Numbers in `foregroundStyle(by:)` and `symbolSize(by:)` are scales, names take turns.
+3D charts, a legend or axis title from views of your own, and `chartXAxisStyle` are missing.
+
+Charts scroll with `chartScrollableAxes`, `chartXVisibleDomain`, `chartScrollPosition` and `.valueAligned` stops, and select
+with `chartXSelection`, `chartYSelection` and `chartAngleSelection`. On Linux and Windows a value is selected by pointing at
+it, a range by dragging, and a click takes the range back. On Android hold a finger on the chart, then move it; a chart with
+both a value and a range selects the range. `chartGesture` puts a gesture of your own in place of these.
 
 The `CoreLocation` stand-in is for models that hold a `CLLocation` or a `CLLocationCoordinate2D`. Its `CLLocationManager`
 always says that access was denied, so the app does what it does when someone says no. To get real locations, use

@@ -22,6 +22,17 @@ public sealed partial class TepWinUIRenderer
 
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScrollViewer, ScrollHold> _scrollHolds = new();
 
+    /// <summary>
+    /// <c>scrollDisabled</c>: the wheel, touch, keys and bars do nothing. The content keeps its room,
+    /// and the app can still scroll it.
+    /// </summary>
+    private static void DisableScrolling(ScrollViewer scroller)
+    {
+        (scroller.HorizontalScrollMode, scroller.VerticalScrollMode) = (ScrollMode.Disabled, ScrollMode.Disabled);
+        if (scroller.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto) scroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        if (scroller.VerticalScrollBarVisibility == ScrollBarVisibility.Auto) scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+    }
+
     private void HoldScroll(ScrollViewer scroller, double? x, double? y)
     {
         if (_scrollHolds.TryGetValue(scroller, out var known))

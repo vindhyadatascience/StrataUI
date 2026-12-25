@@ -71,5 +71,24 @@ public final class ImageRenderer<Content: View>: ObservableObject {
             provider: provider
         )
     }
+
+    /// The image with its size in points.
+    public var uiImage: UIImage? { cgImage.map { UIImage(cgImage: $0, scale: scale) } }
+
+    /// The image with its size in points.
+    public var nsImage: NSImage? {
+        cgImage.map { NSImage(cgImage: $0, size: CGSize(width: CGFloat($0.width) / scale, height: CGFloat($0.height) / scale)) }
+    }
+
+    /// Tells the view's size and what draws it into a context, as pixels and not as shapes that can be scaled.
+    public func render(rasterizationScale: CGFloat = 1, renderer: (CGSize, (CGContext) -> Void) -> Void) {
+        let before = scale
+        scale = rasterizationScale
+        let image = cgImage
+        scale = before
+        guard let image else { return }
+        let size = CGSize(width: CGFloat(image.width) / rasterizationScale, height: CGFloat(image.height) / rasterizationScale)
+        renderer(size) { $0.draw(image, in: CGRect(origin: .zero, size: size)) }
+    }
     #endif
 }

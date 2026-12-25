@@ -40,6 +40,9 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     public let tracking: Double?
     public let baselineOffset: Double?
     public let link: String?
+    /// A symbol shown in place of `text`, as `fluentIcon` and `fluentGlyph` of a widget.
+    public let fluentIcon: String?
+    public let fluentGlyph: String?
 
     public init(_ run: TextRun) {
         text = run.text
@@ -56,6 +59,12 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
         tracking = run.tracking
         baselineOffset = run.baselineOffset
         link = run.link
+        if case .systemSymbol(let name)? = run.image {
+            let symbol = SemanticSymbol.lookup(name)
+            (fluentIcon, fluentGlyph) = (symbol.fluentIconSpec, symbol.fluentGlyph)
+        } else {
+            (fluentIcon, fluentGlyph) = (nil, nil)
+        }
     }
 }
 
@@ -86,10 +95,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let rangeLower: Double?
     public let rangeUpper: Double?
     public let stepValue: Double?
+    public let sliderDetails: SliderDetails?
     public let urlString: String?
     public let isExpanded: Bool?
     public let menuIndicatorHidden: Bool?
     public let scrollIndicatorsHidden: Bool?
+    public let scrollDisabled: Bool?
     public let sectionHasHeaderView: Bool?
     public let isCollapsible: Bool?
     public let buttonRole: String?
@@ -129,6 +140,13 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// .draggable(payload) text, and .dropDestination (the view accepts drops).
     public let dragPayload: String?
     public let acceptsDrop: Bool?
+    /// One of the items that are dragged onto each other to change their order.
+    public let isMovable: Bool?
+    /// A row of a `List(selection:)`: which one, for the list's selectionChanged, and whether it is selected.
+    public let listRowIndex: Int?
+    public let listRowIsSelected: Bool?
+    /// Whether several rows of the list can be selected.
+    public let selectsSeveral: Bool?
     /// .toggleStyle / .pickerStyle / .textFieldStyle / .listStyle names (automatic, switch, checkbox,
     /// button, menu, segmented, inline, plain, roundedBorder, inset, insetGrouped, grouped, sidebar).
     public let toggleStyle: String?
@@ -162,6 +180,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let ignoresSafeArea: Bool?
     public let ignoresTopSafeArea: Bool?
     public let hidesWindowToolbar: Bool?
+    public let windowTabs: WindowTabsDescriptor?
     public let progressViewStyle: String?
     public let blurRadius: Double?
     public let glassEffect: Bool?
@@ -191,8 +210,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let fontSize: Double?
     public let fluentFontWeight: String?
     public let fluentFontFamily: String?
+    public let isMonospacedDigit: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
+    public let minimumScaleFactor: Double?
     public let lineSpacing: Double?
     public let tracking: Double?
     public let labelsHidden: Bool?
@@ -238,6 +259,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityIdentifier: String?
     public let accessibilityValue: String?
     public let accessibilityHidden: Bool?
+    /// "default", "adjustable", "named:Delete" …, in the order of `accessibilityActions`.
+    public let accessibilityActions: [String]?
     public let allowsHitTesting: Bool?
     public let columnTitles: [String]?
     public let gridColumnSpecs: [String]?
@@ -262,6 +285,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let tabGlyphs: [String]?
     public let tabFluentIcons: [String]?
     public let tabViewStyle: String?
+    public let pageDots: String?
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let alertTitle: String?
@@ -291,10 +315,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.rangeLower = p.rangeLower
         self.rangeUpper = p.rangeUpper
         self.stepValue = p.stepValue
+        self.sliderDetails = p.sliderDetails
         self.urlString = p.urlString
         self.isExpanded = p.isExpanded
         self.menuIndicatorHidden = p.menuIndicatorHidden
         self.scrollIndicatorsHidden = p.scrollIndicatorsHidden
+        self.scrollDisabled = p.scrollDisabled
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.isCollapsible = p.isCollapsible
         self.buttonRole = p.buttonRole
@@ -333,6 +359,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload
         self.acceptsDrop = p.acceptsDrop
+        self.isMovable = p.movableRow == nil ? nil : true
+        self.listRowIndex = p.listRowIndex
+        self.listRowIsSelected = p.listRowIsSelected
+        self.selectsSeveral = p.selectedIndices == nil ? nil : true
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
@@ -365,8 +395,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
             self.fluentFontWeight = p.font.map { WinUI3StyleRenderer.fluentFontWeight(for: $0.fontWeight) }
         }
         self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
+        self.isMonospacedDigit = p.isMonospacedDigit
         self.isItalic = p.isItalic
         self.lineLimit = p.lineLimit
+        self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
         self.lineSpacing = p.lineSpacing
         self.tracking = p.tracking
         self.labelsHidden = p.labelsHidden
@@ -415,6 +447,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.accessibilityValue = p.accessibilityValue
         self.accessibilityHidden = p.accessibilityHidden
+        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named ? "named:\($0.name)" : $0.kind.rawValue }
         self.allowsHitTesting = p.allowsHitTesting
         self.columnTitles = p.columnTitles
         self.gridColumnSpecs = p.gridColumnSpecs
@@ -434,6 +467,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.tabGlyphs = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentGlyph }
         self.tabFluentIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentIconSpec ?? "" }
         self.tabViewStyle = p.tabViewStyleName
+        self.pageDots = p.pageDots
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.alertTitle = p.alertTitle
@@ -462,6 +496,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.ignoresSafeArea = p.ignoresSafeArea
         self.ignoresTopSafeArea = p.ignoresTopSafeArea
         self.hidesWindowToolbar = p.hidesWindowToolbar
+        self.windowTabs = p.windowTabs
         self.progressViewStyle = p.progressViewStyleName
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect
@@ -582,12 +617,16 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case drag
         /// Pinch/scale magnification gesture event (`textValue` = "changed"/"ended", scale).
         case magnification
+        /// The wheel turned over an .onScrollWheel host (deltaX/deltaY in notches, x/y).
+        case scrollWheel
         /// A .onGeometryChange host was laid out (`doubleValue` = width, `heightValue` = height).
         case sizeChanged
         /// A widget with `reportsPosition` moved in its window (`x`, `y`: its top left corner).
         case positionChanged
         /// Rows of a lazily built `ForEach` came near the viewport (`intValue` ..< `endValue`).
         case rowsNeeded
+        /// A screen reader ran an action (`intValue` = its place in `accessibilityActions`, `boolValue` = its flag).
+        case accessibilityAction
     }
 
     public let type: EventType
@@ -604,6 +643,11 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let scale: Double?
     public let heightValue: Double?
     public let endValue: Int?
+    /// `GestureEvent.PointerButton` and `PointerInputKind` of a `drag`.
+    public let button: String?
+    public let pointerKind: String?
+    public let deltaX: Double?
+    public let deltaY: Double?
 
     public init(
         type: EventType,
@@ -619,8 +663,16 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         y: Double? = nil,
         scale: Double? = nil,
         heightValue: Double? = nil,
-        endValue: Int? = nil
+        endValue: Int? = nil,
+        button: String? = nil,
+        pointerKind: String? = nil,
+        deltaX: Double? = nil,
+        deltaY: Double? = nil
     ) {
+        self.button = button
+        self.pointerKind = pointerKind
+        self.deltaX = deltaX
+        self.deltaY = deltaY
         self.textValues = textValues
         self.heightValue = heightValue
         self.endValue = endValue

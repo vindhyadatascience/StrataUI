@@ -116,6 +116,7 @@ public final class WinUI3Backend: TepBackend {
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
 
@@ -156,6 +157,7 @@ public final class WinUI3Backend: TepBackend {
         rowsNeededHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
+        accessibilityHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
@@ -232,6 +234,10 @@ public final class WinUI3Backend: TepBackend {
         longPressHandlers[handle] = action
     }
 
+    public func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {
+        accessibilityHandlers[handle] = handler
+    }
+
     public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
         keyPressHandlers[handle] = handler
     }
@@ -273,7 +279,7 @@ public final class WinUI3Backend: TepBackend {
         let batch = WinUIMutationBatch(
             abiVersion: TepWinUIABI.version,
             mutations: drainMutationBatch().map(WinUIMutationOp.init),
-            animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
+            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name
         )
         return try WireJSON.encode(batch)
     }
@@ -301,8 +307,13 @@ public final class WinUI3Backend: TepBackend {
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 
+    /// Where the pointer was in the widget, while its handler runs.
+    public private(set) var eventLocation: CGPoint?
+
     private func applyInboundEvent(_ event: WinUIInboundEvent) {
         let handle = WidgetHandle(rawValue: event.handle)
+        if let x = event.x, let y = event.y { eventLocation = CGPoint(x: x, y: y) }
+        defer { eventLocation = nil }
         switch event.type {
         case .click:
             actions[handle]?()
@@ -330,6 +341,8 @@ public final class WinUI3Backend: TepBackend {
             if let first = event.intValue, let end = event.endValue, first >= 0, first < end {
                 rowsNeededHandlers[handle]?(first..<end)
             }
+        case .accessibilityAction:
+            if let index = event.intValue { accessibilityHandlers[handle]?(index, event.boolValue ?? false) }
         case .longPress:
             if let handler = longPressHandlers[handle] {
                 handler()
@@ -352,7 +365,21 @@ public final class WinUI3Backend: TepBackend {
                     startX: event.startX ?? 0,
                     startY: event.startY ?? 0,
                     x: event.x ?? 0,
-                    y: event.y ?? 0
+                    y: event.y ?? 0,
+                    button: event.button.flatMap(GestureEvent.PointerButton.init(rawValue:)) ?? .primary,
+                    pointerKind: event.pointerKind.flatMap(GestureEvent.PointerInputKind.init(rawValue:)) ?? .touch
+                )
+            )
+        case .scrollWheel:
+            gestureHandlers[handle]?(
+                GestureEvent(
+                    kind: .scrollWheel,
+                    phase: .changed,
+                    x: event.x ?? 0,
+                    y: event.y ?? 0,
+                    pointerKind: .mouse,
+                    deltaX: event.deltaX ?? 0,
+                    deltaY: event.deltaY ?? 0
                 )
             )
         case .magnification:
@@ -366,6 +393,9 @@ public final class WinUI3Backend: TepBackend {
             )
         }
     }
+
+    /// A manipulation begins with the first movement.
+    public var reportsTouchDown: Bool { false }
 
     public func descriptor(for handle: WidgetHandle) -> WidgetDescriptor? {
         liveWidgets[handle]

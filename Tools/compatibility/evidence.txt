@@ -45,22 +45,22 @@ shared shown OutlineGroup, MultiDatePicker, RenameButton, DocumentGroup
 shared works CommandGroup placements go to their standard menus
 gtk works commands.invoke
 winui works commands: commands.invoke: Tools
-android works device: a CommandMenu's button acts
+android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [CommandMenu]
 shared works Menus merge by title
 gtk works commands.menubar
 winui works commands: commands.invoke: Tools
-android works device: a CommandMenu's button acts
+android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [CommandGroup]
 shared works CommandGroup placements go to their standard menus
 winui works commands: commands.invoke: File
-android works device: a CommandGroup's button acts
+android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [ScenePhase]
 shared works The phase reaches views
 gtk shown test: The scene phase is that of all windows together
 android works test: theScenePhaseFollowsTheActivity
 android works device: scenePhase was reported
-gap winui always .active (strata-czz)
+winui works scenephase: scenes.phase
 
 [@State]
 shared works @State persists across parent updates
@@ -272,6 +272,7 @@ winui shown drawing: Relative Box
 android works device: containerRelativeFrame divides the container
 
 [List]
+winui works movingrows: lists.selection
 android works test: aTapSelectsARowOfAList
 shared works Rows of a selecting list are selected by their id
 gtk works test: GTK4: rows in the sections of a list are selected
@@ -343,6 +344,7 @@ gtk shown containers.layout-and-splits
 winui shown containers: Left Split
 android shown test: containersAndSplitConformanceLiveInteraction
 [EditButton / .onDelete / .onMove]
+winui works movingrows: lists.move
 gtk works test: Live GTK4 drop-in runtime: App.main()
 android works device: EditButton and onDelete take a row out
 [NavigationStack]
@@ -489,7 +491,7 @@ android works device: Markdown in a Text is shown
 android works device: a link in a Text goes through openURL
 android works device: Text + Text has the colors of both
 gap winui parts of a text all look the same, and links in it can't be pressed (strata-akh.23)
-gap winui .minimumScaleFactor changes nothing (strata-roi.9)
+winui works styles: styles.minimum-scale: a line should shrink to its frame
 [Label]
 shared works titleOnly and iconOnly show one part
 winui works unavailable: unavailable.custom: the label's symbol
@@ -530,8 +532,9 @@ gtk works test: Live GTK4 ColorPicker GtkColorDialogButton
 android works test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
 [Slider]
 shared works Interactive Slider, Stepper, SecureField
-gtk shown controls.slider
+gtk works test: A slider moves in steps, tells when it is held
 winui shown controls: controls.slider: expected native Slider
+winui works sliders: controls.slider-details
 android works device: a slider follows the finger
 [Stepper]
 shared works Interactive Slider, Stepper, SecureField
@@ -607,9 +610,10 @@ winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
 android works device: an angular gradient goes around
 [MeshGradient]
 shared works MeshGradient renders real vector Canvas draw commands
-gtk shown drawing.canvas-and-gradients
+gtk works test: A mesh gradient follows its points
 winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
 android works device: a mesh gradient has its corners' colors
+gap winui the colors are cells of one color (strata-9r6d.39)
 [Canvas / GraphicsContext / Path]
 shared works Canvas + GraphicsContext + Path emit
 gtk shown drawing.canvas-bounds
@@ -634,14 +638,15 @@ shared works withAnimation tags the next batch once
 gtk works motion.with-animation
 winui works motion: motion.with-animation: the footer should slide
 [.transition / AnyTransition]
-shared shown Node payload carries .animation, .transition
-gtk shown motion.transition
+shared works An app's own transition shows its phases, coming in and leaving
+gtk works test: A view comes and goes with its transition
+gtk works test: A transition and a geometry effect of an app's own move their views
 winui shown motion: motion.transition: toggling again
 android works device: a transition moves the view in
 android works device: a transition ends in place
-gap gtk only fades (strata-8st)
 gap winui moves and offsets only fade (strata-8st)
-gap android views that go away do so at once (strata-8st)
+android works device: a removed view is gone in the end
+android works device: an app's own transition moves the view in
 [PhaseAnimator / KeyframeAnimator]
 shared works Keyframe tracks move on their own times
 android works device: keyframes move
@@ -659,11 +664,11 @@ gtk shown scenes.descriptors-and-media
 winui shown scenes: Visual Effect
 android works device: visualEffect moves by the view's own size
 shared works visualEffect gets the size and place
-gap all .scrollTransition does nothing (strata-auz)
+gap winui .scrollTransition does nothing (strata-roi.17)
 [ImageRenderer]
 shared works BlendMode modifier and ImageRenderer
 gtk works test: ImageRenderer draws the view
-gap android the image is nil (strata-q94)
+android works device: ImageRenderer draws a view at its size and scale
 gap winui the image is nil (strata-q94)
 [.font / Font]
 shared works Text styles on a container reach its children
@@ -781,7 +786,10 @@ shared works A drag begins at its minimum distance
 gtk works gestures.drag
 gtk works gestures.magnification
 android works test: dragsAreInDpAndZeroDistanceBeginsAtTouchDown
+shared works Pinching and turning at once gives both values
+android works device: a drag after a long press moves the view, not the page
 [.onHover]
+winui works movingrows: gestures.hover: .onHover
 shared works onTapGesture, onLongPressGesture, onHover
 gtk works test: GTK4: only continuous hover hears
 android works test: continuousHoverSaysWhereThePointerIs
@@ -796,9 +804,9 @@ winui works changes: shortcuts: .defaultAction is Enter
 android works test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
 [.draggable / .dropDestination]
 shared works Drop and drag-hover events reach
-gtk shown motion.drag-source
+gtk works test: Rows and other items are dragged to new places with the mouse
 winui works motion: Dropped: hello,world
-android shown test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
+android works device: an item of a grid is dragged to another place
 [.help (Tooltip)]
 gtk shown controls.disabled-help
 android works device: help shows as a tooltip
@@ -823,6 +831,9 @@ android works device: dark mode reaches the views
 [Asset Catalog (.xcassets)]
 shared works TepAssetCatalog parses Xcode AccentColor
 shared works A catalog's symbols: namespaces
+shared works The sharpest file is used
+gtk works test: An asset has its size in points
+android works device: an asset has another file in the dark
 [NativeRepresentable Escape Hatch]
 shared works PasteButton, TepClipboard, Gauge
 gtk shown scenes.descriptors-and-media

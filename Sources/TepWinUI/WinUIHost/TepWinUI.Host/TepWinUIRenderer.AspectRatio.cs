@@ -30,6 +30,7 @@ public sealed partial class TepWinUIRenderer
             if (!WantsRatioBox(node)) return;
             box = new TepAspectRatioBox();
             _elements[node.Handle] = box;
+            MoveEffects(element, box);
             if (attached) ReattachToParent(node.Handle, element);
             _ratioBoxes[node.Handle] = box;
             box.Child = element;
@@ -43,12 +44,13 @@ public sealed partial class TepWinUIRenderer
             box.Margin = sized.Margin;
             sized.Margin = new Thickness(0);
         }
-        MoveSize(sized, box, FrameworkElement.WidthProperty, node.Width);
-        MoveSize(sized, box, FrameworkElement.HeightProperty, node.Height);
-        MoveSize(sized, box, FrameworkElement.MinWidthProperty, node.MinWidth);
-        MoveSize(sized, box, FrameworkElement.MaxWidthProperty, node.MaxWidth);
-        MoveSize(sized, box, FrameworkElement.MinHeightProperty, node.MinHeight);
-        MoveSize(sized, box, FrameworkElement.MaxHeightProperty, node.MaxHeight);
+        var room = PaddingAroundFrame(node);
+        MoveSize(sized, box, FrameworkElement.WidthProperty, node.Width + room.Width);
+        MoveSize(sized, box, FrameworkElement.HeightProperty, node.Height + room.Height);
+        MoveSize(sized, box, FrameworkElement.MinWidthProperty, node.MinWidth + room.Width);
+        MoveSize(sized, box, FrameworkElement.MaxWidthProperty, node.MaxWidth + room.Width);
+        MoveSize(sized, box, FrameworkElement.MinHeightProperty, node.MinHeight + room.Height);
+        MoveSize(sized, box, FrameworkElement.MaxHeightProperty, node.MaxHeight + room.Height);
         if (box.Child is FrameworkElement view)
         {
             view.HorizontalAlignment = HorizontalAlignment.Stretch;

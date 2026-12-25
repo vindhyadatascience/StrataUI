@@ -354,10 +354,49 @@ public struct ScrollAnchorRole: Hashable, Sendable {
 }
 
 public extension View {
-    /// Only `.initialOffset` has an effect, and the content also stays there while it grows, until someone scrolls away.
+    /// The anchor for one role, whatever `defaultScrollAnchor(_:)` says. Without one for `.sizeChanges`, content that
+    /// starts at an anchor stays there while it grows, until someone scrolls away. Lists don't follow `.alignment`.
     nonisolated func defaultScrollAnchor(_ anchor: UnitPoint?, for role: ScrollAnchorRole) -> ModifierView<Self> {
-        if role != .initialOffset { _hasNoEffectYet() }
-        return ModifierView(content: self) { if role == .initialOffset { $0.scrollAnchor = .some(anchor) } }
+        ModifierView(content: self) { $0.scrollAnchorRoles = [role: anchor].merging($0.scrollAnchorRoles ?? [:]) { new, _ in new } }
+    }
+}
+
+/// The anchors of a scroll view, from its own modifiers and from around it.
+struct _ScrollAnchors {
+    var all: UnitPoint?
+    var roles: [ScrollAnchorRole: UnitPoint?] = [:]
+
+    mutating func apply(_ own: ModifierContext) {
+        if let anchor = own.scrollAnchor {
+            all = anchor
+            roles = [:]
+        }
+        if let ownRoles = own.scrollAnchorRoles { roles.merge(ownRoles) { _, new in new } }
+    }
+
+    /// For the scroll view itself, not for those inside it.
+    @MainActor
+    static func take(_ modifiers: ModifierContext, _ environment: inout EnvironmentValues, into properties: inout WidgetProperties) {
+        var anchors = environment.inheritedStyles.scrollAnchors
+        environment.inheritedStyles.scrollAnchors = _ScrollAnchors()
+        anchors.apply(modifiers)
+        properties.scrollAnchor = anchors.roles[.initialOffset] ?? anchors.all
+        if let held = anchors.roles[.sizeChanges], held != properties.scrollAnchor {
+            properties.scrollSizeAnchor = held ?? .topLeading
+        } else if anchors.roles[.initialOffset] != nil, let all = anchors.all, all != properties.scrollAnchor {
+            properties.scrollSizeAnchor = all
+        }
+        properties.scrollAlignment = anchors.roles[.alignment] ?? anchors.all
+    }
+}
+
+private struct _ScrollTargetAnchorKey: TransactionKey { static var defaultValue: UnitPoint? { nil } }
+
+extension Transaction {
+    /// Where the view goes that a `scrollPosition` changed in this transaction asks for.
+    public var scrollTargetAnchor: UnitPoint? {
+        get { self[_ScrollTargetAnchorKey.self] }
+        set { self[_ScrollTargetAnchorKey.self] = newValue }
     }
 }
 
@@ -475,9 +514,11 @@ public struct PinnedScrollableViews: OptionSet, Sendable {
     nonisolated public static let sectionHeaders = PinnedScrollableViews(rawValue: 1 << 0)
     nonisolated public static let sectionFooters = PinnedScrollableViews(rawValue: 1 << 1)
 
-    /// Headers and footers scroll with the rest for now.
+    /// A host that doesn't move them lets them scroll with the rest.
     nonisolated func note() {
+        #if os(Windows)
         if !isEmpty { _hasNoEffectYet("pinnedViews") }
+        #endif
     }
 }
 
@@ -488,6 +529,7 @@ public extension LazyVStack {
     ) {
         pinnedViews.note()
         self.init(alignment: alignment, spacing: spacing, content: content)
+        self.pinnedViews = pinnedViews
     }
 }
 
@@ -498,6 +540,7 @@ public extension LazyHStack {
     ) {
         pinnedViews.note()
         self.init(alignment: alignment, spacing: spacing, content: content)
+        self.pinnedViews = pinnedViews
     }
 }
 
@@ -508,6 +551,7 @@ public extension LazyVGrid {
     ) {
         pinnedViews.note()
         self.init(columns: columns, alignment: alignment, spacing: spacing.map { Double($0) }, content: content)
+        self.pinnedViews = pinnedViews
     }
 }
 
@@ -518,5 +562,6 @@ public extension LazyHGrid {
     ) {
         pinnedViews.note()
         self.init(rows: rows, alignment: alignment, spacing: spacing.map { Double($0) }, content: content)
+        self.pinnedViews = pinnedViews
     }
 }

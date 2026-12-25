@@ -16,10 +16,11 @@ public final class TepWinUISessionRegistry {
         public let backend: WinUI3Backend
         public let reconciler: Reconciler
         var fileDialogs: WinUIFileDialogs?
+        let hostWindow: TepHostWindow
     }
 
     public struct AuxiliaryWindowCommand: Encodable, Sendable {
-        public let action: String // "open", "dismiss", "openURL", "copyClipboard", or "chooseFiles"
+        public let action: String // "open", "dismiss", "openURL", "copyClipboard", "chooseFiles", "title", "activate", or "close"
         public let id: String
         public let title: String?
         public let kind: String?
@@ -83,11 +84,30 @@ public final class TepWinUISessionRegistry {
         InMemoryClipboard.shared.getString()
         #endif
     }
+    private var isApplication = false
+    var keepScreenOn: @MainActor (Bool) -> Void = { keepsOn in
+        #if os(Windows)
+        WindowsScreen.keepOn(keepsOn)
+        #endif
+    }
     private var auxiliarySessionByWindowID: [String: UInt64] = [:]
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
     private var hostCommandsEnabled: Bool = false
 
-    private init() {}
+    init() {}
+
+    /// What an app asks of the whole system: that the screen stays on, to quit, and to play a sound.
+    func installApplicationHooks() {
+        isApplication = true
+        TepPlatformScreen.onKeepsOnChanged = { [weak self] in self?.keepScreenOn($0) }
+        #if !os(macOS) // there it is Apple's own
+        NSApplication.shared.onTerminate = { [weak self] in self?.quit() }
+        #endif
+        #if os(Windows)
+        TepPlatformSounds.play = { WindowsSounds.play($0) }
+        TepPlatformSounds.stop = { _ in WindowsSounds.stop() }
+        #endif
+    }
 
     /// Installs `TepPlatformWindowManager`, `TepPlatformURLOpener`, and clipboard host command hooks
     /// so SwiftUI `openWindow(id:)`, `Settings`, `dismissWindow(id:)`, `Link`/`openURL`, clipboard
@@ -200,11 +220,52 @@ public final class TepWinUISessionRegistry {
             }
             env.fileDialogHandler = fileDialogs
         }
+        // What a document asks for as it is mounted waits for the host, as its window does.
+        let hostWindow = TepHostWindow(
+            setTitle: { [weak self] in self?.enqueueWindowCommand("title", sessionID: id, title: $0) },
+            present: { [weak self] in self?.enqueueWindowCommand("activate", sessionID: id) }
+        )
+        env.hostWindow = hostWindow
+        // The host reports each phase, from when the window opens.
+        env.scenePhase = .inactive
         let backend = WinUI3Backend()
         let reconciler = Reconciler(backend: backend, environment: env)
         reconciler.mount(rootView())
-        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs)
+        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs, hostWindow: hostWindow)
         return id
+    }
+
+    private func enqueueWindowCommand(_ action: String, sessionID: UInt64, title: String? = nil) {
+        pendingWindowCommands.append(AuxiliaryWindowCommand(action: action, title: title, sessionID: sessionID))
+        wakeHosts()
+    }
+
+    /// Whether a window that the person is closing can go. If not, the app is asking about it in the
+    /// window, and a `close` command follows if they let it go.
+    public func canClose(sessionID: UInt64) -> Bool {
+        guard let session = sessions[sessionID] else { return true }
+        TepUIThread.drainMainQueue()
+        let close: @MainActor () -> Void = { [weak self] in self?.enqueueWindowCommand("close", sessionID: sessionID) }
+        // The app quits with its last window, so then its delegate is asked too.
+        let canGo: @MainActor () -> Bool = { [weak self] in
+            (self?.sessions.count ?? 0) > 1 || TepAppTermination.canQuit(orLater: close)
+        }
+        let canClose = session.hostWindow.canClose { if canGo() { close() } } && canGo()
+        if !canClose { wakeHosts() } // to show the question
+        return canClose
+    }
+
+    /// `NSApplication.terminate(_:)`: asks the delegate, then each window, and closes those that can go.
+    private func quit() {
+        let closeAll: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            for (id, session) in self.sessions.sorted(by: { $0.key > $1.key }) {
+                let close: @MainActor () -> Void = { [weak self] in self?.enqueueWindowCommand("close", sessionID: id) }
+                if session.hostWindow.canClose(orLater: close) { close() }
+            }
+            self.wakeHosts()
+        }
+        if TepAppTermination.canQuit(orLater: closeAll) { closeAll() }
     }
 
     /// Creates and mounts a reactive SwiftUI `App` into a new WinUI 3 session.
@@ -296,9 +357,24 @@ public final class TepWinUISessionRegistry {
         return json
     }
 
+    public func setScenePhaseJSON(sessionID: UInt64, phase: ScenePhase) -> String? {
+        guard let session = sessions[sessionID] else { return nil }
+        TepUIThread.drainMainQueue()
+        session.reconciler.setScenePhase(phase)
+        TepUIThread.drainMainQueue()
+        session.reconciler.flushIfNeeded()
+        guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     public func destroySession(id: UInt64) {
+        if isApplication, sessions.count == 1, let last = sessions[id] {
+            last.reconciler.setScenePhase(.background)
+            TepAppLifecycle.shared.willTerminate()
+        }
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
+            session.hostWindow.didClose()
         }
     }
 }
@@ -388,6 +464,20 @@ public func tepui_winui_set_viewport_size(
     return diff.map(allocateWinUICString)
 }
 
+@_cdecl("tepui_winui_set_scene_phase")
+public func tepui_winui_set_scene_phase(
+    _ sessionID: UInt64,
+    _ phase: Int32
+) -> UnsafeMutablePointer<CChar>? {
+    let diff: String? = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.setScenePhaseJSON(
+            sessionID: sessionID,
+            phase: phase == 0 ? .background : phase == 1 ? .inactive : .active
+        )
+    } ?? nil
+    return diff.map(allocateWinUICString)
+}
+
 @_cdecl("tepui_winui_destroy_session")
 public func tepui_winui_destroy_session(_ sessionID: UInt64) {
     _ = TepUIThread.withUIThread {
@@ -434,10 +524,16 @@ public func tepui_winui_answer_files(_ answerJSON: UnsafePointer<CChar>?) {
     }
 }
 
+@_cdecl("tepui_winui_can_close")
+public func tepui_winui_can_close(_ sessionID: UInt64) -> Int32 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.canClose(sessionID: sessionID) ? 1 : 0 } ?? 1
+}
+
 @_cdecl("tepui_winui_enable_multi_window")
 public func tepui_winui_enable_multi_window() {
     _ = TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.installMultiWindowHooks()
+        TepWinUISessionRegistry.shared.installApplicationHooks()
     }
 }
 

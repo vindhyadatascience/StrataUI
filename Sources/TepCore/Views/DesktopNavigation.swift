@@ -16,13 +16,6 @@ public enum NavigationSplitViewColumn: String, Equatable, Hashable, Sendable {
     case detail
 }
 
-public struct NavigationSplitViewStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = NavigationSplitViewStyleDescriptor(name: "automatic")
-    public static let balanced = NavigationSplitViewStyleDescriptor(name: "balanced")
-    public static let prominentDetail = NavigationSplitViewStyleDescriptor(name: "prominentDetail")
-}
-
 /// What a leading column of a `NavigationSplitView` tells the columns after it.
 @MainActor
 struct _LeadingColumn {
@@ -869,10 +862,5 @@ public extension View {
         @ViewBuilder content: () -> V
     ) -> BackgroundModifierView<Self, V> {
         BackgroundModifierView(content: self, alignment: alignment, backgroundContent: content())
-    }
-
-    func navigationSplitViewStyle(_ style: NavigationSplitViewStyleDescriptor) -> Self {
-        _ = style
-        return self
     }
 }

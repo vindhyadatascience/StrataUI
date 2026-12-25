@@ -317,10 +317,8 @@ public final class NSImage: Equatable, Hashable, @unchecked Sendable {
 
     nonisolated public init?(named name: Name) {
         guard !name.isEmpty else { return nil }
-        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: nil),
-           let data = try? Data(contentsOf: URL(fileURLWithPath: resolved)) {
-            let dims = _tepParseImagePixelSize(from: data)
-            self.size = dims.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) } ?? .zero
+        if let file = TepAssetCatalog.image(named: name)?.light, let data = try? Data(contentsOf: URL(fileURLWithPath: file.path)) {
+            self.size = file.size.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
             self.encodedData = data
         } else {
             self.size = .zero
@@ -655,6 +653,11 @@ public final class NSApplication {
     public func terminate(_ sender: Any?) {
         _ = sender
         onTerminate?()
+    }
+
+    /// What a delegate says later that answered `.terminateLater`.
+    public func reply(toApplicationShouldTerminate shouldTerminate: Bool) {
+        TepAppTermination.reply(shouldTerminate)
     }
 }
 

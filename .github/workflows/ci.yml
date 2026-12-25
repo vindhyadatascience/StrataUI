@@ -78,7 +78,7 @@ jobs:
       - name: Install GTK4, libadwaita headers, and Xvfb
         run: |
           apt-get update
-          apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev xvfb python3 curl unzip mesa-vulkan-drivers
+          apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev xvfb xdotool python3 curl unzip mesa-vulkan-drivers
       - name: Show Swift version
         run: swift --version
       - name: Build (with live CGTK4Adwaita C interop)
@@ -229,7 +229,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP "winui-harness"
           $failed = @()
           foreach ($scenario in "demo", "layout", "showcase", "spacer", "presentation", "grid", "search", "split", "navigation", "theme", "unavailable", "decor", "symbols", "toolbar", "a11y", "commands", "styles", "motion", "table", "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-              "sidebar", "vector", "scrollto", "nativepage", "form", "layoutlabels", "changes", "longtitle", "longlists", "files", "clipboard", "canvas", "aspectratio", "spacerpriority", "positions") {
+              "sidebar", "vector", "scrollto", "nativepage", "form", "layoutlabels", "changes", "longtitle", "longlists", "files", "clipboard", "canvas", "paint", "aspectratio", "paddedframes", "stackframes", "spokenactions", "scenephase", "pages", "sliders", "movingrows", "fixedsize", "overlaysizes", "spacerpriority", "pointer", "windowtabs", "styledtext", "dialogs", "moved", "appservices", "positions") {
             $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; $failed += "$scenario (timeout)" }
             elseif ($p.ExitCode -ne 0) { $failed += "$scenario (exit $($p.ExitCode))" }

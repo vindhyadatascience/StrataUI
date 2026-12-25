@@ -241,7 +241,7 @@ public final class Reconciler {
         isFlushing = true
         PreferencesChangeHub.shared.noticeDirectWrites()
         isFlushing = false
-        AnimationContext.shared.outsideTransaction {
+        TepAnimationContext.shared.outsideTransaction {
             updateDirtyNodes()
             performScrollRequests()
         }
@@ -251,6 +251,14 @@ public final class Reconciler {
     func update(_ nodes: [ViewNode]) {
         for node in nodes where nodesByID[node.nodeID] != nil { dirtyNodes[node.nodeID] = node }
         flushIfNeeded()
+    }
+
+    /// Shows an app's own transition in another phase, still in this update if one is going on.
+    func change(_ node: ViewNode, to phase: TransitionPhase, with animation: Animation) {
+        node.transitionPhase = phase
+        dirtyNodes[node.nodeID] = node
+        dirtyTransactions[node.nodeID] = Transaction(animation: animation)
+        if !isFlushing { scheduleFlushIfNeeded() }
     }
 
     func updating(with transaction: Transaction, _ body: () -> Void) {
@@ -348,7 +356,7 @@ public final class Reconciler {
 
     func scheduleDirtyNode(_ node: ViewNode) {
         dirtyNodes[node.nodeID] = node
-        if let transaction = AnimationContext.shared.currentTransaction { dirtyTransactions[node.nodeID] = transaction }
+        if let transaction = TepAnimationContext.shared.currentTransaction { dirtyTransactions[node.nodeID] = transaction }
         if !isFlushing {
             scheduleFlushIfNeeded()
         }
@@ -358,7 +366,7 @@ public final class Reconciler {
     /// Enqueues `nodeID` synchronously so both immediate `flushIfNeeded()` calls and async runloops
     /// observe the dirty node reliably on macOS, Linux, Windows, and Android.
     nonisolated func enqueueDirtyNodeFromAnyThread(_ nodeID: UInt64) {
-        observationQueue.markDirty(nodeID, transaction: AnimationContext.transactionHere)
+        observationQueue.markDirty(nodeID, transaction: TepAnimationContext.transactionHere)
         Task { @MainActor [weak self] in
             self?.scheduleFlushIfNeeded()
         }
@@ -452,7 +460,7 @@ public final class Reconciler {
             locale == Localization.viewLocale ? read() : Localization.$viewLocale.withValue(locale) { read() }
         }
         return ObservationBridge.track(localized, onChange: { [weak self] in
-            queue.markDirty(nodeID, transaction: AnimationContext.transactionHere)
+            queue.markDirty(nodeID, transaction: TepAnimationContext.transactionHere)
             Task { @MainActor [weak self] in
                 self?.scheduleFlushIfNeeded()
             }
@@ -764,6 +772,7 @@ public final class Reconciler {
         if descriptor.kind == .list || descriptor.kind == .section, let spacing = node.environment.listRowSpacing {
             descriptor.properties.listRowSpacing = Double(max(0, spacing))
         }
+        if descriptor.kind == .menu, node.environment.menuIndicatorVisibility == .hidden { descriptor.properties.menuIndicatorHidden = true }
         if descriptor.kind == .list { descriptor.properties.minListRowHeight = node.environment.minListRowHeight }
         if descriptor.kind == .list || descriptor.kind == .table {
             let style = node.environment.rowStyle
@@ -786,12 +795,26 @@ public final class Reconciler {
         for property in [\WidgetProperties.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor] {
             if let color = descriptor.properties[keyPath: property], color.isTint { descriptor.properties[keyPath: property] = color.tinted(tint) }
         }
+        if var painted = descriptor.properties.foregroundPaint {
+            if descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
+                for index in painted.paint.stops.indices { painted.paint.stops[index].color = painted.paint.stops[index].color.tinted(tint) }
+                descriptor.properties.foregroundPaint = painted
+                // Hosts may cut the gradient out with the text.
+                descriptor.properties.foregroundColor?.opacity = 1
+            } else {
+                descriptor.properties.foregroundPaint = nil
+            }
+        }
         if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.usesTint) {
             descriptor.properties.canvasCommands = commands.map { $0.tinted(tint) }
         }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadTextSelection = node.lastDescriptor?.properties.textSelection != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
+        // As when an `AnyLayout` turns a row into a column. The views inside stay.
+        let changesKind = node.lastDescriptor.map { $0.kind != descriptor.kind } ?? false
+        if changesKind { releaseWidget(of: node) }
+        defer { if changesKind { propagateChildAttachmentUpward(from: node) } }
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
             handle = existingHandle
@@ -837,6 +860,20 @@ public final class Reconciler {
         backend.setHoverChanged(batching(hoverChanged), for: handle)
         backend.setLongPress(batching(longPress), for: handle)
         backend.setKeyPress(batching(keyPress), for: handle)
+        var dropReceived = dropReceived, geometryChanged = geometryChanged
+        if let row = descriptor.properties.movableRow {
+            let own = dropReceived, ownGeometry = geometryChanged
+            dropReceived = { [weak self] items in
+                // First what the view itself takes: one item dropped on another to combine them.
+                own?(items) ?? false || row.receive(items, at: self?.backend.eventLocation ?? .zero)
+            }
+            if node.environment.reorderContainer != nil {
+                geometryChanged = {
+                    row.size = $0
+                    ownGeometry?($0)
+                }
+            }
+        }
         backend.setDropReceived(batching(dropReceived), for: handle)
         backend.setGestureEvent(batching(gestureEvent), for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
@@ -999,6 +1036,8 @@ public final class Reconciler {
     func unmountNode(_ node: ViewNode) {
         node.activeTask?.cancel()
         node.activeTask = nil
+        node.clockTask?.cancel()
+        node.clockTask = nil
         node.lastTaskID = nil
         for child in node.children + node.leaving.map(\.node) {
             unmountNode(child)
@@ -1058,7 +1097,9 @@ public struct ModifierContext {
         public var toolbarPlacement: String?
         public var frame: FrameConstraints?
         public var font: Font?
-        public var foregroundColor: ColorValue?
+        public var foregroundColor: ColorValue? { didSet { foregroundPaint = nil } }
+        /// Set after its first color.
+        var foregroundPaint: _ShapePaint?
         public var backgroundColor: ColorValue?
         public var tintColor: ColorValue?
         public var borderColor: ColorValue?
@@ -1126,10 +1167,10 @@ public struct ModifierContext {
         var customButtonStyle: _CustomButtonStyle?
         var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
         var customToggleStyle: _CustomToggleStyle?
-        public var menuIndicatorHidden: Bool?
         public var scrollIndicatorsHidden: Bool?
         public var scrollDisabled: Bool?
         var scrollAnchor: UnitPoint??
+        var scrollAnchorRoles: [ScrollAnchorRole: UnitPoint?]?
         var scrollSnap: String??
         var blendMode: String?
         var isScrollTargetLayout: Bool?
@@ -1139,6 +1180,7 @@ public struct ModifierContext {
         public var listStyleName: String?
         var alternatesRows: Bool?
         public var tabViewStyleName: String?
+        public var pageDots: String?
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?
@@ -1153,6 +1195,7 @@ public struct ModifierContext {
         public var helpText: String?
         var pointerStyle: String?
         public var dragPayload: String?
+        var movableRow: _MovableRow?
         public var keyboardType: String?
         public var autocapitalization: String?
         public var rotationDegrees: Double?
@@ -1165,6 +1208,9 @@ public struct ModifierContext {
         public var zIndex: Double?
         public var autocorrectionDisabled: Bool?
         public var offsetX: Double?
+        /// In parts of the view's own size, by a transition.
+        var shiftX: Double?
+        var shiftY: Double?
         public var offsetY: Double?
         public var aspectRatio: Double?
         public var aspectRatioContentMode: String?
@@ -1202,7 +1248,10 @@ public struct ModifierContext {
             if let toolbarPlacement { properties.toolbarPlacement = toolbarPlacement }
             if let frame { properties.frame = frame }
             let resolvedFont = font ?? environment.font
-            if let resolvedFont { properties.font = resolvedFont }
+            if let resolvedFont {
+                properties.font = resolvedFont
+                if resolvedFont.hasMonospacedDigits { properties.isMonospacedDigit = true }
+            }
             let resolvedTint = tintColor ?? environment.tintColor
             func applyActiveTint(_ color: ColorValue) -> ColorValue {
                 guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
@@ -1216,6 +1265,7 @@ public struct ModifierContext {
             if let resolvedFG {
                 properties.foregroundColor = applyActiveTint(resolvedFG)
             }
+            properties.foregroundPaint = ForegroundPaint(foregroundColor == nil ? environment.foregroundPaint : foregroundPaint)
             if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
             if let resolvedTint { properties.tintColor = resolvedTint }
             if let borderColor { properties.borderColor = applyActiveTint(borderColor) }
@@ -1273,7 +1323,6 @@ public struct ModifierContext {
             if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
             if let controlSize { properties.controlSize = controlSize }
             if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
-            if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
             if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
             if let scrollDisabled { properties.scrollDisabled = scrollDisabled }
             if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
@@ -1281,6 +1330,7 @@ public struct ModifierContext {
             if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
             if let listStyleName { properties.listStyleName = listStyleName }
             if let alternatesRows { properties.alternatesRows = alternatesRows }
+            if let pageDots { properties.pageDots = pageDots }
             if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
             if let searchText { properties.searchText = searchText }
             if let searchPrompt { properties.searchPrompt = searchPrompt }
@@ -1290,12 +1340,20 @@ public struct ModifierContext {
             if let accessibilityLabel { properties.accessibilityLabel = accessibilityLabel }
             if let accessibilityHint { properties.accessibilityHint = accessibilityHint }
             if let accessibilityValue { properties.accessibilityValue = accessibilityValue }
-            if let accessibilityHidden { properties.accessibilityHidden = accessibilityHidden }
+            if let accessibilityHidden {
+                properties.accessibilityHidden = accessibilityHidden
+            } else if accessibilityLabel != nil, properties.accessibilityHidden == true {
+                properties.accessibilityHidden = nil // an image that was only decoration until it got a label
+            }
             if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
             if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
             if let helpText { properties.helpText = helpText }
             if let pointerStyle { properties.pointerStyle = pointerStyle }
             if let dragPayload { properties.dragPayload = dragPayload }
+            if let movableRow {
+                properties.movableRow = movableRow
+                properties.acceptsDrop = true
+            }
             if let keyboardType { properties.keyboardType = keyboardType }
             if let autocapitalization { properties.autocapitalization = autocapitalization }
             if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
@@ -1307,6 +1365,8 @@ public struct ModifierContext {
             if let zIndex { properties.zIndex = zIndex }
             if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }
             if let offsetX { properties.offsetX = offsetX }
+            if let shiftX { properties.shiftX = shiftX }
+            if let shiftY { properties.shiftY = shiftY }
             if let offsetY { properties.offsetY = offsetY }
             if let aspectRatio { properties.aspectRatio = aspectRatio }
             if let aspectRatioContentMode { properties.aspectRatioContentMode = aspectRatioContentMode }

@@ -50,8 +50,12 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let link: String?
     public let materialIcon: String?
     public let imageName: String?
+    public let imageWidth: Double?
+    public let imageHeight: Double?
 
     public init(_ run: TextRun) {
+        imageWidth = run.imageSize?.width
+        imageHeight = run.imageSize?.height
         text = run.text
         fontTextStyle = run.textStyle?.rawValue
         fontSize = run.pointSize
@@ -111,6 +115,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let rangeLower: Double?
     public let rangeUpper: Double?
     public let stepValue: Double?
+    public let sliderDetails: SliderDetails?
     public let urlString: String?
     public let isExpanded: Bool?
     public let buttonRole: String?
@@ -119,6 +124,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let reportsPosition: Bool?
     public let sectionHasHeaderView: Bool?
     public let sectionHasFooterView: Bool?
+    public let sectionPart: String?
     public let submitLabel: String?
     public let isTextSelectable: Bool?
     public let interactiveDismissDisabled: Bool?
@@ -144,7 +150,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let textFieldStyle: String?
     public let listStyle: String?
     public let tabViewStyle: String?
+    public let pageDots: String?
     public let gestureKind: String?
+    public let gestureGoesFirst: Bool?
+    public let foregroundPaint: ForegroundPaint?
     public let nativeViewType: String?
     public let nativeViewData: [String: String]?
     public let spacing: Double?
@@ -170,6 +179,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let scrollAxes: String?
     public let scrollAnchorX: Double?
     public let scrollAnchorY: Double?
+    public let scrollSizeAnchorX: Double?
+    public let scrollSizeAnchorY: Double?
+    public let scrollAlignmentX: Double?
+    public let scrollAlignmentY: Double?
     public let fontSize: Double?
     public let fontTextStyle: String?
     public let fontWeight: String?
@@ -248,11 +261,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let imagePointWidth: Double?
     public let imagePointHeight: Double?
     public let imageInterpolation: String?
+    public let imageResizing: ImageResizing?
+    public let isTemplateImage: Bool?
     public let animationName: String?
     public let transitionName: String?
     public let dragPayload: String?
     public let acceptsDrop: Bool?
+    public let isMovable: Bool?
     public let commandMenuRole: String?
+    public let windowTabs: WindowTabsDescriptor?
     public let acceleratorKey: String?
     public let acceleratorModifiers: [String]?
     public let keyboardType: String?
@@ -337,6 +354,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         }
     }
 
+    static func feedbackName(_ event: TepHapticEvent) -> String {
+        switch event {
+        case .impact(let style, let intensity):
+            return (style == .heavy || style == .rigid) && intensity >= 0.5 ? "heavy" : "light"
+        case .notification(let kind): return kind == .success ? "confirm" : "reject"
+        case .selection, .alignment, .levelChange, .generic: return "tick"
+        }
+    }
+
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
         self.kind = descriptor.kind.rawValue
@@ -352,6 +378,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.rangeLower = p.rangeLower
         self.rangeUpper = p.rangeUpper
         self.stepValue = p.stepValue
+        self.sliderDetails = p.sliderDetails
         self.urlString = p.urlString
         self.isExpanded = p.isExpanded
         self.buttonRole = p.buttonRole
@@ -378,6 +405,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.sectionHasFooterView = p.sectionHasFooterView
+        self.sectionPart = p.sectionPart?.rawValue
         self.reportsPosition = p.positionSources != nil ? true : nil
         self.controlSize = p.controlSize?.rawValue
         self.toggleStyle = p.toggleStyleName
@@ -385,7 +413,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.textFieldStyle = p.textFieldStyleName
         self.listStyle = p.listStyleName
         self.tabViewStyle = p.tabViewStyleName
+        self.pageDots = p.pageDots
         self.gestureKind = p.gestureKind
+        self.gestureGoesFirst = p.gestureGoesFirst
+        self.foregroundPaint = p.foregroundPaint
         self.nativeViewType = p.nativeViewType
         self.nativeViewData = p.nativeViewData
         self.spacing = p.spacing
@@ -410,6 +441,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.textAlignment = p.textAlignment?.rawValue
         self.scrollAnchorX = p.scrollAnchor.map { Double($0.x) }
         self.scrollAnchorY = p.scrollAnchor.map { Double($0.y) }
+        self.scrollSizeAnchorX = p.scrollSizeAnchor.map { Double($0.x) }
+        self.scrollSizeAnchorY = p.scrollSizeAnchor.map { Double($0.y) }
+        self.scrollAlignmentX = p.scrollAlignment.map { Double($0.x) }
+        self.scrollAlignmentY = p.scrollAlignment.map { Double($0.y) }
         if let axes = p.scrollAxes {
             if axes.contains(.horizontal) && axes.contains(.vertical) {
                 self.scrollAxes = "both"
@@ -505,11 +540,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.imagePointWidth = p.imagePointWidth
         self.imagePointHeight = p.imagePointHeight
         self.imageInterpolation = p.imageInterpolation
+        self.imageResizing = p.imageResizing
+        self.isTemplateImage = p.isTemplateImage
         self.animationName = p.animationName
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload
         self.acceptsDrop = p.acceptsDrop
+        self.isMovable = p.movableRow == nil ? nil : true
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
+        self.windowTabs = p.windowTabs
         self.acceleratorKey = p.keyboardShortcut?.key
         self.acceleratorModifiers = p.keyboardShortcut.map {
             Self.androidAcceleratorModifiers(from: $0.modifiers)
@@ -685,6 +724,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.handle = nil
             self.widget = nil
             self.children = nil
+        case .dragBegins(let text):
+            self.op = "dragBegins"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = text
         case .requestFiles(let request):
             self.op = "requestFiles"
             self.handle = nil
@@ -698,8 +743,19 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.text = sceneID
             self.payload = payload
-        case .setFullscreen(let enabled):
-            self.op = "setFullscreen"
+        case .haptic(let kind):
+            self.op = "haptic"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = kind
+        case .finish:
+            self.op = "finish"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+        case .setFullscreen(let enabled), .keepScreenOn(let enabled):
+            self.op = if case .keepScreenOn = mutation { "keepScreenOn" } else { "setFullscreen" }
             self.handle = nil
             self.widget = nil
             self.children = nil
@@ -731,6 +787,12 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case selectionChanged
         case focusChanged
         case drop
+        /// Something is dragged over a view that takes drops, to `x` and `y`.
+        case dropMoved
+        /// The view with the payload in `textValue` is about to be dragged.
+        case dragBegan
+        /// The drag is over; `boolValue` if something took it.
+        case dragEnded
         case hoverChanged
         case longPress
         case keyPress
@@ -762,6 +824,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let x: Double?
     public let y: Double?
     public let scale: Double?
+    public let rotation: Double?
     public let button: String?
     public let pointerKind: String?
     public let deltaX: Double?
@@ -782,6 +845,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         x: Double? = nil,
         y: Double? = nil,
         scale: Double? = nil,
+        rotation: Double? = nil,
         button: String? = nil,
         pointerKind: String? = nil,
         deltaX: Double? = nil,
@@ -800,6 +864,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         self.x = x
         self.y = y
         self.scale = scale
+        self.rotation = rotation
         self.button = button
         self.pointerKind = pointerKind
         self.deltaX = deltaX
@@ -816,7 +881,7 @@ public extension ComposeBackend {
         let batch = WireMutationBatch(
             abiVersion: TepAndroidABI.version,
             mutations: drainMutationBatch().map(WireMutationOp.init),
-            animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
+            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name
         )
         return try WireJSON.encode(batch)
     }
@@ -866,6 +931,13 @@ public extension ComposeBackend {
             }
         case .drop:
             dispatchDrop(handle: handle, items: event.textValues ?? [])
+        case .dropMoved:
+            let x = event.x ?? 0, y = event.y ?? 0
+            dispatchGestureEvent(handle: handle, event: GestureEvent(kind: .drop, phase: .changed, startX: x, startY: y, x: x, y: y))
+        case .dragBegan:
+            dispatchDragBegan(payload: event.textValue ?? "", at: CGPoint(x: event.x ?? 0, y: event.y ?? 0))
+        case .dragEnded:
+            _DragCenter.ended(accepted: event.boolValue ?? false)
         case .hoverChanged:
             if let value = event.boolValue {
                 dispatchHoverChange(handle: handle, isHovering: value)
@@ -922,7 +994,10 @@ public extension ComposeBackend {
                 event: GestureEvent(
                     kind: .magnification,
                     phase: phase,
-                    scale: event.scale ?? event.doubleValue ?? 1.0
+                    startX: event.startX ?? 0,
+                    startY: event.startY ?? 0,
+                    scale: event.scale ?? event.doubleValue ?? 1.0,
+                    rotation: event.rotation ?? 0
                 )
             )
         case .accessibilityAction:

@@ -381,6 +381,13 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
         await Task.Delay(150);
     }
 
+    /// <summary>The mouse, or null while another app is in front. Disposing puts the pointer back.</summary>
+    public HarnessMouse? TakeMouse()
+    {
+        NativeInput.GetWindowThreadProcessId(NativeInput.GetForegroundWindow(), out var pid);
+        return pid == (uint)Environment.ProcessId ? new HarnessMouse(Root, WinRT.Interop.WindowNative.GetWindowHandle(Window), failures) : null;
+    }
+
     /// <summary>Invokes any element that exposes the UI Automation Invoke pattern.</summary>
     public async Task InvokeAsync(UIElement element, string description)
     {
@@ -585,8 +592,102 @@ public static class VisualTreeDump
     }
 }
 
+/// <summary>
+/// Moves the mouse and uses its right button and wheel (SendInput), at points of the Tep root.
+/// Nothing is sent where another app's window is under the pointer.
+/// </summary>
+public sealed class HarnessMouse : IDisposable
+{
+    private readonly FrameworkElement _root;
+    private readonly nint _window;
+    private readonly List<string> _failures;
+    private readonly NativeInput.POINT _before;
+    private bool _isRightDown, _isLeftDown;
+
+    internal HarnessMouse(FrameworkElement root, nint window, List<string> failures)
+    {
+        (_root, _window, _failures) = (root, window, failures);
+        NativeInput.GetCursorPos(out _before);
+    }
+
+    public async Task MoveAsync(Windows.Foundation.Point to)
+    {
+        var inWindow = _root.TransformToVisual(null).TransformPoint(to);
+        var scale = _root.XamlRoot.RasterizationScale;
+        var point = new NativeInput.POINT { X = (int)Math.Round(inWindow.X * scale), Y = (int)Math.Round(inWindow.Y * scale) };
+        NativeInput.ClientToScreen(_window, ref point);
+        // As the mouse itself moves: while a button is down, SetCursorPos tells the window nothing.
+        var (left, top) = (NativeInput.GetSystemMetrics(76), NativeInput.GetSystemMetrics(77));
+        var (width, height) = (NativeInput.GetSystemMetrics(78), NativeInput.GetSystemMetrics(79));
+        int Part(int at, int from, int length) => (int)Math.Ceiling((at - from) * 65536.0 / length);
+        await SendAsync(0x0001 | 0x4000 | 0x8000, 0, Part(point.X, left, width), Part(point.Y, top, height)); // move, all displays, absolute
+    }
+
+    public Task RightAsync(bool down)
+    {
+        if (down && !IsOverOwnWindow()) return Task.CompletedTask;
+        _isRightDown = down;
+        return SendAsync(down ? 0x0008u : 0x0010u, 0);
+    }
+
+    public Task LeftAsync(bool down)
+    {
+        if (down && !IsOverOwnWindow()) return Task.CompletedTask;
+        _isLeftDown = down;
+        return SendAsync(down ? 0x0002u : 0x0004u, 0);
+    }
+
+    /// <param name="notches">Positive turns the wheel away from the user, which scrolls up.</param>
+    public Task WheelAsync(int notches) => IsOverOwnWindow() ? SendAsync(0x0800, notches * 120) : Task.CompletedTask;
+
+    public void Dispose()
+    {
+        if (_isRightDown) _ = RightAsync(down: false);
+        if (_isLeftDown) _ = LeftAsync(down: false);
+        NativeInput.SetCursorPos(_before.X, _before.Y);
+    }
+
+    private bool IsOverOwnWindow()
+    {
+        NativeInput.GetCursorPos(out var at);
+        NativeInput.GetWindowThreadProcessId(NativeInput.WindowFromPoint(at), out var pid);
+        if (pid == (uint)Environment.ProcessId) return true;
+        _failures.Add("mouse: another app's window is under the pointer, so nothing was sent");
+        return false;
+    }
+
+    private static async Task SendAsync(uint flags, int data, int x = 0, int y = 0)
+    {
+        var inputs = new[] { NativeInput.Mouse(flags, data, x, y) };
+        NativeInput.SendInput(1, inputs, System.Runtime.InteropServices.Marshal.SizeOf<NativeInput.INPUT>());
+        await Task.Delay(150);
+    }
+}
+
 internal static class NativeInput
 {
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    public struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern bool GetCursorPos(out POINT point);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern bool SetCursorPos(int x, int y);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern int GetSystemMetrics(int index);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern bool ClientToScreen(nint hWnd, ref POINT point);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern nint WindowFromPoint(POINT point);
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     public static extern nint GetForegroundWindow();
 
@@ -635,6 +736,12 @@ internal static class NativeInput
     private const uint InputKeyboard = 1;
     private const uint KeyUp = 0x0002;
     private const uint ExtendedKey = 0x0001;
+
+    public static INPUT Mouse(uint flags, int data, int x, int y) => new()
+    {
+        Type = 0,
+        U = new InputUnion { Mouse = new MOUSEINPUT { X = x, Y = y, Flags = flags, MouseData = unchecked((uint)data) } },
+    };
 
     public static INPUT Key(ushort virtualKey, bool up)
     {

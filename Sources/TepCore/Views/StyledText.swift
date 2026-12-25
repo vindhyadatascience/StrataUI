@@ -8,7 +8,9 @@ struct TextStyle: Hashable, Sendable {
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
-    var color: ColorValue?
+    var color: ColorValue? { didSet { paint = nil } }
+    /// The gradient whose first color is `color`. Set after it. A part of a text has only the color.
+    var paint: _ShapePaint?
     var backgroundColor: ColorValue?
     var isUnderlined: Bool?
     var isStruckThrough: Bool?
@@ -17,6 +19,7 @@ struct TextStyle: Hashable, Sendable {
     var link: String?
     /// Shown in place of the text.
     var image: ImageSource?
+    var imageSize: LayoutSize?
 
     /// This style, and `outer` where it says nothing.
     func filled(from outer: TextStyle) -> TextStyle {
@@ -29,7 +32,10 @@ struct TextStyle: Hashable, Sendable {
         style.isBold = style.isBold ?? (weight == nil ? outer.isBold : nil)
         style.isItalic = style.isItalic ?? outer.isItalic
         style.isMonospacedDigit = style.isMonospacedDigit ?? outer.isMonospacedDigit
-        style.color = style.color ?? outer.color
+        if style.color == nil {
+            style.color = outer.color
+            style.paint = outer.paint
+        }
         style.backgroundColor = style.backgroundColor ?? outer.backgroundColor
         style.isUnderlined = style.isUnderlined ?? outer.isUnderlined
         style.isStruckThrough = style.isStruckThrough ?? outer.isStruckThrough
@@ -58,7 +64,10 @@ struct TextStyle: Hashable, Sendable {
         if let isBold { modifiers.isBold = isBold }
         if let isItalic { modifiers.isItalic = isItalic }
         if let isMonospacedDigit { modifiers.isMonospacedDigit = isMonospacedDigit }
-        if let color { modifiers.foregroundColor = color }
+        if let color {
+            modifiers.foregroundColor = color
+            modifiers.foregroundPaint = paint
+        }
         if let tracking { modifiers.tracking = tracking }
     }
 
@@ -72,11 +81,26 @@ struct TextStyle: Hashable, Sendable {
 struct TextPiece: Hashable, Sendable {
     var text: String
     var style = TextStyle()
+    /// Where the text comes from, if from the time.
+    var clock: ClockText?
+
+    func filled(from outer: TextStyle) -> TextPiece {
+        var piece = self
+        piece.style = style.filled(from: outer)
+        return piece
+    }
+
+    func at(_ now: Date, _ locale: Locale?) -> TextPiece {
+        guard let clock else { return self }
+        var piece = self
+        piece.text = clock.string(now, locale ?? Localization.locale)
+        return piece
+    }
 
     static func merged(_ pieces: [TextPiece]) -> [TextPiece] {
         pieces.reduce(into: []) { result, piece in
-            if piece.text.isEmpty { return }
-            if let last = result.last, last.style == piece.style, piece.style.image == nil {
+            if piece.text.isEmpty, piece.clock == nil { return }
+            if let last = result.last, last.style == piece.style, piece.style.image == nil, last.clock == nil, piece.clock == nil {
                 result[result.count - 1].text += piece.text
             } else {
                 result.append(piece)
@@ -103,6 +127,8 @@ public struct TextRun: Equatable, Hashable, Sendable {
     public var link: String?
     /// A symbol, or an image of the app by its name or path, that is shown in place of `text`.
     public var image: ImageSource?
+    /// How large the image is in points, if a pixel of it isn't one.
+    public var imageSize: LayoutSize?
 
     init(_ piece: TextPiece) {
         let style = piece.style
@@ -122,6 +148,7 @@ public struct TextRun: Equatable, Hashable, Sendable {
         baselineOffset = style.baselineOffset
         link = style.link
         image = style.image
+        imageSize = style.imageSize
     }
 }
 
@@ -161,7 +188,7 @@ extension LocalizedText {
                 guard let insertion = inserted[scalar] else { plain.append(scalar); continue }
                 pieces.append(TextPiece(text: String(plain), style: style))
                 plain = .init()
-                pieces += insertion.map { TextPiece(text: $0.text, style: $0.style.filled(from: style)) }
+                pieces += insertion.map { $0.filled(from: style) }
             }
             return pieces + [TextPiece(text: String(plain), style: style)]
         })
@@ -204,8 +231,12 @@ public extension Text {
     nonisolated func foregroundColor(_ color: Color?) -> Text { styled { $0.color = $0.color ?? color?.value } }
 
     @MainActor func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text {
-        let color = style.resolvedColorValue
-        return styled { $0.color = $0.color ?? color }
+        let color = style.resolvedColorValue, paint = style.gradientPaint
+        return styled {
+            guard $0.color == nil else { return }
+            $0.color = color
+            $0.paint = paint
+        }
     }
 
     /// The line has the color of the text.

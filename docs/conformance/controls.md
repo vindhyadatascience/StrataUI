@@ -5,6 +5,7 @@ Platform-neutral conformance cases using `TepControlsDemoView` (`Examples/TepNat
 | Case | SwiftUI source | Expectation | WinUI 3 | GTK4 (Linux) | Android |
 | --- | --- | --- | --- | --- | --- |
 | `controls.slider` | `Slider(value: $level, in: 0...100)` | Native range slider renders with valid bounds and reflects the bound value. | harness `controls` (`Slider`) | harness `controls` (`GtkScale`) | harness `controls` (`Slider`) |
+| `controls.slider-details` | `Slider(value:in:step:neutralValue:enabledBounds:label:tick:onEditingChanged:)`, `.sliderThumbVisibility(.hidden)` | Marks at the ticks, with their labels; the track is filled from the neutral value; only an enabled value can be chosen; one drag has one beginning and one end. Without a step any value can be chosen. | harness `sliders` | not checked | not checked |
 | `controls.progress-frame` | `ProgressView().frame(height: 90)`, `.frame(minHeight: 90)` | The spinner keeps its size and shape in the middle of the frame. | harness `controls` | not checked | not checked |
 | `menu.native` | `Menu` with buttons, a `Section`, `Toggle`, `Picker`, `Divider` and a nested `Menu` | The platform's own menu: icons, a caption and a line for the section, a checkable item, a submenu of choices, a submenu. Content a menu can't hold (a field, a spinner) shows in a pop-up instead. | harness `layout` (`MenuFlyout`) | not checked | not checked |
 | `menu.items` | The same menu | An item runs its action and closes the menu; checks follow the state. | harness `layout` | not checked | not checked |

@@ -20,6 +20,11 @@ public sealed record TepWinUIHostCommand(
 public interface ITepWinUIEventSink
 {
     void SendClick(ulong handle);
+    /// <summary>A click on a view with a tap gesture, and where it was in the view.</summary>
+    void SendTap(ulong handle, double x, double y) => SendClick(handle);
+    /// <summary>Several reports of a list with a Set selection; -1 deselects all.</summary>
+    void SendSelectionChanges(ulong handle, IReadOnlyList<int> indices) { }
+    void SendPointerMoved(ulong handle, double x, double y) { }
     void SendBoolChanged(ulong handle, bool value);
     void SendTextChanged(ulong handle, string value);
     void SendDoubleChanged(ulong handle, double value);
@@ -28,8 +33,11 @@ public interface ITepWinUIEventSink
     void SendDrop(ulong handle, IReadOnlyList<string> items) { }
     void SendHoverChanged(ulong handle, bool isHovered) { }
     void SendLongPress(ulong handle) { }
+    void SendAccessibilityAction(ulong handle, int index, bool flag) { }
     void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
+    void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) { }
+    void SendScrollWheel(ulong handle, double deltaX, double deltaY, double x, double y) { }
     void SendMagnification(ulong handle, string phase, double scale) { }
     void SendSizeChanged(ulong handle, double width, double height) { }
     void SendRowsNeeded(ulong handle, int first, int end) { }
@@ -141,6 +149,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     private static extern nint tepui_winui_set_viewport_size(ulong sessionId, double width, double height);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_set_scene_phase(ulong sessionId, int phase);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_destroy_session(ulong sessionId);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
@@ -182,6 +193,19 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_answer_files([MarshalAs(UnmanagedType.LPUTF8Str)] string answerJson);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tepui_winui_can_close(ulong sessionId);
+
+    /// <summary>
+    /// Whether the window can close now. If not, the app is asking about it, and a <c>close</c>
+    /// command follows if the person lets the window go.
+    /// </summary>
+    public bool CanClose()
+    {
+        VerifyThread();
+        return _disposed || tepui_winui_can_close(_sessionId) != 0;
+    }
 
     /// <summary>Tells the app what the person chose for a <c>chooseFiles</c> command. Call it on the UI thread.</summary>
     public static void AnswerFiles(TepWinUIFileAnswer answer) => tepui_winui_answer_files(JsonSerializer.Serialize(answer));
@@ -279,6 +303,18 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         }
     }
 
+    /// <summary>
+    /// Tells Swift's <c>@Environment(\.scenePhase)</c> whether the app is in front, and the app's
+    /// delegates and lifecycle notifications along with it.
+    /// </summary>
+    public void SetScenePhase(TepScenePhase phase)
+    {
+        if (_disposed) return;
+        VerifyThread();
+        if (ConsumeOwnedUtf8(tepui_winui_set_scene_phase(_sessionId, (int)phase)) is { } diffJson) _store.ApplyMutationBatchJson(diffJson);
+        DrainHostCommands();
+    }
+
     /// <summary>Enables Swift multi-window, openURL, and clipboard host commands.</summary>
     public void EnableMultiWindow()
     {
@@ -352,12 +388,26 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         Dispatch(new { type = "drop", handle, textValues = items });
 
     /// <summary>A drag entered or left a .dropDestination view (its isTargeted binding).</summary>
+    public void SendTap(ulong handle, double x, double y) =>
+        Dispatch(new { type = "click", handle, x, y });
+
+    public void SendSelectionChanges(ulong handle, IReadOnlyList<int> indices) =>
+        Dispatch(indices.Select(index => new { type = "selectionChanged", handle, intValue = index }).ToArray());
+
+    /// <summary>The pointer is over an .onContinuousHover host.</summary>
+    public void SendPointerMoved(ulong handle, double x, double y) =>
+        Dispatch(new { type = "hoverChanged", handle, boolValue = true, x, y });
+
     public void SendHoverChanged(ulong handle, bool isHovered) =>
         Dispatch(new { type = "hoverChanged", handle, boolValue = isHovered });
 
     /// <summary>Long-press gesture fired on a .onLongPressGesture host.</summary>
     public void SendLongPress(ulong handle) =>
         Dispatch(new { type = "longPress", handle });
+
+    /// <summary>A screen reader ran the action at this place in the view's list. The flag is for stepping up or forward.</summary>
+    public void SendAccessibilityAction(ulong handle, int index, bool flag) =>
+        Dispatch(new { type = "accessibilityAction", handle, intValue = index, boolValue = flag });
 
     /// <summary>Hardware key press event fired on a .onKeyPress host.</summary>
     public void SendKeyPress(ulong handle, string key, int modifiers = 0) =>
@@ -366,6 +416,12 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <summary>Drag gesture update/end fired on a DragGesture host.</summary>
     public void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) =>
         Dispatch(new { type = "drag", handle, textValue = phase, startX, startY, x, y });
+
+    public void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) =>
+        Dispatch(new { type = "drag", handle, textValue = phase, startX, startY, x, y, button, pointerKind });
+
+    public void SendScrollWheel(ulong handle, double deltaX, double deltaY, double x, double y) =>
+        Dispatch(new { type = "scrollWheel", handle, deltaX, deltaY, x, y });
 
     /// <summary>Pinch/scale magnification gesture update/end fired on a MagnificationGesture host.</summary>
     public void SendMagnification(ulong handle, string phase, double scale) =>

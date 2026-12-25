@@ -80,10 +80,15 @@ public struct TextEditor: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: TextEditorStyleConfiguration()) {
+            return
+        }
         var props = WidgetProperties()
         props.text = text.wrappedValue
         props.textSelection = _selectionLink(selection, text: text)
         modifiers.applying(to: &props, environment: environment)
+        // The style of text fields isn't for editors.
+        props.textFieldStyleName = environment.textEditorStyleName
         let binding = text
         _ = reconciler.upsertWidget(
             on: node,
@@ -93,81 +98,7 @@ public struct TextEditor: _BuiltinView {
     }
 }
 
-// MARK: - Slider & Stepper
-
-public struct Slider: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    private let valueGetter: @MainActor () -> Double
-    private let valueSetter: @MainActor (Double) -> Void
-    private let onEditingChanged: (@MainActor (Bool) -> Void)?
-    public let bounds: ClosedRange<Double>
-    public let step: Double?
-
-    nonisolated public init<V: BinaryFloatingPoint>(
-        value: Binding<V>,
-        in bounds: ClosedRange<V> = 0...1,
-        step: V.Stride? = nil,
-        onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
-    ) where V.Stride: BinaryFloatingPoint {
-        self.valueGetter = { Double(value.wrappedValue) }
-        self.valueSetter = { newVal in value.wrappedValue = V(newVal) }
-        self.onEditingChanged = onEditingChanged
-        self.bounds = Double(bounds.lowerBound)...Double(bounds.upperBound)
-        self.step = step.map { Double($0) }
-    }
-
-    nonisolated public init<V: BinaryFloatingPoint, Label: View>(
-        value: Binding<V>,
-        in bounds: ClosedRange<V> = 0...1,
-        step: V.Stride? = nil,
-        @ViewBuilder label: () -> Label,
-        onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
-    ) where V.Stride: BinaryFloatingPoint {
-        _ = label
-        self.init(value: value, in: bounds, step: step, onEditingChanged: onEditingChanged)
-    }
-
-    nonisolated public init<V: BinaryFloatingPoint, Label: View, ValueLabel: View>(
-        value: Binding<V>,
-        in bounds: ClosedRange<V> = 0...1,
-        step: V.Stride? = nil,
-        @ViewBuilder label: () -> Label,
-        @ViewBuilder minimumValueLabel: () -> ValueLabel,
-        @ViewBuilder maximumValueLabel: () -> ValueLabel,
-        onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
-    ) where V.Stride: BinaryFloatingPoint {
-        _ = (label, minimumValueLabel, maximumValueLabel)
-        self.init(value: value, in: bounds, step: step, onEditingChanged: onEditingChanged)
-    }
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        props.doubleValue = valueGetter()
-        props.rangeLower = bounds.lowerBound
-        props.rangeUpper = bounds.upperBound
-        props.stepValue = step
-        modifiers.applying(to: &props, environment: environment)
-        let setter = valueSetter
-        let editingHandler = onEditingChanged
-        let range = bounds
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .slider, properties: props),
-            doubleChanged: { newValue in
-                editingHandler?(true)
-                setter(min(max(newValue, range.lowerBound), range.upperBound))
-                editingHandler?(false)
-            }
-        )
-    }
-}
+// MARK: - Stepper
 
 public struct Stepper<LabelView: View>: _BuiltinView {
     public typealias Body = Never
@@ -699,6 +630,7 @@ public struct LazyVStack<Content: View>: View {
     public let alignment: HorizontalAlignment
     public let spacing: Double?
     nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) var pinnedViews: PinnedScrollableViews = []
 
     nonisolated public init(
         alignment: HorizontalAlignment = .center,
@@ -713,6 +645,7 @@ public struct LazyVStack<Content: View>: View {
     public var body: some View {
         var stack = VStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
         stack.isLazy = true
+        stack.pinnedViews = pinnedViews
         return stack
     }
 }
@@ -721,6 +654,7 @@ public struct LazyHStack<Content: View>: View {
     public let alignment: VerticalAlignment
     public let spacing: Double?
     nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) var pinnedViews: PinnedScrollableViews = []
 
     nonisolated public init(
         alignment: VerticalAlignment = .center,
@@ -733,7 +667,9 @@ public struct LazyHStack<Content: View>: View {
     }
 
     public var body: some View {
-        HStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
+        var stack = HStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
+        stack.pinnedViews = pinnedViews
+        return stack
     }
 }
 
@@ -851,6 +787,8 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     /// A gradient that isn't a linear one.
     var paint: _ShapePaint?
     var strokePaint: _ShapePaint?
+    /// A style that is a view.
+    var viewStyle: (any _ViewPaintingStyle)?
     var eoFill = false
     var dash: [Double] = []
     var ends: StrokeEnds?
@@ -892,6 +830,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         )
         view.paint = paint
         view.eoFill = eoFill
+        view.viewStyle = viewStyle
         view.strokePaint = (content as? any _PaintingStyle)?.paint
         view.dash = style.dash
         view.ends = StrokeEnds(style)
@@ -914,6 +853,22 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if let painting = viewStyle?.painting {
+            let outline = strokeColor.map { color in
+                var view = StrokedShapeView(shape: shape, strokeColor: color, lineWidth: strokeWidth ?? 1)
+                view.strokePaint = strokePaint
+                view.dash = dash
+                view.ends = ends
+                return view
+            }
+            let id = node.identity.appending(.slot(92))
+            let child = reconciler.reconcile(
+                view: painting.clipShape(shape).overlay { outline }, existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.releaseWidget(of: node)
+            return reconciler.replaceChildren(of: node, with: [child])
+        }
         var props = WidgetProperties()
         if let path = shape as? Path {
             // A path is its own outline, wherever that is: hosts draw it as a canvas. As a shape
@@ -1019,7 +974,9 @@ public extension Shape {
             view.paint = paint
             return view
         }
-        return FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+        var view = FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+        view.viewStyle = content as? any _ViewPaintingStyle
+        return view
     }
 
     nonisolated func path(in rect: CGRect) -> Path {
@@ -1053,6 +1010,7 @@ public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         modifiers.applying(to: &props, environment: environment)
@@ -1082,6 +1040,7 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         props.cornerRadius = cornerRadius
@@ -1107,6 +1066,7 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         if isDrawn(in: modifiers.frame) {
             _CustomShapeView(shape: self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -1136,6 +1096,7 @@ public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         props.cornerRadius = shapeCornerRadius
@@ -1161,6 +1122,7 @@ public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         props.cornerRadius = shapeCornerRadius
@@ -1229,6 +1191,7 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         let shape = resolved(in: environment)
         props.shapeKind = shape.kind
@@ -1255,6 +1218,7 @@ public struct DefaultGlassEffectShape: Shape, _BuiltinView, Equatable, Sendable 
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         props.cornerRadius = shapeCornerRadius

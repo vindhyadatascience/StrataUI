@@ -30,7 +30,7 @@ final class AnimatedField {
 
     private static let common: [AnimatedField] = [
         number(\.opacity, 1, 0...1),
-        number(\.offsetX, 0), number(\.offsetY, 0),
+        number(\.offsetX, 0), number(\.offsetY, 0), number(\.shiftX, 0), number(\.shiftY, 0),
         number(\.rotationDegrees, 0),
         number(\.scaleX, 1), number(\.scaleY, 1),
         number(\.blurRadius, 0, 0...(.infinity)),

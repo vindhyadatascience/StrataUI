@@ -115,7 +115,11 @@ struct L1ToL3PromotionTests {
 
         let canvases = backend.findWidgets { $0.descriptor.kind == .canvas }
         #expect(canvases.count == 1)
-        #expect((canvases[0].descriptor.properties.canvasCommands?.count ?? 0) == 16)
+        #if os(Windows) // cells of one color each
+        #expect((canvases[0].descriptor.properties.canvasCommands?.count ?? 0) > 60)
+        #else
+        #expect(canvases[0].descriptor.properties.canvasCommands?.contains { if case .mesh = $0 { true } else { false } } == true)
+        #endif
     }
 
     @Test("TimelineView schedules live periodic ticks and cancels cleanly on unmount")

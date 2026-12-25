@@ -11,6 +11,8 @@ public struct VStack<Content: View>: _BuiltinView {
     nonisolated(unsafe) public let content: Content
     /// A `LazyVStack`.
     nonisolated(unsafe) var isLazy = false
+    nonisolated(unsafe) var pinnedViews: PinnedScrollableViews = []
+    nonisolated(unsafe) var sectionPart: SectionPart?
 
     nonisolated public init(
         alignment: HorizontalAlignment = .center,
@@ -40,11 +42,13 @@ public struct VStack<Content: View>: _BuiltinView {
         modifiers.applying(to: &props, environment: environment)
         // A lazy stack is as wide as it can be, whatever rows it has built.
         if isLazy, props.frame == nil, props.fixedSizeHorizontal != true { props.frame = FrameConstraints(maxWidth: .infinity) }
+        props.sectionPart = sectionPart
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .vStack, properties: props)
         )
         node.laysOutRowsLazily = isLazy
+        node.pinnedViews = pinnedViews
         var environment = environment
         environment.stackAlignment = (alignment, nil)
         let childIdentity = node.identity.appending(.slot(0))
@@ -68,6 +72,8 @@ public struct HStack<Content: View>: _BuiltinView {
     nonisolated public let alignment: VerticalAlignment
     nonisolated public let spacing: Double?
     nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) var pinnedViews: PinnedScrollableViews = []
+    nonisolated(unsafe) var sectionPart: SectionPart?
 
     nonisolated public init(
         alignment: VerticalAlignment = .center,
@@ -95,10 +101,12 @@ public struct HStack<Content: View>: _BuiltinView {
         props.verticalAlignment = alignment
         props.spacing = spacing ?? 8
         modifiers.applying(to: &props, environment: environment)
+        props.sectionPart = sectionPart
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .hStack, properties: props)
         )
+        node.pinnedViews = pinnedViews
         var environment = environment
         environment.stackAlignment = (nil, alignment)
         let childIdentity = node.identity.appending(.slot(0))
@@ -224,12 +232,10 @@ public struct ScrollView<Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.scrollAxes = axes
         if !showsIndicators || environment.hidesScrollIndicators(along: axes) { props.scrollIndicatorsHidden = true }
-        // For this scroll view, not for those inside it.
-        props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
         props.scrollSnap = modifiers.scrollSnap ?? environment.inheritedStyles.scrollSnap
         var environment = environment
-        environment.inheritedStyles.scrollAnchor = nil
         environment.inheritedStyles.scrollSnap = nil
+        _ScrollAnchors.take(modifiers, &environment, into: &props)
         var contentModifiers = ModifierContext()
         contentModifiers.padding = environment.inheritedStyles.contentMargins
         modifiers.applying(to: &props, environment: environment)
@@ -414,10 +420,9 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        // For this list, not for scroll views inside it.
-        props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
         var environment = environment
-        environment.inheritedStyles.scrollAnchor = nil
+        _ScrollAnchors.take(modifiers, &environment, into: &props)
+        props.scrollAlignment = nil
         if environment.hidesScrollIndicators(along: .vertical) { props.scrollIndicatorsHidden = true }
         modifiers.applying(to: &props, environment: environment)
 
@@ -688,6 +693,23 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
             }
             let child = reconciler.reconcile(
                 view: rows, existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [child])
+            return
+        }
+        if let container = node.stackOfSections {
+            let id = node.identity.appending(.slot(4))
+            let title = header.flatMap { $0.isEmpty ? nil : Text(verbatim: $0) }
+            func section(_ header: (some View)?) -> AnyView {
+                AnyView(StackSection(
+                    header: header, rows: isExpanded ? content : nil,
+                    footer: Footer.self == EmptyView.self ? nil : footerView, container: container
+                ))
+            }
+            let child = reconciler.reconcile(
+                view: headerView != nil && Parent.self != EmptyView.self ? section(headerView) : section(title),
+                existing: node.childrenByIdentity[id], identity: id,
                 environment: environment, modifiers: modifiers, parent: node
             )
             reconciler.replaceChildren(of: node, with: [child])

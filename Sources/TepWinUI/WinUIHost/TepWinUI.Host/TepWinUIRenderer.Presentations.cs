@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -273,7 +274,7 @@ public sealed partial class TepWinUIRenderer
         state.PrimaryButton = state.SecondaryButton = state.CloseButton = null;
         string primary = "", secondary = "", close = "";
 
-        dialog.Title = node.AlertTitle;
+        SetDialogTitle(dialog, node);
         if (!string.IsNullOrEmpty(node.AlertMessage))
         {
             state.Message.Text = node.AlertMessage;
@@ -327,6 +328,34 @@ public sealed partial class TepWinUIRenderer
         dialog.CloseButtonText = close;
         SyncPanelChildren(state.Body, body);
         if (!ReferenceEquals(dialog.Content, state.Body)) dialog.Content = state.Body;
+    }
+
+    /// <summary>The title, beside the symbol of <c>.dialogIcon</c> or <c>.dialogSeverity(.critical)</c>.</summary>
+    private static void SetDialogTitle(ContentDialog dialog, TepWinUIWidgetNode node)
+    {
+        if (string.IsNullOrEmpty(node.FluentIcon) && string.IsNullOrEmpty(node.FluentGlyph))
+        {
+            dialog.Title = node.AlertTitle;
+            dialog.ClearValue(AutomationProperties.NameProperty);
+            return;
+        }
+        if (dialog.Title is not Grid { Children: [FontIcon icon, TextBlock title] } row)
+        {
+            icon = new FontIcon { FontSize = 20, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0) };
+            AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            title = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(title, 1);
+            row = new Grid
+            {
+                ColumnSpacing = 12,
+                ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition() },
+                Children = { icon, title },
+            };
+            dialog.Title = row;
+        }
+        SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
+        title.Text = node.AlertTitle ?? string.Empty;
+        AutomationProperties.SetName(dialog, title.Text); // only a title that is a string names the dialog
     }
 
     /// <summary>Whether every title fits: a dialog's own buttons share its width equally and never wrap.</summary>

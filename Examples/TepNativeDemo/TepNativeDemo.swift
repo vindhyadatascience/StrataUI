@@ -916,6 +916,53 @@ public func tepui_demo_create_winui_vector_session() -> UInt64 {
     } ?? 0
 }
 
+/// The mouse's other parts: a drag with the right button beside a context menu, the wheel, and
+/// scroll views that stay still.
+public struct TepPointerDemoView: View {
+    @State private var drag = "none"
+    @State private var wheel = 0.0
+    @State private var isLocked = true
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Drag: \(drag)")
+            Text("Wheel: \(Int(wheel))")
+            Text("Drag here")
+                .frame(width: 240, height: 80)
+                .background(.blue)
+                .onSecondaryDrag(
+                    minimumDistance: 10,
+                    onChanged: { _ in drag = "moving" },
+                    onEnded: { drag = "\($0.button.rawValue) \(Int($0.translation.width.rounded())),\(Int($0.translation.height.rounded()))" }
+                )
+                .contextMenu { Button("Menu item") {} }
+            Text("Turn here")
+                .frame(width: 240, height: 60)
+                .background(.green)
+                .onScrollWheel { wheel += Double($0.height) }
+            Button(isLocked ? "Unlock" : "Lock") { isLocked.toggle() }
+            ScrollView {
+                VStack {
+                    ForEach(0..<40, id: \.self) { Text("Line \($0)") }
+                }
+                .frame(width: 240)
+            }
+            .scrollDisabled(isLocked)
+            .frame(width: 240, height: 120)
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pointer_session")
+public func tepui_demo_create_winui_pointer_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepPointerDemoView() }
+    } ?? 0
+}
+
 /// A desktop sidebar: a plain list of places, and buttons kept below it.
 public struct TepSidebarFooterDemoView: View {
     @State private var selection: String? = "Inbox"
@@ -1430,6 +1477,7 @@ struct TepCommandsDemoApp: App {
             }
             CommandGroup(replacing: .help) {
                 Button("Tep Help") { lastCommand = "Help" }
+                    .keyboardShortcut("?")
             }
             CommandGroup(after: .newItem) {
                 Button("New Item") { lastCommand = "New Item" }
@@ -1538,6 +1586,13 @@ public struct TepStylesDemoView: View {
                         .aspectRatio(contentMode: .fill)
                         .frame(width: 80, height: 60)
                 }
+                HStack(spacing: 12) {
+                    Text("A bit too wide").shadow(radius: 1).frame(width: 70)
+                    Text("Wide even at half its size").frame(width: 70)
+                    Text("Fits").frame(width: 70)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             }
             .padding(16)
             .tabItem { Label("Controls", systemImage: "slider.horizontal.3") }
@@ -2457,6 +2512,14 @@ public struct TepStyledTextDemoView: View {
             Text("Read [the guide](https://example.com/guide) **first**.")
             Text("Opened \(opened)")
             isPlain ? Text("Same words") : Text("Same ") + Text("words").bold()
+            (Text(Image(systemName: "star.fill")).foregroundColor(.orange) + Text(" Marked, then ")
+                + Text(Image(systemName: "trash")).bold() + Text(" deleted"))
+            isPlain ? Text("No symbol") : Text(Image(systemName: "star")) + Text(" One symbol")
+            Text("11:11").monospacedDigit()
+            Text("88:88").monospacedDigit()
+            Text("11:11 ")
+            (Text(Image(systemName: "folder")) + Text(" Large")).font(.largeTitle)
+            Button { } label: { Text(Image(systemName: "plus")) + Text(" Add item") }
             Button("Switch") { isPlain.toggle() }
         }
         .padding(16)
@@ -2471,6 +2534,52 @@ public struct TepStyledTextDemoView: View {
 public func tepui_demo_create_winui_styledtext_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepStyledTextDemoView() }
+    } ?? 0
+}
+
+/// An alert with a field, a warning sign and a box to tick (`present.alert.options`), and a window
+/// that asks before it closes (`present.close-question`).
+public struct TepDialogOptionsDemoView: View {
+    @State private var isRenaming = false
+    @State private var isPlain = false
+    @State private var name = "Old"
+    @State private var isSuppressed = false
+    @State private var asks = true
+    @State private var answer = "none"
+
+    public init() {}
+
+    public var body: some View {
+        VStack(spacing: 12) {
+            Text("Name \(name), suppressed \(isSuppressed ? "yes" : "no"), answer \(answer)")
+            Button("Rename") { isRenaming = true }
+            Button("Plain Alert") { isPlain = true }
+            Toggle("Ask first", isOn: $asks)
+        }
+        .padding(16)
+        .alert("Rename the item?", isPresented: $isRenaming) {
+            TextField("Name", text: $name)
+            Button("Rename It") { answer = "renamed" }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Others see the new name.")
+        }
+        .dialogSeverity(.critical)
+        .dialogSuppressionToggle("Never ask again", isSuppressed: $isSuppressed)
+        .background {
+            Text("").alert("No symbol", isPresented: $isPlain) { Button("Fine") {} }
+        }
+        .dismissalConfirmationDialog("Close without saving?", shouldPresent: asks) {
+            Button("Close Anyway", role: .destructive) {}
+            Button("Stay", role: .cancel) { answer = "stayed" }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_dialogs_session")
+public func tepui_demo_create_winui_dialogs_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepDialogOptionsDemoView() }
     } ?? 0
 }
 
@@ -2912,6 +3021,575 @@ public struct TepAspectRatioDemoView: View {
     }
 }
 
+/// layout.overlay.*: a view alone decides the size, and what is over or behind it gets that size.
+public struct TepOverlaySizesDemoView: View {
+    @State private var isNarrow = false
+    public init() {}
+
+    private func meter() -> some View {
+        VStack(spacing: 2) {
+            Text("M")
+            GeometryReader { geometry in
+                VStack(spacing: 0) {
+                    Rectangle().fill(.gray).frame(height: geometry.size.height * 0.25)
+                    Rectangle().fill(.blue).frame(height: geometry.size.height * 0.75).accessibilityIdentifier("level")
+                }
+            }
+            .accessibilityIdentifier("meter").frame(width: 20)
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 16) {
+                // layout.overlay.fits: a meter hangs off a square that the width limits.
+                VStack(spacing: 0) {
+                    Button("Top") { isNarrow.toggle() }.buttonStyle(.plain)
+                    GeometryReader { geometry in
+                        ZStack {
+                            Canvas { context, size in
+                                context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: size.height)), with: .color(.red))
+                                context.fill(Path(CGRect(x: 0, y: 0, width: size.width / 4, height: size.height / 4)), with: .color(.green))
+                            }
+                            .accessibilityIdentifier("drawing")
+                            Color.clear.frame(width: geometry.size.width, height: geometry.size.height).accessibilityIdentifier("inside")
+                        }
+                    }
+                        .aspectRatio(1, contentMode: .fit)
+                        .accessibilityIdentifier("square")
+                        .overlay { Color.clear }
+                        .overlay(alignment: .leading) { meter().fixedSize(horizontal: true, vertical: false).offset(x: -30) }
+                    Text("Bottom")
+                }
+                .frame(width: isNarrow ? 60 : 120, height: 240)
+                .padding(.leading, 30)
+                // The same with a height that limits it.
+                HStack(spacing: 0) {
+                    Color.red
+                        .aspectRatio(1, contentMode: .fit)
+                        .accessibilityIdentifier("low square")
+                        .background { GeometryReader { _ in Color.blue }.accessibilityIdentifier("back").padding(-5) }
+                    Text("After")
+                }
+                .frame(width: 240, height: 80)
+            }
+            HStack(alignment: .top, spacing: 40) {
+                // layout.overlay.larger: it reaches past the view and moves nothing.
+                Color.red.frame(width: 40, height: 20).accessibilityIdentifier("small")
+                    .overlay { Color.green.frame(width: 60, height: 60).accessibilityIdentifier("large") }
+                Color.red.frame(width: 40, height: 20).accessibilityIdentifier("cornered")
+                    .overlay(alignment: .topTrailing) { Color.green.frame(width: 60, height: 60).accessibilityIdentifier("large corner") }
+                Color.red.frame(width: 40, height: 40)
+                    .overlay(alignment: .bottomTrailing) { HStack(spacing: 0) { Color.green.frame(width: 35, height: 10); Color.blue.frame(width: 35, height: 10) }.accessibilityIdentifier("wide row") }
+                Text("Row").accessibilityIdentifier("row end")
+            }
+            .padding(30)
+            HStack(alignment: .top, spacing: 16) {
+                // layout.overlay.text: text over a view wraps at the view's width; behind a text it is as large as that.
+                Color.red.frame(width: 80, height: 60).overlay { Text("Several words here") }
+                Text("Behind this").background { Color.yellow.accessibilityIdentifier("behind") }
+                    .padding(10).background(Color.gray).accessibilityIdentifier("card")
+                Color.red.frame(maxWidth: .infinity).frame(height: 30).accessibilityIdentifier("greedy")
+                    .overlay(alignment: .trailing) { GeometryReader { _ in Color.green }.accessibilityIdentifier("over greedy") }
+            }
+            .frame(width: 400, height: 80, alignment: .top)
+        }
+        .padding()
+    }
+}
+
+/// layout.frame.padding: padding inside a frame takes its room from the frame.
+public struct TepPaddedFramesDemoView: View {
+    @State private var count = 0
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(spacing: 0) { Color.red.accessibilityIdentifier("in stack") }
+                    .padding(.leading, 30).frame(width: 150, height: 60)
+                ZStack { Color.red.accessibilityIdentifier("in layers") }
+                    .padding(10).frame(width: 100, height: 60)
+                Color.red.accessibilityIdentifier("color").padding(10).frame(width: 100, height: 60)
+                Text("End")
+            }
+            HStack(alignment: .top, spacing: 10) {
+                HStack(spacing: 0) { Color.red.accessibilityIdentifier("in row") }
+                    .padding(10).frame(width: 100, height: 60).background(Color.gray)
+                VStack(spacing: 0) { Text("Wide enough") }
+                    .padding(20).frame(minWidth: 200, minHeight: 80).background(Color.gray)
+                Button("Add \(count)") { count += 1 }.padding(10).frame(width: 120, height: 60)
+                Text("End 2")
+            }
+            HStack(alignment: .top, spacing: 10) {
+                Text("A").frame(width: 40, height: 20).padding(2).background(Color.gray)
+                Color.red.accessibilityIdentifier("padded color").frame(width: 40, height: 20).padding(2).background(Color.gray)
+                VStack(spacing: 0) { Color.red.accessibilityIdentifier("in padded stack") }
+                    .frame(width: 40, height: 20).padding(5).background(Color.gray)
+                VStack(spacing: 0) { Text("B") }
+                    .frame(minWidth: 60, minHeight: 20).padding(5).background(Color.gray)
+                Text("End 3")
+            }
+        }
+        .padding()
+    }
+}
+
+/// layout.frame.stack: in a frame wider than it needs, a stack's children stay lined up with each other,
+/// and the frame's alignment places them as one block.
+public struct TepStackFramesDemoView: View {
+    public init() {}
+
+    private func lines(_ name: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.red.frame(width: 40, height: 20).accessibilityIdentifier("\(name) short")
+            Color.blue.frame(width: 80, height: 20).accessibilityIdentifier("\(name) long")
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Color.gray.frame(width: 10, height: 40).accessibilityIdentifier("start")
+                lines("centered").frame(width: 200)
+                lines("trailing").frame(width: 200, alignment: .trailing)
+                lines("corner").frame(width: 200, height: 60, alignment: .topLeading)
+            }
+            HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 0) {
+                    Color.red.frame(width: 20, height: 20).accessibilityIdentifier("row short")
+                    Color.blue.frame(width: 20, height: 40).accessibilityIdentifier("row long")
+                }
+                .frame(height: 100)
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.red.frame(width: 40, height: 20).accessibilityIdentifier("filled short")
+                    Color.blue.frame(height: 20).accessibilityIdentifier("filled long")
+                }
+                .frame(width: 200)
+                lines("widest").frame(maxWidth: .infinity)
+            }
+            .frame(width: 650)
+        }
+        .padding()
+    }
+}
+
+/// layout.fixed-size.stack: in a row that is too narrow, a view with .fixedSize() keeps its width.
+/// Cells that are only drawn, and what else a screen reader can do with a view.
+public struct TepSpokenActionsDemoView: View {
+    @State private var last = "nothing"
+
+    public init() {}
+
+    private func cells(_ row: Int, isPressable: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach(1..<4) { column in
+                let cell = Color.teal.opacity(Double(column) / 4).frame(width: 40, height: 40).padding(2)
+                    .accessibilityElement()
+                    .accessibilityLabel("Cell \(row).\(column)")
+                    .accessibilityIdentifier("cell\(row).\(column)")
+                    .accessibilityHint("Marks it")
+                if isPressable {
+                    cell.accessibilityAction { last = "marked \(column)" }
+                        .accessibilityAction(named: Text("Clear")) { last = "cleared \(column)" }
+                } else {
+                    cell
+                }
+            }
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Last: \(last)")
+            cells(1, isPressable: false)
+            cells(2, isPressable: true)
+            Text("A picture").frame(width: 200, height: 30)
+                .accessibilityAction { last = "text" }
+            Text("A row")
+                .accessibilityActions {
+                    Button("Delete") { last = "deleted" }
+                    Button("Archive") { last = "archived" }
+                }
+            HStack { Text("Rating") }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Rating")
+                .accessibilityAdjustableAction { last = $0 == .increment ? "more" : "less" }
+            HStack { Text("Open") }
+                .onTapGesture { last = "tapped" }
+                .accessibilityAction { last = "opened" }
+            Button("Options") { last = "pressed" }
+                .accessibilityAction(named: Text("Pin")) { last = "pinned" }
+        }
+        .padding(16)
+    }
+}
+
+/// The phases that the window has had, and how often the app was told that it became active.
+public struct TepScenePhaseDemoView: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var phases: [String] = []
+    @State private var activations = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Now \(phase.rawValue)")
+            Text("Had \(phases.joined(separator: " "))")
+            Text("Activated \(activations)")
+        }
+        .padding(16)
+        .onChange(of: phase) { _, new in phases.append(new.rawValue) }
+        #if !os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in activations += 1 }
+        #endif
+    }
+}
+
+public struct TepFixedSizeDemoView: View {
+    public init() {}
+
+    private var buttons: some View {
+        HStack(spacing: 6) {
+            Menu { Button("One") {} } label: { Label("Bring in", systemImage: "square.and.arrow.down") }
+            Menu { Button("Two") {} } label: { Label("More", systemImage: "ellipsis.circle") }
+            Button {} label: { Label("Send", systemImage: "square.and.arrow.up") }
+        }
+        .labelStyle(.iconOnly)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityIdentifier("buttons")
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            buttons
+            HStack(spacing: 8) {
+                Text("A rather long title that gives way").lineLimit(1).accessibilityIdentifier("title")
+                Spacer(minLength: 8)
+                Group { buttons }.accessibilityIdentifier("row buttons")
+            }
+            .frame(width: 280)
+        }
+        .padding()
+    }
+}
+
+/// drawing.canvas-paint: gradients on outlines, around a point and in an ellipse, and holes.
+public struct TepPaintDemoView: View {
+    public init() {}
+
+    private let quarters = AngularGradient(stops: [
+        .init(color: .red, location: 0), .init(color: .red, location: 0.25), .init(color: .blue, location: 0.25), .init(color: .blue, location: 0.5),
+        .init(color: .green, location: 0.5), .init(color: .green, location: 0.75), .init(color: .yellow, location: 0.75), .init(color: .yellow, location: 1),
+    ], center: .center, startAngle: .degrees(0), endAngle: .degrees(360))
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Circle().inset(by: 10).stroke(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing), lineWidth: 12)
+                    .frame(width: 100, height: 100).accessibilityIdentifier("linear outline")
+                Rectangle().inset(by: 10).stroke(quarters, lineWidth: 12)
+                    .frame(width: 100, height: 100).accessibilityIdentifier("angular outline")
+                Circle().fill(quarters)
+                    .frame(width: 100, height: 100).accessibilityIdentifier("angular fill")
+            }
+            HStack(spacing: 12) {
+                Rectangle().fill(EllipticalGradient(colors: [.red, .blue]))
+                    .frame(width: 160, height: 60).accessibilityIdentifier("ellipse")
+                Path { path in
+                    path.addRect(CGRect(x: 0, y: 0, width: 80, height: 60))
+                    path.addRect(CGRect(x: 20, y: 20, width: 40, height: 20))
+                }
+                .fill(Color.red, style: FillStyle(eoFill: true))
+                .frame(width: 80, height: 60).accessibilityIdentifier("hole")
+            }
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_paint_session")
+public func tepui_demo_create_winui_paint_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepPaintDemoView()
+        }
+    } ?? 0
+}
+
+/// scenes.window-tabs: documents as tabs in the window's title bar.
+public struct TepWindowTabsDemoView: View {
+    @State private var notes = ["Alpha", "Beta", "Gamma"]
+    @State private var selected = "Alpha"
+    @State private var hasTabs = true
+    public init() {}
+
+    public var body: some View {
+        let page = VStack(alignment: .leading, spacing: 12) {
+            Text("Shows \(selected)")
+            Text("Order \(notes.joined(separator: " "))")
+            Button("Tabs") { hasTabs.toggle() }
+        }
+        .padding()
+        if hasTabs {
+            page.windowTabs(
+                // A pinned tab, and one that the app won't choose.
+                (notes + ["Locked"]).map { WindowTab(id: $0, title: $0, isClosable: $0 != "Alpha") },
+                selection: Binding(get: { selected }, set: { if $0 != "Locked" { selected = $0 } }),
+                add: { notes.append("Note \(notes.count + 1)"); selected = notes.last! },
+                close: { note in
+                    notes.removeAll { $0 == note }
+                    if selected == note { selected = notes.last! }
+                },
+                move: { note, index in
+                    notes.removeAll { $0 == note }
+                    notes.insert(note, at: min(index, notes.count))
+                }
+            )
+        } else {
+            page
+        }
+    }
+}
+
+#if !os(macOS)
+/// Keeps the screen on while a switch is on, and asks before the app quits.
+public struct TepAppServicesDemoView: View {
+    private final class Delegate: NSObject, NSApplicationDelegate {
+        var asks: () -> Void = {}
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+            asks()
+            return .terminateCancel
+        }
+    }
+
+    @State private var keepsOn = false
+    @State private var asked = 0
+    @State private var delegate = Delegate()
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Screen \(keepsOn ? "stays on" : "may turn off")")
+            Button(keepsOn ? "Release" : "Keep On") { keepsOn.toggle() }
+            Text("Asked to quit \(asked) times")
+        }
+        .padding()
+        .onChange(of: keepsOn) { UIApplication.shared.isIdleTimerDisabled = keepsOn }
+        .onAppear {
+            delegate.asks = { asked += 1 }
+            NSApplication.shared.delegate = delegate
+        }
+        .onDisappear { NSApplication.shared.delegate = nil }
+    }
+}
+#endif
+
+@_cdecl("tepui_demo_create_winui_appservices_session")
+public func tepui_demo_create_winui_appservices_session() -> UInt64 {
+    #if os(macOS)
+    0
+    #else
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepAppServicesDemoView() }
+    } ?? 0
+    #endif
+}
+
+@_cdecl("tepui_demo_create_winui_windowtabs_session")
+public func tepui_demo_create_winui_windowtabs_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepWindowTabsDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_overlaysizes_session")
+public func tepui_demo_create_winui_overlaysizes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepOverlaySizesDemoView() }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_paddedframes_session")
+public func tepui_demo_create_winui_paddedframes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepPaddedFramesDemoView() }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_stackframes_session")
+public func tepui_demo_create_winui_stackframes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepStackFramesDemoView() }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_spokenactions_session")
+public func tepui_demo_create_winui_spokenactions_session() -> UInt64 {
+    MainActor.assumeIsolated {
+        TepWinUISessionRegistry.shared.createSession { TepSpokenActionsDemoView() }
+    }
+}
+
+/// Rows that are dragged to other places: buttons, as a list with a selection has them, and plain texts.
+public struct TepMovingRowsDemoView: View {
+    @State private var chosen: String?
+    @State private var tasks = ["One", "Two", "Three", "Four"]
+    @State private var notes = ["Red", "Green", "Blue"]
+    @State private var buttons = ["Left", "Right"]
+    @State private var many: Set<Int> = []
+    @State private var opened = 0
+    @State private var isOver = false
+    @State private var spot = ""
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            List(selection: $chosen) {
+                ForEach(tasks, id: \.self) { Text($0) }.onMove { tasks.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .frame(height: 130)
+            List {
+                ForEach(notes, id: \.self) { Text($0) }.onMove { notes.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .frame(height: 100)
+            List {
+                ForEach(buttons, id: \.self) { name in Button(name) { chosen = name } }
+                    .onMove { buttons.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .frame(height: 90)
+            List(selection: $many) {
+                ForEach([1, 2], id: \.self) { number in
+                    HStack { Text("Number \(number)"); Spacer(); Button("Info \(number)") { chosen = "info \(number)" } }
+                        .onTapGesture(count: 2) { opened += 1 }
+                        .contextMenu { Button("Copy") {} }
+                }
+            }
+            .frame(height: 100)
+            HStack {
+                Text("Spot").onHover { isOver = $0 }
+                    .onTapGesture { point in spot = "tapped \(Int(point.x.rounded()))" }
+                Text("Field").onContinuousHover { phase in
+                    if case .active(let point) = phase { spot = "moved \(Int(point.x.rounded()))" } else { spot = "left" }
+                }
+                Text("Pointer \(isOver ? "over" : "away") \(spot)")
+                Text("Opened \(opened)")
+            }
+            Text("Many \(many.sorted().map(String.init).joined(separator: " "))")
+            Text("Buttons \(buttons.joined(separator: " "))")
+            Text("Tasks \(tasks.joined(separator: " "))")
+            Text("Notes \(notes.joined(separator: " "))")
+            Text("Chosen \(chosen ?? "none")")
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_movingrows_session")
+public func tepui_demo_create_winui_movingrows_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepMovingRowsDemoView() }
+    } ?? 0
+}
+
+/// Sliders with ticks, a neutral value and enabled bounds, one without a step and one without a thumb.
+public struct TepSlidersDemoView: View {
+    @State private var level = 5.0
+    @State private var balance = 25.0
+    @State private var part = 0.5
+    @State private var log = ""
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Slider(value: $level, in: 0...10, step: 1, enabledBounds: 2...8, label: { Text("Level") }, tick: { value in
+                value.truncatingRemainder(dividingBy: 5) == 0 ? SliderTick(value) { Text("At \(Int(value))") } : nil
+            }, onEditingChanged: { log += $0 ? "(" : ")" })
+            Slider(value: $balance, in: 0...100, neutralValue: 50, label: { Text("Balance") })
+            Slider(value: $part, onEditingChanged: { log += $0 ? "[" : "]" }).accessibilityLabel("Part")
+            Slider(value: $part).sliderThumbVisibility(.hidden).accessibilityLabel("Bare")
+            Text("Level \(Int(level))")
+            Text("Held \(log)")
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_sliders_session")
+public func tepui_demo_create_winui_sliders_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepSlidersDemoView() }
+    } ?? 0
+}
+
+/// Pages with and without dots, and a plain text editor.
+public struct TepPagesDemoView: View {
+    @State private var page = 0
+    @State private var bare = 1
+    @State private var note = "A plain note"
+    @State private var framed = "A framed note"
+
+    public init() {}
+
+    private func filled(_ text: String, _ color: Color) -> some View {
+        Text(text).frame(maxWidth: .infinity, maxHeight: .infinity).background(color.opacity(0.2))
+    }
+
+    public var body: some View {
+        VStack(spacing: 12) {
+            TabView(selection: $page) {
+                filled("Page one", .red).tag(0)
+                filled("Page two", .green).tag(1)
+                filled("Page three", .blue).tag(2)
+            }
+            .tabViewStyle(.page)
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
+            TabView(selection: $bare) {
+                filled("Bare one", .orange).tag(0)
+                filled("Bare two", .purple).tag(1)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            HStack {
+                Text("On page \(page)")
+                Button("Last page") { page = 2 }
+                Button("Other bare page") { bare = 1 - bare }
+            }
+            HStack {
+                TextEditor(text: $note).textEditorStyle(.plain)
+                TextEditor(text: $framed)
+            }
+            .frame(height: 70)
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_pages_session")
+public func tepui_demo_create_winui_pages_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepPagesDemoView() }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_scenephase_session")
+public func tepui_demo_create_winui_scenephase_session() -> UInt64 {
+    MainActor.assumeIsolated {
+        TepWinUISessionRegistry.shared.createSession { TepScenePhaseDemoView() }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_fixedsize_session")
+public func tepui_demo_create_winui_fixedsize_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepFixedSizeDemoView() }
+    } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_aspectratio_session")
 public func tepui_demo_create_winui_aspectratio_session() -> UInt64 {
     TepUIThread.withUIThread {
@@ -2994,6 +3672,62 @@ public struct TepPositionsDemoView: View {
     }
 }
 
+/// Goes to the next row where the width ends.
+private struct TepWrappingLayout: Layout {
+    private func places(_ width: CGFloat, _ subviews: Subviews) -> (points: [CGPoint], height: CGFloat) {
+        var points: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { (x, y, row) = (0, y + row + 4, 0) }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + 6
+            row = max(row, size.height)
+        }
+        return (points, y + row)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = proposal.width ?? 200
+        return CGSize(width: width, height: places(width, subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        for (subview, point) in zip(subviews, places(bounds.width, subviews).points) {
+            subview.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+}
+
+/// Texts with a background that move, turn and fade as a whole (`styles.background.moves`).
+public struct TepMovedDemoView: View {
+    @State private var isPlain = true
+
+    public init() {}
+
+    private func label(_ text: String) -> some View {
+        Text(text).lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 1)
+            .background(Color.orange.opacity(0.4)).clipShape(Capsule())
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TepWrappingLayout {
+                label("A first label that is long")
+                label("The second label")
+                label("Third")
+            }
+            .frame(width: 240)
+            label("Moved").offset(x: 60, y: 10)
+            label("Grown").scaleEffect(2)
+            label("Faded").opacity(0.4)
+            Text("Later").border(Color.green, width: isPlain ? 0 : 1).offset(x: isPlain ? 0 : 80).opacity(isPlain ? 1 : 0.5)
+            Button("Change") { isPlain.toggle() }
+        }
+        .padding(40)
+    }
+}
+
 public struct TepSpacerPriorityDemoView: View {
     @State private var name = ""
 
@@ -3055,6 +3789,15 @@ public func tepui_demo_create_winui_positions_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession {
             TepPositionsDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_moved_session")
+public func tepui_demo_create_winui_moved_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepMovedDemoView()
         }
     } ?? 0
 }

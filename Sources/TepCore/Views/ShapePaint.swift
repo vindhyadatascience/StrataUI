@@ -92,8 +92,7 @@ public struct CanvasStroke: Equatable, Hashable, Sendable, Codable {
 }
 
 extension CanvasDrawCommand {
-    /// Commands that all hosts know where there are any. The Windows host doesn't draw `paint` yet
-    /// (strata-9r6d.14) and gets the nearest that it has.
+    /// The oldest command that says it: `paint` only where there is no other.
     nonisolated static func painting(_ path: [Path.Element], with paint: CanvasPaint, stroke: CanvasStroke? = nil, eoFill: Bool = false) -> [CanvasDrawCommand] {
         if let stroke {
             if paint.kind == .color { return [.stroke(path: path, color: paint.color(at: 0), lineWidth: stroke.lineWidth, dash: stroke.dash, ends: stroke.ends)] }
@@ -106,36 +105,58 @@ extension CanvasDrawCommand {
             default: break
             }
         }
-        #if os(Windows)
-        if let stroke {
-            return [.stroke(path: path, color: paint.color(at: 0.5), lineWidth: stroke.lineWidth, dash: stroke.dash, ends: stroke.ends)]
-        }
-        if paint.kind == .angular, path.count == 1, case .rect(let rect) = path[0] { return wedges(of: paint, over: rect) }
-        if paint.kind == .radial {
-            return [.fillRadialGradient(path: path, stops: paint.stops, center: paint.start, startRadius: 0, endRadius: paint.radius)]
-        }
-        return painting(path, with: paint.kind == .angular ? .color(paint.color(at: 0.5)) : paint)
-        #else
         return [.paint(path: path, paint: paint, stroke: stroke, eoFill: eoFill ? true : nil)]
-        #endif
+    }
+}
+
+/// A gradient over a text or a symbol, whose size only the host knows.
+public struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
+    /// `start` and `end` are parts of the size. The radius is in points.
+    public var paint: CanvasPaint
+    /// The radius is a part of the width, and across it is one of the height.
+    public var isElliptical: Bool
+
+    init?(_ style: _ShapePaint?) {
+        guard let style, style.stops.count > 1 else { return nil }
+        paint = style.placed(in: CGSize(width: 1, height: 1))
+        isElliptical = style.kind == .elliptical
     }
 
-    #if os(Windows)
-    private nonisolated static func wedges(of paint: CanvasPaint, over rect: LayoutRect) -> [CanvasDrawCommand] {
-        let center = paint.start, reach = rect.size.width + rect.size.height + abs(center.x) + abs(center.y), count = 48
-        return (0..<count).map { index in
-            let from = paint.angle + Double(index) / Double(count) * 2 * .pi, to = from + 2 * .pi / Double(count) + 0.01
-            return .fill(path: [
-                .move(to: center), .line(to: LayoutPoint(x: center.x + cos(from) * reach, y: center.y + sin(from) * reach)),
-                .line(to: LayoutPoint(x: center.x + cos(to) * reach, y: center.y + sin(to) * reach)), .closeSubpath,
-            ], color: paint.color(at: (Double(index) + 0.5) / Double(count)))
-        }
+    public func placed(in size: CGSize) -> CanvasPaint {
+        let width = Double(size.width), height = Double(size.height)
+        var placed = paint
+        placed.start = LayoutPoint(x: paint.start.x * width, y: paint.start.y * height)
+        placed.end = LayoutPoint(x: paint.end.x * width, y: paint.end.y * height)
+        if isElliptical { (placed.radius, placed.yScale) = (paint.radius * width, height / max(width, 0.001)) }
+        return placed
     }
-    #endif
+}
+
+extension ShapeStyle {
+    nonisolated var gradientPaint: _ShapePaint? { (self as? any _PaintingStyle)?.paint }
+}
+
+extension Shape {
+    /// Draws a shape without a fill of its own in the gradient around it, if there is one.
+    func reconcilePainted(
+        into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
+        guard let paint = modifiers.foregroundColor == nil ? environment.foregroundPaint : modifiers.foregroundPaint else { return false }
+        let first = paint.stops.first?.color ?? .primary
+        var view: FilledShapeView<Self>
+        if paint.kind == .linear {
+            view = FilledShapeView(shape: self, fillColor: first, gradientStops: paint.stops, gradientStart: paint.start, gradientEnd: paint.end)
+        } else {
+            view = FilledShapeView(shape: self, fillColor: first)
+            view.paint = paint
+        }
+        view._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        return true
+    }
 }
 
 /// A style's gradient, which gets its place from the frame of what it paints.
-struct _ShapePaint: Equatable, Sendable {
+struct _ShapePaint: Hashable, Sendable {
     enum Kind { case linear, radial, elliptical, angular }
     var kind: Kind
     var stops: [GradientStop]
