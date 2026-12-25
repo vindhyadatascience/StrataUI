@@ -186,6 +186,8 @@ public sealed record TepWinUIWidgetNode(
     string? AlertMessage = null,
     IReadOnlyList<TepWinUIGradientStop>? GradientStops = null,
     IReadOnlyList<TepWinUITextRun>? TextRuns = null,
+    bool ShowsTextRuns = false,
+    IReadOnlyList<int>? TextSelection = null,
     string? CanvasCommandsJson = null,
     IReadOnlyList<string>? CanvasColors = null,
     string? ImageDataBase64 = null,
@@ -590,6 +592,9 @@ public sealed class TepWinUIStore
             AlertMessage: GetString(el, "alertMessage"),
             GradientStops: gradientStops,
             TextRuns: textRuns,
+            ShowsTextRuns: GetBool(el, "showsTextRuns") ?? false,
+            TextSelection: el.TryGetProperty("textSelection", out var selectionEl) && selectionEl.ValueKind == JsonValueKind.Array
+                ? selectionEl.EnumerateArray().Select(offset => offset.GetInt32()).ToList() : null,
             CanvasCommandsJson: canvasCommandsJson,
             CanvasColors: GetStringList(el, "canvasColors"),
             ImageDataBase64: GetString(el, "imageDataBase64"),

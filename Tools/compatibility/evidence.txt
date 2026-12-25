@@ -517,6 +517,9 @@ android works device: a secure field hides what it has
 [TextEditor]
 gtk works test: Live GTK4 ColorPicker GtkColorDialogButton, TextEditor
 winui works changes: controls.editor: the update should not rewrite
+winui works textediting: textediting.styles
+winui works textediting: textediting.selection
+winui works textediting: textediting.find
 android works device: a text editor takes text
 shared works Text keeps its attributes under a mark
 shared works It marks what it finds, and goes from one

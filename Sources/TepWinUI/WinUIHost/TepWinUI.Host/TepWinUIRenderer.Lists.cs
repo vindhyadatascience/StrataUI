@@ -105,6 +105,41 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>A button's plain title; in a row's button it goes beside the selection indicator.</summary>
+    /// <summary>The label of Button("Title", systemImage: "name"): the symbol, the title or both.</summary>
+    private sealed class SymbolLabel : StackPanel
+    {
+        public readonly FontIcon Icon = new() { FontSize = 16 };
+        public readonly TextBlock Title = new() { VerticalAlignment = VerticalAlignment.Center };
+
+        public SymbolLabel()
+        {
+            Orientation = Orientation.Horizontal;
+            Children.Add(Icon);
+            Children.Add(Title);
+        }
+    }
+
+    private void ShowButtonLabel(Button button, TepWinUIWidgetNode node)
+    {
+        if (string.IsNullOrEmpty(node.FluentIcon) && string.IsNullOrEmpty(node.FluentGlyph))
+        {
+            if (node.Title is not null) SetButtonTitle(button, node.Title);
+            return;
+        }
+        var chrome = _rowChromes.TryGetValue(button, out var row) ? row : null;
+        var shown = (chrome is null ? button.Content : chrome.Children.ElementAtOrDefault(1)) as SymbolLabel;
+        var label = shown ?? new SymbolLabel();
+        SetSymbol(label.Icon, node.FluentIcon, node.FluentGlyph);
+        SetOptional(label.Icon, FontIcon.FontSizeProperty, node.FontSize);
+        label.Title.Text = node.Title ?? string.Empty;
+        label.Title.Visibility = string.IsNullOrEmpty(node.Title) ? Visibility.Collapsed : Visibility.Visible;
+        label.Spacing = string.IsNullOrEmpty(node.Title) ? 0 : 8;
+        if (shown is null && chrome is not null) SetRowChromeContent(chrome, label);
+        else if (shown is null) button.Content = label;
+        // A button is named by its string content only.
+        if (string.IsNullOrEmpty(node.AutomationName)) SetOptional(button, Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty, node.Title);
+    }
+
     private void SetButtonTitle(Button button, string title)
     {
         if (!_rowChromes.TryGetValue(button, out var chrome))

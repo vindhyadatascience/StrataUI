@@ -130,6 +130,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_clipboard_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_canvas_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_textediting_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_undo_session();
@@ -224,6 +226,7 @@ public static class Scenarios
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
+        ["textediting"] = new Scenario("textediting", tepui_demo_create_winui_textediting_session, CheckTextEditingAsync),
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
@@ -3455,6 +3458,99 @@ public static class Scenarios
         other.Close();
         await Task.Delay(2500);
         ctx.Expect(left.SelectedIndex == 1, "scenes.window-tabs: a closed window's strip should be left alone");
+    }
+
+    private static async Task CheckTextEditingAsync(HarnessContext ctx)
+    {
+        var editors = ctx.TepElements().OfType<TepRichEditor>().ToList();
+        var field = ctx.Find<TextBox>(b => b.PlaceholderText == "Plain");
+        if (editors.Count != 2 || field is null)
+        {
+            ctx.Expect(false, $"textediting: {editors.Count} editors with styles, field {field is not null}");
+            return;
+        }
+        var editor = editors[0];
+        string Shown(string start) => ctx.Find<TextBlock>(t => t.Text.StartsWith(start, StringComparison.Ordinal))?.Text ?? "";
+        Microsoft.UI.Text.ITextCharacterFormat Look(TepRichEditor of, int start, int end) => of.Document.GetRange(start, end).CharacterFormat;
+        Button? Named(string title) => ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(b)?.GetName() == title);
+        async Task PressAsync(string title)
+        {
+            await ctx.InvokeAsync(Named(title)!, title);
+            await Task.Delay(200);
+        }
+
+        // controls.button-symbol: a symbol beside the title, or alone and with the title as its name.
+        FontIcon? SymbolOf(string title) => Named(title) is { } button ? VisualTreeDump.Walk(button).OfType<FontIcon>().FirstOrDefault(i => i.ActualWidth > 0) : null;
+        ctx.Expect(SymbolOf("Select two") is not null && ctx.TextBlockWith("Select two") is { ActualWidth: > 0 }, "controls.button-symbol: 'Select two' shows its symbol and title");
+        foreach (var title in new[] { "Previous", "Next", "Done" })
+            ctx.Expect(SymbolOf(title) is not null && ctx.TextBlockWith(title) is null, $"controls.button-symbol: '{title}' shows its symbol alone");
+
+        // textediting.styles: "a bold and red end", and the usual look between.
+        ctx.Expect(editor.PlainText == "a bold and red end", $"textediting.styles: the text is '{editor.PlainText}'");
+        ctx.Expect(Look(editor, 2, 6).Weight == 700 && Look(editor, 0, 2).Weight == 400, $"textediting.styles: 'bold' weighs {Look(editor, 2, 6).Weight}, 'a ' {Look(editor, 0, 2).Weight}");
+        ctx.Expect(Look(editor, 11, 14).ForegroundColor == Microsoft.UI.Colors.Red, $"textediting.styles: 'red' is {Look(editor, 11, 14).ForegroundColor}");
+        var usual = Look(editor, 0, 1).ForegroundColor;
+        var isDark = editor.ActualTheme == ElementTheme.Dark;
+        ctx.Expect(isDark ? usual.R > 200 : usual.R < 60, $"textediting.styles: the usual text is {usual} in the {editor.ActualTheme} theme");
+        ctx.Expect(Math.Abs(Look(editor, 0, 1).Size * 4 / 3 - editor.FontSize) < 0.5, $"textediting.styles: the text is {Look(editor, 0, 1).Size} points, the editor {editor.FontSize}");
+        editor.Focus(FocusState.Programmatic);
+        await Task.Delay(300);
+        ctx.Expect(Look(editor, 11, 14).ForegroundColor == Microsoft.UI.Colors.Red, $"textediting.styles: with the focus, 'red' is {Look(editor, 11, 14).ForegroundColor}");
+        ctx.Root.RequestedTheme = isDark ? ElementTheme.Light : ElementTheme.Dark;
+        await Task.Delay(500);
+        var other = Look(editor, 0, 1).ForegroundColor;
+        ctx.Expect(isDark ? other.R < 60 : other.R > 200, $"textediting.styles: in the other theme the usual text is {other}");
+        ctx.Expect(Look(editor, 11, 14).ForegroundColor == Microsoft.UI.Colors.Red && Look(editor, 2, 6).Weight == 700, "textediting.styles: in the other theme the parts look as before");
+        ctx.Root.RequestedTheme = ElementTheme.Default;
+        await Task.Delay(500);
+        ctx.Expect(!editor.Document.CanUndo(), "textediting.undo: there is nothing to undo at first");
+
+        // textediting.selection: the app knows what is selected, and styles just that. It stays selected.
+        editor.Document.Selection.SetRange(7, 10);
+        await Task.Delay(200);
+        await PressAsync("Bold");
+        ctx.Expect(Shown("Styled:") == "Styled: a |bold*| |and*| |red| end", $"textediting.selection: Bold on 'and' gave '{Shown("Styled:")}'");
+        ctx.Expect(Look(editor, 7, 10).Weight == 700, "textediting.selection: 'and' is bold on the screen");
+        ctx.Expect(editor.Selected == (7, 10), $"textediting.selection: {editor.Selected} is selected, not (7, 10)");
+
+        // textediting.typing: new text looks as what it is typed after, and its undoing passes over the looks.
+        editor.Document.Selection.SetRange(6, 6);
+        editor.Document.Selection.TypeText("er");
+        await Task.Delay(300);
+        ctx.Expect(Shown("Styled:") == "Styled: a |bolder*| |and*| |red| end", $"textediting.typing: typing gave '{Shown("Styled:")}'");
+        ctx.Expect(Look(editor, 2, 8).Weight == 700, $"textediting.typing: 'bolder' weighs {Look(editor, 2, 8).Weight}");
+        ctx.Expect(editor.Selected == (8, 8), $"textediting.typing: the cursor is at {editor.Selected}, not 8");
+        editor.UndoTyping();
+        await Task.Delay(300);
+        ctx.Expect(Shown("Styled:") == "Styled: a |bold*| |and*| |red| end", $"textediting.undo: undoing gave '{Shown("Styled:")}'");
+        editor.RedoTyping();
+        await Task.Delay(300);
+        ctx.Expect(Shown("Styled:") == "Styled: a |bolder*| |and*| |red| end", $"textediting.undo: redoing gave '{Shown("Styled:")}'");
+
+        // textediting.field: a field's selection, both ways.
+        await PressAsync("Select two");
+        ctx.Expect(field.SelectedText == "two", $"textediting.field: '{field.SelectedText}' is selected, not 'two'");
+        field.Select(0, 3);
+        await Task.Delay(200);
+        ctx.Expect(Shown("Selected:") == "Selected: [one]", $"textediting.field: the app knows of '{Shown("Selected:")}'");
+        await PressAsync("Select two");
+        ctx.Expect(field.SelectedText == "two", $"textediting.field: asked again, '{field.SelectedText}' is selected");
+
+        // textediting.find: matches are marked in the text and the current one differently.
+        var found = editors[1];
+        if (ctx.Find<TextBox>(b => b.PlaceholderText == "Find") is not { } query)
+        {
+            ctx.Expect(false, "textediting.find: no field for what to find");
+            return;
+        }
+        query.Text = "cat";
+        await Task.Delay(400);
+        var marks = new[] { (2, 5), (16, 19), (9, 12) }.Select(r => Look(found, r.Item1, r.Item2).BackgroundColor).ToList();
+        ctx.Expect(marks.Distinct().Count() == 3, $"textediting.find: 'cat', 'Cat' and 'dog' have the backgrounds {string.Join(", ", marks)}");
+        ctx.Expect(found.Selected == (2, 5), $"textediting.find: {found.Selected} is selected, not (2, 5)");
+        query.Text = "";
+        await Task.Delay(400);
+        ctx.Expect(Look(found, 2, 5).BackgroundColor == marks[2], "textediting.find: with nothing to find, no text is marked");
     }
 
     /// <summary>commands.undo-keys: Ctrl+Z and Ctrl+Shift+Z undo and redo the typing in a focused text field, and are the menu's anywhere else.</summary>

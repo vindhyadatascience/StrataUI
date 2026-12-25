@@ -109,6 +109,7 @@ public final class WinUI3Backend: TepBackend {
     private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
     private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
     private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var textSelectionHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
@@ -152,6 +153,7 @@ public final class WinUI3Backend: TepBackend {
         textHandlers.removeValue(forKey: handle)
         doubleHandlers.removeValue(forKey: handle)
         focusHandlers.removeValue(forKey: handle)
+        textSelectionHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
@@ -206,6 +208,10 @@ public final class WinUI3Backend: TepBackend {
 
     public func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
         focusHandlers[handle] = handler
+    }
+
+    public func setTextSelectionChanged(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
+        textSelectionHandlers[handle] = handler
     }
 
     public func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {
@@ -353,6 +359,10 @@ public final class WinUI3Backend: TepBackend {
         case .rowsNeeded:
             if let first = event.intValue, let end = event.endValue, first >= 0, first < end {
                 rowsNeededHandlers[handle]?(first..<end)
+            }
+        case .textSelectionChanged:
+            if let start = event.intValue, let end = event.endValue, start >= 0, end >= start {
+                textSelectionHandlers[handle]?(start..<end)
             }
         case .accessibilityAction:
             if let index = event.intValue { accessibilityHandlers[handle]?(index, event.boolValue ?? false) }

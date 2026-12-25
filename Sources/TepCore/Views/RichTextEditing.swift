@@ -346,6 +346,7 @@ struct RichText {
         environment.textFormatting?.constrain(&shown)
         props.text = String(shown.characters)
         props.textRuns = Text(shown).styledPieces.map(TextRun.init)
+        props.showsTextRuns = true
         guard let selection else { return }
         nonisolated(unsafe) let (text, now) = (text, selection)
         let offsets = now.wrappedValue.range == nil ? nil : now.wrappedValue.offsets(in: text.wrappedValue)
@@ -386,7 +387,7 @@ struct RichText {
 }
 
 public extension TextEditor {
-    /// Edits text with attributes. On Windows they are kept, but not shown yet.
+    /// Edits text with attributes.
     nonisolated init(text: Binding<AttributedString>, selection: Binding<AttributedTextSelection>? = nil) {
         self.init(RichText(text: text, selection: selection))
     }

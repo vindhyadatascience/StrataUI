@@ -83,6 +83,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let nativeControl: String
     public let text: String?
     public var textRuns: [WinUITextRunPayload]?
+    public let showsTextRuns: Bool?
+    /// Start and end in UTF-16 units; empty if the field decides, nil if the app doesn't ask.
+    public let textSelection: [Int]?
     public let title: String?
     public let placeholder: String?
     public let subtitle: String?
@@ -308,6 +311,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.nativeControl = WinUI3Backend.nativeControlName(for: descriptor.kind)
         self.text = p.text
         self.textRuns = p.textRuns?.map(WinUITextRunPayload.init)
+        self.showsTextRuns = p.showsTextRuns ? true : nil
+        self.textSelection = p.textSelection?.offsets
         self.title = p.title
         self.placeholder = p.placeholder
         self.subtitle = p.subtitle
@@ -640,6 +645,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case positionChanged
         /// Rows of a lazily built `ForEach` came near the viewport (`intValue` ..< `endValue`).
         case rowsNeeded
+        /// What is selected in a text field (`intValue` ..< `endValue`, in UTF-16 units).
+        case textSelectionChanged
         /// A screen reader ran an action (`intValue` = its place in `accessibilityActions`, `boolValue` = its flag).
         case accessibilityAction
     }
