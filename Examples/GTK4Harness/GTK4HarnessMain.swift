@@ -1360,7 +1360,7 @@ struct GTK4HarnessMain {
             await press(.button, "Toggle Sidebar")
             r.check("menus.toggle-sidebar", hidden && widerPage ?? .infinity < page ?? 0 && find(main, .navigationLink, "Rose") != nil,
                     "hidden \(hidden), page from \(page as Any) to \(widerPage as Any)")
-            await press(.button, "Settings...")
+            await press(.button, "Settings…")
             r.check("menus.settings", host.backends.count == 2 && find(host.backends.last, .text, "Preferences") != nil,
                     "\(host.backends.count) windows")
             finished = true

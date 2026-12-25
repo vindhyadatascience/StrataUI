@@ -88,7 +88,7 @@ struct WindowAndSplitViewShimTests {
         reconciler.mount(app: MultiSceneApp())
 
         // Settings command item and SidebarCommands item are both emitted in command menus
-        #expect(buttonHandle(titled: "Settings...", in: backend) != nil)
+        #expect(buttonHandle(titled: "Settings…", in: backend) != nil)
         #expect(buttonHandle(titled: "Toggle Sidebar", in: backend) != nil)
 
         // Mutate primary @State before opening auxiliary window
