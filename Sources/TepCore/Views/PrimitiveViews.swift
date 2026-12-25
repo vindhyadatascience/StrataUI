@@ -21,6 +21,7 @@ public struct Text: Sendable {
     }
     var source: Source?
     var style = TextStyle()
+    var accessibility = TextAccessibility()
 
     nonisolated init(_ localized: LocalizedText) {
         content = localized.pieces().map(\.text).joined()
@@ -119,6 +120,11 @@ extension Text: _BuiltinView {
         props.text = pieces.count == 1 ? pieces[0].text : pieces.map(\.text).joined()
         var modifiers = modifiers
         style.apply(to: &modifiers, environment: environment)
+        if modifiers.accessibilityLabel == nil { modifiers.accessibilityLabel = spokenLabel }
+        if let level = accessibility.heading {
+            modifiers.accessibilityTraits = (modifiers.accessibilityTraits ?? []).union(.isHeader)
+            modifiers.headingLevel = level == .unspecified ? nil : Int(level.rawValue)
+        }
         modifiers.applying(to: &props, environment: environment)
 
         // Widgets have no property for these.
@@ -1031,15 +1037,11 @@ public struct Color: Equatable, Hashable, Sendable {
         self.value = .rgba(red: white, green: white, blue: white, opacity: opacity)
     }
 
-    public struct Resolved: Equatable, Hashable, Sendable {
+    public struct Resolved: Equatable, Hashable, Sendable, Codable {
         public var red: Float
         public var green: Float
         public var blue: Float
         public var opacity: Float
-
-        public var linearRed: Float { red }
-        public var linearGreen: Float { green }
-        public var linearBlue: Float { blue }
 
         nonisolated public init(red: Float, green: Float, blue: Float, opacity: Float = 1.0) {
             self.red = red

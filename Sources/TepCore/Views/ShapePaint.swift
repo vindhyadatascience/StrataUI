@@ -68,6 +68,34 @@ public struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
         return paint
     }
 
+    /// The same with its stops again and again, as far as the frame goes.
+    nonisolated func repeated(over frame: CGRect, turnsBack: Bool) -> CanvasPaint {
+        guard stops.count > 1, kind == .linear || kind == .radial else { return self }
+        let dx = end.x - start.x, dy = end.y - start.y
+        let length = kind == .linear ? (dx * dx + dy * dy).squareRoot() : radius
+        guard length > 0 else { return self }
+        let corners = [(frame.minX, frame.minY), (frame.maxX, frame.minY), (frame.minX, frame.maxY), (frame.maxX, frame.maxY)].map { corner -> Double in
+            let x = Double(corner.0) - start.x, y = Double(corner.1) - start.y
+            return kind == .linear ? (x * dx + y * dy) / (length * length) : (x * x + y * y).squareRoot() / length
+        }
+        let first = kind == .linear ? max(-32, min(0, corners.min()!.rounded(.down))) : 0
+        let last = min(32, max(1, corners.max()!.rounded(.up)))
+        var paint = self
+        paint.stops = (Int(first)..<Int(last)).flatMap { round -> [GradientStop] in
+            let isBack = turnsBack && round % 2 != 0
+            return (isBack ? stops.reversed() : stops).map { stop in
+                GradientStop(color: stop.color, location: (Double(round) + (isBack ? 1 - stop.location : stop.location) - first) / (last - first))
+            }
+        }
+        if kind == .linear {
+            paint.start = LayoutPoint(x: start.x + dx * first, y: start.y + dy * first)
+            paint.end = LayoutPoint(x: start.x + dx * last, y: start.y + dy * last)
+        } else {
+            paint.radius = radius * last
+        }
+        return paint
+    }
+
     nonisolated func color(at location: Double) -> ColorValue {
         guard let first = stops.first, let last = stops.last else { return .primary }
         guard location > first.location else { return first.color }
@@ -92,7 +120,7 @@ public struct CanvasStroke: Equatable, Hashable, Sendable, Codable {
 
 extension CanvasDrawCommand {
     /// The oldest command that says it: `paint` only where there is no other.
-    nonisolated static func painting(_ path: [Path.Element], with paint: CanvasPaint, stroke: CanvasStroke? = nil, eoFill: Bool = false) -> [CanvasDrawCommand] {
+    nonisolated static func painting(_ path: [Path.Command], with paint: CanvasPaint, stroke: CanvasStroke? = nil, eoFill: Bool = false) -> [CanvasDrawCommand] {
         if let stroke {
             if paint.kind == .color { return [.stroke(path: path, color: paint.color(at: 0), lineWidth: stroke.lineWidth, dash: stroke.dash, ends: stroke.ends)] }
         } else if !eoFill {

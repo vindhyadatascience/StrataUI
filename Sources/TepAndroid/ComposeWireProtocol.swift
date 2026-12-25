@@ -304,7 +304,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let textSelection: [Int]?
     public let allowsHitTesting: Bool?
     public let isClipped: Bool?
-    public let clipPath: [Path.Element]?
+    public let clipPath: [Path.Command]?
     public let colorMatrix: [Double]?
     public let imageScale: Double?
     public let blendMode: String?

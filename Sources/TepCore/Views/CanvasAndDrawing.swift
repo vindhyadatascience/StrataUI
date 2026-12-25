@@ -103,7 +103,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
     public var shapeKind: String { "path" }
     public var shapeCornerRadius: Double? { nil }
 
-    public enum Element: Equatable, Hashable, Sendable, Codable {
+    public enum Command: Equatable, Hashable, Sendable, Codable {
         case move(to: LayoutPoint)
         case line(to: LayoutPoint)
         case quadCurve(to: LayoutPoint, control: LayoutPoint)
@@ -121,7 +121,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         case closeSubpath
     }
 
-    public internal(set) var elements: [Element] = []
+    public internal(set) var elements: [Command] = []
 
     nonisolated public var isEmpty: Bool { elements.isEmpty }
 
@@ -173,26 +173,32 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         callback(&self)
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ rect: LayoutRect) {
         self.elements = [.rect(rect)]
     }
 
+    @_disfavoredOverload
     nonisolated public init(roundedRect rect: LayoutRect, cornerRadius: Double) {
         self.elements = [.roundedRect(rect, cornerRadius: cornerRadius)]
     }
 
+    @_disfavoredOverload
     nonisolated public init(ellipseIn rect: LayoutRect) {
         self.elements = [.ellipse(rect)]
     }
 
+    @_disfavoredOverload
     nonisolated public mutating func move(to point: LayoutPoint) {
         elements.append(.move(to: point))
     }
 
+    @_disfavoredOverload
     nonisolated public mutating func addLine(to point: LayoutPoint) {
         elements.append(.line(to: point))
     }
 
+    @_disfavoredOverload
     nonisolated public mutating func addLines(_ lines: [LayoutPoint]) {
         guard let first = lines.first else { return }
         move(to: first)
@@ -201,26 +207,32 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         }
     }
 
+    @_disfavoredOverload
     nonisolated public mutating func addQuadCurve(to end: LayoutPoint, control: LayoutPoint) {
         elements.append(.quadCurve(to: end, control: control))
     }
 
+    @_disfavoredOverload
     nonisolated public mutating func addCurve(to end: LayoutPoint, control1: LayoutPoint, control2: LayoutPoint) {
         elements.append(.curve(to: end, control1: control1, control2: control2))
     }
 
+    @_disfavoredOverload
     nonisolated public mutating func addRect(_ rect: LayoutRect) {
         elements.append(.rect(rect))
     }
 
+    @_disfavoredOverload
     nonisolated public mutating func addRoundedRect(in rect: LayoutRect, cornerSize: LayoutSize) {
         elements.append(.roundedRect(rect, cornerRadius: (cornerSize.width + cornerSize.height) / 2.0))
     }
 
+    @_disfavoredOverload
     nonisolated public mutating func addEllipse(in rect: LayoutRect) {
         elements.append(.ellipse(rect))
     }
 
+    @_disfavoredOverload
     nonisolated public mutating func addArc(
         center: LayoutPoint,
         radius: Double,
@@ -257,8 +269,8 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
     // MARK: - Transforms and measures
 
     /// The path as lines and curves only.
-    nonisolated private var outline: [Element] {
-        var result: [Element] = []
+    nonisolated var outline: [Command] {
+        var result: [Command] = []
         var hasPoint = false
         func closed(_ corners: [LayoutPoint]) {
             result.append(.move(to: corners[0]))
@@ -311,7 +323,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
     }
 
     /// The outline as straight pieces, one list of points for each subpath.
-    nonisolated private var polylines: [[LayoutPoint]] {
+    nonisolated var polylines: [[LayoutPoint]] {
         var result: [[LayoutPoint]] = []
         func add(_ steps: Int, _ point: (Double) -> LayoutPoint) {
             for i in 1...steps { result[result.count - 1].append(point(Double(i) / Double(steps))) }
@@ -488,18 +500,6 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         addRect(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 
-    nonisolated public mutating func addRoundedRect(
-        in rect: CGRect,
-        cornerSize: CGSize,
-        style: RoundedCornerStyle = .circular
-    ) {
-        _ = style
-        addRoundedRect(
-            in: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)),
-            cornerSize: LayoutSize(width: Double(cornerSize.width), height: Double(cornerSize.height))
-        )
-    }
-
     nonisolated public mutating func addEllipse(in rect: CGRect) {
         addEllipse(in: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
     }
@@ -542,8 +542,8 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 // MARK: - Serializable Vector Display List & GraphicsContext
 
 public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
-    case fill(path: [Path.Element], color: ColorValue)
-    case stroke(path: [Path.Element], color: ColorValue, lineWidth: Double, dash: [Double], ends: StrokeEnds? = nil)
+    case fill(path: [Path.Command], color: ColorValue)
+    case stroke(path: [Path.Command], color: ColorValue, lineWidth: Double, dash: [Double], ends: StrokeEnds? = nil)
     case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double, anchor: LayoutPoint? = nil, isBold: Bool? = nil)
     case clip(rect: LayoutRect)
     case save
@@ -553,10 +553,10 @@ public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case scale(x: Double, y: Double)
     /// Without a size it has its own, and `anchor` is the part of it that is at the point.
     case drawImage(name: String, at: LayoutPoint, size: LayoutSize? = nil, anchor: LayoutPoint? = nil)
-    case fillLinearGradient(path: [Path.Element], stops: [GradientStop], start: LayoutPoint, end: LayoutPoint)
-    case fillRadialGradient(path: [Path.Element], stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
+    case fillLinearGradient(path: [Path.Command], stops: [GradientStop], start: LayoutPoint, end: LayoutPoint)
+    case fillRadialGradient(path: [Path.Command], stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
     /// Fills the path, or with a stroke draws its outline. Made by `painting`.
-    case paint(path: [Path.Element], paint: CanvasPaint, stroke: CanvasStroke?, eoFill: Bool? = nil)
+    case paint(path: [Path.Command], paint: CanvasPaint, stroke: CanvasStroke?, eoFill: Bool? = nil)
     case mesh(CanvasMesh)
     /// Text with more than one style or line. `anchor` is the part of it that is at the point.
     case styledText(CanvasText, at: LayoutPoint, anchor: LayoutPoint)
@@ -599,6 +599,15 @@ public struct GraphicsContext: Sendable {
         nonisolated public init(rawValue: UInt32 = 0) { self.rawValue = rawValue }
         public static let opaque = BlurOptions(rawValue: 1 << 0)
         public static let clipsToBounds = BlurOptions(rawValue: 1 << 1)
+    }
+
+    public struct GradientOptions: OptionSet, Equatable, Hashable, Sendable {
+        public let rawValue: UInt32
+        nonisolated public init(rawValue: UInt32 = 0) { self.rawValue = rawValue }
+        public static let `repeat` = GradientOptions(rawValue: 1 << 0)
+        /// Repeated, with every other one the other way around.
+        public static let mirror = GradientOptions(rawValue: 1 << 1)
+        public static let linearColor = GradientOptions(rawValue: 1 << 2)
     }
 
     public struct Filter: Equatable, Hashable, Sendable {
@@ -725,6 +734,10 @@ public struct GraphicsContext: Sendable {
         }
 
         public let kind: Kind
+        /// What is beyond the ends of a gradient.
+        var options = GradientOptions()
+        /// The gradient of a style, placed in the frame of what it fills.
+        var style: _ShapePaint?
 
         nonisolated var paint: CanvasPaint {
             switch kind {
@@ -733,6 +746,12 @@ public struct GraphicsContext: Sendable {
             case .radialGradient(let stops, let center, let from, let to): .radial(stops, center: center, from: from, to: to)
             case .paint(let paint): paint
             }
+        }
+
+        nonisolated func paint(for path: Path) -> CanvasPaint {
+            if let style { return style.placed(in: path.boundingRect) }
+            guard options.contains(.repeat) || options.contains(.mirror) else { return paint }
+            return paint.repeated(over: path.boundingRect, turnsBack: options.contains(.mirror))
         }
 
         public var color: ColorValue {
@@ -759,14 +778,37 @@ public struct GraphicsContext: Sendable {
         nonisolated public static func linearGradient(
             _ gradient: Gradient,
             startPoint: CGPoint,
-            endPoint: CGPoint
+            endPoint: CGPoint,
+            options: GradientOptions = GradientOptions()
         ) -> Shading {
-            Shading(kind: .linearGradient(
+            var shading = Shading(kind: .linearGradient(
                 stops: gradient.stops,
                 start: LayoutPoint(x: Double(startPoint.x), y: Double(startPoint.y)),
                 end: LayoutPoint(x: Double(endPoint.x), y: Double(endPoint.y))
             ))
+            shading.options = options
+            return shading
         }
+
+        nonisolated public static func color(white: Double, opacity: Double = 1) -> Shading { .color(Color(white: white, opacity: opacity)) }
+        nonisolated public static func color(_ space: Color.RGBColorSpace = .sRGB, white: Double, opacity: Double = 1) -> Shading {
+            .color(Color(space, white: white, opacity: opacity))
+        }
+        nonisolated public static func color(
+            _ space: Color.RGBColorSpace = .sRGB, red: Double, green: Double, blue: Double, opacity: Double = 1
+        ) -> Shading {
+            .color(Color(space, red: red, green: green, blue: blue, opacity: opacity))
+        }
+
+        /// The color or gradient of a style. A gradient is as large as the path.
+        nonisolated public static func style<S: ShapeStyle>(_ style: S) -> Shading {
+            var shading = Shading(color: style.resolvedColorValue ?? .primary)
+            if let paint = style.gradientPaint, paint.stops.count > 1 { shading.style = paint }
+            return shading
+        }
+
+        /// Shadings for the layers of a symbol. A path takes the first.
+        nonisolated public static func palette(_ shadings: [Shading]) -> Shading { shadings.first ?? .foreground }
 
         nonisolated public static var foreground: Shading { Shading(color: .primary) }
 
@@ -780,14 +822,17 @@ public struct GraphicsContext: Sendable {
             _ gradient: Gradient,
             center: CGPoint,
             startRadius: CGFloat,
-            endRadius: CGFloat
+            endRadius: CGFloat,
+            options: GradientOptions = GradientOptions()
         ) -> Shading {
-            Shading(kind: .radialGradient(
+            var shading = Shading(kind: .radialGradient(
                 stops: gradient.stops,
                 center: LayoutPoint(x: Double(center.x), y: Double(center.y)),
                 startRadius: Double(startRadius),
                 endRadius: Double(endRadius)
             ))
+            shading.options = options
+            return shading
         }
     }
 
@@ -834,6 +879,7 @@ public struct GraphicsContext: Sendable {
 
     private let _storage = _CommandStorage()
     private var _state = 0
+    private var _transform = CGAffineTransform.identity
     var _measuring = CanvasTextMeasuring()
     public var commands: [CanvasDrawCommand] { _storage.commands + (_storage.isSaved ? [.restore] : []) }
     public var opacity: Double = 1.0
@@ -841,7 +887,7 @@ public struct GraphicsContext: Sendable {
     nonisolated public init() {}
 
     public func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
-        for command in CanvasDrawCommand.painting(path.elements, with: shading.paint.opacity(opacity), eoFill: style.isEOFilled) {
+        for command in CanvasDrawCommand.painting(path.elements, with: shading.paint(for: path).opacity(opacity), eoFill: style.isEOFilled) {
             _storage.draw(command, in: _state)
         }
     }
@@ -858,7 +904,7 @@ public struct GraphicsContext: Sendable {
 
     public func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
         let stroke = CanvasStroke(lineWidth: style.lineWidth, dash: style.dash, ends: StrokeEnds(style))
-        for command in CanvasDrawCommand.painting(path.elements, with: shading.paint.opacity(opacity), stroke: stroke) {
+        for command in CanvasDrawCommand.painting(path.elements, with: shading.paint(for: path).opacity(opacity), stroke: stroke) {
             _storage.draw(command, in: _state)
         }
     }
@@ -997,20 +1043,52 @@ public struct GraphicsContext: Sendable {
 
     public mutating func translateBy(x: CGFloat, y: CGFloat) {
         _state = _storage.add(.translate(x: Double(x), y: Double(y)), to: _state)
+        _transform = _transform.translatedBy(x: x, y: y)
     }
 
     public mutating func rotate(by angle: Angle) {
         _state = _storage.add(.rotate(radians: angle.radians), to: _state)
+        _transform = _transform.rotated(by: CGFloat(angle.radians))
     }
 
     public mutating func scaleBy(x: CGFloat, y: CGFloat) {
         _state = _storage.add(.scale(x: Double(x), y: Double(y)), to: _state)
+        _transform = _transform.scaledBy(x: x, y: y)
+    }
+
+    /// From the coordinates that are drawn in to those of the canvas.
+    public var transform: CGAffineTransform {
+        get { _transform }
+        set {
+            // One that makes everything flat can't be undone.
+            guard _transform.a * _transform.d != _transform.b * _transform.c else { return }
+            concatenate(newValue.concatenating(_transform.inverted()))
+            _transform = newValue
+        }
+    }
+
+    /// Every such matrix is a turn, a scale and another turn.
+    public mutating func concatenate(_ matrix: CGAffineTransform) {
+        guard matrix != .identity else { return }
+        let a = Double(matrix.a), b = Double(matrix.b), c = Double(matrix.c), d = Double(matrix.d)
+        let e = (a + d) / 2, f = (a - d) / 2, g = (b + c) / 2, h = (b - c) / 2
+        let sum = (e * e + h * h).squareRoot(), difference = (f * f + g * g).squareRoot()
+        let one = atan2(g, f), other = atan2(h, e)
+        let before = _transform
+        if matrix.tx != 0 || matrix.ty != 0 { translateBy(x: matrix.tx, y: matrix.ty) }
+        if abs(one + other) > 1e-12 { rotate(by: Angle(radians: (other + one) / 2)) }
+        if abs(sum + difference - 1) > 1e-12 || abs(sum - difference - 1) > 1e-12 {
+            scaleBy(x: CGFloat(sum + difference), y: CGFloat(sum - difference))
+        }
+        if abs(other - one) > 1e-12 { rotate(by: Angle(radians: (other - one) / 2)) }
+        _transform = matrix.concatenating(before)
     }
 
     public func drawLayer(content: (inout GraphicsContext) -> Void) {
         _storage.draw(.save, in: _state)
         var sub = GraphicsContext()
         sub.opacity = opacity
+        sub._transform = _transform
         sub._measuring = _measuring
         content(&sub)
         _storage.commands.append(contentsOf: sub.commands)

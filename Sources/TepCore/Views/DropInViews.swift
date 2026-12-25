@@ -891,11 +891,11 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         self.isRadialGradient = isRadialGradient
     }
 
-    public func stroke<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1) -> FilledShapeView<S> {
+    public func stroke<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> FilledShapeView<S> {
         stroke(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
-    public func stroke<ST: ShapeStyle>(_ content: ST, style: StrokeStyle) -> FilledShapeView<S> {
+    public func stroke<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> FilledShapeView<S> {
         var view = FilledShapeView(
             shape: shape,
             fillColor: fillColor,

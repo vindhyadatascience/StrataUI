@@ -22,6 +22,8 @@ public struct Animation: Equatable, Hashable, Sendable {
     public let name: String
     private(set) var curve: Curve
     var steps: [Step] = []
+    /// Set by `logicallyComplete(after:)`.
+    var completesAfter: Double?
 
     init(name: String, curve: Curve) {
         self.name = name
@@ -178,7 +180,7 @@ extension Animation {
     var duration: Double { duration(settled: true, steps: steps[...]) }
 
     /// Until it looks done; a spring still settles after that.
-    var logicalDuration: Double { duration(settled: false, steps: steps[...]) }
+    var logicalDuration: Double { completesAfter ?? duration(settled: false, steps: steps[...]) }
 
     private func progress(at time: Double, steps: ArraySlice<Step>) -> Double? {
         guard let step = steps.last else {

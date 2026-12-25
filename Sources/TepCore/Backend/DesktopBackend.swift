@@ -401,7 +401,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isClipped: Bool?
         /// `.clipShape` with an outline that isn't a box with round corners: nothing is drawn outside
         /// it. In points from the view's top left corner. Hosts that show it ignore `cornerRadius`.
-        public var clipPath: [Path.Element]?
+        public var clipPath: [Path.Command]?
         /// The order of siblings in a `ZStack`; TepCore attaches them in that order.
         public var zIndex: Double?
         public var autocorrectionDisabled: Bool?

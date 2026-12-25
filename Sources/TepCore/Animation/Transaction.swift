@@ -10,11 +10,30 @@ public protocol TransactionKey {
 public struct Transaction: Equatable, Hashable, @unchecked Sendable {
     public var animation: Animation?
     public var disablesAnimations: Bool
+    /// Whether the change is one of many, as while a slider is dragged.
+    public var isContinuous = false
+    /// Whether the speed of the changes is kept for the animation that follows. Animations here always keep it.
+    public var tracksVelocity = false
+    public var scrollPositionUpdatePreservesVelocity = false
+    private var completions: [(criteria: AnimationCompletionCriteria, run: @MainActor () -> Void)] = []
     private var customValues: [ObjectIdentifier: Any] = [:]
 
     nonisolated public init(animation: Animation? = nil) {
         self.animation = animation
         self.disablesAnimations = false
+    }
+
+    /// `completion` runs when the animation of a `withTransaction` is over: at once without one.
+    public mutating func addAnimationCompletion(
+        criteria: AnimationCompletionCriteria = .logicallyComplete, _ completion: @escaping @MainActor () -> Void
+    ) {
+        completions.append((criteria, completion))
+    }
+
+    @MainActor
+    func scheduleCompletions() {
+        let animation = disablesAnimations ? nil : animation
+        for completion in completions { animation.whenOver(completion.criteria, completion.run) }
     }
 
     public subscript<K: TransactionKey>(key: K.Type) -> K.Value {
@@ -65,7 +84,10 @@ public final class TepAnimationContext {
 
     func perform<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
         let previous = begin(transaction)
-        defer { end(restoring: previous) }
+        defer {
+            end(restoring: previous)
+            transaction.scheduleCompletions()
+        }
         return try body()
     }
 
@@ -122,14 +144,19 @@ public func withAnimation<Result>(
     completion: @escaping @MainActor () -> Void
 ) rethrows -> Result {
     let result = try withAnimation(animation, body)
-    let duration = completionCriteria == .removed ? animation?.duration : animation?.logicalDuration
-    if (duration ?? 0).isFinite {
+    animation.whenOver(completionCriteria, completion)
+    return result
+}
+
+extension Animation? {
+    nonisolated func whenOver(_ criteria: AnimationCompletionCriteria, _ completion: @escaping @MainActor () -> Void) {
+        let duration = (criteria == .removed ? self?.duration : self?.logicalDuration) ?? 0
+        guard duration.isFinite else { return }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64((duration ?? 0) * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(max(duration, 0) * 1_000_000_000))
             completion()
         }
     }
-    return result
 }
 
 public extension Binding {

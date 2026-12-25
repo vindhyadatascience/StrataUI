@@ -144,8 +144,8 @@ public extension Color {
         blue: Double,
         opacity: Double = 1
     ) {
-        _ = colorSpace
-        self.init(red: red, green: green, blue: blue, opacity: opacity)
+        let color = Self.sRGB(colorSpace, red, green, blue)
+        self.init(red: color.red, green: color.green, blue: color.blue, opacity: opacity)
     }
 
     nonisolated init(
@@ -153,8 +153,7 @@ public extension Color {
         white: Double,
         opacity: Double = 1
     ) {
-        _ = colorSpace
-        self.init(white: white, opacity: opacity)
+        self.init(colorSpace, red: white, green: white, blue: white, opacity: opacity)
     }
 
     /// Blends this color toward `rhs` by `fraction` (clamped to `0...1`) (SwiftUI iOS 18+).

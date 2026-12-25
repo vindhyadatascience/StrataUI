@@ -98,7 +98,7 @@ private struct Shake: AnimatableModifier {
     func body(content: Content) -> some View { content.offset(x: amount * 2) }
 }
 
-private func bounds(_ elements: [Path.Element]) -> CGRect {
+private func bounds(_ elements: [Path.Command]) -> CGRect {
     var path = Path()
     path.elements = elements
     return path.boundingRect

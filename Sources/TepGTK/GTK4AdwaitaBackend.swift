@@ -8118,7 +8118,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_cairo_set_dash(cr, nil, 0, 0)
     }
 
-    private func traceCairoPath(_ elements: [Path.Element], cr: OpaquePointer) {
+    private func traceCairoPath(_ elements: [Path.Command], cr: OpaquePointer) {
         var currentPoint = LayoutPoint(x: 0, y: 0)
         for element in elements {
             switch element {

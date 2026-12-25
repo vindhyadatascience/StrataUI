@@ -80,6 +80,7 @@ public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable 
         case 1: return .primary
         case 2: return .secondary
         case 3: return .tertiary
+        case 5: return ColorValue(semantic: .tertiary, opacity: Self.quaternaryOpacity / 2)
         default: return ColorValue(semantic: .tertiary, opacity: Self.quaternaryOpacity)
         }
     }
@@ -1672,8 +1673,11 @@ public enum CoordinateSpace: Equatable, Hashable, Sendable {
     }
 }
 
-public enum ControlSize: String, Equatable, Hashable, Sendable, CaseIterable {
+public enum ControlSize: String, Comparable, Hashable, Sendable, CaseIterable {
     case mini, small, regular, large, extraLarge
+
+    nonisolated private var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+    nonisolated public static func < (lhs: ControlSize, rhs: ControlSize) -> Bool { lhs.rank < rhs.rank }
 }
 
 public enum WindowResizability: String, Equatable, Hashable, Sendable {
@@ -2304,6 +2308,13 @@ public struct ScrollPosition: Equatable, Sendable {
         self.point = x == nil && y == nil ? nil : CGPoint(x: x ?? 0, y: y ?? 0)
         self.isPositionedByUser = false
     }
+
+    nonisolated public init(idType: Any.Type, edge: Edge) { self.init(edge: edge) }
+    nonisolated public init(idType: Any.Type, point: CGPoint) { self.init(point: point) }
+
+    /// Where the app scrolled to.
+    nonisolated public var x: CGFloat? { point?.x }
+    nonisolated public var y: CGFloat? { point?.y }
 
     nonisolated public init(edge: Edge) {
         self.edge = edge
