@@ -488,7 +488,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.alertTitle = p.alertTitle
         self.alertMessage = p.alertMessage
         self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)
-        let canvasCommands = p.canvasCommands.map(CanvasDrawCommand.withoutLayers)
+        let canvasCommands = p.canvasCommands
         self.canvasCommands = canvasCommands
         self.canvasColors = canvasCommands.map { $0.flatMap(Self.colors(of:)).map(WinUI3StyleRenderer.fluentColorSpec) }
         self.imageDataBase64 = p.imageData?.base64EncodedString()
@@ -532,6 +532,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): [color]
         case .fillLinearGradient(_, let stops, _, _), .fillRadialGradient(_, let stops, _, _, _): stops.map(\.color)
         case .paint(_, let paint, _, _): paint.stops.map(\.color)
+        case .layer(let layer): (layer.effects ?? []).compactMap(\.color)
         case .styledText(let text, _, _): text.runs.flatMap { [$0.color] + ($0.background.map { [$0] } ?? []) }
         default: []
         }

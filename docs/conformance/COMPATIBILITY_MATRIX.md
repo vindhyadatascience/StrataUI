@@ -38,10 +38,8 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
 | `TextEditor` | Windows | an editor doesn't show attributes, nor what the find bar finds (strata-rzy9) |
-| `Shape (Rect/Circle/Capsule/RoundedRect)` | Windows | the shadow of a style isn't drawn (strata-9r6d.61) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
-| `Canvas / GraphicsContext / Path` | Windows | filters, blend modes and the opacity of a layer are missing in a canvas, and a path clips to its frame (strata-9r6d.61) |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.visualEffect / .scrollTransition` | Windows | .scrollTransition does nothing (strata-roi.17) |
 | `ImageRenderer` | Windows | the image is nil (strata-q94) |
@@ -266,7 +264,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Image` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `AsyncImage` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
 | `Color` | untested | ✅ works | ✅ works | ✅ works |
-| `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
+| `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LinearGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `RadialGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `AngularGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
