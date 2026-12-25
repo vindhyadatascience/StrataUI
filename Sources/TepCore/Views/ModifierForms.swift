@@ -97,7 +97,7 @@ extension View {
     public func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle, S3: ShapeStyle>(
         _ primary: S1, _ secondary: S2, _ tertiary: S3
     ) -> some View {
-        foregroundStyle(primary, secondary)
+        foregroundStyle(levels: primary, [secondary.resolvedColorValue, tertiary.resolvedColorValue])
     }
 
     /// The colors of the view, each part times that of `color`.

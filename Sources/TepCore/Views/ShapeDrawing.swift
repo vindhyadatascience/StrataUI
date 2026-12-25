@@ -83,37 +83,37 @@ extension CanvasDrawCommand {
     }
 
     /// Itself in the real colors.
-    func resolved(tint: ColorValue?, _ scheme: ColorScheme) -> CanvasDrawCommand {
+    func resolved(tint: ColorValue?, _ scheme: ColorScheme, levels: [ColorValue] = []) -> CanvasDrawCommand {
         switch self {
-        case .fill(let path, let color): .fill(path: path, color: color.resolved(tint: tint, scheme))
+        case .fill(let path, let color): .fill(path: path, color: color.resolved(tint: tint, scheme, levels: levels))
         case .stroke(let path, let color, let lineWidth, let dash, let ends):
-            .stroke(path: path, color: color.resolved(tint: tint, scheme), lineWidth: lineWidth, dash: dash, ends: ends)
+            .stroke(path: path, color: color.resolved(tint: tint, scheme, levels: levels), lineWidth: lineWidth, dash: dash, ends: ends)
         case .drawText(let text, let at, let color, let fontSize, let anchor, let isBold):
-            .drawText(text: text, at: at, color: color.resolved(tint: tint, scheme), fontSize: fontSize, anchor: anchor, isBold: isBold)
+            .drawText(text: text, at: at, color: color.resolved(tint: tint, scheme, levels: levels), fontSize: fontSize, anchor: anchor, isBold: isBold)
         case .paint(let path, var paint, let stroke, let eoFill):
             {
-                for index in paint.stops.indices { paint.stops[index].color = paint.stops[index].color.resolved(tint: tint, scheme) }
+                for index in paint.stops.indices { paint.stops[index].color = paint.stops[index].color.resolved(tint: tint, scheme, levels: levels) }
                 return .paint(path: path, paint: paint, stroke: stroke, eoFill: eoFill)
             }()
         case .layer(var layer):
             {
                 layer.effects = layer.effects?.map { effect in
                     var effect = effect
-                    effect.color = effect.color?.resolved(tint: tint, scheme)
+                    effect.color = effect.color?.resolved(tint: tint, scheme, levels: levels)
                     return effect
                 }
                 return .layer(layer)
             }()
         case .mesh(var mesh):
             {
-                mesh.colors = mesh.colors.map { $0.resolved(tint: tint, scheme) }
+                mesh.colors = mesh.colors.map { $0.resolved(tint: tint, scheme, levels: levels) }
                 return .mesh(mesh)
             }()
         case .styledText(var text, let at, let anchor):
             {
                 for index in text.runs.indices {
-                    text.runs[index].color = text.runs[index].color.resolved(tint: tint, scheme)
-                    text.runs[index].background = text.runs[index].background?.resolved(tint: tint, scheme)
+                    text.runs[index].color = text.runs[index].color.resolved(tint: tint, scheme, levels: levels)
+                    text.runs[index].background = text.runs[index].background?.resolved(tint: tint, scheme, levels: levels)
                 }
                 return .styledText(text, at: at, anchor: anchor)
             }()
