@@ -8,6 +8,8 @@ import TepUniformTypeIdentifiers
 
 // Documents as they are from the 2027 systems on: objects that read and write themselves away from the main actor.
 
+// Swift's Foundation has `Subprogress` from 6.4 on.
+#if compiler(>=6.4)
 /// A document that an app shows and changes.
 @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
 public protocol Document: ReadableDocument, WritableDocument {}
@@ -52,6 +54,7 @@ public protocol WritableDocument: AnyObject {
 extension ReadableDocument where Self: WritableDocument {
     public static var writableContentTypes: [UTType] { readableContentTypes }
 }
+#endif
 
 public struct DocumentReadConfiguration: Hashable, Sendable, CustomStringConvertible {
     public let contentType: UTType
@@ -121,6 +124,7 @@ extension EnvironmentValues {
 
 // MARK: - Readers and writers of file wrappers
 
+#if compiler(>=6.4)
 @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
 public struct FileWrapperDocumentReader<Snapshot>: DocumentReader, @unchecked Sendable {
     public typealias ReadConfiguration = DocumentReadConfiguration
@@ -237,6 +241,8 @@ where Document: ReadableDocument & WritableDocument, Document.Reader.Source == U
     }
 }
 
+#endif
+
 // MARK: - Actions and buttons
 
 /// Opens a file in a `DocumentGroup`.
@@ -254,10 +260,12 @@ public struct NewDocumentAction {
     nonisolated init() {}
     public func callAsFunction<D: FileDocument>(_ newDocument: @autoclosure @escaping @Sendable () -> D) { create(newDocument()) }
     public func callAsFunction<D: ReferenceFileDocument>(_ newDocument: @escaping @Sendable () -> D) { create(newDocument()) }
+    #if compiler(>=6.4)
     @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
     public func callAsFunction<D: ReadableDocument>(_ newDocument: @autoclosure @escaping @Sendable () -> sending D) {
         create(newDocument())
     }
+    #endif
     public func callAsFunction(contentType: UTType) { create(nil, contentType: contentType) }
 
     private func create(_ document: Any?, contentType: UTType? = nil) {

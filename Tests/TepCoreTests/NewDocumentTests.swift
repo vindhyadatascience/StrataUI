@@ -1,3 +1,4 @@
+#if compiler(>=6.4) // which has the Foundation for it
 import Foundation
 import Observation
 import Testing
@@ -246,3 +247,4 @@ extension DocumentTests {
         page.unmount()
     }
 }
+#endif
