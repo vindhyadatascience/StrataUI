@@ -531,6 +531,11 @@ public final class Reconciler {
         node.parent = parent
         if node.evaluatedInputs != nil, isUnchanged(node, view: view, environment: environment, modifiers: modifiers) { return node }
         node.environment = environment
+        // A view that changed by itself keeps its own animation when one around it evaluates it.
+        // (No closure here either: see `beginReadingWindowSize`.)
+        let outerTransaction = transaction
+        if let own = dirtyTransactions.removeValue(forKey: node.nodeID) { transaction = own }
+        defer { transaction = outerTransaction }
         render(view, on: node, environment: environment, modifiers: modifiers)
         return node
     }

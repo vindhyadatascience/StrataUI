@@ -36,6 +36,8 @@ private final class Stage {
     }
 }
 
+@Observable private final class Name { var text = "a" }
+
 private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.01) -> Bool { a.map { abs($0 - b) < tolerance } ?? false }
 
 #if TEPUI_PREVIEW_MACROS
@@ -222,6 +224,41 @@ struct AnimationEngineTests {
         #expect(stage.text("a").opacity == 0 && stage.text("b").foregroundColor == .red && !stage.reconciler.animator.isRunning)
         stage.tap("plain")
         #expect(stage.text("a").opacity == 1 && stage.text("a").offsetX == 0 && !stage.reconciler.animator.isRunning)
+    }
+
+    @Test("A change keeps its own animation when a view around it changes too", arguments: ["before", "after"])
+    func changesTogether(outer: String) {
+        struct Inner: View {
+            let name: Name
+            @State private var on = false
+            @State private var isShown = false
+            var body: some View {
+                Text("own").offset(x: on ? 100 : 0)
+                if isShown { Text("new").transition(.opacity) }
+                Button("before") { name.text += "!"; withAnimation(.linear(duration: 1)) { on.toggle(); isShown.toggle() } }
+                Button("after") { withAnimation(.linear(duration: 1)) { on.toggle(); isShown.toggle() }; name.text += "!" }
+                Button("jump") { withAnimation(.linear(duration: 1)) { name.text += "!" }; withAnimation(nil) { on.toggle() } }
+            }
+        }
+        struct Outer: View {
+            let name: Name
+            var body: some View {
+                Text("outer").offset(x: Double(name.text.count) * 10)
+                Inner(name: name)
+            }
+        }
+        let stage = Stage(VStack { Outer(name: Name()) })
+        stage.tap(outer)
+        #expect(stage.text("outer").offsetX == 20 && near(stage.text("own").offsetX, 0))
+        stage.wait(0.5)
+        #expect(stage.text("outer").offsetX == 20 && near(stage.text("own").offsetX, 50) && near(stage.text("new").opacity, 0.5))
+        stage.wait(0.6)
+        #expect(near(stage.text("own").offsetX, 100) && !stage.reconciler.animator.isRunning)
+        // The other way round: the outer view moves and the inner one jumps.
+        stage.tap("jump")
+        #expect(near(stage.text("own").offsetX, 0) && near(stage.text("outer").offsetX, 20))
+        stage.wait(0.5)
+        #expect(near(stage.text("own").offsetX, 0) && near(stage.text("outer").offsetX, 25))
     }
 
     @Test("An animation that is interrupted goes on from where it was")
