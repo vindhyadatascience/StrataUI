@@ -39,6 +39,7 @@ public sealed partial class TepWinUIWindow : Window
 
     public TepWinUIWindow(string title, TepWinUIStore store, ITepWinUIEventSink eventSink)
     {
+        TepLostFocus.Watch();
         Title = title;
         SystemBackdrop = new MicaBackdrop();
         CoverUntilDrawn();

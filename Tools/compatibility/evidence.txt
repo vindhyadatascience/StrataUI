@@ -116,6 +116,7 @@ gap winui lost when the app quits (strata-0dt)
 shared works @FocusState syncs programmatically
 gtk works test: GTK4: focus set by the app
 android works test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
+winui works lostfocus: focus.lost: nothing should get the focus
 [@FocusedValue]
 shared works @FocusedValue and @FocusedBinding read and mutate
 gtk shown stateflow.initial-objects

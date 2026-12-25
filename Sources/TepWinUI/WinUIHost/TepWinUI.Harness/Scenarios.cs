@@ -175,6 +175,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_paint_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_lost_focus_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_canvas_layers_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_windowtabs_session();
@@ -239,6 +241,7 @@ public static class Scenarios
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["canvaslayers"] = new Scenario("canvaslayers", tepui_demo_create_winui_canvas_layers_session, CheckCanvasLayersAsync),
+        ["lostfocus"] = new Scenario("lostfocus", tepui_demo_create_winui_lost_focus_session, CheckLostFocusAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
         ["overlaysizes"] = new Scenario("overlaysizes", tepui_demo_create_winui_overlaysizes_session, CheckOverlaySizesAsync),
@@ -4235,6 +4238,81 @@ public static class Scenarios
             picture = WindowPicture.Of(ctx.Window);
             Is("resized", width - 6, 20, 0x0000FF);
         }
+    }
+
+    /// <summary>TepLostFocusDemoView: focus.lost.</summary>
+    private static async Task CheckLostFocusAsync(HarnessContext ctx)
+    {
+        object? Focused() => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot);
+        string Name(object? element) => element is FrameworkElement { IsLoaded: true } view ? VisualTreeDump.TextOf(view) ?? view.GetType().Name : "nothing";
+        Button The(string name) => ctx.All().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == name);
+        void Next() => Microsoft.UI.Xaml.Input.FocusManager.TryMoveFocus(
+            Microsoft.UI.Xaml.Input.FocusNavigationDirection.Next, new() { SearchRoot = ctx.Root.XamlRoot.Content });
+        async Task Press(string focused, string pressed)
+        {
+            The(focused).Focus(FocusState.Pointer);
+            await Task.Delay(100);
+            await ctx.InvokeButtonAsync(pressed);
+            await Task.Delay(200);
+        }
+
+        for (var round = 0; round < 2; round++)
+        {
+            await Press("Search", "Search");
+            ctx.Expect(!The("Search").IsEnabled && Name(Focused()) == "Search", $"focus.lost: a disabled button should keep the focus, not {Name(Focused())}");
+            await Task.Delay(900);
+            ctx.Expect(The("Search").IsEnabled && Name(Focused()) == "Search", $"focus.lost: an enabled button should have the focus again, not {Name(Focused())}");
+        }
+        // It can still go elsewhere from there, for the person and for the app.
+        await Press("Search", "Search");
+        Next();
+        ctx.Expect(Name(Focused()) == "Next", $"focus.lost: Tab should go on from a disabled button to the next, not to {Name(Focused())}");
+        await Task.Delay(900);
+        await Press("Search", "Search");
+        The("Turn").Focus(FocusState.Programmatic);
+        ctx.Expect(Name(Focused()) == "Turn", $"focus.lost: the app should be able to move the focus from a disabled button, not {Name(Focused())}");
+        await Task.Delay(900);
+
+        // What the app follows, and any text field, loses the focus for good.
+        TextBox Field(string name) => ctx.All().OfType<TextBox>().First(b => b.PlaceholderText == name);
+        async Task Lock(string held, Func<Control> control)
+        {
+            await Task.Delay(100);
+            ctx.Expect(control().FocusState != FocusState.Unfocused, $"focus.lost: {held} should have the focus first");
+            await ctx.InvokeButtonAsync("Lock");
+            await Task.Delay(200);
+            ctx.Expect(!control().IsEnabled && Focused() is not (TextBox or Button), $"focus.lost: {held} should give up the focus when it is disabled, {Name(Focused())} has it");
+            await ctx.InvokeButtonAsync("Lock");
+            await Task.Delay(200);
+            ctx.Expect(control().IsEnabled && Focused() is not (TextBox or Button), $"focus.lost: {held} shouldn't get the focus back, {Name(Focused())} has it");
+        }
+        for (var round = 0; round < 2; round++)
+        {
+            Field("First").Focus(FocusState.Pointer);
+            await Task.Delay(100);
+            ctx.ExpectText("First has the focus");
+            await Lock("First", () => Field("First"));
+            ctx.ExpectText("First has no focus");
+            Field("Last").Focus(FocusState.Pointer);
+            await Lock("Last", () => Field("Last"));
+            await ctx.InvokeButtonAsync("Hold");
+            ctx.ExpectText("Held has the focus");
+            await Lock("Held", () => The("Held"));
+            ctx.ExpectText("Held has no focus");
+        }
+
+        for (var round = 0; round < 4; round++)
+        {
+            await Press("Placed", "Turn");
+            ctx.Expect(Name(Focused()) == "nothing", $"focus.lost: nothing should get the focus of a button made anew, not {Name(Focused())} (round {round})");
+            ctx.ExpectText("First has no focus");
+        }
+        await Press("Goes away", "Goes away");
+        ctx.Expect(Name(Focused()) == "nothing", $"focus.lost: nothing should get the focus of a button that is gone, not {Name(Focused())}");
+        ctx.ExpectText("First has no focus");
+        Next();
+        await Task.Delay(100);
+        ctx.ExpectText("First has the focus");
     }
 
     /// <summary>TepPaddedFramesDemoView: layout.frame.padding.</summary>

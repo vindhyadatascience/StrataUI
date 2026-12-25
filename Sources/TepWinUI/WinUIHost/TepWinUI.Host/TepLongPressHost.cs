@@ -121,6 +121,21 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    /// <summary>
+    /// A text field that is disabled loses the focus and doesn't get it back when it is enabled, and so does any
+    /// control that the app says has it: its state becomes false. Others keep it, see <see cref="TepLostFocus"/>.
+    /// </summary>
+    private void SyncEnabled(Control control, TepWinUIWidgetNode node)
+    {
+        var tellsItself = control is TextBox or PasswordBox or RichEditBox or AutoSuggestBox;
+        if (node.IsDisabled && control.IsEnabled && (tellsItself || node.IsFocused) && HasFocus(control))
+        {
+            GiveUpFocus(control);
+            if (!tellsItself && !HasFocus(control)) control.DispatcherQueue.TryEnqueue(() => _events.SendFocusChanged(node.Handle, false));
+        }
+        control.IsEnabled = !node.IsDisabled;
+    }
+
     private static bool HasFocus(Control control) => control.FocusState != FocusState.Unfocused
         || (control is AutoSuggestBox box && FieldIn(box) is { FocusState: not FocusState.Unfocused });
 
