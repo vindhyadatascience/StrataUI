@@ -635,7 +635,7 @@ internal fun TepRenderNode(
     val colorScheme = MaterialTheme.colorScheme
     // TepCore animates what changes about a view, and views that come and go, frame by frame. What
     // moves because of a change is animated here.
-    val batchAnimation = remember(handle) { node.animationName ?: store.lastBatchAnimationName }
+    val batchAnimation = remember(handle) { node.animationName ?: store.createdWith[handle] }
     val hasFixedFrame = node.widthDp != null || node.heightDp != null
     val usesTextGlyphShadow = node.kind == "text" && node.backgroundColor == null && (node.shadowRadiusDp ?: 0f) > 0f
     val skipOffset = handle in LocalTepSuppressedOffsetHandles.current

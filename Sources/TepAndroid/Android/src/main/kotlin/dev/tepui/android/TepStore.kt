@@ -424,6 +424,9 @@ class TepStore {
         onHostCommand?.invoke(command) ?: waitingCommands.add(command)
     }
 
+    /** The animation each view came with. By the time it is first drawn, a frame can have brought another batch. */
+    internal val createdWith = mutableMapOf<Long, String>()
+
     /** Told by each batch whether the app wants to hear of the display's frames, because something moves. */
     internal var onFramesWanted: ((Boolean) -> Unit)? = null
 
@@ -446,6 +449,7 @@ class TepStore {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
                     nodes[handle] = parseWidget(handle, payload, existingChildren = emptyList())
+                    lastBatchAnimationName?.let { createdWith[handle] = it }
                 }
                 "update" -> {
                     val handle = item.getLong("handle")
@@ -458,6 +462,7 @@ class TepStore {
                     val handle = item.getLong("handle")
                     nodes.remove(handle)
                     keptStates.remove(handle)
+                    createdWith.remove(handle)
                 }
                 "setChildren" -> {
                     val parent = item.getLong("handle")
