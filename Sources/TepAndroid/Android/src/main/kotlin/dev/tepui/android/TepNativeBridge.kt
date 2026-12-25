@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.Choreographer
 import android.system.Os
 import org.json.JSONArray
 import org.json.JSONObject
@@ -319,6 +320,27 @@ class TepJniBridge(
             drainPending()
         }
     }
+    private var followsFrames = false
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (isDestroyed || !followsFrames) return
+            // The next one first: what this one brings can end them.
+            Choreographer.getInstance().postFrameCallback(this)
+            sendEvent(JSONObject().put("type", "frame").put("handle", 0))
+        }
+    }
+
+    init {
+        store.onFramesWanted = ::followFrames
+    }
+
+    private fun followFrames(wanted: Boolean) {
+        if (wanted == followsFrames) return
+        followsFrames = wanted
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
+        if (wanted) Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
     private val flushSizeEventsRunnable = Runnable {
         sizeFlushScheduled = false
         flushPendingSizeEvents()
@@ -663,6 +685,7 @@ class TepJniBridge(
 
     fun destroy() {
         if (isDestroyed) return
+        followFrames(false)
         isDestroyed = true
         pendingSizeEvents.clear()
         pendingPositionEvents.clear()

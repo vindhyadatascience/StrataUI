@@ -118,7 +118,7 @@ public final class ComposeBackend: TepBackend {
     public var onCommitBatch: ((@Sendable ([ComposeMutation]) -> Void))?
 
     private var nextID: UInt64 = 1
-    private var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
+    private(set) var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var rootHandle: WidgetHandle?
     private var pendingMutations: [ComposeMutation] = []
@@ -331,6 +331,14 @@ public final class ComposeBackend: TepBackend {
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
         guard let descriptor = liveWidgets[handle] else { return .zero }
         return DefaultMetricEstimator.estimate(descriptor: descriptor, proposal: proposal)
+    }
+
+    /// What to do for each frame of the display. Each batch tells the host whether there is something.
+    private(set) var showFrame: (@MainActor () -> Void)?
+
+    public func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool {
+        showFrame = show
+        return true
     }
 
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {

@@ -807,11 +807,14 @@ public struct WireMutationBatch: Codable, Equatable, Sendable {
     public let abiVersion: UInt32
     public let mutations: [WireMutationOp]
     public let animationName: String?
+    /// Whether something moves, so that the host should send a `frame` for each frame of the display.
+    public let wantsFrames: Bool?
 
-    public init(abiVersion: UInt32 = 1, mutations: [WireMutationOp], animationName: String? = nil) {
+    public init(abiVersion: UInt32 = 1, mutations: [WireMutationOp], animationName: String? = nil, wantsFrames: Bool? = nil) {
         self.abiVersion = abiVersion
         self.mutations = mutations
         self.animationName = animationName
+        self.wantsFrames = wantsFrames
     }
 }
 
@@ -825,6 +828,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case doubleChanged
         case selectionChanged
         case focusChanged
+        case frame
         case drop
         /// Something is dragged over a view that takes drops, to `x` and `y`.
         case dropMoved
@@ -925,7 +929,8 @@ public extension ComposeBackend {
         let batch = WireMutationBatch(
             abiVersion: TepAndroidABI.version,
             mutations: drainMutationBatch().map(WireMutationOp.init),
-            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name
+            animationName: TepAnimationContext.shared.takePendingBatchAnimation()?.name,
+            wantsFrames: showFrame == nil ? nil : true
         )
         return try WireJSON.encode(batch)
     }
@@ -1054,6 +1059,8 @@ public extension ComposeBackend {
             if let index = event.intValue {
                 dispatchAccessibilityAction(handle: handle, index: index, increments: event.boolValue ?? false)
             }
+        case .frame:
+            showFrame?()
         case .positionChanged:
             if let x = event.x, let y = event.y { dispatchPositionChange(handle: handle, origin: CGPoint(x: x, y: y)) }
         case .sizeChanged:
