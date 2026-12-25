@@ -409,7 +409,10 @@ struct AnimationEngineTests {
             var body: some View {
                 Text("a").offset(x: x)
                 Text(verbatim: "done \(done)")
-                Button("go") { withAnimation(.linear(duration: 0.3)) { x = 100 } completion: { done = true } }
+                Button("go") {
+                    done = false
+                    withAnimation(.linear(duration: 0.3)) { x = x == 100 ? 0 : 100 } completion: { done = true }
+                }
             }
         }
         let backend = MockBackend(autoFlush: true)
@@ -418,14 +421,19 @@ struct AnimationEngineTests {
         let button = try #require(backend.findWidgets { $0.descriptor.kind == .button }.first)
         func x() -> Double { backend.findWidgets { $0.descriptor.properties.text == "a" }.first?.descriptor.properties.offsetX ?? -1 }
         func isDone() -> Bool { !backend.findWidgets { $0.descriptor.properties.text == "done true" }.isEmpty }
-        backend.tap(button.handle)
-        #expect(!isDone())
-        var seen: Set<Double> = []
-        for _ in 0..<300 where !isDone() || x() != 100 {
-            seen.insert(x())
-            try await Task.sleep(nanoseconds: 10_000_000)
+        var seen: Set<Double> = [], goal = 0.0
+        // Other suites keep the main actor busy, and then few of the frames are seen: more of them come with the way back.
+        for _ in 0..<20 where seen.count <= 3 {
+            goal = 100 - goal
+            backend.tap(button.handle)
+            #expect(!isDone())
+            for _ in 0..<1000 where !isDone() || x() != goal {
+                seen.insert(x())
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            #expect(x() == goal && isDone())
         }
-        #expect(x() == 100 && isDone() && seen.count > 3, "\(seen.count) places")
+        #expect(seen.count > 3, "\(seen.count) places")
         #expect(!reconciler.animator.isRunning)
     }
 

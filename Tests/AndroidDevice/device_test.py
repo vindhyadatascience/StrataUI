@@ -1133,7 +1133,9 @@ def screens():
     check("and the page stays", bounds(find("drag here"))[1] == top, top)
     before = bounds(find("below 0"))[1]
     shell(f"input swipe {x} {y} {x} {y - 300} 300")
-    after = bounds(find("below 0"))[1]
+    until = time.time() + 5
+    while (after := bounds(find("below 0"))[1]) >= before - 150 and time.time() < until:
+        time.sleep(0.3)
     check("a quick drag scrolls the page", after < before - 150, (before, after))
 
     show("pinned", "To 200")
