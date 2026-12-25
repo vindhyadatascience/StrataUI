@@ -811,7 +811,9 @@ public sealed partial class TepWinUIRenderer
         // view shown before that would have its parts over one another.
         foreach (var element in _unsized.Values.ToList()) element.UpdateLayout();
         QueuePositionReport();
-        if (_sizeFlushQueued && ++_sizeRounds < MostSizeRounds) return;
+        // In a drag only first sizes go on before it rests; the views don't stay hidden for the others.
+        var goesOn = _sizeFlushQueued && (_firstSizesQueued || _pacer.Delay(_clock.Elapsed) == TimeSpan.Zero);
+        if (goesOn && ++_sizeRounds < MostSizeRounds) return;
         _sizeRounds = 0;
         foreach (var element in _unsized.Values)
         {
@@ -887,15 +889,18 @@ public sealed partial class TepWinUIRenderer
             .Select(p => (p.Key, p.Value.Width, p.Value.Height))
             .ToList();
         _firstSizesWait = sizes.Count > 0 && !_pacer.TakesFirstSizes(_clock.Elapsed);
-        if (sizes.Count == 0 || _firstSizesWait) return;
-        foreach (var (handle, width, height) in sizes)
+        if (sizes.Count > 0 && !_firstSizesWait)
         {
-            _pendingSizes.Remove(handle);
-            _sentSizes[handle] = new Size(width, height);
+            foreach (var (handle, width, height) in sizes)
+            {
+                _pendingSizes.Remove(handle);
+                _sentSizes[handle] = new Size(width, height);
+            }
+            var started = _clock.Elapsed;
+            _events.SendLayoutChanged(sizes, []);
+            _pacer.SentFirstSizes(_clock.Elapsed, _clock.Elapsed - started);
         }
-        var started = _clock.Elapsed;
-        _events.SendLayoutChanged(sizes, []);
-        _pacer.SentFirstSizes(_clock.Elapsed, _clock.Elapsed - started);
+        ShowSized();
     }
 
     private void FlushSizes()

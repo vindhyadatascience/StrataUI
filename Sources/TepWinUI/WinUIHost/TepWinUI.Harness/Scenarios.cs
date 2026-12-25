@@ -3232,15 +3232,35 @@ public static class Scenarios
         {
             var before = Reader().Count;
             var size = ctx.Window.AppWindow.Size;
+            // In points: in pixels, the last drags would find the window at its least width on a screen at 100 %.
+            var stride = (int)Math.Round(6.5 * root.XamlRoot.RasterizationScale);
+            // The hardest moment to go on: a new view is laid out and hidden, and its size not yet sent.
+            var wentOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void GoOn(object? sender, object e)
+            {
+                var text = ctx.Find<TextBlock>(t => t.Text.StartsWith("Below ") || t.Text.StartsWith("Beside "));
+                if (text is not { ActualWidth: > 0 } || IsSeen(text)) return;
+                root.LayoutUpdated -= GoOn;
+                root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
+                {
+                    ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - 2 * stride, size.Height));
+                    wentOn.SetResult();
+                });
+            }
+            if (pauses) root.LayoutUpdated += GoOn;
             for (var step = 1; step <= 20; step++)
             {
-                ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - 10 * step, size.Height));
-                // After a pause the app is sent the size, and the drag goes on while it is at work.
-                await Task.Delay(pauses && step == 1 ? 150 : 16);
+                ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - stride * step, size.Height));
+                // In a pause the app is sent the size.
+                if (pauses && step == 1) await Task.WhenAny(wentOn.Task, Task.Delay(2000));
+                else await Task.Delay(16);
             }
+            root.LayoutUpdated -= GoOn;
+            ctx.Expect(!pauses || wentOn.Task.IsCompleted, "resize.switch: a pause should bring a new view, hidden until its size is sent");
             var during = Reader().Count - before;
             dragged = (Box().ActualWidth, Kept().Laid, Kept().Shown);
-            column = ctx.Find<TextBlock>(t => t.Text.StartsWith("Below ") || t.Text.StartsWith("Beside "))?.Text;
+            var columnText = ctx.Find<TextBlock>(t => t.Text.StartsWith("Below ") || t.Text.StartsWith("Beside "));
+            column = IsSeen(columnText) ? columnText!.Text : $"nothing ({columnText?.Text} is hidden)";
             await Task.Delay(800);
             ctx.Expect(Math.Abs(Kept().Laid - Box().ActualWidth) <= 1 && Math.Abs(Kept().Shown - Box().ActualWidth) <= 1,
                 $"resize.ratio: at rest the view should be laid out in its box, {Box().ActualWidth:F0} wide, not {Kept()}");
@@ -3252,17 +3272,17 @@ public static class Scenarios
         }
         // resize.first: each layout pass is followed by a frame, so what is visible after one is seen.
         var layouts = new List<string>();
+        bool IsSeen(TextBlock? text)
+        {
+            if (text is not { ActualWidth: > 0 }) return false;
+            for (DependencyObject? at = text; at is UIElement element; at = VisualTreeHelper.GetParent(at))
+            {
+                if (!Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element).IsVisible) return false;
+            }
+            return true;
+        }
         void Note(object? sender, object e)
         {
-            bool IsSeen(TextBlock? text)
-            {
-                if (text is not { ActualWidth: > 0 }) return false;
-                for (DependencyObject? at = text; at is UIElement element; at = VisualTreeHelper.GetParent(at))
-                {
-                    if (!Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element).IsVisible) return false;
-                }
-                return true;
-            }
             var outer = ctx.Find<TextBlock>(t => t.Text is "Wide layout" or "Narrow layout");
             if (!IsSeen(outer)) return;
             var inner = ctx.Find<TextBlock>(t => t.Text.StartsWith("Inner "));
@@ -3294,7 +3314,7 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Split");
         await Task.Delay(300);
         slow = await DragAsync(pauses: true);
-        ctx.Expect(column == "Below 150", $"resize.switch: in the drag the new view should know its own size, not show '{column}'");
+        ctx.Expect(column == "Below 150", $"resize.switch: in the drag the new view should be seen and know its own size, not show '{column}'");
         ctx.Expect(slow <= 2, $"resize.switch: the drag should still wait for a rest, not be held up {slow} times");
 
         // resize.rows: rows that come as the window gets higher have their size in the drag too, most of them.
