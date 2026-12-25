@@ -398,6 +398,8 @@ public enum GTK4StyleRenderer {
             return "leading"
         case "principal":
             return "principal"
+        case "titleMenu":
+            return "titleMenu"
         case "bottomBar", "status":
             return "bottom"
         case "keyboard":
@@ -1140,6 +1142,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// When a `.toolbar` is hoisted into an ancestor `NavigationStack` or `NavigationSplitView` pane headerbar.
     private var hoistedToolbarHost: [WidgetHandle: WidgetHandle] = [:]
     private var navStackHeaderBars: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    /// The window title and the menus that it opens.
+    private var navStackTitleBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var toolbarTitleMenuBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var navStackWindowTitles: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var navStackBackButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var navStackContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1257,6 +1262,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let descriptor = descriptor.hidingLabel
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
         let hidBackButton = liveWidgets[handle]?.properties.hidesBackButton
+        let oldAlignment = liveWidgets[handle]?.properties.titleAlignment
         let oldSubtitle = liveWidgets[handle]?.properties.navigationSubtitle, oldBar = liveWidgets[handle]?.properties.barBackground
         let oldOpacityHidden = (liveWidgets[handle]?.properties.opacity ?? 1.0) <= 0.001
         let wasSelectedRow = liveWidgets[handle]?.properties.listRowIsSelected
@@ -1283,7 +1289,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             let nowOpacityHidden = (descriptor.properties.opacity ?? 1.0) <= 0.001
             if descriptor.properties.navigationTitle != oldNavTitle || descriptor.properties.navigationSubtitle != oldSubtitle
-                || descriptor.properties.barBackground != oldBar || descriptor.properties.hidesBackButton != hidBackButton
+                || descriptor.properties.barBackground != oldBar || descriptor.properties.titleAlignment != oldAlignment || descriptor.properties.hidesBackButton != hidBackButton
                 || oldOpacityHidden != nowOpacityHidden {
                 refreshAncestorNavigationChrome(from: handle)
             }
@@ -1391,6 +1397,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let wt = navStackWindowTitles.removeValue(forKey: handle) {
             tepui_unref_widget(wt)
         }
+        if let box = navStackTitleBoxes.removeValue(forKey: handle) { tepui_unref_widget(box) }
         navStackHeaderBars.removeValue(forKey: handle)
         navStackContentBoxes.removeValue(forKey: handle)
         navStackHoistedToolbars.removeValue(forKey: handle)
@@ -1405,6 +1412,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let wt = toolbarWindowTitles.removeValue(forKey: handle) { tepui_unref_widget(wt) }
         if let b = toolbarLeadingBoxes.removeValue(forKey: handle) { tepui_unref_widget(b) }
         if let b = toolbarPrincipalBoxes.removeValue(forKey: handle) { tepui_unref_widget(b) }
+        if let b = toolbarTitleMenuBoxes.removeValue(forKey: handle) {
+            tepui_detach_from_parent(b)
+            tepui_unref_widget(b)
+        }
         if let b = toolbarTrailingBoxes.removeValue(forKey: handle) { tepui_unref_widget(b) }
         toolbarContentBoxes.removeValue(forKey: handle)
         toolbarBottomBars.removeValue(forKey: handle)
@@ -1674,6 +1685,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 childPtrs.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(contentBox, buf.baseAddress, Int32(buf.count))
                 }
+                children.forEach(givePageRoom)
             }
             updateNavigationStackHeader(for: parent)
             hoistDescendantToolbars(under: parent)
@@ -1940,6 +1952,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             ensureToolbarStructure(for: parent, toolbarView: parentPtr)
             var leading: [UnsafeMutablePointer<GtkWidget>?] = []
             var principal: [UnsafeMutablePointer<GtkWidget>?] = []
+            var titleMenu: [UnsafeMutablePointer<GtkWidget>?] = []
             var trailing: [UnsafeMutablePointer<GtkWidget>?] = []
             var content: [UnsafeMutablePointer<GtkWidget>?] = []
             var bottom: [UnsafeMutablePointer<GtkWidget>?] = []
@@ -1949,6 +1962,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     switch GTK4StyleRenderer.toolbarSlot(for: placement) {
                     case "leading": leading.append(ptr)
                     case "principal": principal.append(ptr)
+                    case "titleMenu": titleMenu.append(ptr)
                     case "trailing": trailing.append(ptr)
                     case "bottom": bottom.append(ptr)
                     default:
@@ -1962,6 +1976,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             if let leadingBox = toolbarLeadingBoxes[parent],
                let principalBox = toolbarPrincipalBoxes[parent],
+               let titleMenuBox = toolbarTitleMenuBoxes[parent],
                let trailingBox = toolbarTrailingBoxes[parent],
                let contentBox = toolbarContentBoxes[parent],
                let bottomBar = toolbarBottomBars[parent] {
@@ -1970,6 +1985,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
                 principal.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(principalBox, buf.baseAddress, Int32(buf.count))
+                }
+                titleMenu.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(titleMenuBox, buf.baseAddress, Int32(buf.count))
                 }
                 trailing.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(trailingBox, buf.baseAddress, Int32(buf.count))
@@ -1984,9 +2002,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         case .tabView:
             if let contentBox = tabContentBoxes[parent] {
-                childPtrs.withUnsafeBufferPointer { buf in
+                let pages = descriptor.properties.tabParts == nil ? childPtrs : Array(childPtrs.prefix(1))
+                pages.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(contentBox, buf.baseAddress, Int32(buf.count))
                 }
+                children.prefix(pages.count).forEach(givePageRoom)
+                placeTabParts(of: parent, children: children)
             } else {
                 childPtrs.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
@@ -2805,7 +2826,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if liveWidgets[handle]?.properties.acceptsDrop == true {
             syncDropTarget(for: handle, ptr: ptr)
         }
-        if handler != nil {
+        // A view that takes drops wants to know of drags over it, which its drop target tells, not of the mouse alone.
+        if handler != nil, liveWidgets[handle]?.properties.acceptsDrop != true {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
             let properties = liveWidgets[handle]?.properties
             tepui_widget_set_tracks_pointer(ptr, properties?.gestureKind == "hover" && properties?.doubleValue == 1 ? 1 : 0)
@@ -2885,6 +2907,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
     var contentStretches: Bool {
         guard let root = currentRoot else { return true }
         return expandsHorizontally(root) || expandsVertically(root)
+    }
+
+    /// Where a view is in the root.
+    func livePlace(of handle: WidgetHandle) -> CGRect {
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        guard let ptr = nativePointers[handle], let root = currentRoot.flatMap({ nativePointers[$0] }),
+              tepui_widget_compute_bounds_in(ptr, root, &x, &y, &width, &height) != 0 else { return .zero }
+        return CGRect(x: x, y: y, width: width, height: height)
     }
 
     public func scrollLive(_ handle: WidgetHandle, to offset: Double) {
@@ -3429,6 +3459,26 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func liveTabViewIsSidebar(for handle: WidgetHandle) -> Bool? {
         guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .tabView else { return nil }
         return tepui_box_is_horizontal(ptr) != 0
+    }
+
+    /// The title above a tab in a sidebar, or "".
+    func liveTabSectionTitle(for handle: WidgetHandle, at index: Int) -> String {
+        String(cString: tepui_sidebar_section_title(tabSwitcherBoxes[handle], Int32(index)))
+    }
+
+    /// Whether a search field is a button now.
+    func liveSearchIsButton(_ handle: WidgetHandle) -> Bool {
+        tepui_search_button(searchBarEntries[handle]).map { tepui_widget_get_visible($0) != 0 } ?? false
+    }
+
+    func openLiveSearch(_ handle: WidgetHandle) { if let entry = searchBarEntries[handle] { tepui_search_open(entry) } }
+
+    /// Where the title of a page and its menu are, and whether that menu is open.
+    func liveTitle(of stack: WidgetHandle) -> (place: CGRect, isMenuOpen: Bool) {
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        guard let title = navStackWindowTitles[stack], let bar = nativePointers[stack],
+              tepui_widget_compute_bounds_in(title, bar, &x, &y, &width, &height) != 0 else { return (.zero, false) }
+        return (CGRect(x: x, y: y, width: width, height: height), tepui_title_menu_is_open(navStackTitleBoxes[stack]) != 0)
     }
 
     /// Selects the `index`-th tab of a live `TabView` (`AdwViewStack` or `.navigation-sidebar` `GtkListBox`).
@@ -4052,7 +4102,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     #if os(Linux) && canImport(CGTK4Adwaita)
     private func textWidget(of handle: WidgetHandle) -> UnsafeMutablePointer<GtkWidget>? {
-        guard let ptr = nativePointers[handle] else { return nil }
+        guard let ptr = searchBarEntries[handle] ?? nativePointers[handle] else { return nil }
         return liveWidgets[handle]?.kind == .textEditor ? textEditorViews[handle] ?? tepui_text_editor_get_view(ptr) ?? ptr : ptr
     }
 
@@ -5477,7 +5527,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         gtk_widget_set_hexpand(entry, 1)
         gtk_widget_set_hexpand(contentBox, 1)
         gtk_widget_set_vexpand(contentBox, 1)
-        let parts: [UnsafeMutablePointer<GtkWidget>?] = [entry, contentBox]
+        let parts: [UnsafeMutablePointer<GtkWidget>?] = [tepui_search_button_new(entry), entry, contentBox]
         parts.withUnsafeBufferPointer { buf in
             tepui_box_clear_and_append(outerBox, buf.baseAddress, Int32(buf.count))
         }
@@ -5500,6 +5550,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
               let windowTitle = tepui_window_title_new(""),
               let leadingBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6),
               let principalBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6),
+              let titleMenuBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0),
               let trailingBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6),
               let contentBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0),
               let bottomBar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6) else {
@@ -5532,6 +5583,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         toolbarWindowTitles[handle] = retainedTitle
         toolbarLeadingBoxes[handle] = retainedLeading
         toolbarPrincipalBoxes[handle] = retainedPrincipal
+        toolbarTitleMenuBoxes[handle] = tepui_ref_sink_widget(titleMenuBox)!
         toolbarTrailingBoxes[handle] = retainedTrailing
         toolbarContentBoxes[handle] = contentBox
         toolbarBottomBars[handle] = bottomBar
@@ -5626,8 +5678,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
               let bottomBar = toolbarBottomBars[handle] else {
             return
         }
-        let hasLeading = tepui_box_child_count(leadingBox) > 0
         let hasPrincipal = tepui_box_child_count(principalBox) > 0
+        let chrome = findToolbarChromeAncestor(for: handle)
+        if let menuBox = toolbarTitleMenuBoxes[handle] {
+            if tepui_box_child_count(menuBox) == 0 {
+                tepui_detach_from_parent(menuBox)
+            } else if !hasPrincipal, let host = chrome?.host, let titleBox = navStackTitleBoxes[host] {
+                tepui_box_append_moving(titleBox, menuBox)
+            } else {
+                tepui_box_append_moving(leadingBox, menuBox) // the title isn't one that can have it
+            }
+        }
+        let hasLeading = tepui_box_child_count(leadingBox) > 0
         let hasTrailing = tepui_box_child_count(trailingBox) > 0
         let hasTop = hasLeading || hasPrincipal || hasTrailing
         let hasBottom = tepui_box_child_count(bottomBar) > 0
@@ -5637,10 +5699,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_widget_set_visible(trailingBox, hasTrailing ? 1 : 0)
         tepui_widget_set_visible(bottomBar, hasBottom ? 1 : 0)
 
-        if let (host, isSplitSidebar) = findToolbarChromeAncestor(for: handle) {
+        if let (host, isSplitSidebar) = chrome {
             if liveWidgets[host]?.kind == .navigationStack,
                let navHB = navStackHeaderBars[host],
-               let navTitle = navStackWindowTitles[host] {
+               let navTitle = navStackTitleBoxes[host] {
                 hoistedToolbarHost[handle] = host
                 navStackHoistedToolbars[host, default: []].insert(handle)
                 tepui_widget_set_visible(topBar, 0)
@@ -5745,10 +5807,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return
         }
         let windowTitle = tepui_ref_sink_widget(rawWindowTitle)!
+        let titleBox = tepui_ref_sink_widget(tepui_title_box_new(windowTitle))!
         if managesWindowChrome && rootHandle == handle {
             tepui_header_bar_set_show_title_buttons(headerBar, 1, 1)
         }
-        tepui_header_bar_set_title_widget(headerBar, windowTitle)
+        tepui_header_bar_set_title_widget(headerBar, titleBox)
         tepui_header_bar_pack_start(headerBar, backBtn)
         tepui_widget_set_visible(backBtn, 0)
         tepui_widget_set_visible(headerBar, 0)
@@ -5773,8 +5836,34 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
         navStackHeaderBars[handle] = headerBar
         navStackWindowTitles[handle] = windowTitle
+        navStackTitleBoxes[handle] = titleBox
         navStackBackButtons[handle] = backBtn
         navStackContentBoxes[handle] = contentBox
+    }
+
+    /// A page has all the room of its tab or navigation, and what doesn't fill it is in the middle.
+    private func givePageRoom(_ page: WidgetHandle) {
+        guard let ptr = nativePointers[page] else { return }
+        gtk_widget_set_hexpand(ptr, 1)
+        gtk_widget_set_vexpand(ptr, 1)
+        tepui_widget_set_align(ptr, expandsHorizontally(page) ? 0 : 2, expandsVertically(page) ? 0 : 2)
+    }
+
+    /// Puts the titles of sections, and what else a sidebar of tabs shows, around its tabs.
+    private func placeTabParts(of handle: WidgetHandle, children: [WidgetHandle]) {
+        guard let switcher = tabSwitcherBoxes[handle], let props = liveWidgets[handle]?.properties else { return }
+        let names = props.tabParts ?? [], count = props.options?.count ?? 0
+        // While both change, one is still the old one.
+        guard children.count == names.count + 1 || names.isEmpty else { return }
+        var parts: [String: UnsafeMutablePointer<GtkWidget>] = [:]
+        for (name, child) in zip(names, children.dropFirst()) { parts[name] = nativePointers[child] }
+        let sections = (0..<count).map { index in props.tabSections.flatMap { index < $0.count ? $0[index] : nil } ?? "" }
+        let actions = (0..<count).map { parts["actions:\($0)"] }
+        Self.withCStringArray(sections) { titles in
+            tepui_sidebar_tabs_set_sections(switcher, titles, actions, Int32(count))
+        }
+        let above: [UnsafeMutablePointer<GtkWidget>?] = [parts["toolbar"], parts["header"]].filter { $0 != nil }
+        tepui_sidebar_tabs_set_parts(switcher, above, Int32(above.count), parts["footer"], parts["bottomBar"])
     }
 
     /// The sections of a list are rows of it, which has no spacing of its own.
@@ -5806,6 +5895,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let subtitle = below { $0.navigationSubtitle?.isEmpty == false }.flatMap { liveWidgets[$0]?.properties.navigationSubtitle }
         tepui_window_title_set_subtitle(windowTitle, subtitle ?? "")
         setSurfaceClass(below { $0.barBackground != nil }, "bar", on: headerBar, of: handle)
+        let alignment = below { $0.titleAlignment != nil }.flatMap { liveWidgets[$0]?.properties.titleAlignment }
+        tepui_title_box_set_leading(navStackTitleBoxes[handle], alignment == "leading" ? 1 : 0)
         tepui_widget_set_visible(backBtn, canGoBack ? 1 : 0)
 
         var hasHoistedTopItems = false
@@ -5813,7 +5904,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let l = toolbarLeadingBoxes[tb].map { tepui_box_child_count($0) > 0 } ?? false
             let p = toolbarPrincipalBoxes[tb].map { tepui_box_child_count($0) > 0 } ?? false
             let t = toolbarTrailingBoxes[tb].map { tepui_box_child_count($0) > 0 } ?? false
-            if l || p || t {
+            let m = toolbarTitleMenuBoxes[tb].map { tepui_box_child_count($0) > 0 } ?? false
+            if l || p || t || m {
                 hasHoistedTopItems = true
                 break
             }
@@ -6891,6 +6983,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
                 let prompt = props.searchPrompt ?? props.placeholder ?? ""
                 tepui_search_entry_set_placeholder(entry, prompt)
+                // The focus goes only to what can be seen.
+                tepui_search_set_minimizes(entry, props.isSearchMinimized == true && props.isFocused != true ? 1 : 0)
             }
         case .navigationStack:
             ensureNavigationStackStructure(for: handle, toolbarView: ptr)
@@ -7284,6 +7378,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }
             }
+            placeTabParts(of: handle, children: childMap[handle] ?? [])
         default:
             break
         }
@@ -7297,7 +7392,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         if props.isFocused != appliedFocus[handle] {
             appliedFocus[handle] = props.isFocused
-            if let isFocused = props.isFocused { tepui_widget_set_focused(ptr, isFocused ? 1 : 0) }
+            if let isFocused = props.isFocused { tepui_widget_set_focused(searchBarEntries[handle] ?? ptr, isFocused ? 1 : 0) }
         }
         // After the focus: an entry that gets it selects all its text.
         if let offsets = props.textSelection?.offsets { applyTextSelection(offsets, to: handle) }

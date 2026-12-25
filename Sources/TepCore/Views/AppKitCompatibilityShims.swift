@@ -102,7 +102,7 @@ public final class NSColor: Equatable, Hashable, Sendable {
     public typealias Name = String
 
     public let colorValue: ColorValue
-    private let darkColorValue: ColorValue?
+    fileprivate let darkColorValue: ColorValue?
 
     nonisolated public init(colorValue: ColorValue, darkColorValue: ColorValue? = nil) {
         self.colorValue = colorValue
@@ -138,8 +138,8 @@ public final class NSColor: Equatable, Hashable, Sendable {
     }
 
     nonisolated public init(_ color: Color) {
-        self.colorValue = color.value
-        self.darkColorValue = nil
+        self.colorValue = color.value.resolved(tint: nil, .light)
+        self.darkColorValue = color.value.dark
     }
 
     nonisolated public var redComponent: CGFloat { CGFloat(colorValue.red) }
@@ -185,7 +185,7 @@ public final class NSColor: Equatable, Hashable, Sendable {
     nonisolated public static let labelColor = NSColor(colorValue: .primary)
     nonisolated public static let secondaryLabelColor = NSColor(colorValue: .secondary)
     nonisolated public static let tertiaryLabelColor = NSColor(colorValue: .tertiary)
-    nonisolated public static let quaternaryLabelColor = NSColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.45))
+    nonisolated public static let quaternaryLabelColor = NSColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.10))
     nonisolated public static let textColor = NSColor(colorValue: .primary)
     nonisolated public static let placeholderTextColor = NSColor(colorValue: .tertiary)
     nonisolated public static let selectedTextColor = NSColor(colorValue: .primary)
@@ -240,12 +240,12 @@ public final class NSColor: Equatable, Hashable, Sendable {
 
 public extension Color {
     nonisolated init(nsColor: NSColor) {
-        self.init(nsColor.colorValue)
+        self.init(nsColor.colorValue.inDarkTheme(nsColor.darkColorValue))
     }
 
     @_disfavoredOverload
     nonisolated init(_ nsColor: NSColor) {
-        self.init(nsColor.colorValue)
+        self.init(nsColor.colorValue.inDarkTheme(nsColor.darkColorValue))
     }
 }
 

@@ -115,7 +115,8 @@ public sealed partial class TepWinUIRenderer
             var signature = MenuSignature(node.SafeChildren);
             if (_commandMenuSignatures.TryGetValue(menu, out var last) && last == signature) continue;
             _commandMenuSignatures[menu] = signature;
-            menu.Items.Clear();
+            // Not Clear(): MenuBarItem tells the menu that it opens only of single items, which would keep the old ones.
+            while (menu.Items.Count > 0) menu.Items.RemoveAt(menu.Items.Count - 1);
             AddMenuItems(menu.Items, node.SafeChildren, depth: 0);
         }
     }
@@ -186,8 +187,7 @@ public sealed partial class TepWinUIRenderer
                 case "link":
                 {
                     var item = new MenuFlyoutItem { Text = MenuItemTitle(node), IsEnabled = !node.IsDisabled, Icon = MenuItemIcon(node, 0) };
-                    if (node.Kind == "link") item.Click += (_, _) => { if (Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri)) _ = Windows.System.Launcher.LaunchUriAsync(uri); };
-                    else item.Click += (_, _) => _events.SendClick(h);
+                    item.Click += (_, _) => _events.SendClick(h); // a link's goes to the view's openURL
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
                     if (node.ButtonRole == "destructive" && item.IsEnabled) item.Foreground = ThemeBrush("SystemFillColorCriticalBrush");
                     AddMenuItem(items, item, node);

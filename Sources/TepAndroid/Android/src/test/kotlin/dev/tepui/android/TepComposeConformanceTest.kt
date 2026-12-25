@@ -46,7 +46,10 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
@@ -2519,6 +2522,43 @@ class TepComposeConformanceTest {
             }
             composeRule.onNodeWithContentDescription("Page 2").assertExists()
         }
+    }
+
+    @Test
+    fun aSidebarOfTabsHasTitlesActionsAndViewsAroundTheTabs() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Page" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Above" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Below" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Add" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "tabView", "options": ["One", "Two"], "selectedIndex": 0,
+                "prefersTabSidebar": true, "tabSections": ["", "Library"], "tabParts": ["header", "bottomBar", "actions:1"] } }""",
+            """{ "op": "setChildren", "handle": 5, "children": [1, 2, 3, 4] }""",
+            """{ "op": "setRoot", "handle": 5 }""",
+        )
+        val places = listOf("Above", "One", "Library", "Two", "Below").map { composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
+        assertEquals(places.sortedBy { it.top }, places)
+        val title = places[2]
+        val add = composeRule.onNodeWithText("Add").fetchSemanticsNode().boundsInRoot
+        assertTrue("$add $title", add.left > title.left && add.center.y in title.top - 12..title.bottom + 12)
+        assertTrue(composeRule.onNodeWithText("Page").fetchSemanticsNode().boundsInRoot.left > add.right)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aSmallSearchFieldIsAButtonUntilItIsUsed() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Results" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "searchBar", "text": "", "placeholder": "Find", "isSearchMinimized": true } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [1] }""",
+            """{ "op": "setRoot", "handle": 2 }""",
+        )
+        composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Find").performClick()
+        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        composeRule.onNode(hasSetTextAction()).performTextInput("a")
+        composeRule.waitForIdle()
+        assertEquals("a", bridge.textChanges.last().second)
     }
 
     /// A button in a wrapper with a gesture that goes first.

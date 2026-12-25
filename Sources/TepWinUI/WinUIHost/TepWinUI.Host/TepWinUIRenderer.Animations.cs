@@ -225,10 +225,17 @@ public sealed partial class TepWinUIRenderer
             {
                 if (_store.Nodes.TryGetValue(handle, out var n) && n.DragPayload is { } payload)
                 {
-                    args.Data.SetText(payload);
+                    var from = args.GetPosition(element);
+                    if (_events.BeginDrag(payload, from.X, from.Y) is not { } text)
+                    {
+                        args.Cancel = true;
+                        return;
+                    }
+                    args.Data.SetText(text);
                     args.Data.RequestedOperation = n.IsMovable ? DataPackageOperation.Copy | DataPackageOperation.Move : DataPackageOperation.Copy;
                 }
             };
+            element.DropCompleted += (_, args) => _events.EndDrag(args.DropResult != DataPackageOperation.None);
         }
 
         // AllowDrop is inherited: views inside a drop destination (its label) take drops for it,
@@ -245,14 +252,24 @@ public sealed partial class TepWinUIRenderer
         }
         // The mouse pointer says that a row of a list is moved, and everything else copied.
         DataPackageOperation Accept(DragEventArgs args) => args.AcceptedOperation =
-            _store.Nodes.TryGetValue(handle, out var n) && n.IsMovable && args.AllowedOperations.HasFlag(DataPackageOperation.Move)
+            _events.DropIsRefused ? DataPackageOperation.None
+            : _store.Nodes.TryGetValue(handle, out var n) && n.IsMovable && args.AllowedOperations.HasFlag(DataPackageOperation.Move)
                 ? DataPackageOperation.Move : DataPackageOperation.Copy;
+        Windows.Foundation.Point over = default;
         element.DragEnter += (_, args) =>
         {
+            over = args.GetPosition(element);
+            _events.SendPointerMoved(handle, over.X, over.Y);
             Outline(element, Accept(args) == DataPackageOperation.Move);
-            _events.SendHoverChanged(handle, true);
         };
-        element.DragOver += (_, args) => Accept(args);
+        element.DragOver += (_, args) =>
+        {
+            // It comes again and again while the pointer rests.
+            var at = args.GetPosition(element);
+            if (at != over) _events.SendDropMoved(handle, at.X, at.Y);
+            over = at;
+            Accept(args);
+        };
         element.DragLeave += (_, _) =>
         {
             Outline(element, false);
@@ -261,6 +278,7 @@ public sealed partial class TepWinUIRenderer
         element.Drop += async (_, args) =>
         {
             Outline(element, false);
+            var at = args.GetPosition(element);
             var deferral = args.GetDeferral();
             try
             {
@@ -272,7 +290,7 @@ public sealed partial class TepWinUIRenderer
                     items.Add((await data.GetWebLinkAsync()).AbsoluteUri);
                 if (data.Contains(StandardDataFormats.Text) && items.Count == 0)
                     items.Add(await data.GetTextAsync());
-                DeliverDrop(handle, items);
+                DeliverDrop(handle, items, at.X, at.Y);
             }
             finally
             {
@@ -339,10 +357,10 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>Hands dropped items to the view's .dropDestination action and ends its targeting.</summary>
-    public void DeliverDrop(ulong handle, IReadOnlyList<string> items)
+    public void DeliverDrop(ulong handle, IReadOnlyList<string> items, double x = 0, double y = 0)
     {
+        _events.SendDrop(handle, items, x, y);
         _events.SendHoverChanged(handle, false);
-        _events.SendDrop(handle, items);
     }
 
     /// <summary>The handle of the node whose element (or content element) this is, if any.</summary>

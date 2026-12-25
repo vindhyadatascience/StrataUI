@@ -122,5 +122,16 @@ public sealed partial class TepWinUIRenderer
         return wanted;
     }
 
+    /// <summary>The text field in a control's template.</summary>
+    private static TextBox? FieldIn(DependencyObject control)
+    {
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(control); i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(control, i);
+            if ((child as TextBox ?? FieldIn(child)) is { } field) return field;
+        }
+        return null;
+    }
+
     private static string WithNewlines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
 }

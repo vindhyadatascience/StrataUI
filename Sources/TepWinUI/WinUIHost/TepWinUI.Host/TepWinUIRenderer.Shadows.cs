@@ -122,8 +122,19 @@ public sealed partial class TepWinUIRenderer
             Border { Background: not null } border => RoundedMask(compositor, size, border.CornerRadius.TopLeft),
             Panel { Background: not null } panel => RoundedMask(compositor, size, CornerOf(panel)),
             Control { Background: not null } control => RoundedMask(compositor, size, control.CornerRadius.TopLeft),
-            _ => null, // a rectangle the size of the view
+            _ => ViewMask(compositor, caster, size), // a group: what is drawn in it
         };
+    }
+
+    /// <summary>A live picture of a view as a mask brush.</summary>
+    private static CompositionBrush ViewMask(Compositor compositor, UIElement view, Vector2 size)
+    {
+        var surface = compositor.CreateVisualSurface();
+        surface.SourceVisual = ElementCompositionPreview.GetElementVisual(view);
+        surface.SourceSize = size;
+        var brush = compositor.CreateSurfaceBrush(surface);
+        brush.Stretch = CompositionStretch.Fill;
+        return brush;
     }
 
     private static double CornerOf(Panel panel) => panel switch

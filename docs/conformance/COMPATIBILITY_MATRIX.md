@@ -15,9 +15,9 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 120 | 5 | 40 |
-| Linux | 99 | 41 | 25 |
+| Linux | 100 | 41 | 24 |
 | Windows | 96 | 31 | 38 |
-| Android | 145 | 12 | 8 |
+| Android | 146 | 12 | 7 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -34,7 +34,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
-| `Menu` | Windows | .buttonStyle(.borderedProminent) changes nothing for menus |
 | `ShareLink` | Linux | does nothing (strata-as2) |
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
@@ -210,7 +209,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.navigationDestination` | ✅ works | untested | ✅ works | ✅ works |
 | `.navigationTitle` | untested | ✅ works | ✅ works | ✅ works |
 | `TabView` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Tab / TabSection` | ✅ works (gap) | untested (gap) | untested (gap) | untested (gap) |
+| `Tab / TabSection` | ✅ works (gap) | ✅ works (gap) | untested (gap) | ✅ works (gap) |
 | `.toolbar` | untested | ✅ works | ✅ works | ✅ works |
 | `ToolbarItem` | untested | ✅ works | ✅ works | ✅ works |
 | `.searchable` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -229,7 +228,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | untested | ✅ works |
-| `Menu` | ✅ works | 🟡 shown | 🟡 shown (gap) | ✅ works |
+| `Menu` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ShareLink` | 🟡 shown | untested (gap) | untested (gap) | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |

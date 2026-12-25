@@ -1261,7 +1261,7 @@ public extension Shape where Self == ContainerRelativeShape {
 
 // MARK: - ContentUnavailableView, GeometryReader, ViewThatFits
 
-public struct ContentUnavailableView: _BuiltinView {
+public struct ContentUnavailableView<Label: View, Description: View, Actions: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -1272,27 +1272,26 @@ public struct ContentUnavailableView: _BuiltinView {
     private let customDescription: AnyView?
     private let customActions: AnyView?
 
-    @_disfavoredOverload
-    nonisolated public init(_ title: String, systemImage: String, description: Text? = nil) {
+    nonisolated init(title: String, systemImage: String, description: String?) {
         self.title = title
         self.systemImage = systemImage
-        self.descriptionText = description?.content
+        self.descriptionText = description
         self.customLabel = nil
         self.customDescription = nil
         self.customActions = nil
     }
 
-    nonisolated public init<L: View, D: View, A: View>(
-        @ViewBuilder label: () -> L,
-        @ViewBuilder description: () -> D = { EmptyView() },
-        @ViewBuilder actions: () -> A = { EmptyView() }
+    nonisolated public init(
+        @ViewBuilder label: () -> Label,
+        @ViewBuilder description: () -> Description = { EmptyView() },
+        @ViewBuilder actions: () -> Actions = { EmptyView() }
     ) {
         self.title = ""
         self.systemImage = ""
         self.descriptionText = nil
         self.customLabel = AnyView(label())
-        self.customDescription = D.self == EmptyView.self ? nil : AnyView(description())
-        self.customActions = A.self == EmptyView.self ? nil : AnyView(actions())
+        self.customDescription = Description.self == EmptyView.self ? nil : AnyView(description())
+        self.customActions = Actions.self == EmptyView.self ? nil : AnyView(actions())
     }
 
     func _reconcile(
@@ -1355,17 +1354,31 @@ public struct ContentUnavailableView: _BuiltinView {
     }
 }
 
-public extension ContentUnavailableView {
+public extension ContentUnavailableView where Label == TepCore.Label<Text, Image>, Description == Text?, Actions == EmptyView {
+    @_disfavoredOverload
+    nonisolated init(_ title: String, systemImage: String, description: Text? = nil) {
+        self.init(title: title, systemImage: systemImage, description: description?.content)
+    }
+}
+
+/// The parts of the view that `ContentUnavailableView.search` is.
+public struct SearchUnavailableContent {
+    public struct Label: View { public var body: some View { EmptyView() } }
+    public struct Description: View { public var body: some View { EmptyView() } }
+    public struct Actions: View { public var body: some View { EmptyView() } }
+}
+
+public extension ContentUnavailableView
+where Label == SearchUnavailableContent.Label, Description == SearchUnavailableContent.Description, Actions == SearchUnavailableContent.Actions {
     /// The standard empty-search view (SwiftUI's `ContentUnavailableView.search`).
-    nonisolated static var search: ContentUnavailableView {
-        ContentUnavailableView("No Results", systemImage: "magnifyingglass",
-                               description: Text("Check the spelling or try a new search."))
+    nonisolated static var search: Self {
+        Self(title: "No Results", systemImage: "magnifyingglass", description: "Check the spelling or try a new search.")
     }
 
     /// The standard empty-search view naming the query.
-    nonisolated static func search(text: String) -> ContentUnavailableView {
-        ContentUnavailableView("No Results for \u{201C}\(text)\u{201D}", systemImage: "magnifyingglass",
-                               description: Text("Check the spelling or try a new search."))
+    nonisolated static func search(text: String) -> Self {
+        Self(title: "No Results for \u{201C}\(text)\u{201D}", systemImage: "magnifyingglass",
+             description: "Check the spelling or try a new search.")
     }
 }
 

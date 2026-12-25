@@ -390,6 +390,8 @@ winui works showcase: tabs.adaptive: every tab should be visible
 android works test: tabViewPromotesToPermanentNavigationDrawerAt1400dp
 [Tab / TabSection]
 shared works iOS 18 Tab, TabRole.search, TabSection
+gtk works test: A sidebar of tabs has titles, actions and views
+android works test: aSidebarOfTabsHasTitlesActionsAndViewsAroundTheTabs
 shared works Tabs are shown and hidden as the app
 gap all people can't reorder or hide tabs themselves
 [.toolbar]
@@ -456,7 +458,6 @@ winui shown layout: Menu should render as a DropDownButton
 android works test: menuExtractsLabelChildrenAndCustomLabelSubmenu
 shared works Menus follow button styles, and menuStyle
 android works device: a menu without a border opens and acts
-gap winui .buttonStyle(.borderedProminent) changes nothing for menus
 [.fileImporter / .fileExporter]
 shared works .fileImporter and .fileExporter invoke
 shared works An importer can take several files
@@ -704,7 +705,7 @@ shared shown Gradients, Shape.stroke, border, shadow
 android works device: a border lies at the edge
 [.shadow]
 gtk shown decor.shadow
-winui works decor: decor.shadow: three views have .shadow
+winui works decor: decor.shadow: four views have .shadow
 android works device: a shadow is outside of its view, where it was moved to
 [.buttonStyle / ButtonStyle]
 shared works A custom ButtonStyle draws the button

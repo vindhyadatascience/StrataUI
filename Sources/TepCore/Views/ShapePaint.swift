@@ -74,10 +74,9 @@ public struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
         for (a, b) in zip(stops, stops.dropFirst()) where location <= b.location {
             let part = b.location > a.location ? (location - a.location) / (b.location - a.location) : 1
             func mix(_ x: Double, _ y: Double) -> Double { x + (y - x) * part }
-            return ColorValue(
-                semantic: .custom, red: mix(a.color.red, b.color.red), green: mix(a.color.green, b.color.green),
-                blue: mix(a.color.blue, b.color.blue), opacity: mix(a.color.opacity, b.color.opacity)
-            )
+            return .mixing(a.color, b.color) { a, b in
+                .rgba(red: mix(a.red, b.red), green: mix(a.green, b.green), blue: mix(a.blue, b.blue), opacity: mix(a.opacity, b.opacity))
+            }
         }
         return last.color
     }

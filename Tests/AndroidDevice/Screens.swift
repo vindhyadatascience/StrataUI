@@ -24,6 +24,7 @@ struct Screens: View {
         case "several": SeveralScreen()
         case "search": SearchScreen()
         case "files": FilesScreen()
+        case "hidingBars": HidingBarsScreen()
         case "rows": RowsScreen()
         case "covers": CoversScreen()
         case "backgrounds": BackgroundsScreen()
@@ -1585,4 +1586,39 @@ private struct Wipe: Shape {
         set { fraction = newValue }
     }
     func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width * fraction, height: rect.height)) }
+}
+
+/// Bars that go away while a page is scrolled, a title with a menu, and a tab for searching.
+struct HidingBarsScreen: View {
+    @State private var tab = "pages"
+    @State private var renamed = 0
+    @State private var query = ""
+    @State private var selection: TextSelection?
+
+    var body: some View {
+        TabView(selection: $tab) {
+            Tab("Pages", systemImage: "doc", value: "pages") {
+                NavigationStack {
+                    ScrollView {
+                        VStack { ForEach(1..<60) { Text("line \($0)").frame(maxWidth: .infinity, minHeight: 40) } }
+                    }
+                    .navigationTitle("Renamed \(renamed)")
+                    .toolbarTitleAlignment(.center)
+                    .toolbarTitleMenu { Button("Rename") { renamed += 1 } }
+                    .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
+                }
+            }
+            Tab("Sidebar", systemImage: "sidebar.left", value: "sidebar") { Text("side") }.tabPlacement(.sidebarOnly)
+            Tab("Find", systemImage: "magnifyingglass", value: "find", role: .search) {
+                Text(selection == nil ? "nothing selected" : "something selected")
+                    .searchable(text: $query)
+                    .searchSelection($selection)
+            }
+            Tab("Small", systemImage: "circle", value: "small") {
+                Text("small page").searchable(text: $query, prompt: "Look").searchToolbarBehavior(.minimize)
+            }
+        }
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabViewSearchActivation(.searchTabSelection)
+    }
 }

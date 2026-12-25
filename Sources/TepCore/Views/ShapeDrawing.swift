@@ -69,31 +69,31 @@ struct _ShapeDrawing {
 }
 
 extension CanvasDrawCommand {
-    var usesTint: Bool {
+    var needsPlace: Bool {
         switch self {
-        case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): color.isTint
-        case .paint(_, let paint, _, _): paint.stops.contains(where: \.color.isTint)
-        case .mesh(let mesh): mesh.colors.contains(where: \.isTint)
+        case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): color.needsPlace
+        case .paint(_, let paint, _, _): paint.stops.contains(where: \.color.needsPlace)
+        case .mesh(let mesh): mesh.colors.contains(where: \.needsPlace)
         default: false
         }
     }
 
     /// Itself in the real colors.
-    func tinted(_ tint: ColorValue?) -> CanvasDrawCommand {
+    func resolved(tint: ColorValue?, _ scheme: ColorScheme) -> CanvasDrawCommand {
         switch self {
-        case .fill(let path, let color): .fill(path: path, color: color.tinted(tint))
+        case .fill(let path, let color): .fill(path: path, color: color.resolved(tint: tint, scheme))
         case .stroke(let path, let color, let lineWidth, let dash, let ends):
-            .stroke(path: path, color: color.tinted(tint), lineWidth: lineWidth, dash: dash, ends: ends)
+            .stroke(path: path, color: color.resolved(tint: tint, scheme), lineWidth: lineWidth, dash: dash, ends: ends)
         case .drawText(let text, let at, let color, let fontSize, let anchor, let isBold):
-            .drawText(text: text, at: at, color: color.tinted(tint), fontSize: fontSize, anchor: anchor, isBold: isBold)
+            .drawText(text: text, at: at, color: color.resolved(tint: tint, scheme), fontSize: fontSize, anchor: anchor, isBold: isBold)
         case .paint(let path, var paint, let stroke, let eoFill):
             {
-                for index in paint.stops.indices { paint.stops[index].color = paint.stops[index].color.tinted(tint) }
+                for index in paint.stops.indices { paint.stops[index].color = paint.stops[index].color.resolved(tint: tint, scheme) }
                 return .paint(path: path, paint: paint, stroke: stroke, eoFill: eoFill)
             }()
         case .mesh(var mesh):
             {
-                mesh.colors = mesh.colors.map { $0.tinted(tint) }
+                mesh.colors = mesh.colors.map { $0.resolved(tint: tint, scheme) }
                 return .mesh(mesh)
             }()
         default: self

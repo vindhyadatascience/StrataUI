@@ -1542,7 +1542,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
         var menus = collected.primaryCommandMenus
         if collected.settingsScene != nil {
             let settingsItemView = AnyView(
-                Button("Settings...") { [weak windowState] in
+                Button("Settings…") { [weak windowState] in
                     windowState?.open(id: TepSceneIDs.settings)
                 }
                 .keyboardShortcut(",", modifiers: .command)
@@ -1552,7 +1552,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
                     title: CommandGroupPlacement.appSettings.menuTitle,
                     items: [
                         MenuCommandItem(
-                            title: "Settings...",
+                            title: "Settings…",
                             shortcut: KeyboardShortcutDescriptor(key: ",", modifiers: .command),
                             role: "settings"
                         )

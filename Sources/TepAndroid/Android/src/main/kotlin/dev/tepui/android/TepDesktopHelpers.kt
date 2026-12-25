@@ -81,10 +81,10 @@ enum class TepTabChromeMode {
     PermanentDrawer,
 }
 
-internal fun resolveTabChromeMode(widthDp: Float, tabViewStyle: String?): TepTabChromeMode {
+internal fun resolveTabChromeMode(widthDp: Float, tabViewStyle: String?, prefersSidebar: Boolean = false): TepTabChromeMode {
     if (tabViewStyle == "tabBarOnly") return TepTabChromeMode.BottomBar
     return when {
-        widthDp >= 1360f -> TepTabChromeMode.PermanentDrawer
+        widthDp >= 1360f || (prefersSidebar && widthDp >= 840f) -> TepTabChromeMode.PermanentDrawer
         widthDp >= 600f -> TepTabChromeMode.NavigationRail
         else -> TepTabChromeMode.BottomBar
     }

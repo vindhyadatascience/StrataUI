@@ -45,9 +45,9 @@ public sealed partial class TepWinUIRenderer
     {
         if (node.ListRowIndex is null) return false;
         var view = node;
-        while ((ListRowWrapperKinds.Contains(view.Kind) || IsPresentationKind(view.Kind)) && view.SafeChildren.Count > 0 &&
+        while (view.Kind != "section" && (ListRowWrapperKinds.Contains(view.Kind) || IsPresentationKind(view.Kind)) && view.SafeChildren.Count > 0 &&
             _store.Nodes.TryGetValue(view.SafeChildren[0], out var inner)) view = inner;
-        return view.Kind is not ("button" or "navigationLink");
+        return view.Kind is not ("button" or "navigationLink" or "section"); // the rows in a section are rows, not it
     }
 
     // Where a selection with Shift starts, by list.
@@ -255,7 +255,7 @@ public sealed partial class TepWinUIRenderer
             if (TryGetContentElement(node.Handle, out var list) && list is ScrollViewer scroller)
             {
                 ApplyListStyle(node, ListRowsOf(scroller));
-                HoldScroll(scroller, null, node.ScrollAnchorY);
+                HoldScroll(scroller, null, node.ScrollAnchorY, null, node.ScrollSizeAnchorY);
             }
             StyleListRows(node, node.Handle, depth: 0);
         }

@@ -111,6 +111,8 @@ public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {
     case status
     case bottomBar
     case keyboard
+    /// The menu that the title opens.
+    case _titleMenu = "titleMenu"
 
     nonisolated public static let largeTitle: ToolbarItemPlacement = .principal
     nonisolated public static let title: ToolbarItemPlacement = .principal

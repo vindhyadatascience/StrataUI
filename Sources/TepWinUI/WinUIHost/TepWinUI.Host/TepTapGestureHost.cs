@@ -29,12 +29,13 @@ public sealed class TepTapGestureHost : Grid
 
     /// <summary>
     /// Whether this click is the one that the gesture waits for. WinUI reports the second of two
-    /// quick clicks only as a double tap, so both events come here.
+    /// quick clicks only as a double tap, so both events come here. A double tap is one also when the
+    /// app took long over the first click, so that this comes late.
     /// </summary>
-    public bool Completes()
+    public bool Completes(bool isDoubleTap)
     {
         var now = Environment.TickCount64;
-        _clicks = now - _lastClick <= GetDoubleClickTime() ? _clicks + 1 : 1;
+        _clicks = isDoubleTap ? Math.Max(_clicks + 1, 2) : now - _lastClick <= GetDoubleClickTime() ? _clicks + 1 : 1;
         _lastClick = now;
         if (_clicks < Count) return false;
         _clicks = 0;

@@ -205,6 +205,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let scrollAxes: String?
     public let scrollAnchorX: Double?
     public let scrollAnchorY: Double?
+    public let scrollSizeAnchorX: Double?
+    public let scrollSizeAnchorY: Double?
+    public let scrollAlignmentX: Double?
+    public let scrollAlignmentY: Double?
     public let fontSize: Double?
     public let fluentFontWeight: String?
     public let fluentFontFamily: String?
@@ -374,6 +378,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.textAlignment = p.textAlignment?.rawValue
         self.scrollAnchorX = p.scrollAnchor.map { Double($0.x) }
         self.scrollAnchorY = p.scrollAnchor.map { Double($0.y) }
+        self.scrollSizeAnchorX = p.scrollSizeAnchor.map { Double($0.x) }
+        self.scrollSizeAnchorY = p.scrollSizeAnchor.map { Double($0.y) }
+        self.scrollAlignmentX = p.scrollAlignment.map { Double($0.x) }
+        self.scrollAlignmentY = p.scrollAlignment.map { Double($0.y) }
         if let axes = p.scrollAxes {
             if axes.contains(.horizontal) && axes.contains(.vertical) {
                 self.scrollAxes = "both"
@@ -604,6 +612,12 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case focusChanged
         /// Items dropped on a .dropDestination view (textValues).
         case drop
+        /// A drag moved over a .dropDestination view (x/y).
+        case dropMoved
+        /// A view with the `dragPayload` in `textValue` is about to be dragged from x/y.
+        case dragBegan
+        /// The drag is over (`boolValue` = something took it).
+        case dragEnded
         /// A drag entered (true) or left (false) a .dropDestination view (isTargeted).
         case hoverChanged
         /// Long-press gesture triggered on a .onLongPressGesture host.

@@ -166,12 +166,12 @@ public extension Color {
         _ = colorSpace
         let t = min(max(fraction, 0.0), 1.0)
         let inv = 1.0 - t
-        return Color(
-            red: value.red * inv + rhs.value.red * t,
-            green: value.green * inv + rhs.value.green * t,
-            blue: value.blue * inv + rhs.value.blue * t,
-            opacity: value.opacity * inv + rhs.value.opacity * t
-        )
+        return Color(.mixing(value, rhs.value) { a, b in
+            .rgba(
+                red: a.red * inv + b.red * t, green: a.green * inv + b.green * t,
+                blue: a.blue * inv + b.blue * t, opacity: a.opacity * inv + b.opacity * t
+            )
+        })
     }
 }
 

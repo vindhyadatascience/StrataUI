@@ -25,4 +25,23 @@ struct MenuIndicatorTests {
         let payload = WinUIWidgetPayload(descriptor: WidgetDescriptor(kind: .menu, properties: hidden))
         #expect(payload.menuIndicatorHidden == true)
     }
+
+    @Test("A menu in the plain button style has no indicator unless it asks for one")
+    func plainStyle() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(
+            VStack {
+                Menu("Only a label") { Button("A") {} }.buttonStyle(.plain)
+                Menu("Asks for one") { Button("B") {} }.buttonStyle(.plain).menuIndicator(.visible)
+                Menu("Bordered") { Button("C") {} }.buttonStyle(.bordered)
+            }
+        )
+        func hides(_ title: String) throws -> Bool? {
+            try #require(backend.widgets.values.first { $0.descriptor.kind == .menu && $0.descriptor.properties.title == title }).descriptor.properties.menuIndicatorHidden
+        }
+        #expect(try hides("Only a label") == true)
+        #expect(try hides("Asks for one") == nil)
+        #expect(try hides("Bordered") == nil)
+    }
 }

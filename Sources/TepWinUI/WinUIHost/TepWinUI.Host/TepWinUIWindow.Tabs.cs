@@ -39,6 +39,11 @@ public sealed partial class TepWinUIWindow
         UpdateTabs();
     }
 
+    /// <summary>Ends a long title in an ellipsis; a tab without a template cuts it off within a letter.</summary>
+    private static DataTemplate TabTitleTemplate => (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+        "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
+        "<TextBlock Text='{Binding}' TextTrimming='CharacterEllipsis'/></DataTemplate>");
+
     private void AddTabs()
     {
         _titleRow.Children.Remove(TitleIcon);
@@ -100,7 +105,7 @@ public sealed partial class TepWinUIWindow
             var item = strip.TabItems.OfType<TabViewItem>().FirstOrDefault(i => (string)i.Tag == tab.Key);
             if (item is null)
             {
-                item = new TabViewItem { Tag = tab.Key };
+                item = new TabViewItem { Tag = tab.Key, HeaderTemplate = TabTitleTemplate };
                 strip.TabItems.Insert(index, item);
             }
             else if (strip.TabItems.IndexOf(item) != index)

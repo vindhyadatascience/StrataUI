@@ -7280,12 +7280,9 @@ static inline void tepui_tab_bar_configure_sidebar(
     }
 
     g_object_set_data(G_OBJECT(list), "tepui-syncing-tabs", GINT_TO_POINTER(1));
-    GtkWidget *row = gtk_widget_get_first_child(list);
-    while (row) {
-        GtkWidget *next = gtk_widget_get_next_sibling(row);
-        gtk_list_box_remove(GTK_LIST_BOX(list), row);
-        row = next;
-    }
+    // The titles of sections are children of the list too.
+    GtkListBoxRow *row;
+    while ((row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), 0))) gtk_list_box_remove(GTK_LIST_BOX(list), GTK_WIDGET(row));
 
     for (int i = 0; i < count; i++) {
         GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
@@ -7320,6 +7317,193 @@ static inline void tepui_tab_bar_configure_sidebar(
         }
     }
     g_object_set_data(G_OBJECT(list), "tepui-syncing-tabs", GINT_TO_POINTER(0));
+}
+
+/// The title of the section that starts at a row, and the buttons beside it. A blank one is only a gap.
+static void tepui_sidebar_section_header(GtkListBoxRow *row, GtkListBoxRow *before, gpointer data) {
+    (void)before; (void)data;
+    const char *title = (const char *)g_object_get_data(G_OBJECT(row), "tepui-section");
+    if (!title) { gtk_list_box_row_set_header(row, NULL); return; }
+    GtkWidget *header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_widget_set_margin_start(header, 12);
+    gtk_widget_set_margin_end(header, 6);
+    gtk_widget_set_margin_top(header, before ? 12 : 6);
+    if (title[0] != '\0' && title[0] != ' ') {
+        GtkWidget *label = gtk_label_new(title);
+        gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
+        gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
+        gtk_widget_add_css_class(label, "heading");
+        gtk_widget_add_css_class(label, "dim-label");
+        gtk_box_append(GTK_BOX(header), label);
+    }
+    GtkWidget *actions = (GtkWidget *)g_object_get_data(G_OBJECT(row), "tepui-section-actions");
+    if (actions) {
+        gtk_widget_set_hexpand(actions, TRUE);
+        gtk_widget_set_halign(actions, GTK_ALIGN_END);
+        tepui_detach_from_parent(actions);
+        gtk_box_append(GTK_BOX(header), actions);
+    }
+    gtk_list_box_row_set_header(row, header);
+}
+
+/// Titles above the rows of a sidebar that aren't empty here, with `actions` beside them.
+static inline void tepui_sidebar_tabs_set_sections(GtkWidget *container, const char *const *titles, GtkWidget *const *actions, int count) {
+    GtkWidget *list = container ? (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list") : NULL;
+    if (!list) return;
+    gtk_list_box_set_header_func(GTK_LIST_BOX(list), tepui_sidebar_section_header, NULL, NULL);
+    for (int i = 0; i < count; i++) {
+        GtkListBoxRow *row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), i);
+        if (!row) break;
+        g_object_set_data_full(G_OBJECT(row), "tepui-section", titles[i][0] ? g_strdup(titles[i]) : NULL, g_free);
+        // The row can outlive the buttons in the app's views.
+        g_object_set_data_full(G_OBJECT(row), "tepui-section-actions", actions[i] ? g_object_ref(actions[i]) : NULL, g_object_unref);
+    }
+    gtk_list_box_invalidate_headers(GTK_LIST_BOX(list));
+}
+
+/// One of the boxes for views around the tabs of a sidebar, with these views in it, or NULL without any.
+static inline GtkWidget *tepui_sidebar_part_box(GtkWidget *container, const char *name, GtkWidget *const *views, int count) {
+    GtkWidget *box = (GtkWidget *)g_object_get_data(G_OBJECT(container), name);
+    if (!box) {
+        if (count == 0) return NULL;
+        box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+        gtk_widget_set_margin_start(box, 12);
+        gtk_widget_set_margin_end(box, 12);
+        gtk_widget_set_margin_top(box, 6);
+        gtk_widget_set_margin_bottom(box, 6);
+        g_object_set_data_full(G_OBJECT(container), name, g_object_ref_sink(box), g_object_unref);
+    }
+    tepui_box_clear_and_append(box, views, count);
+    return count ? box : NULL;
+}
+
+/// Views above the tabs of a sidebar, right below them, and at its lower end.
+static inline void tepui_sidebar_tabs_set_parts(
+    GtkWidget *container, GtkWidget *const *above, int above_count, GtkWidget *below, GtkWidget *bottom
+) {
+    GtkWidget *list = container ? (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list") : NULL;
+    if (!list) return;
+    GtkWidget *upper = tepui_sidebar_part_box(container, "tepui-sidebar-above", above, above_count);
+    GtkWidget *middle = tepui_sidebar_part_box(container, "tepui-sidebar-below", &below, below ? 1 : 0);
+    GtkWidget *lower = tepui_sidebar_part_box(container, "tepui-sidebar-bottom", &bottom, bottom ? 1 : 0);
+    // The one that has the room left over: the box below the tabs, or their list.
+    if (middle) gtk_widget_set_vexpand(middle, TRUE);
+    gtk_widget_set_vexpand(list, middle == NULL);
+    // A view that takes all the width it can get must not widen the sidebar.
+    gtk_widget_set_hexpand(container, FALSE);
+    GtkWidget *ordered[4] = { upper, list, middle, lower };
+    tepui_box_clear_and_append(container, ordered, 4);
+}
+
+/// For tests: where the title above a tab is, or "" if there is none.
+static inline const char *tepui_sidebar_section_title(GtkWidget *container, int index) {
+    GtkWidget *list = container ? (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list") : NULL;
+    GtkListBoxRow *row = list ? gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), index) : NULL;
+    GtkWidget *header = row ? gtk_list_box_row_get_header(row) : NULL;
+    GtkWidget *label = header ? gtk_widget_get_first_child(header) : NULL;
+    return label && GTK_IS_LABEL(label) ? gtk_label_get_text(GTK_LABEL(label)) : "";
+}
+
+static GtkWidget *tepui_find_menu_button(GtkWidget *w) {
+    if (!w || GTK_IS_MENU_BUTTON(w)) return w;
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        GtkWidget *found = tepui_find_menu_button(child);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+static void tepui_on_title_pressed(GtkGestureClick *gesture, int presses, double x, double y, gpointer data) {
+    (void)presses; (void)x; (void)y;
+    GtkWidget *button = tepui_find_menu_button(GTK_WIDGET(data));
+    if (!button) return; // the window moves with its bar
+    gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+    gtk_menu_button_popup(GTK_MENU_BUTTON(button));
+}
+
+/// For tests.
+static inline gboolean tepui_title_menu_is_open(GtkWidget *box) {
+    GtkWidget *button = tepui_find_menu_button(box);
+    return button && gtk_menu_button_get_active(GTK_MENU_BUTTON(button));
+}
+
+/// A title and what follows it. A click on the title opens the first menu among that.
+static inline GtkWidget *tepui_title_box_new(GtkWidget *title) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_box_append(GTK_BOX(box), title);
+    GtkGesture *click = gtk_gesture_click_new();
+    g_signal_connect(click, "pressed", G_CALLBACK(tepui_on_title_pressed), box);
+    gtk_widget_add_controller(title, GTK_EVENT_CONTROLLER(click));
+    return box;
+}
+
+static inline void tepui_title_box_set_leading(GtkWidget *box, gboolean leading) {
+    gtk_widget_set_halign(box, leading ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
+    gtk_widget_set_hexpand(box, leading);
+}
+
+static inline void tepui_box_append_moving(GtkWidget *box, GtkWidget *child) {
+    if (!box || !child || gtk_widget_get_parent(child) == box) return;
+    tepui_detach_from_parent(child);
+    gtk_box_append(GTK_BOX(box), child);
+}
+
+/// Shows the button in place of the search field while that is empty and not used.
+static inline void tepui_search_update(GtkWidget *entry) {
+    GtkWidget *button = (GtkWidget *)g_object_get_data(G_OBJECT(entry), "tepui-search-button");
+    if (!button) return;
+    const char *text = gtk_editable_get_text(GTK_EDITABLE(entry));
+    gboolean small = g_object_get_data(G_OBJECT(entry), "tepui-search-minimizes") && !(text && text[0])
+        && !tepui_widget_has_focus_within(entry);
+    gtk_widget_set_visible(button, small);
+    gtk_widget_set_visible(entry, !small);
+}
+
+static gboolean tepui_search_update_idle(gpointer data) {
+    if (gtk_widget_get_parent(GTK_WIDGET(data))) tepui_search_update(GTK_WIDGET(data));
+    return G_SOURCE_REMOVE;
+}
+
+static void tepui_on_search_left(GtkEventControllerFocus *controller, gpointer data) {
+    (void)controller;
+    g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, tepui_search_update_idle, g_object_ref(data), g_object_unref);
+}
+
+static inline void tepui_search_open(GtkWidget *entry) {
+    GtkWidget *button = (GtkWidget *)g_object_get_data(G_OBJECT(entry), "tepui-search-button");
+    if (!button) return;
+    gtk_widget_set_visible(entry, TRUE);
+    gtk_widget_grab_focus(entry);
+    gtk_widget_set_visible(button, FALSE);
+}
+
+static void tepui_on_search_button(GtkButton *button, gpointer entry) {
+    (void)button;
+    tepui_search_open(GTK_WIDGET(entry));
+}
+
+static inline GtkWidget *tepui_search_button_new(GtkWidget *entry) {
+    GtkWidget *button = gtk_button_new_from_icon_name("system-search-symbolic");
+    gtk_widget_add_css_class(button, "flat");
+    gtk_widget_set_halign(button, GTK_ALIGN_END);
+    gtk_widget_set_tooltip_text(button, "Search");
+    gtk_widget_set_visible(button, FALSE);
+    g_object_set_data(G_OBJECT(entry), "tepui-search-button", button);
+    g_signal_connect(button, "clicked", G_CALLBACK(tepui_on_search_button), entry);
+    GtkEventController *focus = gtk_event_controller_focus_new();
+    g_signal_connect(focus, "leave", G_CALLBACK(tepui_on_search_left), entry);
+    gtk_widget_add_controller(entry, focus);
+    return button;
+}
+
+static inline void tepui_search_set_minimizes(GtkWidget *entry, gboolean minimizes) {
+    g_object_set_data(G_OBJECT(entry), "tepui-search-minimizes", GINT_TO_POINTER(minimizes));
+    tepui_search_update(entry);
+}
+
+/// For tests.
+static inline GtkWidget *tepui_search_button(GtkWidget *entry) {
+    return entry ? (GtkWidget *)g_object_get_data(G_OBJECT(entry), "tepui-search-button") : NULL;
 }
 
 static inline void tepui_tab_bar_select_index(GtkWidget *container, int index) {

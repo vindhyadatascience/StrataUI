@@ -144,7 +144,7 @@ data class TepWidgetNode(
     val listStyle: String? = null,
     val tabViewStyle: String? = null,
     /// "never", "always" or "background", for pages.
-    val pageDots: String? = null,
+    val bars: TepBars = TepBars(),
     val gestureKind: String? = null,
     /// Before the gestures of the views inside.
     val gestureGoesFirst: Boolean = false,
@@ -648,7 +648,7 @@ class TepStore {
             textFieldStyle = obj.optStringOrNull("textFieldStyle"),
             listStyle = obj.optStringOrNull("listStyle"),
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
-            pageDots = obj.optStringOrNull("pageDots"),
+            bars = TepBars(obj),
             gestureKind = obj.optStringOrNull("gestureKind"),
             gestureGoesFirst = obj.optBoolean("gestureGoesFirst", false),
             foregroundPaint = obj.optJSONObject("foregroundPaint")?.toString(),
@@ -908,6 +908,31 @@ class TepStore {
 
 internal fun JSONObject.optStringOrNull(key: String): String? =
     if (has(key) && !isNull(key)) optString(key) else null
+
+/** What a tab view, the bar of a page and a search field are told about how they look. */
+data class TepBars(
+    val pageDots: String? = null,
+    /** The titles above the tabs of a sidebar: empty where there is none, blank for a gap. */
+    val tabSections: List<String> = emptyList(),
+    /** What the children after the page are, such as "header" or "actions:2". */
+    val tabParts: List<String> = emptyList(),
+    val prefersTabSidebar: Boolean = false,
+    val tabBarMinimizes: String? = null,
+    val barMinimizes: String? = null,
+    val titleAlignment: String? = null,
+    val isSearchMinimized: Boolean = false,
+) {
+    constructor(obj: JSONObject) : this(
+        obj.optStringOrNull("pageDots"), obj.strings("tabSections"), obj.strings("tabParts"), obj.optBoolean("prefersTabSidebar"),
+        obj.optStringOrNull("tabBarMinimizes"), obj.optStringOrNull("barMinimizes"), obj.optStringOrNull("titleAlignment"),
+        obj.optBoolean("isSearchMinimized"),
+    )
+
+    private companion object {
+        fun JSONObject.strings(name: String): List<String> =
+            optJSONArray(name)?.let { array -> List(array.length()) { array.getString(it) } }.orEmpty()
+    }
+}
 
 /** Where a scroll view starts, where it stays as sizes change, and where content is that is smaller; from 0 to 1. */
 data class TepScrollAnchors(

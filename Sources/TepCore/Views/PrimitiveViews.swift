@@ -1033,6 +1033,7 @@ public struct Color: Equatable, Hashable, Sendable {
     }
 
     nonisolated public func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+        let value = value.resolved(tint: environment.tintColor, environment.colorScheme)
         let r: Double
         let g: Double
         let b: Double
@@ -1064,8 +1065,8 @@ public struct Color: Equatable, Hashable, Sendable {
     /// Creates a `Color` from a named color asset (`*.xcassets/<name>.colorset/Contents.json`),
     /// falling back gracefully to `.accentColor` when the catalog entry is not present on disk.
     nonisolated public init(_ name: String, bundle: Bundle? = nil) {
-        if let resolved = TepAssetCatalog.resolveColor(named: name, bundle: bundle) {
-            self.value = resolved
+        if let both = TepAssetCatalog.resolveAdaptiveColor(named: name, bundle: bundle) {
+            self.value = both.light.inDarkTheme(both.dark)
         } else {
             self.value = ColorValue.accentColor
         }

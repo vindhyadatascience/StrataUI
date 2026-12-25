@@ -41,7 +41,13 @@ public interface ITepWinUIEventSink
     void SendDoubleChanged(ulong handle, double value);
     void SendSelectionChanged(ulong handle, int index);
     void SendFocusChanged(ulong handle, bool isFocused);
-    void SendDrop(ulong handle, IReadOnlyList<string> items) { }
+    void SendDrop(ulong handle, IReadOnlyList<string> items, double x = 0, double y = 0) { }
+    /// <summary>A view is about to be dragged. The answer is the text to drag, or null not to.</summary>
+    string? BeginDrag(string payload, double x, double y) => payload;
+    void EndDrag(bool accepted) { }
+    void SendDropMoved(ulong handle, double x, double y) { }
+    /// <summary>Whether the view under the pointer doesn't want what is dragged over it.</summary>
+    bool DropIsRefused => false;
     void SendHoverChanged(ulong handle, bool isHovered) { }
     void SendLongPress(ulong handle) { }
     void SendAccessibilityAction(ulong handle, int index, bool flag) { }
@@ -432,17 +438,35 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         Dispatch(new { type = "focusChanged", handle, boolValue = isFocused });
 
     /// <summary>Items dropped on a .dropDestination view (text, URLs or file paths).</summary>
-    public void SendDrop(ulong handle, IReadOnlyList<string> items) =>
-        Dispatch(new { type = "drop", handle, textValues = items });
+    public void SendDrop(ulong handle, IReadOnlyList<string> items, double x = 0, double y = 0) =>
+        Dispatch(new { type = "drop", handle, textValues = items, x, y });
 
-    /// <summary>A drag entered or left a .dropDestination view (its isTargeted binding).</summary>
+    public string? BeginDrag(string payload, double x, double y)
+    {
+        Dispatch(new { type = "dragBegan", handle = 0UL, textValue = payload, x, y });
+        return ConsumeOwnedUtf8(tepui_winui_dragged_text(_sessionId));
+    }
+
+    public void EndDrag(bool accepted) => Dispatch(new { type = "dragEnded", handle = 0UL, boolValue = accepted });
+
+    public void SendDropMoved(ulong handle, double x, double y) => Dispatch(new { type = "dropMoved", handle, x, y });
+
+    public bool DropIsRefused => tepui_winui_drop_is_refused() != 0;
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_dragged_text(ulong sessionId);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tepui_winui_drop_is_refused();
+
+    /// <summary>A click on a view with a tap gesture, and where it was in the view.</summary>
     public void SendTap(ulong handle, double x, double y) =>
         Dispatch(new { type = "click", handle, x, y });
 
     public void SendSelectionChanges(ulong handle, IReadOnlyList<int> indices) =>
         Dispatch(indices.Select(index => new { type = "selectionChanged", handle, intValue = index }).ToArray());
 
-    /// <summary>The pointer is over an .onContinuousHover host.</summary>
+    /// <summary>The pointer is over an .onContinuousHover host, or a drag came over a .dropDestination.</summary>
     public void SendPointerMoved(ulong handle, double x, double y) =>
         Dispatch(new { type = "hoverChanged", handle, boolValue = true, x, y });
 

@@ -15,6 +15,8 @@ public sealed partial class TepWinUIRenderer
     private sealed class ScrollHold
     {
         public double? X, Y;
+        /// <summary>Where it starts, if that isn't where it stays (.sizeChanges); null once it has.</summary>
+        public (double X, double Y)? Start;
         public bool IsAtX = true, IsAtY = true;
         /// <summary>Asked for, but not shown yet: the view is not where it will be.</summary>
         public bool IsMoving;
@@ -33,19 +35,21 @@ public sealed partial class TepWinUIRenderer
         if (scroller.VerticalScrollBarVisibility == ScrollBarVisibility.Auto) scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
     }
 
-    private void HoldScroll(ScrollViewer scroller, double? x, double? y)
+    private void HoldScroll(ScrollViewer scroller, double? startX, double? startY, double? heldX, double? heldY)
     {
+        var (x, y) = (heldX ?? startX, heldY ?? startY);
         if (_scrollHolds.TryGetValue(scroller, out var known))
         {
             (known.X, known.Y) = (x, y);
             return;
         }
         if (x is null && y is null) return;
-        var hold = new ScrollHold { X = x, Y = y };
+        var hold = new ScrollHold { X = x, Y = y, Start = heldX is null && heldY is null ? null : (startX ?? 0, startY ?? 0) };
         _scrollHolds.Add(scroller, hold);
         // These change with the content's size as well as the view's own.
         scroller.RegisterPropertyChangedCallback(ScrollViewer.ScrollableHeightProperty, (_, _) => Queue());
         scroller.RegisterPropertyChangedCallback(ScrollViewer.ScrollableWidthProperty, (_, _) => Queue());
+        if (hold.Start is not null) scroller.SizeChanged += (_, _) => Queue(); // content that fits changes neither
         scroller.ViewChanged += (_, e) =>
         {
             if (hold.IsMoving)
@@ -61,10 +65,21 @@ public sealed partial class TepWinUIRenderer
         // Out of the layout pass, which the view cannot be moved in.
         void Queue() => scroller.DispatcherQueue.TryEnqueue(() =>
         {
+            if (hold.Start is { } start)
+            {
+                if (scroller.ViewportHeight <= 0 || scroller.ViewportWidth <= 0) return; // not laid out yet
+                hold.Start = null;
+                var (left, top) = (scroller.ScrollableWidth * start.X, scroller.ScrollableHeight * start.Y);
+                hold.IsAtX = hold.X is not { } heldAtX || Math.Abs(left - scroller.ScrollableWidth * heldAtX) <= 2;
+                hold.IsAtY = hold.Y is not { } heldAtY || Math.Abs(top - scroller.ScrollableHeight * heldAtY) <= 2;
+                if (Math.Abs(scroller.HorizontalOffset - left) >= 0.5 || Math.Abs(scroller.VerticalOffset - top) >= 0.5)
+                    hold.IsMoving = scroller.ChangeView(left, top, null, disableAnimation: true);
+                return;
+            }
             double? toX = hold.IsAtX && hold.X is { } atX ? scroller.ScrollableWidth * atX : null;
             double? toY = hold.IsAtY && hold.Y is { } atY ? scroller.ScrollableHeight * atY : null;
-            var isThere = (toX is not { } left || Math.Abs(scroller.HorizontalOffset - left) < 0.5)
-                && (toY is not { } top || Math.Abs(scroller.VerticalOffset - top) < 0.5);
+            var isThere = (toX is not { } x || Math.Abs(scroller.HorizontalOffset - x) < 0.5)
+                && (toY is not { } y || Math.Abs(scroller.VerticalOffset - y) < 0.5);
             if (!isThere) hold.IsMoving = scroller.ChangeView(toX, toY, null, disableAnimation: true);
         });
     }

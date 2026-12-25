@@ -544,7 +544,7 @@ public extension Font {
 
 public final class UIColor: Equatable, Hashable, Sendable {
     public let colorValue: ColorValue
-    private let darkColorValue: ColorValue?
+    fileprivate let darkColorValue: ColorValue?
 
     nonisolated public init(colorValue: ColorValue, darkColorValue: ColorValue? = nil) {
         self.colorValue = colorValue
@@ -608,8 +608,8 @@ public final class UIColor: Equatable, Hashable, Sendable {
     }
 
     nonisolated public init(_ color: Color) {
-        self.colorValue = color.value
-        self.darkColorValue = nil
+        self.colorValue = color.value.resolved(tint: nil, .light)
+        self.darkColorValue = color.value.dark
     }
 
     nonisolated public func withAlphaComponent(_ alpha: CGFloat) -> UIColor {
@@ -659,7 +659,7 @@ public final class UIColor: Equatable, Hashable, Sendable {
     nonisolated public static let label = UIColor(colorValue: .primary)
     nonisolated public static let secondaryLabel = UIColor(colorValue: .secondary)
     nonisolated public static let tertiaryLabel = UIColor(colorValue: .tertiary)
-    nonisolated public static let quaternaryLabel = UIColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.45))
+    nonisolated public static let quaternaryLabel = UIColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.18))
     nonisolated public static let placeholderText = UIColor(colorValue: .tertiary)
     nonisolated public static let link = UIColor(colorValue: .accentColor)
 
@@ -717,12 +717,12 @@ public final class UIColor: Equatable, Hashable, Sendable {
 
 public extension Color {
     nonisolated init(uiColor: UIColor) {
-        self.init(uiColor.colorValue)
+        self.init(uiColor.colorValue.inDarkTheme(uiColor.darkColorValue))
     }
 
     @_disfavoredOverload
     nonisolated init(_ uiColor: UIColor) {
-        self.init(uiColor.colorValue)
+        self.init(uiColor.colorValue.inDarkTheme(uiColor.darkColorValue))
     }
 }
 

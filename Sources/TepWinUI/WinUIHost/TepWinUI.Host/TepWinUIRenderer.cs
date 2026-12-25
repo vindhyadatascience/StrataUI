@@ -663,12 +663,15 @@ public sealed partial class TepWinUIRenderer
         if (parent.Kind == "scrollView")
         {
             // Content shorter than the viewport starts at the top (leading edge when scrolling
-            // horizontally), as in SwiftUI; WinUI would center one with a fixed height.
+            // horizontally), as in SwiftUI, unless the app gives it another place (.defaultScrollAnchor);
+            // WinUI would center one with a fixed height.
             foreach (var childHandle in childHandles)
             {
                 if (!_elements.TryGetValue(childHandle, out var scrolled) || scrolled is not FrameworkElement content) continue;
-                if (parent.ScrollAxes is "horizontal" or "both") content.HorizontalAlignment = HorizontalAlignment.Left;
-                if (parent.ScrollAxes is not "horizontal") content.VerticalAlignment = VerticalAlignment.Top;
+                if (parent.ScrollAxes is "horizontal" or "both")
+                    content.HorizontalAlignment = parent.ScrollAlignmentX switch { > 0.75 => HorizontalAlignment.Right, > 0.25 => HorizontalAlignment.Center, _ => HorizontalAlignment.Left };
+                if (parent.ScrollAxes is not "horizontal")
+                    content.VerticalAlignment = parent.ScrollAlignmentY switch { > 0.75 => VerticalAlignment.Bottom, > 0.25 => VerticalAlignment.Center, _ => VerticalAlignment.Top };
             }
         }
         if (!alignX && !alignY) return;
@@ -769,6 +772,12 @@ public sealed partial class TepWinUIRenderer
     }
 
     private readonly Dictionary<ulong, FrameworkElement> _unsized = new();
+
+    /// <summary>Whether a view is still hidden because the app hasn't had its size.</summary>
+    internal bool HasUnsizedViews => _unsized.Count > 0;
+
+    /// <summary>Whether the window is kept off the screen until its content is drawn.</summary>
+    internal bool IsWindowCovered { get; set; }
     private int _sizeRounds;
 
     /// <summary>
@@ -814,8 +823,15 @@ public sealed partial class TepWinUIRenderer
         // Low priority runs after layout and rendering work queued at normal priority, so
         // the sizes a load passes through on its way to settling are mostly overwritten here
         // rather than each sent (and each re-rendering the app) on its own.
-        element.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushSizes);
+        element.DispatcherQueue.TryEnqueue(SizePriority, FlushSizes);
     }
+
+    /// <summary>
+    /// The first content waits for its size (HideUntilSized), and the window for that content, so
+    /// it goes before the updates that a new view starts: they can take seconds.
+    /// </summary>
+    private Microsoft.UI.Dispatching.DispatcherQueuePriority SizePriority => IsWindowCovered
+        ? Microsoft.UI.Dispatching.DispatcherQueuePriority.High : Microsoft.UI.Dispatching.DispatcherQueuePriority.Low;
 
     private readonly ResizePacer _pacer = new();
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
@@ -836,7 +852,7 @@ public sealed partial class TepWinUIRenderer
         _sendWindowSize = send;
         if (_sizeFlushQueued) return;
         _sizeFlushQueued = true;
-        queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushSizes);
+        queue.TryEnqueue(SizePriority, FlushSizes);
     }
 
     private void FlushSizes()
@@ -1047,7 +1063,10 @@ public sealed partial class TepWinUIRenderer
 
             case "link":
                 // Its text, not the edge of its hover area, lines up with the views around it.
-                return new HyperlinkButton { Padding = new Thickness(0, 5, 0, 6), BorderThickness = new Thickness(0) };
+                var hyperlink = new HyperlinkButton { Padding = new Thickness(0, 5, 0, 6), BorderThickness = new Thickness(0) };
+                // The view decides what a press does (openURL), so there is no NavigateUri.
+                hyperlink.Click += (_, _) => { if (!_isApplyingProperties) _events.SendClick(handle); };
+                return hyperlink;
 
             case "image":
                 // A point size without data: a raster still being encoded, whose data comes in an update.
@@ -1087,6 +1106,14 @@ public sealed partial class TepWinUIRenderer
                 search.TextChanged += (_, e) =>
                 {
                     if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ReportText(handle, search, search.Text);
+                };
+                // Return, or a press of the magnifying glass: .onSubmit(of: .search).
+                search.QuerySubmitted += (_, _) =>
+                {
+                    if (_isApplyingProperties) return;
+                    // The box's own Text, and TextChanged, come a moment after the typing.
+                    ReportText(handle, search, FieldIn(search)?.Text ?? search.Text);
+                    _events.SendClick(handle);
                 };
                 var host = new Grid { RowSpacing = 8 };
                 host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1323,14 +1350,14 @@ public sealed partial class TepWinUIRenderer
                     {
                         if (!_isApplyingProperties) _events.SendClick(handle);
                     });
-                    bool Click(object source, Windows.Foundation.Point at)
+                    bool Click(object source, Windows.Foundation.Point at, bool isDoubleTap)
                     {
-                        if (source is ButtonBase || !tapHost.Completes()) return false; // nested buttons handle their own taps
+                        if (source is ButtonBase || !tapHost.Completes(isDoubleTap)) return false; // nested buttons handle their own taps
                         if (!_isApplyingProperties) _events.SendTap(handle, at.X, at.Y);
                         return tapHost.Count > 1; // then it is no click for a view around this one
                     }
-                    tapHost.Tapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost));
-                    tapHost.DoubleTapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost));
+                    tapHost.Tapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost), isDoubleTap: false);
+                    tapHost.DoubleTapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost), isDoubleTap: true);
                     return tapHost;
                 }
                 if (node.GestureKind == "hover")
@@ -1678,11 +1705,7 @@ public sealed partial class TepWinUIRenderer
 
                 case DropDownButton menuBtn:
                     SetMenuIndicatorHidden(menuBtn, node.MenuIndicatorHidden);
-                    if (node.FluentButtonStyle == PlainButtonStyleKey)
-                    {
-                        SetOptional(menuBtn, Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-                        SetOptional(menuBtn, Control.BorderBrushProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-                    }
+                    ApplyMenuButtonStyle(menuBtn, node);
                     if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
                     {
                         menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view
@@ -1805,7 +1828,6 @@ public sealed partial class TepWinUIRenderer
                 case HyperlinkButton link:
                     // A label built from views is its content already (SetChildren).
                     if (node.SafeChildren.Count == 0) link.Content = node.Title ?? node.UrlString ?? string.Empty;
-                    link.NavigateUri = Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri) ? uri : null;
                     break;
 
                 case FontIcon icon:
@@ -1868,7 +1890,7 @@ public sealed partial class TepWinUIRenderer
                             scroller.VerticalScrollMode = ScrollMode.Auto;
                             break;
                     }
-                    HoldScroll(scroller, node.ScrollAnchorX, node.ScrollAnchorY);
+                    HoldScroll(scroller, node.ScrollAnchorX, node.ScrollAnchorY, node.ScrollSizeAnchorX, node.ScrollSizeAnchorY);
                     if (node.ScrollIndicatorsHidden)
                     {
                         // Still scrolls (wheel, touch, keyboard); only the bars are hidden.

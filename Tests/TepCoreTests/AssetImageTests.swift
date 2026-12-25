@@ -38,6 +38,21 @@ struct AssetImageTests {
         if case .filePath(let path) = properties?.imageSource { URL(fileURLWithPath: path).lastPathComponent } else { nil }
     }
 
+    @Test("An image is found again after its folder has moved, and not after it is gone")
+    func moved() throws {
+        let assets = Assets(), manager = FileManager.default
+        try assets.picture("Assets.xcassets/logo.imageset/logo.png", 10, [255, 0, 0, 255])
+        try assets.set("logo", [["idiom": "universal", "filename": "logo.png"]])
+        func path() -> String? { TepAssetCatalog.image(named: "logo", bundle: assets.bundle)?.light.path }
+        #expect(path()?.hasSuffix("Assets.xcassets/logo.imageset/logo.png") == true)
+        let catalog = assets.folder.appendingPathComponent("Assets.xcassets/logo.imageset"), other = assets.folder.appendingPathComponent("Assets/logo.imageset")
+        try manager.createDirectory(at: other.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try manager.moveItem(at: catalog, to: other)
+        #expect(path()?.hasSuffix("Assets/logo.imageset/logo.png") == true)
+        try manager.removeItem(at: other)
+        #expect(path() == nil)
+    }
+
     @Test("The sharpest file is used, in the size that its scale gives it")
     func scales() throws {
         let assets = Assets()

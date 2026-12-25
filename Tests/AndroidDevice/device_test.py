@@ -1197,6 +1197,35 @@ def screens():
     expect("another tab shows", "other page")
     check("with the same accessory", find("now playing") is not None)
 
+    show("hidingBars", "Renamed 0")
+    check("a tab that belongs in a sidebar isn't in a tab bar", find("Sidebar", seconds=1) is None)
+    screen = bounds(find("line 1"))
+    title = bounds(find("Renamed 0"))
+    # With the arrow after it.
+    check("a title is in the middle of its bar", abs((title[0] + title[2]) - (screen[0] + screen[2])) < 240, (title, screen))
+    tap("Renamed 0")
+    tap("Rename")
+    expect("a title opens its menu", "Renamed 1")
+    middle = (screen[0] + screen[2]) // 2
+    shell(f"input swipe {middle} 1400 {middle} 700 400")
+    time.sleep(1)
+    check("bars go away while a page is scrolled down", find("Renamed 1", seconds=1) is None and find("Find", seconds=1) is None)
+    shell(f"input swipe {middle} 900 {middle} 1300 400")
+    expect("and come back when it is scrolled up", "Renamed 1")
+    tap("Find")
+    check("choosing the search tab moves the focus to its field", control("EditText").get("focused") == "true")
+    shell("input text ab")
+    expect("a search field tells what is selected in it", "something selected")
+    touch(control("EditText"), across=0.9)
+    shell("input keyevent KEYCODE_DEL KEYCODE_DEL")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()  # The keyboard covers the tab bar.
+    tap("Small")
+    expect("a page with a small search field shows", "small page")
+    check("the field is a button", not any(node.get("class", "").endswith("EditText") for node in nodes()))
+    tap("Look")
+    check("which becomes the field", control("EditText") is not None)
+
     show("textDetails", "selected nothing")
     tap("Select word")
     tap("first word")

@@ -112,6 +112,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_scrollanchors_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_nativepage_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sidebar_session();
@@ -143,6 +145,9 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_movingrows_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_dragitems_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sliders_session();
@@ -200,6 +205,7 @@ public static class Scenarios
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
+        ["scrollanchors"] = new Scenario("scrollanchors", tepui_demo_create_winui_scrollanchors_session, CheckScrollAnchorsAsync),
         ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
@@ -221,6 +227,7 @@ public static class Scenarios
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
         ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
         ["movingrows"] = new Scenario("movingrows", tepui_demo_create_winui_movingrows_session, CheckMovingRowsAsync),
+        ["dragitems"] = new Scenario("dragitems", tepui_demo_create_winui_dragitems_session, CheckDragItemsAsync),
         ["pages"] = new Scenario("pages", tepui_demo_create_winui_pages_session, CheckPagesAsync),
         ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
@@ -683,6 +690,16 @@ public static class Scenarios
             ctx.ExpectText("Matches: 3");
             ctx.Expect(!ctx.HasText("Banana") && ctx.HasText("Apricot"), "search.filter: rows should be filtered to the query");
             await ctx.CaptureAsync("filtered");
+
+            // search.submit: what Return and the magnifying glass do, right after the typing.
+            ctx.Expect(!ctx.HasText("Searched for ap"), "search.submit: typing alone submits nothing");
+            input.Text = "gr";
+            var glass = VisualTreeDump.Walk(box!).OfType<Button>().FirstOrDefault(b => b.Name == "QueryButton");
+            ctx.Expect(glass is not null, "search.submit: the box has no magnifying glass to press");
+            if (glass is not null) await ctx.InvokeAsync(glass, "magnifying glass");
+            await Task.Delay(500);
+            ctx.ExpectText("Searched for gr");
+            ctx.ExpectText("Matches: 1");
         }
         else ctx.Expect(false, "search.filter: the box has no text input");
     }
@@ -1030,7 +1047,7 @@ public static class Scenarios
             .Select(c => (canvas: c, visual: Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(c) as Microsoft.UI.Composition.SpriteVisual))
             .Where(s => s.visual is { IsVisible: true, Shadow: Microsoft.UI.Composition.DropShadow })
             .Select(s => (s.canvas, s.visual, shadow: (Microsoft.UI.Composition.DropShadow)s.visual!.Shadow)).ToList();
-        ctx.Expect(shadows.Count == 3, $"decor.shadow: three views have .shadow (found {shadows.Count} shadows)");
+        ctx.Expect(shadows.Count == 4, $"decor.shadow: four views have .shadow (found {shadows.Count} shadows)");
         if (ctx.TextBlockWith("Raised") is { } raised && FindAncestor<Border>(raised, b => b.Background is not null) is { } raisedCard)
         {
             var host = VisualTreeHelper.GetParent(raisedCard) as Grid;
@@ -1063,6 +1080,19 @@ public static class Scenarios
             ctx.Expect(shadows.Any(x => x.shadow.Mask is Microsoft.UI.Composition.CompositionBrush && x.shadow.Offset.X == 2 && x.visual.Size.X == (float)glow.ActualWidth),
                 "decor.shadow: the text's shadow follows the text, offset 2pt");
         }
+        if (ctx.TepElements().OfType<FrameworkElement>().FirstOrDefault(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == "Pair") is { } pair)
+        {
+            // Two circles of 20pt, 20pt apart, with a shadow 5pt to the right.
+            using var mouse = ctx.TakeMouse();
+            if (mouse is null) { ctx.Expect(false, "decor.shadow: the harness window is not in the foreground, so its colors were not read"); return; }
+            var end = pair.TransformToVisual(ctx.Root).TransformPoint(new Windows.Foundation.Point(pair.ActualWidth, pair.ActualHeight / 2));
+            Task<Windows.UI.Color> ColorAt(double x) => mouse.ColorAtAsync(new Windows.Foundation.Point(end.X + x, end.Y));
+            var (between, beside, around) = (await ColorAt(-30), await ColorAt(2.5), await ColorAt(12));
+            ctx.Expect(beside.R > 180 && beside.G < 100, $"decor.shadow: a group's views should cast its shadow (#{beside.R:X2}{beside.G:X2}{beside.B:X2} beside the last one)");
+            ctx.Expect(Math.Abs(between.R - around.R) < 8 && Math.Abs(between.G - around.G) < 8,
+                $"decor.shadow: but not the space between them (#{between.R:X2}{between.G:X2}{between.B:X2} there, #{around.R:X2}{around.G:X2}{around.B:X2} around)");
+        }
+        else ctx.Expect(false, "decor.shadow: the pair of circles is missing");
         await ctx.CaptureAsync("decor");
     }
 
@@ -1309,6 +1339,9 @@ public static class Scenarios
             opener?.Expand();
             await Task.Delay(500);
             ctx.Expect(opener?.ExpandCollapseState == Microsoft.UI.Xaml.Automation.ExpandCollapseState.Expanded, $"commands.open: {menu.Title} should open");
+            // Changing the View menu's toggle above has built that menu again.
+            var shown = ctx.AllIncludingPopups().OfType<MenuFlyoutItemBase>().Count();
+            ctx.Expect(shown == menu.Items.Count, $"commands.open: {menu.Title} should show its {menu.Items.Count} items, not {shown}");
             opener?.Collapse();
             await Task.Delay(200);
         }
@@ -1578,16 +1611,7 @@ public static class Scenarios
             var text = ctx.BoundsOfText(row)!.Value;
             return new(atEnd ? list.Right - 40 : text.Left + 6, text.Top + text.Height / 2);
         }
-        async Task Drag(Windows.Foundation.Point from, Windows.Foundation.Point to)
-        {
-            await mouse.MoveAsync(from);
-            await mouse.LeftAsync(down: true);
-            await mouse.MoveAsync(new(from.X, from.Y + 6));
-            for (var i = 1; i <= 5; i++) await mouse.MoveAsync(new(from.X + (to.X - from.X) * i / 5, from.Y + (to.Y - from.Y) * i / 5));
-            await ctx.CaptureAsync("dragging");
-            await mouse.LeftAsync(down: false);
-            await Task.Delay(500);
-        }
+        Task Drag(Windows.Foundation.Point from, Windows.Foundation.Point to) => DragAsync(ctx, mouse, from, to);
 
         async Task Click(Windows.Foundation.Point at)
         {
@@ -1602,12 +1626,12 @@ public static class Scenarios
         await ctx.ExpectSoonAsync("Many 2", "lists.selection: a row with a menu and a button in it should be chosen by a click beside them");
         await Click(At("Number 1"));
         await ctx.ExpectSoonAsync("Many 1", "lists.selection: a click should select that row only, also where several can be selected");
-        await Task.Delay(600); // or it is a double click
-        await Click(At("Number 1"));
-        await Click(At("Number 1"));
-        await ctx.ExpectSoonAsync("Opened 1", "gestures.tap: a double click should open a row");
-        ctx.ExpectText("Many 1");
-        Item("Number 2")?.AddToSelection();
+        ctx.Expect(Item("Number 1, Number 2") is null, "lists.selection: a section should be no row, only the rows in it");
+        await mouse.MoveAsync(At("Number 2"));
+        await mouse.DoubleClickAsync();
+        await ctx.ExpectSoonAsync("Opened 1", "gestures.tap: a double click should open a row, also when the app takes long over the first click");
+        ctx.ExpectText("Many 2");
+        Item("Number 1")?.AddToSelection();
         await ctx.ExpectSoonAsync("Many 1 2", "lists.selection: a row can be added to those selected");
         Item("Number 1")?.RemoveFromSelection();
         await ctx.ExpectSoonAsync("Many 2", "lists.selection: and one taken out");
@@ -1647,6 +1671,42 @@ public static class Scenarios
         await Drag(At("Right"), At("Left"));
         await ctx.ExpectSoonAsync("Buttons Right Left", "lists.move: rows that are buttons should move too");
         ctx.ExpectText("Chosen Two"); // a drag is no press
+    }
+
+    private static async Task DragAsync(HarnessContext ctx, HarnessMouse mouse, Windows.Foundation.Point from, Windows.Foundation.Point to)
+    {
+        await mouse.MoveAsync(from);
+        await mouse.LeftAsync(down: true);
+        await mouse.MoveAsync(new(from.X, from.Y + 6));
+        for (var i = 1; i <= 5; i++) await mouse.MoveAsync(new(from.X + (to.X - from.X) * i / 5, from.Y + (to.Y - from.Y) * i / 5));
+        await ctx.CaptureAsync("dragging");
+        await mouse.LeftAsync(down: false);
+        await Task.Delay(500);
+    }
+
+    /// <summary>TepDragItemsDemoView, with the mouse: selected items go together, and the app hears of all of it.</summary>
+    private static async Task CheckDragItemsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "motion.drag-items: the harness window is not in the foreground, so the mouse was not used"); return; }
+        Windows.Foundation.Point At(string text)
+        {
+            var box = ctx.BoundsOfText(text)!.Value;
+            return new(box.Left + box.Width / 2, box.Top + box.Height / 2);
+        }
+        await DragAsync(ctx, mouse, At("Card 1"), At("Drop here"));
+        await ctx.ExpectSoonAsync("Drag 1 dataTransferCompleted", "motion.drag-items: .onDragSessionUpdated should tell of the drag to its end");
+        // The mouse stands on whole pixels.
+        bool InTheMiddle(string before) => ctx.Find<TextBlock>(t => t.Text.StartsWith(before))?.Text is { } text
+            && text[before.Length..].Split(' ').Select(double.Parse).ToArray() is [var x, var y] && Math.Abs(x - 150) < 2 && Math.Abs(y - 30) < 2;
+        ctx.Expect(InTheMiddle("Got 1 and 3 at "), "motion.drag-items: the selected items should arrive together, and the place where they were dropped");
+        ctx.Expect(InTheMiddle("Over "), "motion.drag-items: .onDropSessionUpdated should tell where the drag is");
+        await DragAsync(ctx, mouse, At("Card 2"), At("Drop here"));
+        ctx.ExpectText("Drag 1 dataTransferCompleted"); // its container has no such item
+        await DragAsync(ctx, mouse, At("Card 3"), At("Not here"));
+        await ctx.ExpectSoonAsync("Drag 2 cancelled", "motion.drag-items: a refused drop should end the drag as cancelled");
+        ctx.ExpectText("Refused 0");
     }
 
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>
@@ -1699,6 +1759,25 @@ public static class Scenarios
         ctx.Expect(low is not null && Math.Abs(low.ActualHeight - 24) <= 0.7, $"styles.button-height: .frame(height: 24) should win (was {low?.ActualHeight:F1})");
 
         ctx.Expect(hugging?.Content is FontIcon { FontSize: 16 }, "symbols.size: a symbol with no font should be 16, to go with body text");
+
+        // styles.menu-prominent: a prominent Menu is filled with the accent color, as a prominent button is, and keeps its arrow.
+        var mainMenu = ctx.Find<DropDownButton>(b => VisualTreeDump.TextOf(b) == "Main");
+        ctx.Expect(mainMenu is not null, "styles.menu-prominent: the menu is missing");
+        if (mainMenu is not null)
+        {
+            static Windows.UI.Color? ColorOf(object? brush) => (brush as SolidColorBrush)?.Color;
+            var twin = new Button { Content = "Main", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+            var row = (Panel)VisualTreeHelper.GetParent(mainMenu);
+            row.Children.Add(twin);
+            row.UpdateLayout();
+            var (fill, label) = (ColorOf(twin.Background), ColorOf(twin.Foreground));
+            row.Children.Remove(twin);
+            ctx.Expect(fill is not null && ColorOf(mainMenu.Background) == fill, $"styles.menu-prominent: it should be filled with {fill} (was {ColorOf(mainMenu.Background)})");
+            ctx.Expect(label is not null && ColorOf(mainMenu.Foreground) == label, $"styles.menu-prominent: its label should be {label} (was {ColorOf(mainMenu.Foreground)})");
+            var arrow = VisualTreeDump.Walk(mainMenu).OfType<FrameworkElement>().FirstOrDefault(e => e.Name is "ChevronIcon");
+            ctx.Expect(arrow is { ActualWidth: > 0 }, "styles.menu-prominent: the arrow is missing");
+            ctx.Expect(mainMenu.Resources.TryGetValue("ButtonBackgroundPointerOver", out var over) && over is SolidColorBrush hovered && hovered.Color.A > 0 && (hovered.Color, hovered.Opacity) != (fill, 1.0), "styles.menu-prominent: it should stay filled, a little fainter, under the pointer");
+        }
 
         // styles.link-label: a link shows its own label, not its address, and is named by it.
         var link = ctx.TepElements().OfType<HyperlinkButton>().FirstOrDefault();
@@ -1937,6 +2016,30 @@ public static class Scenarios
         ctx.OpenDialog()?.Hide(); // as Escape does
         await Task.Delay(500);
         ctx.ExpectText("Sheet dismissals: 2");
+
+        // present.sheet.room: at least 500 high where the window has that; in a lower one its end stays above the footer.
+        await ctx.InvokeButtonAsync("Show Roomy");
+        await Task.Delay(600);
+        (double Height, double Clear) Roomy()
+        {
+            var texts = ctx.AllIncludingPopups().OfType<TextBlock>().ToList();
+            var close = ctx.AllIncludingPopups().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Close roomy");
+            var last = ctx.BoundsOf(texts.First(t => t.Text == "Last line"));
+            return (last.Bottom - ctx.BoundsOf(texts.First(t => t.Text == "Roomy")).Top, ctx.BoundsOf(close).Top - 17 - last.Bottom);
+        }
+        var full = ctx.Window.AppWindow.Size;
+        var roomy = Roomy();
+        ctx.Expect(Math.Abs(roomy.Height - 484) < 2 && Math.Abs(roomy.Clear) < 2, $"sheet.room: 500 high, title 16 from the top, and the footer right below (was {roomy.Height + 16:F0}, {roomy.Clear:F0} above the footer)");
+        ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(full.Width, full.Height * 2 / 3));
+        await Task.Delay(600);
+        var low = Roomy();
+        ctx.Expect(low.Height < roomy.Height - 40 && Math.Abs(low.Clear) < 2, $"sheet.room: in a low window it should be lower, its end above the footer (was {low.Height + 16:F0} high, {low.Clear:F0} above the footer)");
+        await ctx.CaptureAsync("sheet-room");
+        ctx.Window.AppWindow.Resize(full);
+        await Task.Delay(600);
+        ctx.Expect(Math.Abs(Roomy().Height - roomy.Height) < 2, $"sheet.room: its height should return with the window's (was {Roomy().Height + 16:F0})");
+        await ctx.InvokePopupButtonAsync("Close roomy");
+        await Task.Delay(500);
 
         // present.sheet.form: the ideal size asked for, buttons in a trailing footer (Cancel last),
         // and the text field stays in place while its text changes.
@@ -2272,7 +2375,7 @@ public static class Scenarios
     }
 
     /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>
-    private static Task CheckDrawingAsync(HarnessContext ctx)
+    private static async Task CheckDrawingAsync(HarnessContext ctx)
     {
         ctx.ExpectText("Drawing & Layout Conformance");
         ctx.Expect(ctx.TepElements().OfType<Canvas>().Count() >= 3, "drawing.canvas: expected Canvas + AngularGradient + MeshGradient native Canvases");
@@ -2296,7 +2399,46 @@ public static class Scenarios
         ctx.ExpectText("Relative Box");
         ctx.Expect(ctx.Find<TextBlock>(tb => tb.Text.StartsWith("Viewport:", StringComparison.Ordinal)) is not null,
             "drawing.geometry-reader: expected GeometryReader Viewport text");
-        return Task.CompletedTask;
+        await CheckFirstFrameSizedAsync(ctx);
+    }
+
+    /// <summary>
+    /// scenes.first-frame.sized: a reader isn't drawn before the app has had its size, and a window
+    /// isn't on the screen without it, also when the app is busy as it opens.
+    /// </summary>
+    private static async Task CheckFirstFrameSizedAsync(HarnessContext ctx)
+    {
+        var store = new TepWinUIStore();
+        var window = new TepWinUIWindow("Second", store, new SentMessages());
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "geometry", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "geometry", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Sized" } },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        var (shown, shownWithout, steps) = (false, false, 0);
+        void Look()
+        {
+            if (shown || HarnessApp.IsCloaked(window)) return;
+            shown = true;
+            shownWithout = new ulong[] { 1, 2 }.Any(handle => !window.Renderer.TryGetElement(handle, out var reader) ||
+                !Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(reader).IsVisible);
+        }
+        // The updates of an app that loads its data: each queues the next, for most of a second.
+        void Work()
+        {
+            Look();
+            Thread.Sleep(60);
+            if (++steps < 15) window.DispatcherQueue.TryEnqueue(Work);
+        }
+        window.RootHost.Loaded += (_, _) => window.DispatcherQueue.TryEnqueue(Work);
+        window.Activate();
+        for (var i = 0; i < 300 && !(shown && steps == 15); i++) { Look(); await Task.Delay(10); }
+        ctx.Expect(shown && !shownWithout, $"scenes.first-frame.sized: the window should show with its sized view (shown {shown}, without it {shownWithout})");
+        window.Close();
     }
 
     /// <summary>TepGesturesDemoView: @Observable, .onAppear, .onChange, .task, onTapGesture, DragGesture, MagnificationGesture, @Namespace/.matchedGeometryEffect, @FocusState, @AppStorage, TimelineView.</summary>
@@ -2525,6 +2667,70 @@ public static class Scenarios
             ctx.Expect(false, $"native.page.windows: a second window should show the page too (was {second?.GetType().Name ?? "nothing"})");
             window.Close();
         }
+    }
+
+    /// <summary>TepScrollAnchorsDemoView: the roles of .defaultScrollAnchor, and a page that keeps its place under another.</summary>
+    private static async Task CheckScrollAnchorsAsync(HarnessContext ctx)
+    {
+        ScrollViewer? Around(string label)
+        {
+            DependencyObject? at = ctx.TextBlockWith(label);
+            while (at is not null and not ScrollViewer) at = VisualTreeHelper.GetParent(at);
+            return at as ScrollViewer;
+        }
+        string Offset(ScrollViewer? s) => s is null ? "none" : FormattableString.Invariant($"{s.VerticalOffset:F0} of {s.ScrollableHeight:F0}");
+        static bool AtEnd(ScrollViewer? s) => s is { ScrollableHeight: > 100 } && Math.Abs(s.VerticalOffset - s.ScrollableHeight) < 2;
+
+        await Task.Delay(400);
+        var (chat, follow, start, middle, side) = (Around("Chat 0"), Around("Follow 0"), Around("Start 0"), Around("Middle 0"), Around("At the end"));
+        // scroll.roles: content that fits is at the end, in the middle, or on the trailing side.
+        if (chat is null || follow is null || start is null || middle is null || side is null)
+        {
+            ctx.Expect(false, "scroll.roles: a scroll view is missing");
+            return;
+        }
+        var gap = ctx.BoundsOf(chat).Bottom - ctx.BoundsOfText("Chat 1")!.Value.Bottom;
+        ctx.Expect(gap is > -1 and < 6, $"scroll.roles: short content should be at the bottom, not {gap:F0} above it");
+        var (box, one, two) = (ctx.BoundsOf(middle), ctx.BoundsOfText("Middle 0")!.Value, ctx.BoundsOfText("Middle 1")!.Value);
+        ctx.Expect(Math.Abs((one.Top + two.Bottom) / 2 - (box.Top + box.Bottom) / 2) < 3, $"scroll.roles: short content should be in the middle ({one.Top:F0} to {two.Bottom:F0} in {box.Top:F0} to {box.Bottom:F0})");
+        gap = ctx.BoundsOf(side).Right - ctx.BoundsOfText("At the end")!.Value.Right;
+        ctx.Expect(gap is > -1 and < 3, $"scroll.roles: narrow content should be on the trailing side, not {gap:F0} from it");
+        // Each starts where it says, whatever it does later.
+        ctx.Expect(follow.VerticalOffset < 1, $"scroll.roles: an anchor for size changes doesn't move the start ({Offset(follow)})");
+        ctx.Expect(AtEnd(start), $"scroll.roles: this one starts at the end ({Offset(start)})");
+        await ctx.CaptureAsync("start");
+
+        var was = start.VerticalOffset;
+        await ctx.InvokeButtonAsync("Add");
+        await Task.Delay(500);
+        ctx.Expect(AtEnd(chat), $"scroll.roles: content that outgrows the view should show its end ({Offset(chat)})");
+        ctx.Expect(follow.VerticalOffset < 1, $"scroll.roles: away from its anchor, it should stay ({Offset(follow)})");
+        ctx.Expect(Math.Abs(start.VerticalOffset - was) < 2, $"scroll.roles: held at the top, the end shouldn't be followed ({was:F0}, now {Offset(start)})");
+        follow.ChangeView(null, follow.ScrollableHeight, null, disableAnimation: true);
+        await Task.Delay(400);
+        await ctx.InvokeButtonAsync("Add");
+        await Task.Delay(500);
+        ctx.Expect(AtEnd(follow), $"scroll.roles: scrolled to its anchor, it should follow ({Offset(follow)})");
+
+        // scroll.kept: a page keeps its place while another is over it.
+        var list = Around("Row 0");
+        if (list is null) { ctx.Expect(false, "scroll.kept: the list is missing"); return; }
+        list.ChangeView(null, 700, null, disableAnimation: true);
+        start.ChangeView(null, 150, null, disableAnimation: true);
+        await Task.Delay(500);
+        var (listAt, startAt) = (list.VerticalOffset, start.VerticalOffset);
+        ctx.Expect(listAt > 600 && startAt is > 148 and < 152, $"scroll.kept: could not scroll ({Offset(list)}, {Offset(start)})");
+        var row = Enumerable.Range(0, 300).Select(i => $"Row {i}").First(r => ctx.BoundsOfText(r) is { } b && b.Top >= ctx.BoundsOf(list).Top);
+        await ctx.InvokeButtonAsync("Next page");
+        await Task.Delay(700);
+        ctx.ExpectText("The next page");
+        var back = ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Back" && b.Visibility == Visibility.Visible);
+        if (back is null) { ctx.Expect(false, "scroll.kept: the page has no Back button"); return; }
+        await ctx.InvokeAsync(back, "Back");
+        await Task.Delay(700);
+        ctx.Expect(Around(row) is { } listNow && Math.Abs(listNow.VerticalOffset - listAt) < 2, $"scroll.kept: the list was at {listAt:F0} ({row}), now {Offset(Around(row))}");
+        ctx.Expect(Around("Start 0") is { } startNow && Math.Abs(startNow.VerticalOffset - startAt) < 2, $"scroll.kept: the scroll view was at {startAt:F0}, now {Offset(Around("Start 0"))}");
+        await ctx.CaptureAsync("after");
     }
 
     /// <summary>TepLongListsDemoView: a List scrolls, and long lists build only the rows near the viewport.</summary>
@@ -2837,6 +3043,21 @@ public static class Scenarios
         ctx.Expect(ctx.TextBlockWith("Opened https://example.com/guide") is not null, "text.link: a press should reach openURL");
         ctx.Expect(linked.Inlines.Contains(link), "text.link: the link stays the same one when the view updates");
 
+        // link.open-url: so do a Link of its own and one in a menu.
+        var site = ctx.Find<HyperlinkButton>(b => VisualTreeDump.TextOf(b) == "The site");
+        ctx.Expect(site is { NavigateUri: null }, "link.open-url: the link is one the view opens");
+        if (site is not null) (FrameworkElementAutomationPeer.CreatePeerForElement(site).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+        await Task.Delay(300);
+        ctx.ExpectText("Opened https://example.com/site");
+        if (await ctx.ExpandAsync("Links"))
+        {
+            var shop = ctx.AllIncludingPopups().OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "The shop");
+            ctx.Expect(shop is not null, "link.open-url: the menu shows its link");
+            if (shop is not null) ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(shop)).Invoke();
+            await Task.Delay(400);
+            ctx.ExpectText("Opened https://example.com/shop");
+        }
+
         // text.symbol: a symbol is drawn in the line, from an icon font, and isn't read out.
         static string Spoken(TextBlock block) => FrameworkElementAutomationPeer.CreatePeerForElement(block).GetName();
         TextBlock? Ending(string end) => ctx.Find<TextBlock>(t => Joined(t).EndsWith(end) || t.Text.EndsWith(end));
@@ -3144,6 +3365,25 @@ public static class Scenarios
             other.Close();
             return;
         }
+        // A title that is too long ends in an ellipsis, also after the app has changed it.
+        async Task ExpectTitleAsync(string title, bool isTrimmed)
+        {
+            store.ApplyMutationBatchJson($$"""
+                { "abiVersion": 1, "mutations": [
+                    { "op": "update", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": false, "canMove": false, "selected": "a",
+                        "tabs": [ { "key": "a", "title": "{{title}}", "isClosable": true }, { "key": "b", "title": "Two", "isClosable": true } ] } } }] }
+                """);
+            await Task.Delay(400);
+            var tab = (TabViewItem)left.TabItems[0];
+            var label = VisualTreeDump.Walk(tab).OfType<TextBlock>().FirstOrDefault(t => t.Text == title);
+            ctx.Expect(label is { TextTrimming: TextTrimming.CharacterEllipsis } && label.IsTextTrimmed == isTrimmed,
+                $"scenes.window-tabs: '{title}' should {(isTrimmed ? "end in an ellipsis" : "be whole")} (trimming {label?.TextTrimming}, trimmed {label?.IsTextTrimmed})");
+            ctx.Expect(tab.Header as string == title, $"scenes.window-tabs: the tab's header should be '{title}', not '{tab.Header}'");
+        }
+        await ExpectTitleAsync("One", false);
+        await ExpectTitleAsync("A title with many more words than a tab in the title bar has room for", true);
+        await ExpectTitleAsync("Another title with many more words than a tab in the title bar has room for", true);
+        await ExpectTitleAsync("One again", false);
         left.SelectedIndex = 1;
         await Task.Delay(300);
         other.Close();
@@ -3358,6 +3598,19 @@ public static class Scenarios
         ctx.Expect(Math.Abs(end3.Left - origin.Left - 218) <= 1.5, $"layout.frame.padding: the third row's end should be at 218, not {end3.Left - origin.Left:F0}");
         var under = ctx.Find<Border>(b => b.Background is not null && b.Child is Border color && Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(color) == "padded color");
         ctx.Expect(under is not null && Math.Abs(ctx.BoundsOf(under).Width - 44) <= 1.5, "layout.frame.padding: the background should show under the padding around a color");
+        // decor.background.button: it is around the button, which keeps its bezel and its height.
+        // That isn't the same on every Windows (30 or 32): a button without a background tells it.
+        var plainHeight = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Add 0") is { } plain ? ctx.BoundsOf(plain).Height : 0;
+        foreach (var (name, width) in new[] { ("Go", 0.0), ("Go wide", 180.0) })
+        {
+            var go = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == name);
+            var around = go is null ? null : VisualTreeHelper.GetParent(go) as Border;
+            var (inner, outer) = (go is null ? default : ctx.BoundsOf(go), around is null ? default : ctx.BoundsOf(around));
+            ctx.Expect(around?.Background is not null && !Equals((go!.Background as SolidColorBrush)?.Color, (around.Background as SolidColorBrush)?.Color) &&
+                Math.Abs(outer.Width - inner.Width - 20) <= 1.5 && Math.Abs(outer.Height - inner.Height - 20) <= 1.5 && Math.Abs(inner.Height - plainHeight) <= 1.5 &&
+                (width == 0 ? inner.Width < 100 : Math.Abs(inner.Width - width) <= 1.5),
+                $"decor.background.button: '{name}' should have the background around it (button {inner.Width:F0}x{inner.Height:F0}, background {outer.Width:F0}x{outer.Height:F0}, another button {plainHeight:F0} high)");
+        }
         await ctx.InvokeButtonAsync("Add 0");
         var button = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Add 1");
         ctx.Expect(button is not null, "layout.frame.padding: the button should still work");
