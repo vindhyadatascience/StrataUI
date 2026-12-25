@@ -2192,6 +2192,12 @@ public struct TepControlsDemoView: View {
                         .progressViewStyle(.circular)
                 }
 
+                HStack(spacing: 12) {
+                    ProgressView(value: 0.4) { Text("Copying files") }.frame(width: 160)
+                    ProgressView("Waiting for others")
+                    ProgressView("On its way").progressViewStyle(.linear)
+                }
+
                 Gauge(value: 0.72, in: 0...1) {
                     Text("Load")
                 }
