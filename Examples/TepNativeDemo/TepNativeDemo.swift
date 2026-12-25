@@ -825,16 +825,23 @@ public struct TepSearchDemoView: View {
 struct TepSearchSuggestionsDemoView: View {
     @State private var query = ""
     @State private var submitted = "nothing"
+    @FocusState private var isSearching: Bool
     private var suggestions: [String] { ["Apple", "Apricot", "Grape"].filter { query.isEmpty || $0.lowercased().hasPrefix(query.lowercased()) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button("Elsewhere") {}
+            HStack {
+                Button("Elsewhere") {}
+                Button("Search now") { isSearching = true }
+                Button("Leave the field") { isSearching = false }
+                Text(verbatim: isSearching ? "searching" : "not searching")
+            }
             VStack(alignment: .leading) { Text(verbatim: "Searched for \(submitted), field \(query)"); Spacer() }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .searchable(text: $query, prompt: "Search")
                 .searchSuggestions { ForEach(suggestions, id: \.self) { Text(verbatim: "Try \($0)").searchCompletion($0) } }
                 .onSubmit(of: .search) { submitted = query }
+                .searchFocused($isSearching)
         }
         .padding(16)
     }
@@ -974,11 +981,22 @@ public struct TepPointerDemoView: View {
     @State private var drag = "none"
     @State private var wheel = 0.0
     @State private var isLocked = true
+    @State private var held = 0
+    @State private var isHolding = false
+
+    private struct PressStyle: TepCore.ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack { configuration.label; Text(configuration.isPressed ? "is down" : "is up") }
+        }
+    }
 
     public init() {}
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text("Hold me: \(held), \(isHolding ? "holding" : "let go")")
+                .onLongPressGesture(minimumDuration: 0.4) { held += 1 } onPressingChanged: { isHolding = $0 }
+            Button("Own button") {}.buttonStyle(PressStyle())
             Text("Drag: \(drag)")
             Text("Wheel: \(Int(wheel))")
             Text("Drag here")

@@ -347,6 +347,34 @@ public static class Scenarios
         await mouse.WheelAsync(-2);
         await Task.Delay(500);
         ctx.Expect(scroller.VerticalOffset > 0, "scroll.disabled: the wheel should scroll again");
+
+        // gestures.long-press: the left button stays down in one place.
+        var hold = ctx.BoundsOfText("Hold me: 0, let go")!.Value;
+        var middle = new Windows.Foundation.Point(hold.Left + 20, hold.Top + hold.Height / 2);
+        await mouse.MoveAsync(middle);
+        await mouse.LeftAsync(down: true);
+        ctx.ExpectText("Hold me: 0, holding");
+        await Task.Delay(600);
+        ctx.ExpectText("Hold me: 1, holding");
+        await mouse.LeftAsync(down: false);
+        ctx.ExpectText("Hold me: 1, let go");
+        await mouse.LeftAsync(down: true);
+        await mouse.MoveAsync(new(middle.X + 30, middle.Y));
+        ctx.ExpectText("Hold me: 1, let go");
+        await Task.Delay(500);
+        await mouse.LeftAsync(down: false);
+        await mouse.MoveAsync(middle);
+        await mouse.RightAsync(down: true);
+        await mouse.RightAsync(down: false);
+        ctx.ExpectText("Hold me: 1, let go");
+
+        // styles.button-pressed: a button drawn by the app shows that it is held down.
+        var own = ctx.BoundsOfText("is up")!.Value;
+        await mouse.MoveAsync(new(own.Left + 5, own.Top + 5));
+        await mouse.LeftAsync(down: true);
+        ctx.ExpectText("is down");
+        await mouse.LeftAsync(down: false);
+        ctx.ExpectText("is up");
     }
 
     private static async Task CheckVectorAsync(HarnessContext ctx)
@@ -3509,6 +3537,32 @@ public static class Scenarios
         }
         await ExpectAsync("once one is chosen");
         ctx.ExpectText("Searched for Grape, field Grape");
+
+        // search.focus: the app gives the field the focus and takes it back; typing doesn't move it.
+        elsewhere.Focus(FocusState.Programmatic);
+        await Task.Delay(300);
+        ctx.ExpectText("not searching");
+        await ctx.InvokeButtonAsync("Search now");
+        await Task.Delay(300);
+        ctx.Expect(field.FocusState != FocusState.Unfocused, "search.focus: the field should have the focus that the app gave it");
+        ctx.ExpectText("searching");
+        foreach (var typed in new[] { "a", "ap", "apr" })
+        {
+            field.Text = typed;
+            field.SelectionStart = typed.Length;
+            await Task.Delay(300);
+            ctx.Expect(field.FocusState != FocusState.Unfocused && field.SelectionStart == typed.Length && field.Text == typed,
+                $"search.focus: after '{typed}' the field has '{field.Text}', the cursor at {field.SelectionStart}, focus {field.FocusState}");
+        }
+        await ctx.InvokeButtonAsync("Leave the field");
+        await Task.Delay(300);
+        ctx.Expect(field.FocusState == FocusState.Unfocused, "search.focus: the app took the focus from the field");
+        ctx.ExpectText("not searching");
+        // The person's own focus stays, whatever the app shows meanwhile.
+        field.Focus(FocusState.Programmatic);
+        await Task.Delay(500);
+        ctx.Expect(field.FocusState != FocusState.Unfocused, "search.focus: the field should keep the focus that it was given");
+        ctx.ExpectText("searching");
     }
 
     private static async Task CheckTextEditingAsync(HarnessContext ctx)

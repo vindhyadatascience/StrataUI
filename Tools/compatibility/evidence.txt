@@ -800,6 +800,7 @@ android works test: tapsSayWhereTheyWereInDp
 [.onLongPressGesture]
 shared works onTapGesture, onLongPressGesture, onHover
 gtk works test: Live GTK4 shortcuts, drag/drop controllers
+winui works pointer: Hold me: 1, let go
 android works device: a long press is recognized
 [DragGesture / MagnificationGesture]
 shared works A drag begins at its minimum distance
