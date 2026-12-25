@@ -309,7 +309,7 @@ struct TextRendererScreen: View {
             (Text(verbatim: "██").foregroundColor(red) + Text(verbatim: "██").foregroundColor(green)).font(.system(size: 40))
                 .textRenderer(EachCharacter()).accessibilityLabel("characters").background(blue)
             (Text(verbatim: "██").foregroundColor(red) + Text(verbatim: "██").foregroundColor(red).customAttribute(EachCharacter.Faint()))
-                .font(.system(size: 40)).textRenderer(EachCharacter()).background(Color.white.accessibilityLabel("faint"))
+                .font(.system(size: 40)).textRenderer(EachCharacter()).accessibilityLabel("faint").background(Color.white)
             Canvas { context, size in
                 let text = context.resolve(Text(verbatim: "███").font(.system(size: 30)).foregroundColor(red))
                 let measured = text.measure(in: size)

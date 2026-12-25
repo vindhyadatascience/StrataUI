@@ -5,6 +5,7 @@
     native <methods>;
     public static java.lang.String readClipboard(boolean);
     public static byte[] drawPicture(long, double, double, double);
+    public static byte[] measureText(byte[]);
 }
 -keep class dev.tepui.android.TepJniBridge$Companion {
     native <methods>;

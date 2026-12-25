@@ -988,16 +988,18 @@ def screens():
     check("a canvas measures a text as wide as it draws it", drawn > 30 and abs(drawn - measured) <= 2)
 
     show("richText", "rich text")
+    def editor():
+        return next(bounds(node) for node in nodes() if node.get("class") == "android.widget.EditText")
     def editor_colors():
         stands_still()
-        picture = Picture()
+        picture = Picture({"editor": editor()})
         row = [picture.at("editor", (x + 0.5) / 150, 0.45) for x in range(150)]
         return [color for color in ("red", "green") if color in row]
     check("an editor shows the colors of its text", editor_colors() == ["red"])
     tap("Green last")
     expect("a part of the text in an editor gets another color", "parts 1 1")
     check("and shows it", editor_colors() == ["red", "green"])
-    left, top, right, bottom = bounds(find("editor"))
+    left, top, right, bottom = editor()
     shell(f"input tap {right - 20} {(top + bottom) // 2}")
     time.sleep(1)
     shell("input text ab")
