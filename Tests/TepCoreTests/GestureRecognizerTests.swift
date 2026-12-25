@@ -124,7 +124,12 @@ struct GestureRecognizerTests {
             pan.isEnabled = false
             return pan
         })))
-        #expect(!off.backend.widgets.values.contains { $0.descriptor.properties.gestureKind == "drag" })
+        _ = log.take()
+        // The host for Windows has a place for the gesture all the same.
+        for host in off.backend.findWidgets(where: { $0.descriptor.properties.gestureKind == "drag" }) {
+            off.backend.sendGestureEvent(host.handle, event: GestureEvent(kind: .drag, phase: .changed, startX: 0, startY: 0, x: 50, y: 0))
+        }
+        #expect(log.take() == [])
     }
 
     #if !canImport(AppKit)
