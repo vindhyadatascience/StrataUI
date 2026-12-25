@@ -13,11 +13,17 @@ public sealed partial class TepWinUIRenderer
     /// <summary>
     /// Draws a Canvas's commands as elements. A move or clip puts what follows on a layer of its
     /// own, inside the one before it, and restoring goes back to the layer that was saved.
+    /// <paramref name="isShape"/>: it is a shape that no native box looks like.
     /// <paramref name="colorSpecs"/> are the commands' colors in the order they are used.
     /// </summary>
-    private static void RenderWinUICanvas(Canvas canvas, string? commandsJson, IReadOnlyList<string>? colorSpecs)
+    private static void RenderWinUICanvas(Canvas canvas, string? commandsJson, IReadOnlyList<string>? colorSpecs, bool isShape)
     {
+        // Nothing is drawn outside of a Canvas, but the shadow or outline of a shape is. The clip follows its size.
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(canvas);
+        if (isShape != visual.Clip is null) visual.Clip = isShape ? null : visual.Compositor.CreateInsetClip();
         canvas.Children.Clear();
+        CanvasPictures.TryGetValue(canvas, out var pictures);
+        pictures?.Forget();
         if (string.IsNullOrWhiteSpace(commandsJson)) return;
         using var doc = JsonDocument.Parse(commandsJson);
         if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
@@ -26,38 +32,46 @@ public sealed partial class TepWinUIRenderer
         string? NextColor() => colors.TryDequeue(out var spec) ? spec : null;
         Brush NextBrush() => BrushFrom(NextColor() ?? "theme:TextFillColorPrimaryBrush") ?? new SolidColorBrush(Microsoft.UI.Colors.Black);
 
-        var layer = canvas;
-        var saved = new Stack<Canvas>();
-        void Enter(Canvas inner)
-        {
-            layer.Children.Add(inner);
-            layer = inner;
-        }
-        void Move(Transform transform) => Enter(new Canvas { RenderTransform = transform });
+        if (HasPictures(doc.RootElement)) pictures ??= CanvasPictures.GetValue(canvas, c => new TepCanvasPictures(c));
+        var drawing = new TepCanvasLayers(canvas, pictures, Margin(doc.RootElement));
+        void Move(Matrix matrix) => drawing.Enter(new(matrix));
 
         foreach (var command in doc.RootElement.EnumerateArray())
         {
             var property = command.EnumerateObject().FirstOrDefault();
             var value = property.Value;
+            var layer = drawing.Current;
             switch (property.Name)
             {
                 case "save":
-                    saved.Push(layer);
+                    drawing.Save();
                     break;
                 case "restore":
-                    if (saved.TryPop(out var before)) layer = before;
+                    drawing.Restore();
+                    break;
+                case "layer":
+                    drawing.Begin(TepCanvasLayer.From(value.GetProperty("_0"), () => TryParseColor(NextColor(), out var c) ? c : Microsoft.UI.Colors.Transparent));
+                    break;
+                case "endLayer":
+                    drawing.End();
+                    break;
+                case "clipPath":
+                    if (TepCanvasGeometry.From(value.GetProperty("path")) is not { } clipPath) clipPath = new PathGeometry();
+                    if (value.TryGetProperty("eoFill", out var isEvenOdd) && isEvenOdd.ValueKind == JsonValueKind.True) clipPath.FillRule = FillRule.EvenOdd;
+                    drawing.Enter(new(clipPath, value.TryGetProperty("isInverse", out var isInverse) && isInverse.ValueKind == JsonValueKind.True));
                     break;
                 case "translate":
-                    Move(new TranslateTransform { X = Number(value, "x"), Y = Number(value, "y") });
+                    Move(new Matrix(1, 0, 0, 1, Number(value, "x"), Number(value, "y")));
                     break;
                 case "scale":
-                    Move(new ScaleTransform { ScaleX = Number(value, "x"), ScaleY = Number(value, "y") });
+                    Move(new Matrix(Number(value, "x"), 0, 0, Number(value, "y"), 0, 0));
                     break;
                 case "rotate":
-                    Move(new RotateTransform { Angle = Number(value, "radians") * 180 / Math.PI });
+                    var (sin, cos) = Math.SinCos(Number(value, "radians"));
+                    Move(new Matrix(cos, sin, -sin, cos, 0, 0));
                     break;
                 case "clip":
-                    Enter(new Canvas { Clip = new RectangleGeometry { Rect = TepCanvasGeometry.RectIn(value, "rect") } });
+                    drawing.Enter(new(TepCanvasGeometry.RectIn(value, "rect")));
                     break;
                 case "fill":
                     AddPath(layer, value, fill: NextBrush());
@@ -142,7 +156,17 @@ public sealed partial class TepWinUIRenderer
                     break;
             }
         }
+        drawing.Finish();
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Canvas, TepCanvasPictures> CanvasPictures = new();
+
+    private static bool HasPictures(JsonElement commands) =>
+        commands.EnumerateArray().Any(c => c.TryGetProperty("layer", out _) || c.TryGetProperty("clipPath", out _));
+
+    /// <summary>How far outside of the canvas something can still reach into it.</summary>
+    private static double Margin(JsonElement commands) => Math.Min(256, Math.Ceiling(commands.EnumerateArray()
+        .Where(c => c.TryGetProperty("layer", out _)).Sum(c => TepCanvasLayer.From(c.GetProperty("layer").GetProperty("_0"), () => default).Margin)));
 
     private static double Number(JsonElement element, string name, double fallback = 0) =>
         element.TryGetProperty(name, out var number) && number.ValueKind == JsonValueKind.Number ? number.GetDouble() : fallback;

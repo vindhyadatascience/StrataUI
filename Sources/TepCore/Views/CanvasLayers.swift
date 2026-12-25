@@ -27,30 +27,6 @@ public struct CanvasLayer: Equatable, Hashable, Sendable, Codable {
     }
 }
 
-extension CanvasDrawCommand {
-    /// For a host without layers and clips of any shape: a path clips to its frame, and what would only cut out or be a
-    /// shadow isn't drawn.
-    public static func withoutLayers(_ commands: [CanvasDrawCommand]) -> [CanvasDrawCommand] {
-        var result: [CanvasDrawCommand] = [], isCutting: [Bool] = []
-        for command in commands {
-            switch command {
-            case .layer(let layer): 
-                let isShadow = layer.effects?.contains { if case .shadow(let shadow) = $0 { shadow.isAlone } else { false } } == true
-                isCutting.append(isShadow || ["destinationIn", "destinationOut"].contains(layer.blendMode ?? "") || isCutting.last == true)
-            case .endLayer: _ = isCutting.popLast()
-            case _ where isCutting.last == true: break
-            case .clipPath(let path, _, let isInverse):
-                var outline = Path()
-                outline.elements = path
-                let frame = outline.boundingRect
-                if !isInverse { result.append(.clip(rect: LayoutRect(x: Double(frame.minX), y: Double(frame.minY), width: Double(frame.width), height: Double(frame.height)))) }
-            default: result.append(command)
-            }
-        }
-        return result
-    }
-}
-
 /// Lengths are in points of the canvas, whatever its transform is when the layer ends.
 public enum CanvasEffect: Equatable, Hashable, Sendable, Codable {
     /// Four rows for red, green, blue and opacity: the parts of the old ones, then what is added.
@@ -60,7 +36,7 @@ public enum CanvasEffect: Equatable, Hashable, Sendable, Codable {
     case shadow(CanvasShadow)
     case threshold(min: Double, max: Double, color: ColorValue)
 
-    nonisolated var color: ColorValue? {
+    nonisolated public internal(set) var color: ColorValue? {
         get {
             switch self {
             case .shadow(let shadow): shadow.color

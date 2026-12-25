@@ -4229,6 +4229,130 @@ public func tepui_demo_create_winui_canvas_session() -> UInt64 {
     } ?? 0
 }
 
+/// What a canvas does to a part of its picture as a whole.
+public struct TepCanvasLayersDemoView: View {
+    typealias Draw = @MainActor (inout GraphicsContext) -> Void
+    static let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+    static let half = Path(CGRect(x: 0, y: 0, width: 50, height: 100)), box = Path(CGRect(x: 30, y: 30, width: 40, height: 40))
+    static let cases: [(name: String, draw: Draw)] = [
+        ("blur", {
+            $0.addFilter(.blur(radius: 10)); $0.fill(half, with: .color(blue))
+        }),
+        ("shadow", {
+            $0.addFilter(.shadow(color: red, radius: 0, x: 10, y: 10)); $0.fill(box, with: .color(blue))
+        }),
+        ("above", {
+            $0.addFilter(.shadow(color: red, radius: 0, x: 10, y: 10, options: .shadowAbove)); $0.fill(box, with: .color(blue))
+        }),
+        ("around", {
+            $0.addFilter(.shadow(color: red, radius: 0, x: 10, y: 10, options: .invertsAlpha)); $0.fill(box, with: .color(blue))
+        }),
+        ("threshold", {
+            $0.addFilter(.alphaThreshold(min: 0.5, color: red))
+            $0.addFilter(.blur(radius: 10))
+            $0.fill(half, with: .color(blue))
+        }),
+        ("contrast", {
+            $0.addFilter(.contrast(3))
+            $0.addFilter(.brightness(0.3))
+            $0.fill(box, with: .color(Color(red: 0.2, green: 0.4, blue: 0.6)))
+        }),
+        ("multiply", {
+            $0.fill(half, with: .color(Color(red: 1, green: 1, blue: 0)))
+            $0.blendMode = .multiply
+            $0.fill(box, with: .color(Color(red: 0.5, green: 0.5, blue: 1)))
+        }),
+        ("layer", {
+            $0.opacity = 0.5
+            $0.drawLayer { layer in
+                layer.fill(half, with: .color(blue))
+                layer.fill(box, with: .color(red))
+            }
+        }),
+        ("mask", {
+            $0.clipToLayer(opacity: 0.5) { $0.fill(box, with: .color(red)) }
+            $0.fill(half, with: .color(blue))
+        }),
+        ("inverse", {
+            $0.clip(to: Path(ellipseIn: CGRect(x: 30, y: 30, width: 40, height: 40)), options: .inverse)
+            $0.fill(Path(CGRect(x: 0, y: 0, width: 100, height: 100)), with: .color(blue))
+        }),
+        ("turned", {
+            $0.translateBy(x: 50, y: 50)
+            $0.rotate(by: .degrees(90))
+            $0.addFilter(.shadow(color: red, radius: 0, x: 20, y: 0))
+            $0.fill(Path(CGRect(x: -10, y: -10, width: 20, height: 20)), with: .color(blue))
+        }),
+        ("both", {
+            // Mixed with what is below, but only in the oval, and then on without it.
+            $0.fill(half, with: .color(Color(red: 1, green: 1, blue: 0)))
+            var clipped = $0
+            clipped.clip(to: Path(ellipseIn: CGRect(x: 30, y: 30, width: 40, height: 40)))
+            clipped.fill(Path(CGRect(x: 0, y: 0, width: 45, height: 100)), with: .color(red))
+            clipped.blendMode = .multiply
+            clipped.fill(box, with: .color(Color(red: 0.5, green: 0.5, blue: 1)))
+            $0.fill(Path(CGRect(x: 80, y: 80, width: 20, height: 20)), with: .color(blue))
+        }),
+        ("moved", {
+            $0.translateBy(x: 20, y: 20)
+            $0.scaleBy(x: 2, y: 2)
+            $0.drawLayer { layer in
+                layer.addFilter(.shadow(color: red, radius: 0, x: 10, y: 0))
+                layer.fill(Path(CGRect(x: 0, y: 0, width: 10, height: 10)), with: .color(blue))
+            }
+            $0.fill(Path(CGRect(x: 0, y: 30, width: 10, height: 10)), with: .color(blue))
+        }),
+        ("edge", {
+            // What is outside of the canvas reaches into it.
+            $0.addFilter(.shadow(color: red, radius: 0, x: 40, y: 0))
+            $0.fill(Path(CGRect(x: -40, y: 0, width: 40, height: 100)), with: .color(blue))
+        }),
+        ("exclusive", {
+            $0.fill(half, with: .color(blue))
+            $0.blendMode = .xor
+            $0.fill(box, with: .color(red))
+        }),
+    ]
+
+    @State private var isLarge = false
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(0..<3, id: \.self) { row in
+                HStack(spacing: 10) {
+                    ForEach(Self.cases.indices.filter { $0 / 5 == row }, id: \.self) { index in
+                        Canvas { context, _ in Self.cases[index].draw(&context) }
+                            .frame(width: 100, height: 100).background(Color(red: 1, green: 1, blue: 1))
+                            .accessibilityIdentifier(Self.cases[index].name)
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                Button("Size") { isLarge.toggle() }
+                Canvas { context, size in
+                    context.addFilter(.blur(radius: 1))
+                    context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Self.blue))
+                }
+                .frame(width: isLarge ? 200 : 60, height: 40).background(Color(red: 1, green: 1, blue: 1)).accessibilityIdentifier("resized")
+                Rectangle().fill(Self.blue.shadow(.drop(color: Self.red, radius: 0, x: 15, y: 0))).frame(width: 40, height: 40)
+                    .padding(.horizontal, 30).background(Color(red: 1, green: 1, blue: 1)).accessibilityIdentifier("shape")
+            }
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_canvas_layers_session")
+public func tepui_demo_create_winui_canvas_layers_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepCanvasLayersDemoView()
+        }
+    } ?? 0
+}
+
 /// Copies to and pastes from the system's clipboard.
 public struct TepClipboardDemoView: View {
     @Environment(\.clipboard) private var clipboard
