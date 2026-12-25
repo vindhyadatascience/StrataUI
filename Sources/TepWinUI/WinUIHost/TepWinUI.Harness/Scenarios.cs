@@ -3237,6 +3237,25 @@ public static class Scenarios
             other.Close();
             return;
         }
+        // A title that is too long ends in an ellipsis, also after the app has changed it.
+        async Task ExpectTitleAsync(string title, bool isTrimmed)
+        {
+            store.ApplyMutationBatchJson($$"""
+                { "abiVersion": 1, "mutations": [
+                    { "op": "update", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": false, "canMove": false, "selected": "a",
+                        "tabs": [ { "key": "a", "title": "{{title}}", "isClosable": true }, { "key": "b", "title": "Two", "isClosable": true } ] } } }] }
+                """);
+            await Task.Delay(400);
+            var tab = (TabViewItem)left.TabItems[0];
+            var label = VisualTreeDump.Walk(tab).OfType<TextBlock>().FirstOrDefault(t => t.Text == title);
+            ctx.Expect(label is { TextTrimming: TextTrimming.CharacterEllipsis } && label.IsTextTrimmed == isTrimmed,
+                $"scenes.window-tabs: '{title}' should {(isTrimmed ? "end in an ellipsis" : "be whole")} (trimming {label?.TextTrimming}, trimmed {label?.IsTextTrimmed})");
+            ctx.Expect(tab.Header as string == title, $"scenes.window-tabs: the tab's header should be '{title}', not '{tab.Header}'");
+        }
+        await ExpectTitleAsync("One", false);
+        await ExpectTitleAsync("A title with many more words than a tab in the title bar has room for", true);
+        await ExpectTitleAsync("Another title with many more words than a tab in the title bar has room for", true);
+        await ExpectTitleAsync("One again", false);
         left.SelectedIndex = 1;
         await Task.Delay(300);
         other.Close();
