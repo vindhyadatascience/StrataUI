@@ -460,20 +460,22 @@ public enum CommandGroupPlacement: String, Equatable, Hashable, Sendable {
     case sidebar
     case windowSize
     case windowList
+    case singleWindowList
     case windowArrangement
+    case systemServices
     case help
 
     /// The standard menu a group's commands appear in.
     nonisolated public var menuTitle: String {
         switch self {
-        case .appInfo, .appSettings, .appVisibility, .appTermination,
+        case .appInfo, .appSettings, .appVisibility, .appTermination, .systemServices,
              .newItem, .saveItem, .importExport, .printItem:
             return "File"
         case .undoRedo, .pasteboard, .textEditing, .textFormatting:
             return "Edit"
         case .toolbar, .sidebar:
             return "View"
-        case .windowSize, .windowList, .windowArrangement:
+        case .windowSize, .windowList, .singleWindowList, .windowArrangement:
             return "Window"
         case .help:
             return "Help"
@@ -1100,6 +1102,8 @@ public struct _EnvironmentScene<Content: Scene>: Scene {
     let size: CGSize?
     let launch: SceneLaunchBehavior?
     let menus: [CommandMenuDescriptor]
+    /// Whether the commands of the scenes in it are left out.
+    var removesMenus = false
     let wrap: @MainActor (AnyView) -> AnyView
 
     public init(content: Content, size: CGSize? = nil, transform: @escaping @MainActor (inout EnvironmentValues) -> Void) {
@@ -1158,6 +1162,7 @@ extension _EnvironmentScene: _SceneContentProvider, _SceneTitleProvider {
         }
         var inner = _CollectedScenes()
         content._collectAllScenes(into: &inner)
+        if removesMenus { inner.primaryCommandMenus = [] }
         if let view = inner.primaryView {
             let boost = launch == .presented ? 10 : launch == .suppressed ? -10 : 0
             collected.offer(

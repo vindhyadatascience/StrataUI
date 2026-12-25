@@ -164,10 +164,12 @@ public extension Table {
 }
 
 /// A row with rows below it that show while it is expanded.
-public struct DisclosureTableRow<Label: TableRowContent, Content: TableRowContent>: TableRowContent
+public struct DisclosureTableRow<Label: TableRowContent, Content: TableRowContent>: View, TableRowContent
     where Label.TableRowValue == Content.TableRowValue {
     nonisolated(unsafe) let label: Label
     nonisolated(unsafe) let content: () -> Content
+    /// It is a view only so that `ForEach` can hold it.
+    public var body: some View { EmptyView() }
     let isExpanded: Binding<Bool>?
 
     /// The table has no arrow to open the row with yet: without a binding, the rows below it always show.

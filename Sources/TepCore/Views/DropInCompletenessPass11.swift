@@ -254,6 +254,8 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
     public let systemImage: String?
     nonisolated(unsafe) public let label: Label
     nonisolated(unsafe) public let content: Content
+    /// Whether it is shown.
+    var isInserted: Binding<Bool>?
 
     @_disfavoredOverload
     nonisolated public init(
@@ -280,11 +282,11 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
     }
 
     nonisolated public init(
-        isInserted: Binding<Bool>,
+        isInserted: Binding<Bool>? = nil,
         @ViewBuilder content: () -> Content,
         @ViewBuilder label: () -> Label
     ) {
-        _ = isInserted
+        self.isInserted = isInserted
         self.title = "MenuBarExtra"
         self.systemImage = nil
         self.label = label()
@@ -307,6 +309,7 @@ extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
     }
 
     func _collectScenes(into collected: inout _CollectedScenes) {
+        guard isInserted?.wrappedValue != false else { return }
         let menuTitle = title.isEmpty ? "MenuBarExtra" : title
         let menuView = AnyView(content)
         let entries = _extractEntries(from: content)
