@@ -3543,6 +3543,7 @@ public static class Scenarios
             }
             await ExpectAsync("once one is chosen");
             ctx.ExpectText($"Searched for {name}, field {name}");
+            ctx.Expect(field.SelectionStart == name.Length, $"search.suggestions: typing would go on at {field.SelectionStart}, not after the chosen text");
         }
         await ChooseAsync("gr", "Grape");
 
@@ -3642,6 +3643,7 @@ public static class Scenarios
         await ExpectAsync("once one is chosen");
         ctx.ExpectText("Fruit: Apricot, used");
         ctx.Expect(field.FocusState != FocusState.Unfocused, "textfield.suggestions: the field lost the focus to the one that was chosen");
+        ctx.Expect(field.SelectionStart == "Apricot".Length, $"textfield.suggestions: typing would go on at {field.SelectionStart}, not after the chosen text");
 
         // From the keyboard, with the focus in the suggestions: the field gets it back.
         await ctx.SetTextAsync(field, "g", "Fruit");
