@@ -1005,6 +1005,26 @@ def screens():
     shell("input text ab")
     expect("typed text has the attributes of what is before it", "parts 1 3")
 
+    show("finding", "finding")
+    check("the find bar is closed at first", find("Done", seconds=1) is None)
+    tap("Find in text")
+    expect("a button opens the find bar", "Done")
+    time.sleep(1)
+    shell("input text PEAR")
+    expect("the find bar's field has the focus and it counts what it finds", "1 of 2")
+    check("the top of a page stays on the screen while the keyboard is up", bounds(find("finding"))[3] > 20)
+    tap("Next")
+    expect("the find bar goes to the next", "2 of 2")
+    stands_still()
+    # The bar's fields come after the editor or before it.
+    picture = Picture({"editor": max((bounds(node) for node in nodes() if node.get("class") == "android.widget.EditText"), key=lambda place: place[3] - place[1])})
+    marked = {picture.color("editor", (x + 0.5) / 200, (y + 0.5) / 100) for x in range(200) for y in range(100)}
+    check("what is found is marked in the text", (255, 230, 102) in marked, len(marked))
+    tap("All")
+    expect("replacing all changes the text", "text One /and two s/and a plum")
+    tap("Done")
+    check("the find bar closes", find("Previous", seconds=1) is None)
+
     show("alignmentCases", "alignment cases")
     stands_still()
     picture = Picture()

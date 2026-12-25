@@ -352,9 +352,6 @@ extension View {
         if placement != .automatic, placement != .center { _hasNoEffectYet() }
         return self
     }
-
-    /// There is no replacing in the text that hosts search.
-    public func replaceDisabled(_ isDisabled: Bool = true) -> some View { self }
 }
 
 // MARK: File dialogs

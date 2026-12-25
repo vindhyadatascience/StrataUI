@@ -5531,7 +5531,11 @@ static inline void tepui_widget_set_focusable_view(GtkWidget *w, gboolean focusa
 }
 
 /// Whether it has the focus itself.
-static inline gboolean tepui_test_is_focus(GtkWidget *w) { return w && gtk_widget_is_focus(w); }
+/// Also of the text inside an entry, which has the focus for it.
+static inline gboolean tepui_test_is_focus(GtkWidget *w) {
+    if (w && GTK_IS_EDITABLE(w) && gtk_editable_get_delegate(GTK_EDITABLE(w))) w = GTK_WIDGET(gtk_editable_get_delegate(GTK_EDITABLE(w)));
+    return w && gtk_widget_is_focus(w);
+}
 
 /// What Tab does.
 static inline void tepui_test_tab(GtkWidget *w, gboolean backward) {

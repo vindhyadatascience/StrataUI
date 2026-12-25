@@ -349,3 +349,18 @@ struct RichTextScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
     }
 }
+
+struct FindingScreen: View {
+    @State private var text = "One pear\nand two pears\nand a plum"
+    @State private var isFinding = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("finding")
+            Button("Find in text") { isFinding = true }
+            TextEditor(text: $text).textEditorStyle(.plain).findNavigator(isPresented: $isFinding)
+            Text("text " + text.replacingOccurrences(of: "\n", with: "/"))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
+    }
+}

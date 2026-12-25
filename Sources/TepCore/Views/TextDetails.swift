@@ -158,9 +158,6 @@ extension EnvironmentValues {
         get { self[_WritingToolsKey.self] }
         set { self[_WritingToolsKey.self] = newValue }
     }
-
-    /// Nil: there is no find bar to show.
-    public var findContext: FindContext? { nil }
 }
 
 private struct _TextSuggestionsView<Content: View, Suggestions: View>: View {
@@ -232,11 +229,6 @@ public struct WritingToolsBehavior: Hashable, Sendable {
     nonisolated public static let disabled = WritingToolsBehavior(name: "disabled")
 }
 
-public struct FindContext {
-    public var isPresented: Binding<Bool>?
-    public var supportsReplace: Bool
-}
-
 public struct TextInputDictationActivation: Equatable, Sendable {
     private let name: String
     nonisolated public static let onSelect = TextInputDictationActivation(name: "onSelect")
@@ -279,14 +271,6 @@ extension View {
     public func textInputFormattingControlVisibility(
         _ visibility: Visibility, for placement: TextInputFormattingControlPlacement.Set
     ) -> some View { self }
-
-    public func findNavigator(isPresented: Binding<Bool>) -> some View {
-        _hasNoEffectYet()
-        return self
-    }
-
-    /// There is no find bar to turn off.
-    public func findDisabled(_ isDisabled: Bool = true) -> some View { self }
 }
 
 /// The color of a field's placeholder.

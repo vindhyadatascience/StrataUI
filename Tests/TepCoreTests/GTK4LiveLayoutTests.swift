@@ -248,5 +248,55 @@ extension GTK4LiveBackendTests {
             #expect(page.text.runs.count == 2)
         }
     }
+
+    @Test("The find bar brings a match into view and marks the others")
+    func liveFinding() async throws {
+        final class Page: ObservableObject {
+            @Published var text = "needle" + String(repeating: "\nhay", count: 60) + "\nneedle needle"
+            @Published var isFinding = false
+        }
+        struct Root: View {
+            @ObservedObject var page: Page
+            var body: some View { TextEditor(text: $page.text).named("editor").findNavigator(isPresented: $page.isFinding).frame(width: 500, height: 220) }
+        }
+        let page = Page()
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Root(page: page))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 520, height: 260) {
+            @MainActor func becomes(_ isSo: () -> Bool) async -> Bool {
+                for _ in 0..<200 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    if isSo() { return true }
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                return false
+            }
+            @MainActor func handle(_ isIt: (WidgetDescriptor) -> Bool) -> WidgetHandle? { backend.liveWidgets.first { isIt($0.value) }?.key }
+            /// How many yellow places a grid over the editor finds.
+            @MainActor func yellow() -> Int {
+                guard let editor = handle({ $0.properties.accessibilityIdentifier == "editor" }) else { return 0 }
+                return (0..<40).reduce(0) { count, y in
+                    count + (0..<50).filter { x in backend.liveColor(of: editor, x: (Double(x) + 0.5) / 200, y: (Double(y) + 0.5) / 40) == 0xFFE666 }.count
+                }
+            }
+            page.isFinding = true
+            #expect(await becomes { handle { $0.properties.placeholder == "Find" } != nil })
+            guard let field = handle({ $0.properties.placeholder == "Find" }), let editor = handle({ $0.kind == .textEditor }) else { Issue.record("no bar"); return }
+            #expect(await becomes { backend.liveHasFocus(field) }, "the field should have the focus")
+            backend.emitNativeTextEdit(for: field, text: "needle")
+            #expect(await becomes { backend.liveTextSelection(of: editor) == 0..<6 })
+            // The others are far down.
+            #expect(yellow() == 0)
+            guard let next = handle({ $0.properties.accessibilityLabel == "Next" }) else { Issue.record("no button"); return }
+            backend.emitNativeClick(for: next)
+            let last = 6 + 60 * 4 + 1
+            #expect(await becomes { backend.liveTextSelection(of: editor) == last..<(last + 6) })
+            #expect(await becomes { yellow() > 0 }, "the last line should be in view, with a mark")
+        }
+    }
 }
 #endif

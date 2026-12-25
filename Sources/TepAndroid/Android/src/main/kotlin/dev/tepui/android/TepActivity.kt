@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -79,6 +80,12 @@ abstract class TepActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
+        // The page makes room for the keyboard itself. Unless the app's manifest chooses something, Android
+        // would push the window up as well, and its top would be off the screen.
+        if (window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST == 0) {
+            @Suppress("DEPRECATION")
+            window.setSoftInputMode(window.attributes.softInputMode or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         super.onCreate(savedInstanceState)
         val bridge = session.start(
             applicationContext, libraryName, sessionFactory, savedInstanceState?.getString(SCENE_STATE),

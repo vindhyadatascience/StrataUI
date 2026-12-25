@@ -102,6 +102,26 @@ public struct TextEditor: _BuiltinView {
         // The style of text fields isn't for editors.
         props.textFieldStyleName = environment.textEditorStyleName
         let binding = text, rich = rich
+        if let finding = environment.finding {
+            if environment.isFindDisabled {
+                finding.finder.remove(node)
+            } else {
+                finding.finder.add(.init(
+                    node: node,
+                    text: { rich.map { String($0.text.wrappedValue.characters) } ?? binding.wrappedValue },
+                    replace: { ranges, new in
+                        if let rich { return rich.replace(ranges, with: new, environment) }
+                        var changed = binding.wrappedValue
+                        for range in ranges.reversed() {
+                            let lower = String.Index(utf16Offset: range.lowerBound, in: changed)
+                            changed.replaceSubrange(lower..<String.Index(utf16Offset: range.upperBound, in: changed), with: new)
+                        }
+                        binding.wrappedValue = changed
+                    },
+                    canReplace: !environment.isReplaceDisabled && environment.isEnabled))
+                finding.finder.mark(&props, in: node, isActive: finding.isActive)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .textEditor, properties: props),

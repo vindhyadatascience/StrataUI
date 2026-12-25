@@ -357,6 +357,23 @@ struct RichText {
         }
     }
 
+    /// Each keeps the attributes of its first character.
+    @MainActor
+    func replace(_ ranges: [Range<Int>], with new: String, _ environment: EnvironmentValues) {
+        var changed = text.wrappedValue
+        for range in ranges.reversed() {
+            let place = changed.index(atUTF16: range.lowerBound)..<changed.index(atUTF16: range.upperBound)
+            let attributes = changed[place].runs.first?.attributes ?? AttributeContainer()
+            changed.replaceSubrange(place, with: AttributedString(new, attributes: attributes))
+        }
+        environment.textFormatting?.constrain(&changed)
+        text.wrappedValue = changed
+        // Its places were in the old text.
+        if let first = ranges.first {
+            selection?.wrappedValue = AttributedTextSelection(insertionPoint: changed.index(atUTF16: first.lowerBound + new.utf16.count))
+        }
+    }
+
     @MainActor
     func edited(to new: String, _ environment: EnvironmentValues) {
         var changed = text.wrappedValue

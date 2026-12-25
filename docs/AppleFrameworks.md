@@ -223,6 +223,7 @@ Keep a record of purchases on your own server if people should have them on ever
 | **SwiftUI shaders** (`colorEffect`, `layerEffect`, `distortionEffect`) | not covered yet. `saturation`, `brightness`, `contrast`, `hueRotation`, `colorInvert`, gradients and `Canvas` need no shader |
 | **`TextRenderer`**, `Text.customAttribute` | work, also animated: the host says where the characters are, and a `Canvas` draws them. The context's filters, such as `blur`, have no effect |
 | **`TextEditor` for an `AttributedString`** | works, with selections, typing attributes and formatting definitions. Windows keeps the attributes and does not show them yet |
+| **Find and replace** (`.findNavigator`) | a bar over the text editors in the view, or under them on a phone. The app has the button or menu item that opens it: no key opens it by itself. On Windows it counts and replaces, but does not mark what it finds yet |
 | **QuickLook** | open the file in the system's own app |
 | **Vision**, **CoreML**, **Speech** | a service. ML Kit and LiteRT on Android; ONNX Runtime runs on all three |
 | **RealityKit**, **ARKit**, **GroupActivities** | leave out |
