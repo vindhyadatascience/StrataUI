@@ -78,7 +78,7 @@ final class Animator {
 
     private var moving: [UInt64: ViewNode] = [:]
     private var passing: [UInt64: ViewNode] = [:]
-    private var waiting: [UInt64: ViewNode] = [:]
+    private var waiting: [UInt64: (node: ViewNode, earliest: Double)] = [:]
     private var loop: Task<Void, Never>?
     /// Whether the backend shows the frames, and has shown one since the loop looked last.
     private var followsDisplay = false, hasShown = false
@@ -91,9 +91,13 @@ final class Animator {
 
     func beginUpdate() { time = clock() }
 
-    /// Updates `node` again at the next frame.
-    func requestFrame(for node: ViewNode) {
-        waiting[node.nodeID] = node
+    /// Whether `node` has asked for a frame that hasn't come yet.
+    func isWaiting(_ node: ViewNode) -> Bool { waiting[node.nodeID] != nil }
+
+    /// Updates `node` again at the next frame, or at the first one after `interval`.
+    func requestFrame(for node: ViewNode, after interval: Double = 0) {
+        // Frames come a little early or late.
+        waiting[node.nodeID] = (node, interval > 0 ? time + interval - 0.004 : 0)
         runIfNeeded()
     }
 
@@ -314,8 +318,8 @@ final class Animator {
                 self.show(node)
             }
             for view in gone { self.reconciler.finishLeaving(view) }
-            let nodes = Array(self.waiting.values)
-            self.waiting.removeAll()
+            let nodes = self.waiting.values.filter { $0.earliest <= self.time }.map(\.node)
+            for node in nodes { self.waiting[node.nodeID] = nil }
             self.reconciler.update(nodes)
         }
     }

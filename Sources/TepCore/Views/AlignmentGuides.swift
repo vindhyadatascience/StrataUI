@@ -23,6 +23,10 @@ struct _DeferredView<Content: View>: View {
     var body: some View { make() }
 }
 
+extension AlignmentGuideView: _SeveralWrapping {
+    func around(_ subview: Subview) -> some View { AlignmentGuideView<Subview>(content: subview, horizontal: horizontal, vertical: vertical) }
+}
+
 /// Moves a view by what its guide differs from the usual one. The stack keeps the size it has without.
 private struct AlignmentGuideView<Content: View>: View {
     let content: Content

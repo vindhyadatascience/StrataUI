@@ -1,7 +1,7 @@
 import Foundation
 
 /// `tepui adopt`: a Swift package beside an Xcode project that builds the project's app for the other platforms.
-/// It moves and changes no file of the app.
+/// It moves and changes no file of the app, but for the manifests of its local packages if told to.
 struct TepAdoption {
     /// Where the package goes.
     let root: String
@@ -60,9 +60,12 @@ struct TepAdoption {
 
     // MARK: Planning
 
-    /// - Parameter appleOnly: package products that can't be built for the other platforms.
+    /// - Parameters:
+    ///   - appleOnly: package products that can't be built for the other platforms.
+    ///   - changesPackages: whether the manifests of the app's local packages get TepUI too.
     init(
-        project path: String, target name: String? = nil, tepuiPath: String? = nil, bundleID: String? = nil, appleOnly: Set<String> = [], force: Bool = false
+        project path: String, target name: String? = nil, tepuiPath: String? = nil, bundleID: String? = nil, appleOnly: Set<String> = [], changesPackages: Bool = false,
+        force: Bool = false
     ) throws {
         let project = try TepXcodeProject(path: path)
         let apps = project.targets.filter { target in
@@ -154,6 +157,30 @@ struct TepAdoption {
                 }
             }
         }
+        // The app's own packages, but for those that only have products of the Apple app.
+        let folders = parts.flatMap(\.products).compactMap { product -> String? in
+            if case .local(let path) = product.package, !appleOnly.contains(product.name) { path } else { nil }
+        }
+        let local = LocalPackage.all(at: folders)
+        for package in local {
+            for (name, files) in package.apple { apple[name, default: []] += files }
+        }
+        let missing = local.filter { !$0.modules.isEmpty }
+        for package in missing where changesPackages {
+            var tepui = manifest.dependencies[0]
+            if let tepuiPath, !tepuiPath.hasPrefix("/"), !tepuiPath.contains(":") {
+                tepui = ".package(path: \(Self.quoted(Self.relative(Self.withoutDots("\(root)/\(tepuiPath)"), to: package.folder))))"
+            }
+            written.append(TepPackageFileWrite(path: "\(package.folder)/Package.swift", contents: package.changed(tepui: tepui, named: manifest.tepuiPackage)))
+        }
+        if !changesPackages, !missing.isEmpty {
+            let names = missing.map { Self.relative($0.folder, to: root) }.joined(separator: ", ")
+            notes.append("""
+            \(missing.count == 1 ? "A local package needs" : "\(missing.count) local packages need") TepUI's modules too: \(names). With --change-packages this command \
+            adds them at the end of \(missing.count == 1 ? "its" : "each") Package.swift.
+            """)
+        }
+
         // A package's modules can have other names than its products, so say only what is Apple's for sure.
         for (name, files) in apple.sorted(by: { ($1.value.count, $0.key) < ($0.value.count, $1.key) }) where Self.isApple(name) {
             let more = files.count > 1 ? " and \(files.count - 1) more" : ""
@@ -204,6 +231,15 @@ struct TepAdoption {
         let shared = zip(path, root).prefix { $0 == $1 }.count
         let parts = Array(repeating: "..", count: root.count - shared) + path.dropFirst(shared).map(String.init)
         return parts.isEmpty ? "." : parts.joined(separator: "/")
+    }
+
+    /// Foundation's own way also leaves out the `/private` of macOS's temporary folders, which other paths then have.
+    static func withoutDots(_ path: String) -> String {
+        var parts: [Substring] = []
+        for part in path.split(separator: "/") where part != "." {
+            if part == "..", !parts.isEmpty { parts.removeLast() } else { parts.append(part) }
+        }
+        return (path.hasPrefix("/") ? "/" : "") + parts.joined(separator: "/")
     }
 
     static func quoted(_ text: String) -> String {

@@ -42,7 +42,7 @@ cd ../MyApp && swift build        # on Linux or Windows: shows what is left to d
 tepui run --target android        # from a Mac or Linux, once that builds
 ```
 
-The Xcode project and your source files stay as they are, and Xcode goes on building the Apple app. You get:
+Your source files and the Xcode project stay as they are, and Xcode goes on building the Apple app. You get:
 
 - `Package.swift`, with a target for the app and one for each of its frameworks. They have the project's files, resources,
   package dependencies, compilation conditions and Swift language mode, and TepUI's modules for the frameworks that the
@@ -58,6 +58,10 @@ What it leaves to you, and names in its notes:
 - **Frameworks that only Apple has.** [Moving off Apple-only frameworks](AppleFrameworks.md) has a way for each.
 - **Packages that are for Apple platforms only**, such as those with a binary framework. Name their products with
   `--apple-only Sparkle,Lottie`, and guard their imports with `#if canImport(Sparkle)`.
+- **Packages in the app's own repository** that import SwiftUI or another framework TepUI stands in for. They need TepUI
+  as well. `--change-packages` adds it at the end of each one's `Package.swift`, for Linux, Windows and Android only; without
+  it the command names them and leaves them alone. Xcode then fetches TepUI with the project's packages, but builds the
+  Apple app without it.
 - **Extensions and watch apps**, which are left out, and Objective-C, C and Metal files.
 - **An app that starts from an app delegate** or a storyboard instead of a SwiftUI `App`: it needs an `App` first.
 - **A project that a tool writes** (XcodeGen, Tuist): run that tool first.

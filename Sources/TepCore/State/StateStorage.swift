@@ -354,6 +354,12 @@ protocol StatePropertyInstallable {
 @MainActor
 protocol EnvironmentPropertyInstallable {
     func installEnvironment(_ values: EnvironmentValues)
+    /// Installs these for a view that keeps the body it has. False if it needs another one for them in any case.
+    func follow(_ values: EnvironmentValues) -> Bool
+}
+
+extension EnvironmentPropertyInstallable {
+    func follow(_ values: EnvironmentValues) -> Bool { false }
 }
 
 // MARK: - @State
@@ -516,6 +522,9 @@ public struct Bindable<Value> {
 @MainActor
 final class EnvironmentLocation {
     var values: EnvironmentValues = EnvironmentValues()
+
+    /// While a view's body is evaluated: for each value it reads, whether that still is the same.
+    static var reads: [@MainActor () -> Bool]?
 }
 
 @propertyWrapper
@@ -544,11 +553,19 @@ public struct Environment<Value>: EnvironmentPropertyInstallable {
     }
 
     public var wrappedValue: Value {
-        resolver(location.values)
+        let value = resolver(location.values)
+        EnvironmentLocation.reads?.append { SameInputs.areSame(value, resolver(location.values)) }
+        return value
     }
 
     func installEnvironment(_ values: EnvironmentValues) {
         location.values = values
+    }
+
+    /// What was read is compared by itself.
+    func follow(_ values: EnvironmentValues) -> Bool {
+        location.values = values
+        return true
     }
 }
 

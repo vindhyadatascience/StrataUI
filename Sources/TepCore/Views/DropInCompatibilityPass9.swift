@@ -306,10 +306,10 @@ public struct Subview: _BuiltinView, Identifiable {
     let isSpacer: Bool
 
     @MainActor
-    init<V: View>(id: ID, view: V, containerValues: ContainerValues = ContainerValues()) {
+    init<V: View>(id: ID, view: V, containerValues: ContainerValues = ContainerValues(), isSpacer: Bool? = nil) {
         self.id = id
         self.containerValues = containerValues
-        self.isSpacer = view is Spacer
+        self.isSpacer = isSpacer ?? (view is Spacer)
         self.content = AnyView(view)
     }
 
@@ -438,12 +438,20 @@ struct _PlaceCounter {
 }
 
 @MainActor
-private protocol _SubviewContainerExtractable {
+protocol _SubviewContainerExtractable {
+    /// Whether views of this type can be several.
+    static var _isSeveral: Bool { get }
+    var _holdsSeveral: Bool { get }
     func _extractSubviews(
         into result: inout [Subview],
         nextID: inout _PlaceCounter,
         inheritedValues: ContainerValues
     )
+}
+
+extension _SubviewContainerExtractable {
+    static var _isSeveral: Bool { true }
+    var _holdsSeveral: Bool { true }
 }
 
 @MainActor
@@ -458,20 +466,20 @@ private protocol _SectionContainerExtractable {
 }
 
 @MainActor
-private func _collectSubviews<V: View>(
+func _collectSubviews<V: View>(
     from view: V,
     into result: inout [Subview],
     nextID: inout _PlaceCounter,
     inheritedValues: ContainerValues
 ) {
-    if let extractable = view as? _SubviewContainerExtractable {
+    if let extractable = view as? _SubviewContainerExtractable, extractable._holdsSeveral {
         extractable._extractSubviews(into: &result, nextID: &nextID, inheritedValues: inheritedValues)
         return
     }
     if view is EmptyView {
         return
     }
-    if _SubviewOwner.isSeveral(V.self, { $0 is any _SubviewContainerExtractable.Type }), let owner = _SubviewOwner.current {
+    if !(view is any _SubviewContainerExtractable), _SubviewOwner.isSeveral(V.self), let owner = _SubviewOwner.current {
         var inner = nextID.inner(.slot(0))
         _collectSubviews(from: owner.body(of: view, at: inner), into: &result, nextID: &inner, inheritedValues: inheritedValues)
         return
@@ -525,8 +533,12 @@ final class _SubviewOwner {
     private var used: Set<ViewIdentity> = []
     /// How often it has asked. The places of subviews start at 0 each time.
     fileprivate var requests = 0
+    private var environment: EnvironmentValues
+    private var kept: [() -> Void] = []
 
-    private init(node: ViewNode, reconciler: Reconciler) { (self.node, self.reconciler) = (node, reconciler) }
+    private init(node: ViewNode, reconciler: Reconciler) {
+        (self.node, self.reconciler, self.environment) = (node, reconciler, node.environment)
+    }
 
     static func during<T>(_ node: ViewNode, _ evaluate: () -> T) -> T {
         guard let reconciler = node.reconciler else { return evaluate() }
@@ -534,6 +546,7 @@ final class _SubviewOwner {
         current = owner
         defer {
             current = outer
+            owner.kept.forEach { $0() }
             if !node.seenThrough.isEmpty { reconciler.forgetSeenThrough(of: node, allBut: owner.used) }
         }
         return evaluate()
@@ -543,6 +556,28 @@ final class _SubviewOwner {
     fileprivate static func isSeveral<V: View>(_ type: V.Type, _ isContainer: (Any.Type) -> Bool) -> Bool {
         guard V.Body.self != Never.self, !(type is any _BuiltinView.Type), isOfAnApp(type) else { return false }
         return isContainer(V.Body.self) || isSeveral(V.Body.self, isContainer)
+    }
+
+    static func isSeveral(_ type: any View.Type) -> Bool {
+        func ask<V: View>(_ type: V.Type) -> Bool {
+            if let container = type as? any _SubviewContainerExtractable.Type { return container._isSeveral }
+            return isSeveral(type) { ($0 as? any _SubviewContainerExtractable.Type)?._isSeveral == true }
+        }
+        return ask(type)
+    }
+
+    static func holdsSeveral(_ view: any View) -> Bool {
+        if let container = view as? any _SubviewContainerExtractable { return container._holdsSeveral }
+        return current != nil && isSeveral(type(of: view))
+    }
+
+    /// For the bodies that are evaluated in `collect`.
+    static func with(_ transform: (inout EnvironmentValues) -> Void, _ collect: () -> Void) {
+        guard let current else { return collect() }
+        let outer = current.environment
+        transform(&current.environment)
+        collect()
+        current.environment = outer
     }
 
     private static var appTypes: [ObjectIdentifier: Bool] = [:]
@@ -556,9 +591,24 @@ final class _SubviewOwner {
     }
 
     fileprivate func body<V: View>(of view: V, at place: _PlaceCounter) -> V.Body {
+        reconciler.bodySeenThrough(view, at: identity(of: place), by: node, environment)
+    }
+
+    func body<M: ViewModifier>(of modifier: M, around content: some View, at place: _PlaceCounter) -> M.Body {
+        reconciler.bodySeenThrough(modifier, around: content, at: identity(of: place), by: node, environment)
+    }
+
+    private func identity(of place: _PlaceCounter) -> ViewIdentity {
         let identity = place.prefix.reduce(node.identity.appending(.slot(-1 - requests))) { $0.appending($1) }
         used.insert(identity)
-        return reconciler.bodySeenThrough(view, at: identity, by: node)
+        return identity
+    }
+
+    /// A view that shows nothing, for as long as it is asked for. It is updated once all have been found.
+    func keep(_ view: some View, at place: _PlaceCounter) {
+        var place = place
+        let identity = identity(of: place.inner(.slot(-1))), environment = environment, node = node, reconciler = reconciler
+        kept.append { reconciler.keepAlongside(view, at: identity, of: node, environment) }
     }
 }
 

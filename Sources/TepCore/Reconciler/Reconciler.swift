@@ -537,7 +537,15 @@ public final class Reconciler {
         }
 
         node.parent = parent
-        if node.evaluatedInputs != nil, isUnchanged(node, view: view, environment: environment, modifiers: modifiers) { return node }
+        if node.evaluatedInputs != nil, let last = unchangedInputs(of: node, view: view) {
+            switch reuse(last, of: node, environment: environment, modifiers: modifiers) {
+            case .all: return node
+            case .body:
+                showBody(last, of: node, environment: environment, modifiers: modifiers)
+                return node
+            case .nothing: break
+            }
+        }
         node.environment = environment
         // A view that changed by itself keeps its own animation when one around it evaluates it.
         // (No closure here either: see `beginReadingWindowSize`.)
@@ -548,17 +556,37 @@ public final class Reconciler {
         return node
     }
 
-    /// Whether evaluating this view again would show the same. What it read that can change by
+    /// What this view was last evaluated with, if it is the same view still. What it read that can change by
     /// itself (its state, observable objects, the size of the window) marks its node as dirty.
-    private func isUnchanged<V: View>(
-        _ node: ViewNode, view: V, environment: EnvironmentValues, modifiers: ModifierContext
-    ) -> Bool {
+    private func unchangedInputs<V: View>(of node: ViewNode, view: V) -> _EvaluatedInputs<V>? {
         guard !evaluatesAll, !isMeasurementProbe, !node.isDirty,
-              let last = node.evaluatedInputs as? _EvaluatedInputs<V> else { return false }
+              let last = node.evaluatedInputs as? _EvaluatedInputs<V>, SameInputs.areSame(view, last.view) else { return nil }
+        return last
+    }
+
+    private enum Reuse { case all, body, nothing }
+
+    /// How much of what a view showed it shows again in this environment and with these modifiers.
+    @inline(never)
+    private func reuse<V: View>(
+        _ last: _EvaluatedInputs<V>, of node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Reuse {
         // From what is quick to what is not.
-        return SameInputs.areSame(view, last.view)
-            && modifiers.isSame(as: last.modifiers)
-            && (environment.isUnchanged(from: node.environment) || SameInputs.areSame(environment, node.environment))
+        if modifiers.isSame(as: last.modifiers),
+           environment.isUnchanged(from: node.environment) || SameInputs.areSame(environment, node.environment) { return .all }
+        guard showsSameBody(node, in: environment), last.follow(environment) else { return .nothing }
+        // The body goes on in the other environment, for the views in it that read what has changed.
+        node.environment = environment
+        last.modifiers = modifiers
+        keepReevaluating(last.view, on: node, modifiers: modifiers)
+        return .body
+    }
+
+    /// Whether nothing but what a view reads itself can make its body another one in this environment.
+    private func showsSameBody(_ node: ViewNode, in environment: EnvironmentValues) -> Bool {
+        // The text that a body makes is in its language, and views that it looks through read what they want.
+        environment.rowBackground == nil && node.environment.rowBackground == nil && node.seenThrough.isEmpty
+            && environment.locale == node.environment.locale
     }
 
     /// Evaluates what is in `container` and read its size, after that has changed.
@@ -639,7 +667,6 @@ public final class Reconciler {
                 environment: environment,
                 modifiers: modifiers
             )
-            if !(target is any Animatable) { node.evaluatedInputs = _EvaluatedInputs(view: target, modifiers: modifiers) }
         }
         if node.dataMotion != nil {
             // From what it should be, not from what is shown of it now.
@@ -657,13 +684,32 @@ public final class Reconciler {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let inputs = evaluate(view, on: node, environment: environment, modifiers: modifiers)
+        showBody(inputs, of: node, environment: environment, modifiers: modifiers)
+        // One that is animated isn't shown as it was made.
+        node.evaluatedInputs = view is any Animatable ? nil : inputs
+    }
+
+    /// On its own, as what this has on the stack is gone again before the views in the body come.
+    @inline(never)
+    private func evaluate<V: View>(
+        _ view: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> _EvaluatedInputs<V> {
         // Install @State and @Environment properties before evaluating body.
-        installDynamicProperties(of: view, into: node, environment: environment)
+        let properties = installDynamicProperties(of: view, into: node, environment: environment)
 
         // Evaluate `view.body` inside `Observation.withObservationTracking` so any
         // `@Observable` property read automatically invalidates only this node.
-        let bodyView: V.Body = _SubviewOwner.during(node) { tracked(node) { view.body } }
+        let outerReads = EnvironmentLocation.reads
+        EnvironmentLocation.reads = []
+        let body: V.Body = _SubviewOwner.during(node) { tracked(node) { view.body } }
+        let reads = EnvironmentLocation.reads ?? []
+        EnvironmentLocation.reads = outerReads
+        keepReevaluating(view, on: node, modifiers: modifiers)
+        return _EvaluatedInputs(view: view, body: body, modifiers: modifiers, properties: properties, reads: reads)
+    }
 
+    private func keepReevaluating<V: View>(_ view: V, on node: ViewNode, modifiers: ModifierContext) {
         node.reevaluateSelf = { [weak self, weak node] in
             guard let self, let node else { return }
             self.reconcileComposite(
@@ -674,26 +720,50 @@ public final class Reconciler {
             )
             self.propagateChildAttachmentUpward(from: node)
         }
+    }
 
+    private func showBody<V: View>(
+        _ inputs: _EvaluatedInputs<V>, of node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext
+    ) {
         let childIdentity = node.identity.appending(.slot(0))
-        let existingChild = node.childrenByIdentity[childIdentity]
-
         let childNode = reconcile(
-            view: bodyView,
-            existing: existingChild,
+            view: inputs.body,
+            existing: node.childrenByIdentity[childIdentity],
             identity: childIdentity,
             environment: environment,
             modifiers: modifiers,
             parent: node
         )
-
         replaceChildren(of: node, with: [childNode])
     }
 
     /// The body of a view that `owner` looks through, to lay out what is in it one by one. The view has a node for
     /// its state, but nothing is shown there. When it changes, its owner is evaluated again.
-    func bodySeenThrough<V: View>(_ view: V, at identity: ViewIdentity, by owner: ViewNode) -> V.Body {
-        let typeID = ObjectIdentifier(V.self), node: ViewNode
+    func bodySeenThrough<V: View>(_ view: V, at identity: ViewIdentity, by owner: ViewNode, _ environment: EnvironmentValues) -> V.Body {
+        let node = nodeSeenThrough(ObjectIdentifier(V.self), at: identity, by: owner, environment)
+        installDynamicProperties(of: view, into: node, environment: environment)
+        return tracked(node) { view.body }
+    }
+
+    func bodySeenThrough<M: ViewModifier>(
+        _ target: M, around content: some View, at identity: ViewIdentity, by owner: ViewNode, _ environment: EnvironmentValues
+    ) -> M.Body {
+        let node = nodeSeenThrough(ObjectIdentifier(M.self), at: identity, by: owner, environment)
+        let modifier = animator.shown(target, on: node)
+        installDynamicProperties(of: modifier, into: node, environment: environment)
+        return tracked(node) { modifier.body(content: contentPlaceholder(for: content)) }
+    }
+
+    /// Something that shows nothing and belongs to a view which looks through others, such as their `task`.
+    func keepAlongside(_ view: some View, at identity: ViewIdentity, of owner: ViewNode, _ environment: EnvironmentValues) {
+        owner.seenThrough[identity] = reconcile(
+            view: view, existing: owner.seenThrough[identity], identity: identity,
+            environment: environment, modifiers: ModifierContext(), parent: owner
+        )
+    }
+
+    private func nodeSeenThrough(_ typeID: ObjectIdentifier, at identity: ViewIdentity, by owner: ViewNode, _ environment: EnvironmentValues) -> ViewNode {
+        let node: ViewNode
         if let existing = owner.seenThrough[identity], existing.viewTypeID == typeID {
             node = existing
         } else {
@@ -704,9 +774,23 @@ public final class Reconciler {
         }
         evaluationCount += 1
         node.lastEvaluation = evaluationCount
-        node.environment = owner.environment
-        installDynamicProperties(of: view, into: node, environment: owner.environment)
-        return tracked(node) { view.body }
+        node.environment = environment
+        return node
+    }
+
+    /// What a modifier gets as its content.
+    private func contentPlaceholder<Content: View, Modifier: ViewModifier>(for content: Content) -> _ViewModifier_Content<Modifier> {
+        _ViewModifier_Content<Modifier>(wrapped: content) { holderNode, rec, env, mods in
+            let innerID = holderNode.identity.appending(.slot(0))
+            return rec.reconcile(
+                view: content,
+                existing: holderNode.childrenByIdentity[innerID],
+                identity: innerID,
+                environment: env,
+                modifiers: mods,
+                parent: holderNode
+            )
+        }
     }
 
     func forgetSeenThrough(of owner: ViewNode, allBut used: Set<ViewIdentity>) {
@@ -729,17 +813,7 @@ public final class Reconciler {
         let modifier = animator.shown(target, on: node)
         installDynamicProperties(of: modifier, into: node, environment: environment)
 
-        let placeholder = _ViewModifier_Content<Modifier> { holderNode, rec, env, mods in
-            let innerID = holderNode.identity.appending(.slot(0))
-            return rec.reconcile(
-                view: content,
-                existing: holderNode.childrenByIdentity[innerID],
-                identity: innerID,
-                environment: env,
-                modifiers: mods,
-                parent: holderNode
-            )
-        }
+        let placeholder: _ViewModifier_Content<Modifier> = contentPlaceholder(for: content)
 
         let bodyView = _SubviewOwner.during(node) { tracked(node) { modifier.body(content: placeholder) } }
 
@@ -767,26 +841,33 @@ public final class Reconciler {
         }
     }
 
-    func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) {
-        var stateSlot = 0
-        installDynamicProperties(in: Mirror(reflecting: view), into: node, slot: &stateSlot, environment: environment)
+    /// Returns the properties that get the environment.
+    @discardableResult
+    func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) -> [any EnvironmentPropertyInstallable] {
+        var stateSlot = 0, properties: [any EnvironmentPropertyInstallable] = []
+        installDynamicProperties(in: Mirror(reflecting: view), into: node, slot: &stateSlot, environment: environment, found: &properties)
+        return properties
     }
 
     private func installDynamicProperties(
-        in mirror: Mirror, into node: ViewNode, slot stateSlot: inout Int, environment: EnvironmentValues
+        in mirror: Mirror, into node: ViewNode, slot stateSlot: inout Int, environment: EnvironmentValues,
+        found: inout [any EnvironmentPropertyInstallable]
     ) {
         for child in mirror.children {
             // Install environment first so wrappers like @EnvironmentObject and @AppStorage
             // can resolve their environment-injected dependencies before subscribing state.
             let environmentProperty = child.value as? any EnvironmentPropertyInstallable
-            environmentProperty?.installEnvironment(environment)
+            if let environmentProperty {
+                environmentProperty.installEnvironment(environment)
+                found.append(environmentProperty)
+            }
             if let stateProp = child.value as? any StatePropertyInstallable {
                 stateProp.installState(into: node, slot: stateSlot)
                 stateSlot += 1
             } else if environmentProperty == nil, var property = child.value as? any DynamicProperty {
                 // An app's own wrapper, made of the ones above. Their storage is shared by reference,
                 // so updating this copy updates the view's.
-                installDynamicProperties(in: Mirror(reflecting: property), into: node, slot: &stateSlot, environment: environment)
+                installDynamicProperties(in: Mirror(reflecting: property), into: node, slot: &stateSlot, environment: environment, found: &found)
                 property.update()
             }
         }

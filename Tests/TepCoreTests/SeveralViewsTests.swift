@@ -102,4 +102,72 @@ struct SeveralViewsTests {
             #expect(buttons(backend).count == count)
         }
     }
+
+    // MARK: A modifier around them
+
+    private struct Padded: ViewModifier { func body(content: Content) -> some View { content.padding(3) } }
+    private struct Stacked: ViewModifier { func body(content: Content) -> some View { VStack { content } } }
+    private struct Remembering: ViewModifier {
+        @State private var count = 0
+        func body(content: Content) -> some View { content.opacity(count == 0 ? 0.25 : 0.75).onAppear { count += 1 } }
+    }
+    private struct ByLevel: View {
+        @Environment(\.self) private var environment
+        var body: some View { ForEach(0..<environment.level, id: \.self) { Text("L\($0)") } }
+    }
+
+    private func count(_ view: some View) -> Int {
+        let (backend, reconciler) = mount(Counted { view })
+        return withExtendedLifetime(reconciler) { texts(backend).compactMap { $0.hasSuffix(" views") ? Int($0.dropLast(6)) : nil }.first ?? -1 }
+    }
+
+    @Test("A modifier around several views is around each of them, as measured on macOS")
+    func modified() {
+        #expect(count(Several().padding(1)) == 2 && count(Several().frame(width: 5)) == 2)
+        #expect(count(Several().buttonStyle(.bordered)) == 2 && count(Several().environment(\.lineLimit, 1)) == 2 && count(Several().disabled(true)) == 2)
+        #expect(count(Several().background { Color.red }) == 2 && count(Several().overlay { Text("x") }) == 2)
+        #expect(count(Several().onTapGesture {}) == 2 && count(Several().gesture(DragGesture())) == 2 && count(Several().id(1)) == 2)
+        #expect(count(Several().onAppear {}) == 2 && count(Several().task {}) == 2 && count(Several().sheet(isPresented: .constant(false)) { Text("x") }) == 2)
+        #expect(count(Several().modifier(Padded())) == 2 && count(AnyView(Several())) == 2 && count(AnyView(Several()).padding(1).font(.title)) == 2)
+        #expect(count(ForEach(0..<3) { Text("\($0)") }.padding(1)) == 3)
+        // One each: they make one view of what is in them, or it is one.
+        #expect(count(Several().modifier(Stacked())) == 1 && count(Several().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in }) == 1)
+        #expect(count(One().padding(1)) == 1 && count(Text("a").modifier(Padded())) == 1 && count(AnyView(Text("a"))) == 1)
+    }
+
+    @Test("Each of them has the modifier")
+    func each() {
+        let (backend, reconciler) = mount(Row { Several().padding(4).disabled(true) })
+        withExtendedLifetime(reconciler) {
+            #expect(buttons(backend).count == 2 && buttons(backend).allSatisfy { $0.descriptor.properties.isDisabled == true })
+            #expect(backend.findWidgets { $0.descriptor.properties.padding?.leading == 4 }.count == 2)
+        }
+        let (other, kept) = mount(Row { ByLevel().environment(\.level, 3) })
+        withExtendedLifetime(kept) { #expect(texts(other) == ["L0", "L1", "L2"]) }
+    }
+
+    @Test("What a modifier does, it does once, and not again when there are more views")
+    func once() throws {
+        final class Runs { var appeared = 0, changed = 0, gone = 0 }
+        let runs = Runs()
+        let (backend, reconciler) = mount(Row {
+            Several().onAppear { runs.appeared += 1 }.onDisappear { runs.gone += 1 }.onChange(of: 1, initial: true) { runs.changed += 1 }
+        })
+        #expect(runs.appeared == 1 && runs.changed == 1 && buttons(backend).count == 2)
+        backend.tap(try #require(buttons(backend).first).handle)
+        reconciler.flushIfNeeded()
+        #expect(buttons(backend).count == 3 && runs.appeared == 1 && runs.changed == 1 && runs.gone == 0)
+        reconciler.unmount()
+        #expect(runs.gone == 1)
+    }
+
+    @Test("An app's own modifier has one state for all of them")
+    func ownModifier() {
+        let (backend, reconciler) = mount(Row { Several().modifier(Remembering()) })
+        reconciler.flushIfNeeded()
+        #expect(buttons(backend).count == 2 && backend.findWidgets { $0.descriptor.properties.opacity == 0.75 }.count == 2)
+    }
 }
+
+private struct Level: EnvironmentKey { static let defaultValue = 0 }
+private extension EnvironmentValues { var level: Int { get { self[Level.self] } set { self[Level.self] = newValue } } }

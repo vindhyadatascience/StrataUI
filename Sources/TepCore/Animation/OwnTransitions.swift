@@ -547,6 +547,8 @@ final class _TimelineDates {
     let schedule: any TimelineSchedule
     private(set) var current: Date
     private(set) var next: Date?
+    /// What an animation's timeline showed last, and the date in the schedule then.
+    var shown: (date: Date, current: Date)?
     private var following: () -> Date?
 
     init(_ schedule: any TimelineSchedule, from now: Date) {

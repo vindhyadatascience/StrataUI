@@ -199,6 +199,7 @@ public struct _ViewModifier_Content<Modifier: ViewModifier>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
+    nonisolated(unsafe) var wrapped: (any View)?
     let reconcileWrapped: @MainActor (ViewNode, Reconciler, EnvironmentValues, ModifierContext) -> ViewNode
 
     func _reconcile(
@@ -3678,7 +3679,7 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
         default: .live
         }
         let now = Date()
-        let isAnimation = schedule is AnimationTimelineSchedule
+        let animation = schedule as? AnimationTimelineSchedule
         let dates: _TimelineDates
         if let known = node.timeline, let last = known.schedule as? Schedule, SameInputs.areSame(schedule, last) {
             dates = known
@@ -3689,7 +3690,11 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
             dates = _TimelineDates(schedule, from: now)
             node.timeline = dates
         }
-        let ctx = TimelineViewDefaultContext(date: isAnimation ? now : dates.current, cadence: cadence)
+        // The view around it can change in between, perhaps because of this date: the same one then.
+        let isBetween = animation?.followsFrames == true ? reconciler.animator.isWaiting(node) : dates.shown?.current == dates.current
+        let date = animation == nil ? dates.current : isBetween ? dates.shown?.date ?? now : now
+        dates.shown = (date, dates.current)
+        let ctx = TimelineViewDefaultContext(date: date, cadence: cadence)
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: reconciler.tracked(node) { content(ctx) },
@@ -3701,9 +3706,12 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
         )
         reconciler.replaceChildren(of: node, with: [childNode])
 
-        if let animation = schedule as? AnimationTimelineSchedule {
+        if let animation {
             if animation.paused { return }
-            if animation.followsFrames { return reconciler.animator.requestFrame(for: node) }
+            if animation.followsFrames {
+                if !isBetween { reconciler.animator.requestFrame(for: node, after: animation.minimumInterval ?? 0) }
+                return
+            }
         }
         guard node.activeTask == nil else { return }
         node.activeTask = Task { @MainActor [weak node] in

@@ -161,7 +161,7 @@ Do **not** attempt a big-bang rewrite. If the app is an Xcode project, start wit
 
 ```bash
 tepui adopt path/to/project --dry-run   # nothing is written; read the notes first
-tepui adopt path/to/project             # --target <app>, --bundle-id <id>, --apple-only <package products>
+tepui adopt path/to/project             # --target <app>, --bundle-id <id>, --apple-only <package products>, --change-packages
 ```
 
 It writes `Package.swift` (Strategy A, one target for the app and one for each framework), `TepUI/App/AppEntry.swift`,

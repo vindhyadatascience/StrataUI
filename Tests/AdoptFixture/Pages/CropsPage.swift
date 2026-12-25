@@ -1,3 +1,4 @@
+import Barn
 import HarvestKit
 import SwiftUI
 
@@ -15,6 +16,7 @@ struct CropsPage: View {
             }
             Rectangle().fill(Color("Barn")).frame(width: 40, height: 40).accessibilityIdentifier("barn")
             Text(verbatim: sharedName)
+            BarnView()
         }
         .frame(minWidth: 300, minHeight: 300)
     }
