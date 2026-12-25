@@ -614,13 +614,7 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
             barProps.isFocused = focus.isFocused
             focusChanged = focus.changed
         } else {
-            #if os(Windows)
-            // Its field takes the focus back with each update while this is true, also from a suggestion that is
-            // clicked. So it is only told what the app asked for.
-            if isPresented != nil { barProps.isFocused = presentation.hasFocus }
-            #else
             barProps.isFocused = presentation.hasFocus
-            #endif
         }
         let ownFocusChanged = focusChanged
         focusChanged = { [weak node, isPresented] isFocused in

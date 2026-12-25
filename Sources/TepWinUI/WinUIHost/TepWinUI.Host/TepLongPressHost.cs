@@ -103,16 +103,17 @@ public sealed partial class TepWinUIRenderer
     private readonly ConditionalWeakTable<Control, object> _focused = new();
 
     /// <summary>
-    /// <c>.focused</c> and <c>.searchFocused</c>. A control that the app never said this of keeps the focus
-    /// that the person gave it.
+    /// <c>.focused</c> and <c>.searchFocused</c>. Only a change of what the app says moves the focus: a control
+    /// that lost it, for example to a suggestion that is clicked, doesn't take it back with the next update, and
+    /// one that the app never said this of keeps the focus that the person gave it.
     /// </summary>
     private void SyncFocus(Control control, bool isFocused)
     {
         var has = HasFocus(control);
         if (isFocused)
         {
-            _focused.AddOrUpdate(control, control);
-            if (!has) control.Focus(FocusState.Programmatic);
+            // One that isn't on the screen yet can't have it, so it is asked again.
+            if (!_focused.TryGetValue(control, out _) && (has || control.Focus(FocusState.Programmatic))) _focused.Add(control, control);
         }
         else if (_focused.Remove(control) && has)
         {
