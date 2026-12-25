@@ -5205,6 +5205,20 @@ static inline guint64 tepui_get_text_selection(GtkWidget *w) {
     return ((guint64)(guint32)start << 32) | (guint32)end;
 }
 
+/// How far a text view is scrolled, how far it can be, and where its cursor's line is in it.
+static inline void tepui_harness_text_scroll(GtkWidget *w, double *value, double *most, double *cursor) {
+    *value = *most = *cursor = -1;
+    if (!w || !GTK_IS_TEXT_VIEW(w)) return;
+    GtkAdjustment *a = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(w));
+    if (a) { *value = gtk_adjustment_get_value(a); *most = gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a); }
+    GtkTextIter at;
+    GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(w));
+    gtk_text_buffer_get_iter_at_mark(buf, &at, gtk_text_buffer_get_insert(buf));
+    int y = 0, height = 0;
+    gtk_text_view_get_line_yrange(GTK_TEXT_VIEW(w), &at, &y, &height);
+    *cursor = y;
+}
+
 static inline void tepui_set_text_selection(GtkWidget *w, int start, int end) {
     if (w && GTK_IS_TEXT_VIEW(w)) {
         GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(w));

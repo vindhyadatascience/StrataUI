@@ -430,10 +430,19 @@ extension GTK4LiveBackendTests {
                 guard let editor = handle({ $0.properties.accessibilityIdentifier == "editor" }) else { return 0 }
                 return (0..<40).reduce(0) { count, y in
                     count + (0..<50).filter { x in
-                        // Paler in a window that isn't in front.
-                        [0xFFE666, 0xFFF2B2].contains(backend.liveColor(of: editor, x: (Double(x) + 0.5) / 200, y: (Double(y) + 0.5) / 40))
+                        // A window that isn't in front blends the marks with its background, light or dark. That keeps the
+                        // proportions: from red to green is a fifth of from green to blue, and much more in the current one's orange.
+                        let color = backend.liveColor(of: editor, x: (Double(x) + 0.5) / 200, y: (Double(y) + 0.5) / 40) ?? 0
+                        let (red, green, blue) = (color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF)
+                        return red >= green && green - blue >= 0x20 && green - blue > 3 * (red - green)
                     }.count
                 }
+            }
+            /// The colors there are, for the message.
+            @MainActor func seen() -> [String] {
+                guard let editor = handle({ $0.kind == .textEditor }) else { return [] }
+                let colors = (0..<2000).map { backend.liveColor(of: editor, x: (Double($0 % 50) + 0.5) / 200, y: (Double($0 / 50) + 0.5) / 40) ?? -1 }
+                return Dictionary(grouping: colors) { $0 }.sorted { $0.value.count > $1.value.count }.prefix(6).map { "\(String($0.key, radix: 16)): \($0.value.count)" }
             }
             page.isFinding = true
             #expect(await becomes { handle { $0.properties.placeholder == "Find" } != nil })
@@ -447,7 +456,7 @@ extension GTK4LiveBackendTests {
             backend.emitNativeClick(for: next)
             let last = 6 + 60 * 4 + 1
             #expect(await becomes { backend.liveTextSelection(of: editor) == last..<(last + 6) })
-            #expect(await becomes { yellow() > 0 }, "the last line should be in view, with a mark")
+            #expect(await becomes { yellow() > 0 }, "the last line should be in view, with a mark: \(backend.liveTextScroll(of: editor)), \(seen())")
         }
     }
 

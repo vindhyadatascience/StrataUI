@@ -2957,6 +2957,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return color < 0 ? nil : Int(color)
     }
 
+    /// How far a text editor is scrolled, how far it can be, and where its cursor's line is in its text.
+    func liveTextScroll(of handle: WidgetHandle) -> (value: Double, most: Double, cursor: Double) {
+        var place = (value: 0.0, most: 0.0, cursor: 0.0)
+        tepui_harness_text_scroll(textWidget(of: handle), &place.value, &place.most, &place.cursor)
+        return place
+    }
+
     func setLivePressed(_ handle: WidgetHandle, _ isPressed: Bool) {
         nativePointers[handle].map { tepui_harness_set_pressed($0, isPressed ? 1 : 0) }
     }
