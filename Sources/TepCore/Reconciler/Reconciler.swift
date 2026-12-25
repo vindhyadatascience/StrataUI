@@ -34,12 +34,9 @@ public final class Reconciler {
     private let windowSize: WindowSize
     /// The views that read the window's size when they were last evaluated, or before that.
     private var windowSizeReaders: Set<UInt64> = []
-    /// The ones to evaluate again only because it changed.
-    private var resizedNodes: Set<UInt64> = []
     private(set) var evaluationCount: UInt64 = 0
     /// While a host asks for everything to be evaluated.
     private var evaluatesAll = false
-    private var evaluationCountAtResize: UInt64 = 0
 
     /// Root environment values inherited by the entire view tree.
     public var rootEnvironment: EnvironmentValues
@@ -161,13 +158,11 @@ public final class Reconciler {
             rootNode.markDirty()
         } else {
             // A window sends a size for every step of a drag: evaluate only what reads it.
-            evaluationCountAtResize = evaluationCount
             for id in windowSizeReaders {
                 guard let node = nodesByID[id], dirtyNodes[id] == nil, node.environment.hasWindowSize else { continue }
-                resizedNodes.insert(id)
                 // Not markDirty(), which can update each one at once.
                 node.isDirty = true
-                dirtyNodes[id] = node
+                addDirty(node)
             }
         }
         flushIfNeeded()
@@ -265,14 +260,14 @@ public final class Reconciler {
 
     /// Updates these at once, for the next frame of what they animate.
     func update(_ nodes: [ViewNode]) {
-        for node in nodes where nodesByID[node.nodeID] != nil { dirtyNodes[node.nodeID] = node }
+        for node in nodes where nodesByID[node.nodeID] != nil { addDirty(node) }
         flushIfNeeded()
     }
 
     /// Shows an app's own transition in another phase, still in this update if one is going on.
     func change(_ node: ViewNode, to phase: TransitionPhase, with animation: Animation) {
         node.transitionPhase = phase
-        dirtyNodes[node.nodeID] = node
+        addDirty(node)
         dirtyTransactions[node.nodeID] = Transaction(animation: animation)
         if !isFlushing { scheduleFlushIfNeeded() }
     }
@@ -302,8 +297,8 @@ public final class Reconciler {
                 guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
                 guard nodesByID[id] != nil else { continue } // Already unmounted
                 node.isDirty = false
-                // One around it that also reads the window's size has just evaluated it.
-                if resizedNodes.remove(id) != nil, node.lastEvaluation > evaluationCountAtResize { continue }
+                // A dirty one around it has just evaluated it.
+                if node.lastEvaluation > node.dirtySince { continue }
                 let outerWasRead = beginReadingWindowSize()
                 updating(with: transaction) { node.reevaluateSelf?() }
                 endReadingWindowSize(node, outerWasRead)
@@ -346,7 +341,7 @@ public final class Reconciler {
             case .id(let id):
                 var target = node.descendant(withID: id)
                 if target == nil, let rows = node.revealRow(withID: id) {
-                    dirtyNodes[rows.nodeID] = rows
+                    addDirty(rows)
                     updateDirtyNodes()
                     target = node.descendant(withID: id)
                 }
@@ -370,8 +365,14 @@ public final class Reconciler {
 
     // MARK: - Internal Scheduling
 
-    func scheduleDirtyNode(_ node: ViewNode) {
+    /// Every way for a node to become dirty ends here.
+    private func addDirty(_ node: ViewNode) {
+        node.dirtySince = evaluationCount
         dirtyNodes[node.nodeID] = node
+    }
+
+    func scheduleDirtyNode(_ node: ViewNode) {
+        addDirty(node)
         if let transaction = TepAnimationContext.shared.currentTransaction { dirtyTransactions[node.nodeID] = transaction }
         if !isFlushing {
             scheduleFlushIfNeeded()
@@ -439,7 +440,7 @@ public final class Reconciler {
         for (id, transaction) in observationQueue.drain() {
             if let node = nodesByID[id] {
                 node.isDirty = true
-                dirtyNodes[id] = node
+                addDirty(node)
                 if let transaction { dirtyTransactions[id] = transaction }
             }
         }
@@ -556,7 +557,7 @@ public final class Reconciler {
             while let current = ancestor, current !== container { ancestor = current.parent }
             guard ancestor != nil else { continue }
             node.isDirty = true
-            dirtyNodes[id] = node
+            addDirty(node)
         }
         if !isFlushing { scheduleFlushIfNeeded() }
     }
@@ -1084,7 +1085,6 @@ public final class Reconciler {
             cleanup()
         }
         windowSizeReaders.remove(node.nodeID)
-        resizedNodes.remove(node.nodeID)
         node.children.removeAll()
         node.presentedChildren = nil
         node.childrenByIdentity.removeAll()
