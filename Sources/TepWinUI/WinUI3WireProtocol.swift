@@ -115,6 +115,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// For `group`: "tap" | "longPress" | "refresh".
     public let gestureKind: String?
     public let measuresIdealHeight: Bool?
+    /// Whether the host sends `positionChanged` for this widget.
+    public let reportsPosition: Bool?
     /// For a `group` that stands in for unbuilt rows: `LazyRowsSpan` as
     /// [group, first, count, builtFirst, builtCount, builtWidgets, total].
     public let lazyRows: [Int]?
@@ -335,6 +337,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.verticalAlignment = (p.verticalAlignment ?? p.alignment?.vertical).map(Self.wireAlignment)
         self.gestureKind = p.gestureKind
         self.measuresIdealHeight = p.measuresIdealHeight
+        self.reportsPosition = p.positionSources != nil ? true : nil
         self.lazyRows = p.lazyRows.map {
             [Int($0.group), $0.first, $0.count, $0.builtFirst, $0.builtCount, $0.builtWidgets, $0.total]
         }
@@ -632,6 +635,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case scrollWheel
         /// A .onGeometryChange host was laid out (`doubleValue` = width, `heightValue` = height).
         case sizeChanged
+        /// A widget with `reportsPosition` moved in its window (`x`, `y`: its top left corner).
+        case positionChanged
         /// Rows of a lazily built `ForEach` came near the viewport (`intValue` ..< `endValue`).
         case rowsNeeded
         /// A screen reader ran an action (`intValue` = its place in `accessibilityActions`, `boolValue` = its flag).

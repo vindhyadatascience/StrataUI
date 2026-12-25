@@ -172,6 +172,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_positions_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_moved_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
@@ -232,6 +235,7 @@ public static class Scenarios
         ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
+        ["positions"] = new Scenario("positions", tepui_demo_create_winui_positions_session, CheckPositionsAsync),
         ["moved"] = new Scenario("moved", tepui_demo_create_winui_moved_session, CheckMovedAsync),
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
@@ -3489,6 +3493,57 @@ public static class Scenarios
         Sized("scroll", "unlimited height", 120, 60);
         Sized("scroll", "unlimited width", 80, 40);
         return Task.CompletedTask;
+    }
+
+    /// <summary>TepPositionsDemoView: geometry.position.*.</summary>
+    private static async Task CheckPositionsAsync(HarnessContext ctx)
+    {
+        void ReaderIsRight(string when)
+        {
+            var text = ctx.Find<TextBlock>(t => t.Text.StartsWith("card "));
+            var place = text?.TransformToVisual(null).TransformPoint(default) ?? default;
+            var expected = $"card 15,25 window {Math.Round(place.X)},{Math.Round(place.Y)}";
+            ctx.Expect(text?.Text == expected, $"geometry.position.reader: {when}, the reader should say '{expected}', not '{text?.Text}'");
+        }
+
+        await Task.Delay(500);
+        ReaderIsRight("at first");
+
+        var first = ctx.BoundsOfText("first value") ?? default;
+        var second = ctx.BoundsOfText("second value") ?? default;
+        ctx.Expect(first.Width > 0 && Math.Abs(first.Left - second.Left) <= 1, $"geometry.position.guide: a guide inside a row should line the rows up ({first.Left:F1} and {second.Left:F1})");
+        ctx.Expect((ctx.BoundsOfText("Name") ?? default).Left > (ctx.BoundsOfText("A longer name") ?? default).Left + 10, "geometry.position.guide: the shorter row should be the one that moved");
+
+        var third = ctx.BoundsOfText("third value") ?? default;
+        var fourth = ctx.BoundsOfText("fourth value") ?? default;
+        ctx.Expect(third.Width > 0 && Math.Abs(third.Left - fourth.Left) <= 1, $"geometry.position.guide: a VStackLayout should line its rows up ({third.Left:F1} and {fourth.Left:F1})");
+
+        Windows.Foundation.Rect Named(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+        var marked = ctx.BoundsOfText("marked") ?? default;
+        var mark = Named("mark");
+        ctx.Expect(mark.Width > 0 && Math.Abs(mark.Left - marked.Left) <= 1 && Math.Abs(mark.Bottom - marked.Bottom) <= 1.5,
+            $"geometry.position.guide: an overlay should start at the guide, at the bottom ({mark} at {marked})");
+        var behind = Named("behind");
+        ctx.Expect(behind.Width > 0 && Math.Abs(behind.Right - marked.Left) <= 1 && Math.Abs(behind.Top - marked.Top) <= 1.5,
+            $"geometry.position.guide: a background should end at the guide, at the top ({behind} at {marked})");
+        var before = Named("before");
+        var plain = ctx.BoundsOfText("plain") ?? default;
+        ctx.Expect(before.Width > 0 && Math.Abs(before.Right - plain.Left) <= 1, $"geometry.position.guide: a background should be able to lie before its view ({before} at {plain})");
+        var frame = Named("frame");
+        var framed = ctx.BoundsOfText("framed") ?? default;
+        ctx.Expect(Math.Abs(frame.Width - 200) <= 1 && Math.Abs(framed.Left - frame.Left - 30) <= 1 && Math.Abs(framed.Bottom - frame.Bottom) <= 1.5,
+            $"geometry.position.guide: a frame should place its text by the guide ({framed} in {frame})");
+
+        ctx.Expect(ctx.TextBlockWith("Scrolled 0") is not null, "geometry.position.scroll: nothing is scrolled at first");
+        ctx.Find<ScrollViewer>(v => v.ScrollableHeight > 100)?.ChangeView(null, 120, null, true);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Scrolled 120") is not null, $"geometry.position.scroll: the view should follow the scrolling ({ctx.Find<TextBlock>(t => t.Text.StartsWith("Scrolled"))?.Text})");
+        await ctx.CaptureAsync("positions");
+
+        await ctx.InvokeButtonAsync("Lower");
+        await Task.Delay(500);
+        ReaderIsRight("once it moved without a new size");
     }
 
     /// <summary>TepOverlaySizesDemoView: layout.overlay.*.</summary>

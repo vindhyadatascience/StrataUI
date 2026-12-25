@@ -907,8 +907,16 @@ public final class Reconciler {
             backend.setAccessibilityAction(nil, for: handle)
         }
         if let sources = descriptor.properties.positionSources {
-            backend.setPositionChanged({ origin in sources.forEach { $0.update(origin) } }, for: handle)
+            backend.setPositionChanged({ [weak node] origin in
+                node?.reportedOrigin = (handle, origin)
+                sources.forEach { $0.update(origin) }
+            }, for: handle)
+            // The host says where a widget is once, so who asks later hears it from here.
+            if let known = node.reportedOrigin, known.handle == handle {
+                for source in sources where source.origin == nil { source.update(known.origin) }
+            }
         } else if hadPosition {
+            node.reportedOrigin = nil
             backend.setPositionChanged(nil, for: handle)
         }
         if let selection = descriptor.properties.textSelection {

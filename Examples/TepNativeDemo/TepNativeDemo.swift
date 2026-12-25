@@ -3765,6 +3765,78 @@ public func tepui_demo_create_winui_aspectratio_session() -> UInt64 {
 }
 
 /// Spacers beside views that take all the space they are offered.
+private enum TepColonGuide: AlignmentID {
+    static func defaultValue(in context: ViewDimensions) -> CGFloat { context[HorizontalAlignment.leading] }
+}
+
+/// Where views are, in the window and in a space of the app's (`geometry.position.*`).
+public struct TepPositionsDemoView: View {
+    @State private var top = 0.0
+    @State private var isLower = false
+
+    public init() {}
+
+    private var colon: HorizontalAlignment { HorizontalAlignment(TepColonGuide.self) }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+            HStack(spacing: 0) {
+                Text(value).alignmentGuide(HorizontalAlignment(TepColonGuide.self)) { $0[.leading] }
+            }
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if isLower { Color.gray.frame(width: 50, height: 30) }
+            VStack(alignment: .leading, spacing: 0) {
+                Color.blue.frame(width: 40, height: 25)
+                GeometryReader { proxy in
+                    let own = proxy.frame(in: .named("card")), window = proxy.frame(in: .global)
+                    Text("card \(Int(own.minX.rounded())),\(Int(own.minY.rounded())) window \(Int(window.minX.rounded())),\(Int(window.minY.rounded()))")
+                        .accessibilityIdentifier("reader")
+                }
+                .frame(width: 300, height: 30)
+                .padding(.leading, 15)
+            }
+            .coordinateSpace(name: "card")
+            VStack(alignment: HorizontalAlignment(TepColonGuide.self), spacing: 4) {
+                row("Name", "first value")
+                row("A longer name", "second value")
+            }
+            VStackLayout(alignment: colon, spacing: 4) {
+                row("Key", "third value")
+                row("Another long key", "fourth value")
+            }
+            row("Base", "marked")
+                .overlay(alignment: Alignment(horizontal: colon, vertical: .bottom)) { Color.red.frame(width: 30, height: 2).accessibilityIdentifier("mark") }
+                .background(alignment: Alignment(horizontal: colon, vertical: .top)) {
+                    Color.green.frame(width: 10, height: 6).alignmentGuide(colon) { $0.width }.accessibilityIdentifier("behind")
+                }
+            Text("plain")
+                .background(alignment: Alignment(horizontal: colon, vertical: .top)) {
+                    Color.green.frame(width: 10, height: 6).alignmentGuide(colon) { $0.width }.accessibilityIdentifier("before")
+                }
+            Text("framed").alignmentGuide(colon) { _ in -30 }
+                .frame(width: 200, height: 40, alignment: Alignment(horizontal: colon, vertical: .bottom))
+                .background(Color.gray.opacity(0.3).accessibilityIdentifier("frame"))
+            ScrollView {
+                VStack(spacing: 0) {
+                    Color.green.frame(width: 60, height: 40)
+                        .onGeometryChange(for: Double.self, of: { Double($0.frame(in: .named("scroller")).minY) }) { top = $0 }
+                    Color.gray.frame(width: 60, height: 600)
+                }
+            }
+            .coordinateSpace(name: "scroller")
+            .frame(width: 200, height: 100)
+            Text("Scrolled \(Int(-top.rounded()))")
+            Button("Lower") { isLower = true }
+        }
+        .padding(20)
+    }
+}
+
 /// Goes to the next row where the width ends.
 private struct TepWrappingLayout: Layout {
     private func places(_ width: CGFloat, _ subviews: Subviews) -> (points: [CGPoint], height: CGFloat) {
@@ -3875,6 +3947,15 @@ public struct TepSpacerPriorityDemoView: View {
         }
         .padding()
     }
+}
+
+@_cdecl("tepui_demo_create_winui_positions_session")
+public func tepui_demo_create_winui_positions_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepPositionsDemoView()
+        }
+    } ?? 0
 }
 
 @_cdecl("tepui_demo_create_winui_moved_session")

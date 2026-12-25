@@ -19,6 +19,8 @@ public final class ViewNode {
     var isGeometryReportScheduled = false
     /// Where this node's widget is in its window.
     var positionSource: PositionSource?
+    /// Where the host last said that the widget is.
+    var reportedOrigin: (handle: WidgetHandle, origin: CGPoint)?
     var scrollContainer: _ScrollContainer?
     /// What `.focused` does when the widget in it gets or loses the focus.
     var focusHandler: (@MainActor (Bool) -> Void)?

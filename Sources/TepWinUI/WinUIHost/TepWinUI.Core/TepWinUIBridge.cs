@@ -59,8 +59,8 @@ public interface ITepWinUIEventSink
     void SendSizeChanged(ulong handle, double width, double height) { }
     void SendRowsNeeded(ulong handle, int first, int end) { }
 
-    /// <summary>Several laid-out sizes at once, applied before the app renders again.</summary>
-    void SendSizesChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes)
+    /// <summary>What a layout pass settled on, sizes and places in the window, applied before the app renders again.</summary>
+    void SendLayoutChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes, IReadOnlyList<(ulong Handle, double X, double Y)> positions)
     {
         foreach (var (handle, width, height) in sizes) SendSizeChanged(handle, width, height);
     }
@@ -508,18 +508,19 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         Dispatch(new { type = "rowsNeeded", handle, intValue = first, endValue = end });
 
     /// <summary>
-    /// The sizes one layout pass settled on, as one event array: the app applies them all and
-    /// renders once, rather than once (and at an intermediate size) per view.
+    /// The sizes and places one layout pass settled on, as one event array: the app applies them all
+    /// and renders once, rather than once (and at an intermediate size) per view.
     /// </summary>
-    public void SendSizesChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes)
+    public void SendLayoutChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes, IReadOnlyList<(ulong Handle, double X, double Y)> positions)
     {
-        if (sizes.Count == 0) return;
-        if (sizes.Count == 1)
+        if (sizes.Count + positions.Count == 0) return;
+        if (sizes.Count == 1 && positions.Count == 0)
         {
             SendSizeChanged(sizes[0].Handle, sizes[0].Width, sizes[0].Height);
             return;
         }
-        Dispatch(sizes.Select(s => new { type = "sizeChanged", handle = s.Handle, doubleValue = s.Width, heightValue = s.Height }).ToArray());
+        Dispatch(sizes.Select(s => (object)new { type = "sizeChanged", handle = s.Handle, doubleValue = s.Width, heightValue = s.Height })
+            .Concat(positions.Select(p => new { type = "positionChanged", handle = p.Handle, x = p.X, y = p.Y })).ToArray());
     }
 
     private void Dispatch(object payload)

@@ -283,6 +283,8 @@ public struct Alignment: Equatable, Hashable, Sendable {
         self.vertical = vertical
     }
 
+    package var isCustom: Bool { horizontal.isCustom || vertical.isCustom }
+
     public static let topLeading = Alignment(horizontal: .leading, vertical: .top)
     public static let top = Alignment(horizontal: .center, vertical: .top)
     public static let topTrailing = Alignment(horizontal: .trailing, vertical: .top)
