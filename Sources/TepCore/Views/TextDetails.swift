@@ -178,18 +178,9 @@ private struct _TextSuggestionsView<Content: View, Suggestions: View>: View {
                 suggesting.text?.wrappedValue = completion
                 suggesting.shown.set(false)
             }
-        Group {
-            #if os(Windows)
-            VStack(alignment: .leading, spacing: 4) {
-                field
-                if isOpen { list.padding(12).background(BackgroundStyle(level: 2)) }
-            }
-            #else
-            PopoverPresentationView(
-                content: field, isPresented: Binding(get: { isOpen }, set: { if !$0 { suggesting.shown.set(false) } }), isSuggestions: true
-            ) { list }
-            #endif
-        }
+        PopoverPresentationView(
+            content: field, isPresented: Binding(get: { isOpen }, set: { if !$0 { suggesting.shown.set(false) } }), isSuggestions: true
+        ) { list }
         .onAppear {
             suggesting.shown.changed = { [weak suggesting] in isShown = suggesting?.shown.isShown ?? false }
         }

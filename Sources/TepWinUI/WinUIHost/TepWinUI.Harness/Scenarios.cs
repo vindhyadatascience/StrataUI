@@ -134,6 +134,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_searchsuggestions_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_textediting_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_textsuggestions_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_undo_session();
@@ -229,6 +231,8 @@ public static class Scenarios
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
         ["textediting"] = new Scenario("textediting", tepui_demo_create_winui_textediting_session, CheckTextEditingAsync),
+        ["textsuggestions"] = new Scenario("textsuggestions", tepui_demo_create_winui_textsuggestions_session, CheckTextSuggestionsAsync),
+        ["suggestionkeys"] = new Scenario("suggestionkeys", tepui_demo_create_winui_textsuggestions_session, CheckSuggestionKeysAsync),
         ["searchsuggestions"] = new Scenario("searchsuggestions", tepui_demo_create_winui_searchsuggestions_session, CheckSearchSuggestionsAsync),
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
@@ -3551,6 +3555,7 @@ public static class Scenarios
             }
             await ExpectAsync("once one is chosen");
             ctx.ExpectText($"Searched for {name}, field {name}");
+            ctx.Expect(field.SelectionStart == name.Length, $"search.suggestions: typing would go on at {field.SelectionStart}, not after the chosen text");
         }
         await ChooseAsync("gr", "Grape");
 
@@ -3591,6 +3596,116 @@ public static class Scenarios
         field = inner;
         field.Focus(FocusState.Programmatic);
         await ChooseAsync("apr", "Apricot");
+    }
+
+    private static string[] Suggested(HarnessContext ctx) =>
+        VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Where(p => p.Child is not null).SelectMany(p => VisualTreeDump.Walk(p.Child))
+            .OfType<TextBlock>().Select(t => t.Text).Where(t => t.StartsWith("Try ", StringComparison.Ordinal) || t.StartsWith("Last ", StringComparison.Ordinal)).ToArray();
+
+    /// <summary>textfield.suggestions: over the page, beside the field and as wide, while it is used.</summary>
+    private static async Task CheckTextSuggestionsAsync(HarnessContext ctx)
+    {
+        if (ctx.Find<TextBox>(b => b.PlaceholderText == "Fruit") is not { } field || ctx.Find<TextBox>(b => b.PlaceholderText == "Last") is not { } last ||
+            ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Elsewhere") is not { } elsewhere)
+        {
+            ctx.Expect(false, "textfield.suggestions: a field or the button is missing");
+            return;
+        }
+        async Task ExpectAsync(string after, params string[] names)
+        {
+            await Task.Delay(800); // they stay for a moment, for a click on one
+            var shown = Suggested(ctx);
+            ctx.Expect(shown.SequenceEqual(names), $"textfield.suggestions: {after}, [{string.Join(", ", shown)}] are shown, not [{string.Join(", ", names)}]");
+        }
+        FrameworkElement? Surface() => VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Select(p => p.Child).OfType<FlyoutPresenter>().FirstOrDefault();
+        Windows.Foundation.Rect InWindow(FrameworkElement e) => e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        void ExpectPlace(TextBox of, bool isBelow)
+        {
+            if (Surface() is not { } surface) return; // told above
+            var (at, over) = (InWindow(of), InWindow(surface));
+            ctx.Expect(Math.Abs(over.Left - at.Left) < 1 && Math.Abs(over.Width - at.Width) < 1, $"textfield.suggestions: at {over}, not as wide as the field at {at}");
+            var gap = isBelow ? over.Top - at.Bottom : at.Top - over.Bottom;
+            ctx.Expect(gap is >= 0 and < 12, $"textfield.suggestions: at {over}, not right {(isBelow ? "below" : "above")} the field at {at}");
+        }
+
+        elsewhere.Focus(FocusState.Programmatic);
+        await ExpectAsync("before a field is used");
+        var before = ctx.BoundsOf(elsewhere);
+        field.Focus(FocusState.Programmatic);
+        await ExpectAsync("with the focus in the field", "Try Apple", "Try Apricot", "Try Grape");
+        ExpectPlace(field, true);
+        ctx.Expect(ctx.BoundsOf(elsewhere) == before, $"textfield.suggestions: what is below the field moved from {before} to {ctx.BoundsOf(elsewhere)}");
+        ctx.Expect(field.FocusState != FocusState.Unfocused, "textfield.suggestions: they took the focus from the field");
+        await ctx.CaptureAsync("suggesting");
+
+        // While someone types, they follow the text, and the field keeps the focus and the cursor.
+        foreach (var (typed, names) in new[] { ("a", new[] { "Try Apple", "Try Apricot" }), ("ap", new[] { "Try Apple", "Try Apricot" }), ("apr", new[] { "Try Apricot" }) })
+        {
+            field.Text = typed;
+            field.SelectionStart = typed.Length;
+            await ExpectAsync($"with '{typed}' in the field", names);
+            ctx.Expect(field.FocusState != FocusState.Unfocused && field.SelectionStart == typed.Length, $"textfield.suggestions: after '{typed}' the cursor is at {field.SelectionStart}, focus {field.FocusState}");
+        }
+        ExpectPlace(field, true);
+
+        // One is chosen: it fills the field, which keeps the focus, and they go.
+        var choice = VisualTreeDump.Walk(Surface() ?? ctx.Root).OfType<Button>().FirstOrDefault(b => VisualTreeDump.TextOf(b)?.Contains("Try Apricot") == true);
+        ctx.Expect(choice is { AllowFocusOnInteraction: false }, "textfield.suggestions: a click on one would take the focus from the field");
+        if (choice is not null) await ctx.InvokeAsync(choice, "Try Apricot");
+        await ExpectAsync("once one is chosen");
+        ctx.ExpectText("Fruit: Apricot, used");
+        ctx.Expect(field.FocusState != FocusState.Unfocused, "textfield.suggestions: the field lost the focus to the one that was chosen");
+        ctx.Expect(field.SelectionStart == "Apricot".Length, $"textfield.suggestions: typing would go on at {field.SelectionStart}, not after the chosen text");
+
+        // From the keyboard, with the focus in the suggestions: the field gets it back.
+        await ctx.SetTextAsync(field, "g", "Fruit");
+        await ExpectAsync("with 'g' in the field", "Try Grape");
+        await ctx.SetTextAsync(field, "x", "Fruit");
+        await ExpectAsync("with 'x' in the field");
+        ctx.Expect(Surface() is null, "textfield.suggestions: an empty panel is shown");
+        elsewhere.Focus(FocusState.Programmatic);
+        await Task.Delay(800);
+        ctx.ExpectText("Fruit: x, unused");
+
+        // At the bottom of the window they are above the field.
+        last.Focus(FocusState.Programmatic);
+        await ExpectAsync("with the focus in the last field", "Last Apple", "Last Apricot", "Last Grape");
+        ExpectPlace(last, false);
+        await ctx.CaptureAsync("above");
+        elsewhere.Focus(FocusState.Programmatic);
+        await ExpectAsync("with the focus elsewhere");
+    }
+
+    /// <summary>textfield.suggestions with the keyboard: real keys, so the window must be in front.</summary>
+    private static async Task CheckSuggestionKeysAsync(HarnessContext ctx)
+    {
+        if (ctx.Find<TextBox>(b => b.PlaceholderText == "Fruit") is not { } field)
+        {
+            ctx.Expect(false, "textfield.suggestions: no field");
+            return;
+        }
+        string? Focused() => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) is DependencyObject at ? at is TextBox box ? box.PlaceholderText : VisualTreeDump.TextOf(at) : null;
+        async Task PressAsync(Windows.System.VirtualKey key, string focused)
+        {
+            await ctx.PressKeyAsync(key);
+            await Task.Delay(700); // longer than they stay without the focus
+            ctx.Expect(Focused()?.Contains(focused) == true, $"textfield.suggestions: after {key} the focus is in '{Focused()}', not '{focused}'");
+        }
+        field.Focus(FocusState.Programmatic);
+        await Task.Delay(500);
+        await PressAsync(Windows.System.VirtualKey.Down, "Try Apple");
+        await PressAsync(Windows.System.VirtualKey.Down, "Try Apricot");
+        ctx.Expect(Suggested(ctx).Length == 3, "textfield.suggestions: they went while the focus was in them");
+        await PressAsync(Windows.System.VirtualKey.Up, "Try Apple");
+        await PressAsync(Windows.System.VirtualKey.Up, "Fruit");
+        await PressAsync(Windows.System.VirtualKey.Down, "Try Apple");
+        await PressAsync(Windows.System.VirtualKey.Enter, "Fruit");
+        ctx.ExpectText("Fruit: Apple, used");
+        ctx.Expect(Suggested(ctx).Length == 0, "textfield.suggestions: they are still shown once one was chosen");
+        await PressAsync(Windows.System.VirtualKey.Back, "Fruit");
+        ctx.Expect(Suggested(ctx).SequenceEqual(new[] { "Try Apple" }), $"textfield.suggestions: for 'Appl' [{string.Join(", ", Suggested(ctx))}] are shown");
+        await PressAsync(Windows.System.VirtualKey.Escape, "Fruit");
+        ctx.Expect(Suggested(ctx).Length == 0, "textfield.suggestions: Escape puts them away");
     }
 
     private static async Task CheckTextEditingAsync(HarnessContext ctx)

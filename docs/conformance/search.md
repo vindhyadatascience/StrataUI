@@ -14,6 +14,7 @@ Platform-neutral cases for `.searchable(text:prompt:)`, using `TepSearchDemoView
 | `search.submit` | Return in the field runs `.onSubmit(of: .search)` with the text as typed so far: "Searched for gr". | harness `search` | not checked | not checked |
 | `search.suggestions` | `.searchSuggestions` are over what is found while the field has the focus, if there are any. Return, choosing one or leaving the field puts them away. Choosing one searches for it. | harness `searchsuggestions` | shared test `SearchSuggestionsTests` | shared test `SearchSuggestionsTests` |
 | `search.focus` | `.searchFocused` gives the field the focus and takes it back. While someone types, the focus and the cursor stay. | harness `searchsuggestions` | not checked | not checked |
+| `textfield.suggestions` | `.textInputSuggestions` open over the page, under the field or above it where there is more room, as wide as it. The field keeps the focus, and choosing one fills it in. On WinUI, Down goes from the field into them, Up from the first one back, and Escape puts them away. | harness `textsuggestions`, `suggestionkeys` | test `GTK4LiveLayoutTests` | device screen |
 
 Entry points: `tepui_demo_create_winui_search_session`, `tepui_demo_create_android_search_session`.
 
