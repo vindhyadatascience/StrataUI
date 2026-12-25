@@ -66,6 +66,7 @@ struct Screens: View {
         case "canvasLayers": CanvasLayersScreen()
         case "limits": LimitsScreen()
         case "frames": FramesScreen()
+        case "links": LinksScreen()
         case "smallControls": SmallControlsScreen()
         case "dialogOptions": DialogOptionsScreen()
         case "barsAndTabs": BarsAndTabsScreen()

@@ -1434,6 +1434,15 @@ def screens():
     # The core alone would show ten in a second.
     check("a movement follows the display's frames", line is not None and int(line.get("text").split()[-1]) > 15, line.get("text") if line is not None else "")
 
+    show("links", "links")
+    check("what is told of a view in a frame is the view's size", find("the view is 120 wide") is not None)
+    tap("Off")
+    check("a link that is disabled opens nothing", find("opened nothing") is not None)
+    tap("Bordered")
+    expect("a link in the style of a button opens its address", "opened once")
+    tap("Filled")
+    expect("and in the prominent one", "opened once more")
+
     show("canvasLayers", "canvas layers")
     picture = Picture()
 

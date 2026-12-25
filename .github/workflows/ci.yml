@@ -373,7 +373,7 @@ jobs:
   android-device:
     name: Android emulator, real Swift library (x86_64, release, API 28 and 36)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Install Swift 6.4.4 Linux toolchain
