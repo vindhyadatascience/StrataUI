@@ -53,7 +53,8 @@ extension TepAdoption {
 
         /// The targets that a manifest spells out, with their `path`.
         static func targets(_ manifest: String) -> [(name: String, path: String?)] {
-            let text = manifest.split(separator: "\n", omittingEmptySubsequences: false)
+            // Not at "\n": the line ends of Windows are one character, and another one.
+            let text = manifest.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
                 .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
             var found: [(name: String, path: String?, isBare: Bool)] = []
             for start in text.matches(of: /\.(?:target|executableTarget)\(\s*name:\s*"([^"]+)"/) {
