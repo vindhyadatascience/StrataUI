@@ -40,6 +40,11 @@ char *tepui_winui_set_color_scheme(uint64_t session_id, int32_t is_dark);
 /// Caller must free non-NULL return values with `tepui_winui_string_free`.
 char *tepui_winui_set_viewport_size(uint64_t session_id, double width, double height);
 
+/// Updates `@Environment(\.scenePhase)` (0 background, 1 inactive, 2 active) and returns any
+/// resulting diff batch JSON. Caller must free non-NULL return values with
+/// `tepui_winui_string_free`.
+char *tepui_winui_set_scene_phase(uint64_t session_id, int32_t phase);
+
 /// Tears down the Swift reconciler session and frees associated native resources.
 void tepui_winui_destroy_session(uint64_t session_id);
 

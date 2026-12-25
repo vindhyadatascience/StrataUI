@@ -111,6 +111,8 @@ public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {
     case status
     case bottomBar
     case keyboard
+    /// The menu that the title opens.
+    case _titleMenu = "titleMenu"
 
     nonisolated public static let largeTitle: ToolbarItemPlacement = .principal
     nonisolated public static let title: ToolbarItemPlacement = .principal
@@ -271,9 +273,13 @@ public struct OverlayModifierView<Content: View, OverlayContent: View>: View {
     let overlayContent: OverlayContent
 
     public var body: some View {
-        ZStack(alignment: alignment, sizedBy: "first") {
-            content
-            overlayContent
+        if alignment.isCustom {
+            _GuidedLayer(base: content, layer: overlayContent, alignment: alignment, isBehind: false)
+        } else {
+            ZStack(alignment: alignment, sizedBy: "first") {
+                content
+                overlayContent
+            }
         }
     }
 }
@@ -286,7 +292,10 @@ public extension View {
     }
 
     func tabViewStyle<S: TabViewStyle>(_ style: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.tabViewStyleName = style.tabViewStyleName }
+        ModifierView(content: self) {
+            $0.tabViewStyleName = style.tabViewStyleName
+            $0.pageDots = (style as? PageTabViewStyle)?.indexDisplayMode.rawValue
+        }
     }
 
     /// Sets the default `TabViewStyle` used by descendant `TabView`s whose style is `.automatic`.

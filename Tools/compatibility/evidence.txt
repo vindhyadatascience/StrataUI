@@ -45,22 +45,22 @@ shared shown OutlineGroup, MultiDatePicker, RenameButton, DocumentGroup
 shared works CommandGroup placements go to their standard menus
 gtk works commands.invoke
 winui works commands: commands.invoke: Tools
-android works device: a CommandMenu's button acts
+android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [CommandMenu]
 shared works Menus merge by title
 gtk works commands.menubar
 winui works commands: commands.invoke: Tools
-android works device: a CommandMenu's button acts
+android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [CommandGroup]
 shared works CommandGroup placements go to their standard menus
 winui works commands: commands.invoke: File
-android works device: a CommandGroup's button acts
+android works test: commandMenuFlattensSectionChildrenIntoMenuItems
 [ScenePhase]
 shared works The phase reaches views
 gtk shown test: The scene phase is that of all windows together
 android works test: theScenePhaseFollowsTheActivity
 android works device: scenePhase was reported
-gap winui always .active (strata-czz)
+winui works scenephase: scenes.phase
 
 [@State]
 shared works @State persists across parent updates
@@ -272,6 +272,7 @@ winui shown drawing: Relative Box
 android works device: containerRelativeFrame divides the container
 
 [List]
+winui works movingrows: lists.selection
 android works test: aTapSelectsARowOfAList
 shared works Rows of a selecting list are selected by their id
 gtk works test: GTK4: rows in the sections of a list are selected
@@ -343,6 +344,7 @@ gtk shown containers.layout-and-splits
 winui shown containers: Left Split
 android shown test: containersAndSplitConformanceLiveInteraction
 [EditButton / .onDelete / .onMove]
+winui works movingrows: lists.move
 gtk works test: Live GTK4 drop-in runtime: App.main()
 android works device: EditButton and onDelete take a row out
 [NavigationStack]
@@ -388,6 +390,8 @@ winui works showcase: tabs.adaptive: every tab should be visible
 android works test: tabViewPromotesToPermanentNavigationDrawerAt1400dp
 [Tab / TabSection]
 shared works iOS 18 Tab, TabRole.search, TabSection
+gtk works test: A sidebar of tabs has titles, actions and views
+android works test: aSidebarOfTabsHasTitlesActionsAndViewsAroundTheTabs
 shared works Tabs are shown and hidden as the app
 gap all people can't reorder or hide tabs themselves
 [.toolbar]
@@ -454,7 +458,6 @@ winui shown layout: Menu should render as a DropDownButton
 android works test: menuExtractsLabelChildrenAndCustomLabelSubmenu
 shared works Menus follow button styles, and menuStyle
 android works device: a menu without a border opens and acts
-gap winui .buttonStyle(.borderedProminent) changes nothing for menus
 [.fileImporter / .fileExporter]
 shared works .fileImporter and .fileExporter invoke
 shared works An importer can take several files
@@ -530,8 +533,9 @@ gtk works test: Live GTK4 ColorPicker GtkColorDialogButton
 android works test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
 [Slider]
 shared works Interactive Slider, Stepper, SecureField
-gtk shown controls.slider
+gtk works test: A slider moves in steps, tells when it is held
 winui shown controls: controls.slider: expected native Slider
+winui works sliders: controls.slider-details
 android works device: a slider follows the finger
 [Stepper]
 shared works Interactive Slider, Stepper, SecureField
@@ -607,9 +611,10 @@ winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
 android works device: an angular gradient goes around
 [MeshGradient]
 shared works MeshGradient renders real vector Canvas draw commands
-gtk shown drawing.canvas-and-gradients
+gtk works test: A mesh gradient follows its points
 winui shown drawing: drawing.canvas: expected Canvas + AngularGradient
 android works device: a mesh gradient has its corners' colors
+gap winui the colors are cells of one color (strata-9r6d.39)
 [Canvas / GraphicsContext / Path]
 shared works Canvas + GraphicsContext + Path emit
 gtk shown drawing.canvas-bounds
@@ -700,7 +705,7 @@ shared shown Gradients, Shape.stroke, border, shadow
 android works device: a border lies at the edge
 [.shadow]
 gtk shown decor.shadow
-winui works decor: decor.shadow: three views have .shadow
+winui works decor: decor.shadow: four views have .shadow
 android works device: a shadow is outside of its view, where it was moved to
 [.buttonStyle / ButtonStyle]
 shared works A custom ButtonStyle draws the button
@@ -785,6 +790,7 @@ android works test: dragsAreInDpAndZeroDistanceBeginsAtTouchDown
 shared works Pinching and turning at once gives both values
 android works device: a drag after a long press moves the view, not the page
 [.onHover]
+winui works movingrows: gestures.hover: .onHover
 shared works onTapGesture, onLongPressGesture, onHover
 gtk works test: GTK4: only continuous hover hears
 android works test: continuousHoverSaysWhereThePointerIs
@@ -799,9 +805,9 @@ winui works changes: shortcuts: .defaultAction is Enter
 android works test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
 [.draggable / .dropDestination]
 shared works Drop and drag-hover events reach
-gtk shown motion.drag-source
+gtk works test: Rows and other items are dragged to new places with the mouse
 winui works motion: Dropped: hello,world
-android shown test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
+android works device: an item of a grid is dragged to another place
 [.help (Tooltip)]
 gtk shown controls.disabled-help
 android works device: help shows as a tooltip
@@ -826,6 +832,9 @@ android works device: dark mode reaches the views
 [Asset Catalog (.xcassets)]
 shared works TepAssetCatalog parses Xcode AccentColor
 shared works A catalog's symbols: namespaces
+shared works The sharpest file is used
+gtk works test: An asset has its size in points
+android works device: an asset has another file in the dark
 [NativeRepresentable Escape Hatch]
 shared works PasteButton, TepClipboard, Gauge
 gtk shown scenes.descriptors-and-media

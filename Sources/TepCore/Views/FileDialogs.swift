@@ -92,7 +92,7 @@ public struct FileDialogRequest: Equatable, Sendable {
     }
 
     public let mode: Mode
-    public let allowedContentTypes: [UTType]
+    public var allowedContentTypes: [UTType]
     public let defaultFilename: String?
     public let allowsMultipleSelection: Bool
     /// From a photo picker, for platforms that have one of their own.
@@ -113,6 +113,20 @@ public struct FileDialogRequest: Equatable, Sendable {
         self.allowedContentTypes = allowedContentTypes
         self.defaultFilename = defaultFilename
         self.allowsMultipleSelection = allowsMultipleSelection
+    }
+}
+
+extension FileDialogRequest {
+    /// Whether it is folders that are asked for. No platform but the Mac has a dialog for both, so files come first.
+    public var asksForFolders: Bool {
+        !allowedContentTypes.isEmpty && allowedContentTypes.allSatisfy { $0.conforms(to: .directory) }
+    }
+
+    /// For a dialog that shows files: without the types of folders.
+    public var forFiles: FileDialogRequest {
+        var files = self
+        files.allowedContentTypes.removeAll { $0.conforms(to: .directory) }
+        return files
     }
 }
 

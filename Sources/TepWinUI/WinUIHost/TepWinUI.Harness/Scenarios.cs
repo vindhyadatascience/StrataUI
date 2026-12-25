@@ -96,12 +96,23 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_windows_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_appservices_session();
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint state);
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_resize_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_form_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_scrollanchors_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_nativepage_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -122,6 +133,36 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_spokenactions_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_scenephase_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_pages_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_movingrows_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_dragitems_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_sliders_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_fixedsize_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_stackframes_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_paddedframes_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_overlaysizes_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_paint_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -129,6 +170,9 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_positions_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_moved_session();
@@ -164,10 +208,13 @@ public static class Scenarios
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
+        ["scrollanchors"] = new Scenario("scrollanchors", tepui_demo_create_winui_scrollanchors_session, CheckScrollAnchorsAsync),
         ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
+        ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
+        ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
@@ -177,7 +224,18 @@ public static class Scenarios
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
+        ["overlaysizes"] = new Scenario("overlaysizes", tepui_demo_create_winui_overlaysizes_session, CheckOverlaySizesAsync),
+        ["paddedframes"] = new Scenario("paddedframes", tepui_demo_create_winui_paddedframes_session, CheckPaddedFramesAsync),
+        ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
+        ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
+        ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
+        ["movingrows"] = new Scenario("movingrows", tepui_demo_create_winui_movingrows_session, CheckMovingRowsAsync),
+        ["dragitems"] = new Scenario("dragitems", tepui_demo_create_winui_dragitems_session, CheckDragItemsAsync),
+        ["pages"] = new Scenario("pages", tepui_demo_create_winui_pages_session, CheckPagesAsync),
+        ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
+        ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
+        ["positions"] = new Scenario("positions", tepui_demo_create_winui_positions_session, CheckPositionsAsync),
         ["moved"] = new Scenario("moved", tepui_demo_create_winui_moved_session, CheckMovedAsync),
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
@@ -636,6 +694,16 @@ public static class Scenarios
             ctx.ExpectText("Matches: 3");
             ctx.Expect(!ctx.HasText("Banana") && ctx.HasText("Apricot"), "search.filter: rows should be filtered to the query");
             await ctx.CaptureAsync("filtered");
+
+            // search.submit: what Return and the magnifying glass do, right after the typing.
+            ctx.Expect(!ctx.HasText("Searched for ap"), "search.submit: typing alone submits nothing");
+            input.Text = "gr";
+            var glass = VisualTreeDump.Walk(box!).OfType<Button>().FirstOrDefault(b => b.Name == "QueryButton");
+            ctx.Expect(glass is not null, "search.submit: the box has no magnifying glass to press");
+            if (glass is not null) await ctx.InvokeAsync(glass, "magnifying glass");
+            await Task.Delay(500);
+            ctx.ExpectText("Searched for gr");
+            ctx.ExpectText("Matches: 1");
         }
         else ctx.Expect(false, "search.filter: the box has no text input");
     }
@@ -983,7 +1051,7 @@ public static class Scenarios
             .Select(c => (canvas: c, visual: Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(c) as Microsoft.UI.Composition.SpriteVisual))
             .Where(s => s.visual is { IsVisible: true, Shadow: Microsoft.UI.Composition.DropShadow })
             .Select(s => (s.canvas, s.visual, shadow: (Microsoft.UI.Composition.DropShadow)s.visual!.Shadow)).ToList();
-        ctx.Expect(shadows.Count == 3, $"decor.shadow: three views have .shadow (found {shadows.Count} shadows)");
+        ctx.Expect(shadows.Count == 4, $"decor.shadow: four views have .shadow (found {shadows.Count} shadows)");
         if (ctx.TextBlockWith("Raised") is { } raised && FindAncestor<Border>(raised, b => b.Background is not null) is { } raisedCard)
         {
             var host = VisualTreeHelper.GetParent(raisedCard) as Grid;
@@ -1016,6 +1084,19 @@ public static class Scenarios
             ctx.Expect(shadows.Any(x => x.shadow.Mask is Microsoft.UI.Composition.CompositionBrush && x.shadow.Offset.X == 2 && x.visual.Size.X == (float)glow.ActualWidth),
                 "decor.shadow: the text's shadow follows the text, offset 2pt");
         }
+        if (ctx.TepElements().OfType<FrameworkElement>().FirstOrDefault(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == "Pair") is { } pair)
+        {
+            // Two circles of 20pt, 20pt apart, with a shadow 5pt to the right.
+            using var mouse = ctx.TakeMouse();
+            if (mouse is null) { ctx.Expect(false, "decor.shadow: the harness window is not in the foreground, so its colors were not read"); return; }
+            var end = pair.TransformToVisual(ctx.Root).TransformPoint(new Windows.Foundation.Point(pair.ActualWidth, pair.ActualHeight / 2));
+            Task<Windows.UI.Color> ColorAt(double x) => mouse.ColorAtAsync(new Windows.Foundation.Point(end.X + x, end.Y));
+            var (between, beside, around) = (await ColorAt(-30), await ColorAt(2.5), await ColorAt(12));
+            ctx.Expect(beside.R > 180 && beside.G < 100, $"decor.shadow: a group's views should cast its shadow (#{beside.R:X2}{beside.G:X2}{beside.B:X2} beside the last one)");
+            ctx.Expect(Math.Abs(between.R - around.R) < 8 && Math.Abs(between.G - around.G) < 8,
+                $"decor.shadow: but not the space between them (#{between.R:X2}{between.G:X2}{between.B:X2} there, #{around.R:X2}{around.G:X2}{around.B:X2} around)");
+        }
+        else ctx.Expect(false, "decor.shadow: the pair of circles is missing");
         await ctx.CaptureAsync("decor");
     }
 
@@ -1262,6 +1343,9 @@ public static class Scenarios
             opener?.Expand();
             await Task.Delay(500);
             ctx.Expect(opener?.ExpandCollapseState == Microsoft.UI.Xaml.Automation.ExpandCollapseState.Expanded, $"commands.open: {menu.Title} should open");
+            // Changing the View menu's toggle above has built that menu again.
+            var shown = ctx.AllIncludingPopups().OfType<MenuFlyoutItemBase>().Count();
+            ctx.Expect(shown == menu.Items.Count, $"commands.open: {menu.Title} should show its {menu.Items.Count} items, not {shown}");
             opener?.Collapse();
             await Task.Delay(200);
         }
@@ -1461,6 +1545,210 @@ public static class Scenarios
         }
     }
 
+    /// <summary>TepSlidersDemoView: what the native slider lacks, and when its thumb is held.</summary>
+    private static async Task CheckSlidersAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        Slider? Named(string name) => ctx.Find<Slider>(s => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(s) == name);
+        static T? Part<T>(DependencyObject from, string name) where T : FrameworkElement
+        {
+            for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(from); i++)
+            {
+                var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(from, i);
+                if (child is T element && element.Name == name || (child = Part<T>(child, name)!) is not null) return (T)child;
+            }
+            return null;
+        }
+        if (Named("Level") is not { } level || Named("Balance") is not { } balance || Named("Part") is not { } part || Named("Bare") is not { } bare)
+        {
+            ctx.Expect(false, "controls.slider-details: four sliders should show");
+            return;
+        }
+        Windows.Foundation.Rect Thumb(Slider slider) => ctx.BoundsOf(Part<FrameworkElement>(slider, "HorizontalThumb")!);
+        static double Middle(Windows.Foundation.Rect r) => r.Left + r.Width / 2;
+
+        // The labels stand under their values: 5 is where the thumb is.
+        var five = ctx.BoundsOfText("At 5");
+        ctx.Expect(five is { } label && Math.Abs(Middle(label) - Middle(Thumb(level))) < 1 && label.Top >= Thumb(level).Bottom - 6,
+            $"controls.slider-details: the label of 5 should be under the thumb at 5 ({five} and {Thumb(level)})");
+        ctx.Expect(ctx.BoundsOfText("At 0") is not null && ctx.BoundsOfText("At 10") is not null, "controls.slider-details: each label should show");
+
+        var filled = Part<Grid>(balance, "HorizontalTemplate")!.Children.OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().Last();
+        var bounds = ctx.BoundsOf(filled);
+        var track = ctx.BoundsOf(Part<FrameworkElement>(balance, "HorizontalTrackRect")!);
+        // The thumb and each end are placed on whole pixels, which are as large as a unit at 100 %.
+        ctx.Expect(Math.Abs(bounds.Left - Middle(Thumb(balance))) < 1.6 && Math.Abs(bounds.Right - Middle(track)) < 1.6,
+            $"controls.slider-details: from the neutral 50 to 25 the track should be filled ({Middle(track):F1} to {Middle(Thumb(balance)):F1}), not {bounds.Right:F1} to {bounds.Left:F1}");
+        ctx.Expect(Part<FrameworkElement>(bare, "HorizontalThumb") is { Opacity: 0 } && Part<FrameworkElement>(part, "HorizontalThumb") is { Opacity: 1 },
+            "controls.slider-details: only the last slider should have no thumb");
+
+        // As a key does. A slider from 0 to 1 without a step moves in small steps.
+        ctx.Expect(part.StepFrequency < 0.01 && Math.Abs(part.SmallChange - 0.01) < 1e-9, $"controls.slider: without a step any value can be chosen (steps of {part.StepFrequency})");
+        level.Value = 10;
+        await ctx.ExpectSoonAsync("Level 8", "controls.slider-details: no more than the enabled 8 should be chosen");
+        ctx.Expect(level.Value == 8, $"controls.slider-details: the thumb should stop at 8 too, not at {level.Value}");
+        await ctx.ExpectSoonAsync("Held ()", "controls.slider: a change without the pointer is a beginning and an end");
+        await ctx.CaptureAsync("end");
+
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "controls.slider: the harness window is not in the foreground, so the mouse was not used"); return; }
+        var from = Thumb(part);
+        await mouse.MoveAsync(new(Middle(from), from.Top + from.Height / 2));
+        await mouse.LeftAsync(down: true);
+        await mouse.MoveAsync(new(Middle(from) + 30, from.Top + from.Height / 2));
+        await mouse.MoveAsync(new(Middle(from) + 60, from.Top + from.Height / 2));
+        ctx.ExpectText("Held ()[");
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Held ()[]", "controls.slider: one drag should have one beginning and one end");
+        ctx.Expect(part.Value > 0.51 && part.Value < 1, $"controls.slider: the thumb should have followed the pointer (at {part.Value})");
+    }
+
+    /// <summary>TepMovingRowsDemoView, with the mouse: a click still chooses a row, and a drag moves it.</summary>
+    private static async Task CheckMovingRowsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "lists.move: the harness window is not in the foreground, so the mouse was not used"); return; }
+        var list = ctx.BoundsOf(ctx.TepElements().OfType<ScrollViewer>().First());
+        Windows.Foundation.Point At(string row, bool atEnd = false)
+        {
+            var text = ctx.BoundsOfText(row)!.Value;
+            return new(atEnd ? list.Right - 40 : text.Left + 6, text.Top + text.Height / 2);
+        }
+        Task Drag(Windows.Foundation.Point from, Windows.Foundation.Point to) => DragAsync(ctx, mouse, from, to);
+
+        async Task Click(Windows.Foundation.Point at)
+        {
+            await mouse.MoveAsync(at);
+            await mouse.LeftAsync(down: true);
+            await mouse.LeftAsync(down: false);
+        }
+        await Click(At("Two"));
+        await ctx.ExpectSoonAsync("Chosen Two", "lists.selection: a click should choose a row that can be moved");
+        await ctx.CaptureAsync("chosen");
+        await Click(At("Number 2", atEnd: false));
+        await ctx.ExpectSoonAsync("Many 2", "lists.selection: a row with a menu and a button in it should be chosen by a click beside them");
+        await Click(At("Number 1"));
+        await ctx.ExpectSoonAsync("Many 1", "lists.selection: a click should select that row only, also where several can be selected");
+        ctx.Expect(Item("Number 1, Number 2") is null, "lists.selection: a section should be no row, only the rows in it");
+        await mouse.MoveAsync(At("Number 2"));
+        await mouse.DoubleClickAsync();
+        await ctx.ExpectSoonAsync("Opened 1", "gestures.tap: a double click should open a row, also when the app takes long over the first click");
+        ctx.ExpectText("Many 2");
+        Item("Number 1")?.AddToSelection();
+        await ctx.ExpectSoonAsync("Many 1 2", "lists.selection: a row can be added to those selected");
+        Item("Number 1")?.RemoveFromSelection();
+        await ctx.ExpectSoonAsync("Many 2", "lists.selection: and one taken out");
+
+        await mouse.MoveAsync(At("Spot"));
+        await ctx.ExpectSoonAsync("Pointer over ", "gestures.hover: .onHover should tell that the pointer is over the view");
+        await Click(At("Spot"));
+        await ctx.ExpectSoonAsync("Pointer over tapped 6", "gestures.tap: a tap should tell where it was in the view");
+        await mouse.MoveAsync(At("Field"));
+        await ctx.ExpectSoonAsync("Pointer away moved 6", "gestures.hover: .onContinuousHover should tell where the pointer is");
+        await mouse.MoveAsync(At("Opened 1"));
+        await ctx.ExpectSoonAsync("Pointer away left", "gestures.hover: and that it left");
+        await Click(At("Info 1"));
+        await ctx.ExpectSoonAsync("Chosen info 1", "lists.selection: a button in a row should be pressed");
+        ctx.ExpectText("Many 2");
+        await Click(At("Two", atEnd: true));
+        await ctx.ExpectSoonAsync("Chosen Two", "lists.selection: a row should be chosen by a click at its empty end too");
+
+        Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider? Item(string name) => ctx.TepElements().OfType<Grid>()
+            .Select(g => Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(g))
+            .Where(p => p?.GetName() == name).Select(p => p.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.SelectionItem))
+            .OfType<Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider>().FirstOrDefault();
+        ctx.Expect(Item("Two") is { IsSelected: true } && Item("Four") is { IsSelected: false }, "lists.selection: only the chosen row should say that it is selected");
+        Item("Four")?.Select();
+        await ctx.ExpectSoonAsync("Chosen Four", "lists.selection: a screen reader should be able to choose a row");
+        Item("Two")?.Select();
+        await ctx.ExpectSoonAsync("Chosen Two", "lists.selection: and another one after it");
+        await Drag(At("One"), At("Three"));
+        await ctx.ExpectSoonAsync("Tasks Two Three One Four", "lists.move: a row dropped on one further down should take its place");
+        await Drag(At("Four", atEnd: true), At("Two", atEnd: true));
+        await ctx.ExpectSoonAsync("Tasks Four Two Three One", "lists.move: a row should be dragged by its empty end too");
+        await Drag(At("Blue"), At("Red"));
+        await ctx.ExpectSoonAsync("Notes Blue Red Green", "lists.move: rows without a selection should move too");
+        await Drag(At("Green", atEnd: true), At("Blue", atEnd: true));
+        await ctx.ExpectSoonAsync("Notes Green Blue Red", "lists.move: a plain row should be dragged by its empty end too");
+        ctx.ExpectText("Chosen Two");
+        await Drag(At("Right"), At("Left"));
+        await ctx.ExpectSoonAsync("Buttons Right Left", "lists.move: rows that are buttons should move too");
+        ctx.ExpectText("Chosen Two"); // a drag is no press
+    }
+
+    private static async Task DragAsync(HarnessContext ctx, HarnessMouse mouse, Windows.Foundation.Point from, Windows.Foundation.Point to)
+    {
+        await mouse.MoveAsync(from);
+        await mouse.LeftAsync(down: true);
+        await mouse.MoveAsync(new(from.X, from.Y + 6));
+        for (var i = 1; i <= 5; i++) await mouse.MoveAsync(new(from.X + (to.X - from.X) * i / 5, from.Y + (to.Y - from.Y) * i / 5));
+        await ctx.CaptureAsync("dragging");
+        await mouse.LeftAsync(down: false);
+        await Task.Delay(500);
+    }
+
+    /// <summary>TepDragItemsDemoView, with the mouse: selected items go together, and the app hears of all of it.</summary>
+    private static async Task CheckDragItemsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "motion.drag-items: the harness window is not in the foreground, so the mouse was not used"); return; }
+        Windows.Foundation.Point At(string text)
+        {
+            var box = ctx.BoundsOfText(text)!.Value;
+            return new(box.Left + box.Width / 2, box.Top + box.Height / 2);
+        }
+        await DragAsync(ctx, mouse, At("Card 1"), At("Drop here"));
+        await ctx.ExpectSoonAsync("Drag 1 dataTransferCompleted", "motion.drag-items: .onDragSessionUpdated should tell of the drag to its end");
+        // The mouse stands on whole pixels.
+        bool InTheMiddle(string before) => ctx.Find<TextBlock>(t => t.Text.StartsWith(before))?.Text is { } text
+            && text[before.Length..].Split(' ').Select(double.Parse).ToArray() is [var x, var y] && Math.Abs(x - 150) < 2 && Math.Abs(y - 30) < 2;
+        ctx.Expect(InTheMiddle("Got 1 and 3 at "), "motion.drag-items: the selected items should arrive together, and the place where they were dropped");
+        ctx.Expect(InTheMiddle("Over "), "motion.drag-items: .onDropSessionUpdated should tell where the drag is");
+        await DragAsync(ctx, mouse, At("Card 2"), At("Drop here"));
+        ctx.ExpectText("Drag 1 dataTransferCompleted"); // its container has no such item
+        await DragAsync(ctx, mouse, At("Card 3"), At("Not here"));
+        await ctx.ExpectSoonAsync("Drag 2 cancelled", "motion.drag-items: a refused drop should end the drag as cancelled");
+        ctx.ExpectText("Refused 0");
+    }
+
+    /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>
+    private static async Task CheckPagesAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("start");
+        PipsPager? Dots(string page)
+        {
+            DependencyObject? at = ctx.TextBlockWith(page);
+            while (at is not null and not TepPageHost) at = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(at);
+            return at is TepPageHost host ? ((Border)host.Children[1]).Child as PipsPager : null;
+        }
+        static bool Shows(FrameworkElement? element) => element is { Parent: Border { Visibility: Visibility.Visible } };
+        static bool HasBackground(FrameworkElement? element) => element is { Parent: Border { Background: not null } };
+
+        var dots = Dots("Page one");
+        ctx.Expect(Shows(dots) && dots!.NumberOfPages == 3 && dots.SelectedPageIndex == 0, "styles.page-dots: three pages should have three dots, with the first chosen");
+        ctx.Expect(HasBackground(dots), "styles.page-dots: .indexViewStyle(.page(backgroundDisplayMode: .always)) should put a background behind the dots");
+        ctx.Expect(ctx.TextBlockWith("Page two") is null, "styles.page-dots: only the chosen page should show");
+        var bare = Dots("Bare two");
+        ctx.Expect(bare is not null && !Shows(bare), "styles.page-dots: with .never there should be no dots");
+        if (dots is null) return;
+
+        dots.SelectedPageIndex = 1; // as a press on the second dot does
+        await ctx.ExpectSoonAsync("On page 1", "styles.page-dots: a dot should choose its page");
+        ctx.Expect(ctx.TextBlockWith("Page two") is not null && ctx.TextBlockWith("Page one") is null, "styles.page-dots: the page of the dot should show");
+        await ctx.InvokeButtonAsync("Last page");
+        await ctx.ExpectSoonAsync("On page 2", "styles.page-dots: the app should choose a page too");
+        ctx.Expect(dots.SelectedPageIndex == 2 && ReferenceEquals(Dots("Page three"), dots), "styles.page-dots: the dots should follow the app");
+        await ctx.InvokeButtonAsync("Other bare page");
+        await ctx.ExpectSoonAsync("Bare one", "styles.page-dots: a page without dots should change too");
+
+        TextBox? Editor(string text) => ctx.Find<TextBox>(b => b.Text == text);
+        ctx.Expect(Editor("A plain note") is { AcceptsReturn: true, BorderThickness: { Left: 0, Bottom: 0 } }, "styles.text-editor: a plain editor should have no border");
+        ctx.Expect(Editor("A framed note") is { AcceptsReturn: true, BorderThickness: { Left: > 0 } }, "styles.text-editor: any other editor keeps its box");
+        await ctx.CaptureAsync("end");
+    }
+
     private static async Task CheckStylesAsync(HarnessContext ctx)
     {
         // styles.button-height: bordered buttons are one height whatever is in them; plain ones hug.
@@ -1475,6 +1763,25 @@ public static class Scenarios
         ctx.Expect(low is not null && Math.Abs(low.ActualHeight - 24) <= 0.7, $"styles.button-height: .frame(height: 24) should win (was {low?.ActualHeight:F1})");
 
         ctx.Expect(hugging?.Content is FontIcon { FontSize: 16 }, "symbols.size: a symbol with no font should be 16, to go with body text");
+
+        // styles.menu-prominent: a prominent Menu is filled with the accent color, as a prominent button is, and keeps its arrow.
+        var mainMenu = ctx.Find<DropDownButton>(b => VisualTreeDump.TextOf(b) == "Main");
+        ctx.Expect(mainMenu is not null, "styles.menu-prominent: the menu is missing");
+        if (mainMenu is not null)
+        {
+            static Windows.UI.Color? ColorOf(object? brush) => (brush as SolidColorBrush)?.Color;
+            var twin = new Button { Content = "Main", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+            var row = (Panel)VisualTreeHelper.GetParent(mainMenu);
+            row.Children.Add(twin);
+            row.UpdateLayout();
+            var (fill, label) = (ColorOf(twin.Background), ColorOf(twin.Foreground));
+            row.Children.Remove(twin);
+            ctx.Expect(fill is not null && ColorOf(mainMenu.Background) == fill, $"styles.menu-prominent: it should be filled with {fill} (was {ColorOf(mainMenu.Background)})");
+            ctx.Expect(label is not null && ColorOf(mainMenu.Foreground) == label, $"styles.menu-prominent: its label should be {label} (was {ColorOf(mainMenu.Foreground)})");
+            var arrow = VisualTreeDump.Walk(mainMenu).OfType<FrameworkElement>().FirstOrDefault(e => e.Name is "ChevronIcon");
+            ctx.Expect(arrow is { ActualWidth: > 0 }, "styles.menu-prominent: the arrow is missing");
+            ctx.Expect(mainMenu.Resources.TryGetValue("ButtonBackgroundPointerOver", out var over) && over is SolidColorBrush hovered && hovered.Color.A > 0 && (hovered.Color, hovered.Opacity) != (fill, 1.0), "styles.menu-prominent: it should stay filled, a little fainter, under the pointer");
+        }
 
         // styles.link-label: a link shows its own label, not its address, and is named by it.
         var link = ctx.TepElements().OfType<HyperlinkButton>().FirstOrDefault();
@@ -1713,6 +2020,30 @@ public static class Scenarios
         ctx.OpenDialog()?.Hide(); // as Escape does
         await Task.Delay(500);
         ctx.ExpectText("Sheet dismissals: 2");
+
+        // present.sheet.room: at least 500 high where the window has that; in a lower one its end stays above the footer.
+        await ctx.InvokeButtonAsync("Show Roomy");
+        await Task.Delay(600);
+        (double Height, double Clear) Roomy()
+        {
+            var texts = ctx.AllIncludingPopups().OfType<TextBlock>().ToList();
+            var close = ctx.AllIncludingPopups().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Close roomy");
+            var last = ctx.BoundsOf(texts.First(t => t.Text == "Last line"));
+            return (last.Bottom - ctx.BoundsOf(texts.First(t => t.Text == "Roomy")).Top, ctx.BoundsOf(close).Top - 17 - last.Bottom);
+        }
+        var full = ctx.Window.AppWindow.Size;
+        var roomy = Roomy();
+        ctx.Expect(Math.Abs(roomy.Height - 484) < 2 && Math.Abs(roomy.Clear) < 2, $"sheet.room: 500 high, title 16 from the top, and the footer right below (was {roomy.Height + 16:F0}, {roomy.Clear:F0} above the footer)");
+        ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(full.Width, full.Height * 2 / 3));
+        await Task.Delay(600);
+        var low = Roomy();
+        ctx.Expect(low.Height < roomy.Height - 40 && Math.Abs(low.Clear) < 2, $"sheet.room: in a low window it should be lower, its end above the footer (was {low.Height + 16:F0} high, {low.Clear:F0} above the footer)");
+        await ctx.CaptureAsync("sheet-room");
+        ctx.Window.AppWindow.Resize(full);
+        await Task.Delay(600);
+        ctx.Expect(Math.Abs(Roomy().Height - roomy.Height) < 2, $"sheet.room: its height should return with the window's (was {Roomy().Height + 16:F0})");
+        await ctx.InvokePopupButtonAsync("Close roomy");
+        await Task.Delay(500);
 
         // present.sheet.form: the ideal size asked for, buttons in a trailing footer (Cancel last),
         // and the text field stays in place while its text changes.
@@ -2048,7 +2379,7 @@ public static class Scenarios
     }
 
     /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>
-    private static Task CheckDrawingAsync(HarnessContext ctx)
+    private static async Task CheckDrawingAsync(HarnessContext ctx)
     {
         ctx.ExpectText("Drawing & Layout Conformance");
         ctx.Expect(ctx.TepElements().OfType<Canvas>().Count() >= 3, "drawing.canvas: expected Canvas + AngularGradient + MeshGradient native Canvases");
@@ -2072,7 +2403,46 @@ public static class Scenarios
         ctx.ExpectText("Relative Box");
         ctx.Expect(ctx.Find<TextBlock>(tb => tb.Text.StartsWith("Viewport:", StringComparison.Ordinal)) is not null,
             "drawing.geometry-reader: expected GeometryReader Viewport text");
-        return Task.CompletedTask;
+        await CheckFirstFrameSizedAsync(ctx);
+    }
+
+    /// <summary>
+    /// scenes.first-frame.sized: a reader isn't drawn before the app has had its size, and a window
+    /// isn't on the screen without it, also when the app is busy as it opens.
+    /// </summary>
+    private static async Task CheckFirstFrameSizedAsync(HarnessContext ctx)
+    {
+        var store = new TepWinUIStore();
+        var window = new TepWinUIWindow("Second", store, new SentMessages());
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "geometry", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "geometry", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Sized" } },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        var (shown, shownWithout, steps) = (false, false, 0);
+        void Look()
+        {
+            if (shown || HarnessApp.IsCloaked(window)) return;
+            shown = true;
+            shownWithout = new ulong[] { 1, 2 }.Any(handle => !window.Renderer.TryGetElement(handle, out var reader) ||
+                !Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(reader).IsVisible);
+        }
+        // The updates of an app that loads its data: each queues the next, for most of a second.
+        void Work()
+        {
+            Look();
+            Thread.Sleep(60);
+            if (++steps < 15) window.DispatcherQueue.TryEnqueue(Work);
+        }
+        window.RootHost.Loaded += (_, _) => window.DispatcherQueue.TryEnqueue(Work);
+        window.Activate();
+        for (var i = 0; i < 300 && !(shown && steps == 15); i++) { Look(); await Task.Delay(10); }
+        ctx.Expect(shown && !shownWithout, $"scenes.first-frame.sized: the window should show with its sized view (shown {shown}, without it {shownWithout})");
+        window.Close();
     }
 
     /// <summary>TepGesturesDemoView: @Observable, .onAppear, .onChange, .task, onTapGesture, DragGesture, MagnificationGesture, @Namespace/.matchedGeometryEffect, @FocusState, @AppStorage, TimelineView.</summary>
@@ -2303,6 +2673,70 @@ public static class Scenarios
         }
     }
 
+    /// <summary>TepScrollAnchorsDemoView: the roles of .defaultScrollAnchor, and a page that keeps its place under another.</summary>
+    private static async Task CheckScrollAnchorsAsync(HarnessContext ctx)
+    {
+        ScrollViewer? Around(string label)
+        {
+            DependencyObject? at = ctx.TextBlockWith(label);
+            while (at is not null and not ScrollViewer) at = VisualTreeHelper.GetParent(at);
+            return at as ScrollViewer;
+        }
+        string Offset(ScrollViewer? s) => s is null ? "none" : FormattableString.Invariant($"{s.VerticalOffset:F0} of {s.ScrollableHeight:F0}");
+        static bool AtEnd(ScrollViewer? s) => s is { ScrollableHeight: > 100 } && Math.Abs(s.VerticalOffset - s.ScrollableHeight) < 2;
+
+        await Task.Delay(400);
+        var (chat, follow, start, middle, side) = (Around("Chat 0"), Around("Follow 0"), Around("Start 0"), Around("Middle 0"), Around("At the end"));
+        // scroll.roles: content that fits is at the end, in the middle, or on the trailing side.
+        if (chat is null || follow is null || start is null || middle is null || side is null)
+        {
+            ctx.Expect(false, "scroll.roles: a scroll view is missing");
+            return;
+        }
+        var gap = ctx.BoundsOf(chat).Bottom - ctx.BoundsOfText("Chat 1")!.Value.Bottom;
+        ctx.Expect(gap is > -1 and < 6, $"scroll.roles: short content should be at the bottom, not {gap:F0} above it");
+        var (box, one, two) = (ctx.BoundsOf(middle), ctx.BoundsOfText("Middle 0")!.Value, ctx.BoundsOfText("Middle 1")!.Value);
+        ctx.Expect(Math.Abs((one.Top + two.Bottom) / 2 - (box.Top + box.Bottom) / 2) < 3, $"scroll.roles: short content should be in the middle ({one.Top:F0} to {two.Bottom:F0} in {box.Top:F0} to {box.Bottom:F0})");
+        gap = ctx.BoundsOf(side).Right - ctx.BoundsOfText("At the end")!.Value.Right;
+        ctx.Expect(gap is > -1 and < 3, $"scroll.roles: narrow content should be on the trailing side, not {gap:F0} from it");
+        // Each starts where it says, whatever it does later.
+        ctx.Expect(follow.VerticalOffset < 1, $"scroll.roles: an anchor for size changes doesn't move the start ({Offset(follow)})");
+        ctx.Expect(AtEnd(start), $"scroll.roles: this one starts at the end ({Offset(start)})");
+        await ctx.CaptureAsync("start");
+
+        var was = start.VerticalOffset;
+        await ctx.InvokeButtonAsync("Add");
+        await Task.Delay(500);
+        ctx.Expect(AtEnd(chat), $"scroll.roles: content that outgrows the view should show its end ({Offset(chat)})");
+        ctx.Expect(follow.VerticalOffset < 1, $"scroll.roles: away from its anchor, it should stay ({Offset(follow)})");
+        ctx.Expect(Math.Abs(start.VerticalOffset - was) < 2, $"scroll.roles: held at the top, the end shouldn't be followed ({was:F0}, now {Offset(start)})");
+        follow.ChangeView(null, follow.ScrollableHeight, null, disableAnimation: true);
+        await Task.Delay(400);
+        await ctx.InvokeButtonAsync("Add");
+        await Task.Delay(500);
+        ctx.Expect(AtEnd(follow), $"scroll.roles: scrolled to its anchor, it should follow ({Offset(follow)})");
+
+        // scroll.kept: a page keeps its place while another is over it.
+        var list = Around("Row 0");
+        if (list is null) { ctx.Expect(false, "scroll.kept: the list is missing"); return; }
+        list.ChangeView(null, 700, null, disableAnimation: true);
+        start.ChangeView(null, 150, null, disableAnimation: true);
+        await Task.Delay(500);
+        var (listAt, startAt) = (list.VerticalOffset, start.VerticalOffset);
+        ctx.Expect(listAt > 600 && startAt is > 148 and < 152, $"scroll.kept: could not scroll ({Offset(list)}, {Offset(start)})");
+        var row = Enumerable.Range(0, 300).Select(i => $"Row {i}").First(r => ctx.BoundsOfText(r) is { } b && b.Top >= ctx.BoundsOf(list).Top);
+        await ctx.InvokeButtonAsync("Next page");
+        await Task.Delay(700);
+        ctx.ExpectText("The next page");
+        var back = ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Back" && b.Visibility == Visibility.Visible);
+        if (back is null) { ctx.Expect(false, "scroll.kept: the page has no Back button"); return; }
+        await ctx.InvokeAsync(back, "Back");
+        await Task.Delay(700);
+        ctx.Expect(Around(row) is { } listNow && Math.Abs(listNow.VerticalOffset - listAt) < 2, $"scroll.kept: the list was at {listAt:F0} ({row}), now {Offset(Around(row))}");
+        ctx.Expect(Around("Start 0") is { } startNow && Math.Abs(startNow.VerticalOffset - startAt) < 2, $"scroll.kept: the scroll view was at {startAt:F0}, now {Offset(Around("Start 0"))}");
+        await ctx.CaptureAsync("after");
+    }
+
     /// <summary>TepLongListsDemoView: a List scrolls, and long lists build only the rows near the viewport.</summary>
     private static async Task CheckScrollToAsync(HarnessContext ctx)
     {
@@ -2451,6 +2885,118 @@ public static class Scenarios
         if (!isClosed) other.Close();
     }
 
+    /// <summary>TepWindowsDemoApp: what Windows says of the windows that the app opens.</summary>
+    private static async Task CheckWindowsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        var main = WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window);
+        static nint Named(string title) => TepWindows.Mine().FirstOrDefault(w => TepWindows.Title(w) == title);
+        async Task<nint> OpenAsync(string button, string title)
+        {
+            await ctx.InvokeButtonAsync(button);
+            for (var i = 0; i < 40 && Named(title) == 0; i++) await Task.Delay(100);
+            await Task.Delay(700);
+            var window = Named(title);
+            ctx.Expect(window != 0, $"scenes.windows: '{button}' should open '{title}'");
+            return window;
+        }
+        async Task PressCloseAsync(nint window)
+        {
+            PostMessageW(window, 0x0112, 0xF060, 0);
+            await Task.Delay(700);
+        }
+        var scale = ctx.Root.XamlRoot.RasterizationScale;
+        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(ctx.Window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+
+        // scenes.window-limits
+        var usual = TepWindows.Style(main);
+        ctx.Expect((usual & (TepWindows.Frame | TepWindows.MinimizeBox | TepWindows.MaximizeBox)) == (TepWindows.Frame | TepWindows.MinimizeBox | TepWindows.MaximizeBox),
+            "scenes.window-limits: a window has all its buttons and borders otherwise");
+        var fixedWindow = await OpenAsync("Open Fixed", "Fixed Window");
+        if (fixedWindow == 0) return;
+        ctx.Expect((TepWindows.Style(fixedWindow) & (TepWindows.Frame | TepWindows.MinimizeBox | TepWindows.MaximizeBox)) == 0,
+            $"scenes.window-limits: it can't be resized or minimized ({TepWindows.Style(fixedWindow):X})");
+        var (fixedWidth, fixedHeight) = TepWindows.ClientSize(fixedWindow);
+        ctx.Expect(Math.Abs(fixedWidth / scale - 420) <= 3 && Math.Abs(fixedHeight / scale - 340) <= 3,
+            $"scenes.window-limits: it has the scene's size below its title bar ({fixedWidth / scale:F0} x {fixedHeight / scale:F0})");
+        await PressCloseAsync(fixedWindow);
+        ctx.Expect(Named("Fixed Window") != 0, "scenes.window-limits: a person can't close it");
+        await ctx.InvokeButtonAsync("Close Fixed");
+        await Task.Delay(700);
+        ctx.Expect(Named("Fixed Window") == 0, "scenes.window-limits: the app can close it");
+
+        // In front of the main window
+        var tools = await OpenAsync("Open Tools", "Tool Window");
+        ctx.Expect(TepWindows.Owner(tools) == main, "scenes.window-limits: a utility window stays in front of the main window");
+        var toolFrame = TepWindows.Bounds(tools);
+        ctx.Expect(Math.Abs(toolFrame.Left - work.X) <= 2 && Math.Abs(toolFrame.Top - work.Y) <= 2,
+            $"scenes.window-position: .topLeading should be the work area's corner, {work.X},{work.Y}, not {toolFrame.Left},{toolFrame.Top}");
+        await ctx.InvokeButtonAsync("Close Tools");
+        await Task.Delay(700);
+        ctx.Expect(Named("Tool Window") == 0 && TepWindows.IsVisible(main), "scenes.windows: the main window stays when the tools close");
+
+        // Pushed, with the size of its content
+        var small = await OpenAsync("Push Small", "Small Window");
+        ctx.Expect(!TepWindows.IsVisible(main), "scenes.windows: a pushed window hides the one it came from");
+        ctx.Expect((TepWindows.Style(small) & TepWindows.Frame) == 0, "scenes.window-limits: a window with the size of its content can't be resized");
+        var (smallWidth, smallHeight) = TepWindows.ClientSize(small);
+        ctx.Expect(smallWidth / scale is > 80 and < 250 && smallHeight / scale is > 90 and < 200, $"scenes.window-limits: it has the size of its content ({smallWidth / scale:F0} x {smallHeight / scale:F0})");
+        var smallFrame = TepWindows.Bounds(small);
+        ctx.Expect(Math.Abs(smallFrame.Right - work.X - work.Width) <= 2 && Math.Abs(smallFrame.Bottom - work.Y - work.Height) <= 2,
+            $"scenes.window-position: .bottomTrailing should be the work area's corner, {work.X + work.Width},{work.Y + work.Height}, not {smallFrame.Right},{smallFrame.Bottom}");
+        await Task.Delay(1800);
+        ctx.Expect(TepWindows.Bounds(small).Right <= work.X + work.Width + 2, "scenes.on-screen: a window that grows with its content stays on the display");
+        var (longWidth, longHeight) = TepWindows.ClientSize(small);
+        ctx.Expect(longWidth > smallWidth + 60 * scale && longHeight == smallHeight, $"scenes.window-limits: it grows with its content ({longWidth / scale:F0} x {longHeight / scale:F0})");
+        await PressCloseAsync(small);
+        ctx.Expect(Named("Small Window") == 0 && TepWindows.IsVisible(main), "scenes.windows: the window comes back when the pushed one closes");
+
+        // A size from its content and the display
+        var placed = await OpenAsync("Open Placed", "Placed Window");
+        var (placedWidth, placedHeight) = TepWindows.ClientSize(placed);
+        ctx.Expect(placedWidth / scale is > 90 and <= 405 && Math.Abs(placedHeight / scale - 40 - work.Height / scale / 2) <= 3,
+            $"scenes.windows: the scene says how large it starts ({placedWidth / scale:F0} x {placedHeight / scale:F0}, work area {work.Height / scale:F0})");
+        var placedFrame = TepWindows.Bounds(placed);
+        ctx.Expect(Math.Abs(placedFrame.Left - work.X - 100 * scale) <= 2 && Math.Abs(placedFrame.Top - work.Y - 50 * scale) <= 2,
+            $"scenes.window-position: the scene's point is 100,50 in the work area, not {(placedFrame.Left - work.X) / scale:F0},{(placedFrame.Top - work.Y) / scale:F0}");
+        await PressCloseAsync(placed);
+
+        // What Windows sends as a person resizes: no mouse is used.
+        TepWindows.Resize(main, sizing: false);
+        await Task.Delay(300);
+        ctx.ExpectText("Resizing: none");
+        TepWindows.Resize(main, sizing: true);
+        await Task.Delay(300);
+        ctx.ExpectText("Resizing: none, starts, stops");
+    }
+
+    /// <summary>TepAppServicesDemoView: the screen stays on while the app asks for it, and its last window stays when its delegate says so.</summary>
+    private static async Task CheckAppServicesAsync(HarnessContext ctx)
+    {
+        // What this thread has asked Windows for: the call answers with the state before it, which is put back.
+        static bool KeepsScreenOn()
+        {
+            const uint Continuous = 0x80000000, DisplayRequired = 2;
+            var state = SetThreadExecutionState(Continuous);
+            if (state != 0) SetThreadExecutionState(state | Continuous);
+            return (state & DisplayRequired) != 0;
+        }
+        ctx.Expect(!KeepsScreenOn(), "screen: nothing should keep it on at first");
+        await ctx.InvokeButtonAsync("Keep On");
+        await Task.Delay(300);
+        ctx.Expect(KeepsScreenOn(), "screen: it should stay on while the app asks for it");
+        await ctx.InvokeButtonAsync("Release");
+        await Task.Delay(300);
+        ctx.Expect(!KeepsScreenOn(), "screen: it may turn off again");
+
+        const uint WM_SYSCOMMAND = 0x0112;
+        const nint SC_CLOSE = 0xF060;
+        PostMessageW(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window), WM_SYSCOMMAND, SC_CLOSE, 0);
+        await Task.Delay(800);
+        ctx.ExpectText("Asked to quit 1 times");
+        await ctx.CaptureAsync("asked");
+    }
+
     /// <summary>TepStyledTextDemoView: the parts of a text have their own styles, and a link is the view's to open.</summary>
     private static async Task CheckStyledTextAsync(HarnessContext ctx)
     {
@@ -2476,6 +3022,17 @@ public static class Scenarios
         ctx.Expect(spoken == Joined(mixed), $"text.runs: a screen reader is given the whole text ('{spoken}')");
         ctx.Expect(mixed.ActualHeight > mixed.FontSize * 2.5, $"text.runs: a text with parts wraps ({mixed.ActualHeight:F0} high)");
 
+        // text.digits: a clock does not move as it counts.
+        double WidthOf(string text)
+        {
+            var block = ctx.TextBlockWith(text)!;
+            block.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            return block.DesiredSize.Width;
+        }
+        ctx.Expect(Math.Abs(WidthOf("11:11") - WidthOf("88:88")) < 0.5, $"text.digits: 11:11 and 88:88 should be equally wide, not {WidthOf("11:11"):F1} and {WidthOf("88:88"):F1}");
+        // By the property: in some fonts, such as the one of Windows Server, all digits are of equal width.
+        ctx.Expect(Typography.GetNumeralAlignment(ctx.TextBlockWith("11:11 ")!) == FontNumeralAlignment.Normal, "text.digits: only where the text asks for it");
+
         // text.link: the press goes to the view's openURL, not straight to the browser.
         var linked = Block("Read ");
         var link = linked?.Inlines.OfType<Hyperlink>().FirstOrDefault();
@@ -2489,6 +3046,21 @@ public static class Scenarios
         await Task.Delay(300);
         ctx.Expect(ctx.TextBlockWith("Opened https://example.com/guide") is not null, "text.link: a press should reach openURL");
         ctx.Expect(linked.Inlines.Contains(link), "text.link: the link stays the same one when the view updates");
+
+        // link.open-url: so do a Link of its own and one in a menu.
+        var site = ctx.Find<HyperlinkButton>(b => VisualTreeDump.TextOf(b) == "The site");
+        ctx.Expect(site is { NavigateUri: null }, "link.open-url: the link is one the view opens");
+        if (site is not null) (FrameworkElementAutomationPeer.CreatePeerForElement(site).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+        await Task.Delay(300);
+        ctx.ExpectText("Opened https://example.com/site");
+        if (await ctx.ExpandAsync("Links"))
+        {
+            var shop = ctx.AllIncludingPopups().OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "The shop");
+            ctx.Expect(shop is not null, "link.open-url: the menu shows its link");
+            if (shop is not null) ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(shop)).Invoke();
+            await Task.Delay(400);
+            ctx.ExpectText("Opened https://example.com/shop");
+        }
 
         // text.symbol: a symbol is drawn in the line, from an icon font, and isn't read out.
         static string Spoken(TextBlock block) => FrameworkElementAutomationPeer.CreatePeerForElement(block).GetName();
@@ -2797,6 +3369,25 @@ public static class Scenarios
             other.Close();
             return;
         }
+        // A title that is too long ends in an ellipsis, also after the app has changed it.
+        async Task ExpectTitleAsync(string title, bool isTrimmed)
+        {
+            store.ApplyMutationBatchJson($$"""
+                { "abiVersion": 1, "mutations": [
+                    { "op": "update", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": false, "canMove": false, "selected": "a",
+                        "tabs": [ { "key": "a", "title": "{{title}}", "isClosable": true }, { "key": "b", "title": "Two", "isClosable": true } ] } } }] }
+                """);
+            await Task.Delay(400);
+            var tab = (TabViewItem)left.TabItems[0];
+            var label = VisualTreeDump.Walk(tab).OfType<TextBlock>().FirstOrDefault(t => t.Text == title);
+            ctx.Expect(label is { TextTrimming: TextTrimming.CharacterEllipsis } && label.IsTextTrimmed == isTrimmed,
+                $"scenes.window-tabs: '{title}' should {(isTrimmed ? "end in an ellipsis" : "be whole")} (trimming {label?.TextTrimming}, trimmed {label?.IsTextTrimmed})");
+            ctx.Expect(tab.Header as string == title, $"scenes.window-tabs: the tab's header should be '{title}', not '{tab.Header}'");
+        }
+        await ExpectTitleAsync("One", false);
+        await ExpectTitleAsync("A title with many more words than a tab in the title bar has room for", true);
+        await ExpectTitleAsync("Another title with many more words than a tab in the title bar has room for", true);
+        await ExpectTitleAsync("One again", false);
         left.SelectedIndex = 1;
         await Task.Delay(300);
         other.Close();
@@ -2902,6 +3493,334 @@ public static class Scenarios
         Sized("scroll", "unlimited height", 120, 60);
         Sized("scroll", "unlimited width", 80, 40);
         return Task.CompletedTask;
+    }
+
+    /// <summary>TepPositionsDemoView: geometry.position.*.</summary>
+    private static async Task CheckPositionsAsync(HarnessContext ctx)
+    {
+        void ReaderIsRight(string when)
+        {
+            var text = ctx.Find<TextBlock>(t => t.Text.StartsWith("card "));
+            var place = text?.TransformToVisual(null).TransformPoint(default) ?? default;
+            var expected = $"card 15,25 window {Math.Round(place.X)},{Math.Round(place.Y)}";
+            ctx.Expect(text?.Text == expected, $"geometry.position.reader: {when}, the reader should say '{expected}', not '{text?.Text}'");
+        }
+
+        await Task.Delay(500);
+        ReaderIsRight("at first");
+
+        var first = ctx.BoundsOfText("first value") ?? default;
+        var second = ctx.BoundsOfText("second value") ?? default;
+        ctx.Expect(first.Width > 0 && Math.Abs(first.Left - second.Left) <= 1, $"geometry.position.guide: a guide inside a row should line the rows up ({first.Left:F1} and {second.Left:F1})");
+        ctx.Expect((ctx.BoundsOfText("Name") ?? default).Left > (ctx.BoundsOfText("A longer name") ?? default).Left + 10, "geometry.position.guide: the shorter row should be the one that moved");
+
+        var third = ctx.BoundsOfText("third value") ?? default;
+        var fourth = ctx.BoundsOfText("fourth value") ?? default;
+        ctx.Expect(third.Width > 0 && Math.Abs(third.Left - fourth.Left) <= 1, $"geometry.position.guide: a VStackLayout should line its rows up ({third.Left:F1} and {fourth.Left:F1})");
+
+        Windows.Foundation.Rect Named(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+        var marked = ctx.BoundsOfText("marked") ?? default;
+        var mark = Named("mark");
+        ctx.Expect(mark.Width > 0 && Math.Abs(mark.Left - marked.Left) <= 1 && Math.Abs(mark.Bottom - marked.Bottom) <= 1.5,
+            $"geometry.position.guide: an overlay should start at the guide, at the bottom ({mark} at {marked})");
+        var behind = Named("behind");
+        ctx.Expect(behind.Width > 0 && Math.Abs(behind.Right - marked.Left) <= 1 && Math.Abs(behind.Top - marked.Top) <= 1.5,
+            $"geometry.position.guide: a background should end at the guide, at the top ({behind} at {marked})");
+        var before = Named("before");
+        var plain = ctx.BoundsOfText("plain") ?? default;
+        ctx.Expect(before.Width > 0 && Math.Abs(before.Right - plain.Left) <= 1, $"geometry.position.guide: a background should be able to lie before its view ({before} at {plain})");
+        var frame = Named("frame");
+        var framed = ctx.BoundsOfText("framed") ?? default;
+        ctx.Expect(Math.Abs(frame.Width - 200) <= 1 && Math.Abs(framed.Left - frame.Left - 30) <= 1 && Math.Abs(framed.Bottom - frame.Bottom) <= 1.5,
+            $"geometry.position.guide: a frame should place its text by the guide ({framed} in {frame})");
+
+        ctx.Expect(ctx.TextBlockWith("Scrolled 0") is not null, "geometry.position.scroll: nothing is scrolled at first");
+        ctx.Find<ScrollViewer>(v => v.ScrollableHeight > 100)?.ChangeView(null, 120, null, true);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Scrolled 120") is not null, $"geometry.position.scroll: the view should follow the scrolling ({ctx.Find<TextBlock>(t => t.Text.StartsWith("Scrolled"))?.Text})");
+        await ctx.CaptureAsync("positions");
+
+        await ctx.InvokeButtonAsync("Lower");
+        await Task.Delay(500);
+        ReaderIsRight("once it moved without a new size");
+    }
+
+    /// <summary>TepOverlaySizesDemoView: layout.overlay.*.</summary>
+    private static async Task CheckOverlaySizesAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("overlays");
+        Windows.Foundation.Rect Box(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+        void At(string rule, string what, Windows.Foundation.Rect box, double left, double top, double width, double height) =>
+            ctx.Expect(Math.Abs(box.Left - left) <= 1.5 && Math.Abs(box.Top - top) <= 1.5 && Math.Abs(box.Width - width) <= 1.5 && Math.Abs(box.Height - height) <= 1.5,
+                $"layout.overlay.{rule}: {what} should be {width:F0}x{height:F0} at {left:F0},{top:F0}, not {box.Width:F0}x{box.Height:F0} at {box.Left:F0},{box.Top:F0}");
+
+        void MeterFits(string when, double side)
+        {
+            var square = Box("square");
+            var (below, label, meter) = (ctx.BoundsOfText("Bottom") ?? default, ctx.BoundsOfText("M") ?? default, Box("meter"));
+            At("fits", $"the {when} square", square, square.Left, square.Top, side, side);
+            At("fits", $"what is in the {when} square", Box("inside"), square.Left, square.Top, side, side);
+            At("fits", $"the {when} square's drawing", Box("drawing"), square.Left, square.Top, side, side);
+            ctx.Expect(Math.Abs(below.Top - square.Bottom) <= 1.5, $"layout.overlay.fits: the text should follow the {when} square directly ({below.Top:F0} after {square.Bottom:F0})");
+            ctx.Expect(Math.Abs(label.Top - square.Top) <= 1.5, $"layout.overlay.fits: the meter's label should be at the {when} square's top ({label.Top:F0}, not {square.Top:F0})");
+            At("fits", $"the {when} square's meter", meter, square.Left - 30, label.Bottom + 2, 20, square.Bottom - label.Bottom - 2);
+            At("fits", $"the {when} square's level", Box("level"), meter.Left, meter.Top + meter.Height / 4, 20, meter.Height * 3 / 4);
+        }
+        MeterFits("wide", 120);
+        var low = Box("low square");
+        At("fits", "the low square", low, low.Left, low.Top, 80, 80);
+        At("fits", "its background", Box("back"), low.Left - 5, low.Top - 5, 90, 90);
+
+        var small = Box("small");
+        At("larger", "the small view", small, small.Left, small.Top, 40, 20);
+        At("larger", "the large overlay", Box("large"), small.Left - 10, small.Top - 20, 60, 60);
+        var corner = Box("cornered");
+        At("larger", "the second small view", corner, small.Left + 80, small.Top, 40, 20);
+        At("larger", "the overlay from its corner", Box("large corner"), corner.Right - 60, corner.Top, 60, 60);
+        ctx.Expect(Math.Abs(Box("row end").Left - small.Left - 240) <= 1.5, $"layout.overlay.larger: overlays should not move the row ({Box("row end").Left - small.Left:F0})");
+        At("larger", "the wide row", Box("wide row"), small.Left + 160 + 40 - 70, small.Top + 30, 70, 10);
+
+        var text = ctx.BoundsOfText("Several words here") ?? default;
+        ctx.Expect(text.Width <= 81 && text.Height > 25, $"layout.overlay.text: it should wrap at the view's width ({text.Width:F0}x{text.Height:F0})");
+        var before = ctx.BoundsOfText("Behind this") ?? default;
+        At("text", "what is behind the text", Box("behind"), before.Left, before.Top, before.Width, before.Height);
+        // The card's background has the padding in it.
+        FrameworkElement? card = ctx.TextBlockWith("Behind this");
+        while (card is not null && card is not Border { Background: SolidColorBrush }) card = VisualTreeHelper.GetParent(card) as FrameworkElement;
+        At("text", "the card around both", card is null ? default : ctx.BoundsOf(card), before.Left - 10, before.Top - 10, before.Width + 20, before.Height + 20);
+        var greedy = Box("greedy");
+        ctx.Expect(greedy.Width > 150, $"layout.overlay.greedy: the view should fill its row ({greedy.Width:F0})");
+        At("greedy", "what is over a view that fills", Box("over greedy"), greedy.Left, greedy.Top, greedy.Width, 30);
+
+        // Smaller, larger and smaller again: nothing keeps an earlier size.
+        foreach (var (when, side) in new[] { ("narrow", 60.0), ("widened", 120.0), ("narrowed", 60.0) })
+        {
+            await ctx.InvokeButtonAsync("Top");
+            await Task.Delay(500);
+            MeterFits(when, side);
+            await ctx.CaptureAsync(when);
+        }
+
+        // Nothing is cut off: the corners of what reaches past its view are drawn.
+        var frame = ((TepWinUIWindow)ctx.Window).RootHost;
+        var origin = ctx.Root.TransformToVisual(frame).TransformPoint(default);
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(frame);
+        var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+        var scale = bitmap.PixelWidth / frame.ActualWidth;
+        bool IsColored(double x, double y)
+        {
+            var i = ((int)((origin.Y + y) * scale) * bitmap.PixelWidth + (int)((origin.X + x) * scale)) * 4;
+            return i >= 0 && i + 3 < pixels.Length && pixels[i + 3] > 128 && pixels[i + 1] > pixels[i + 2] + 60; // green, not red
+        }
+        foreach (var id in new[] { "large", "large corner" })
+        {
+            var box = Box(id);
+            ctx.Expect(IsColored(box.Left + 3, box.Top + 3) && IsColored(box.Right - 3, box.Bottom - 3) && IsColored(box.Left + 3, box.Bottom - 3),
+                $"layout.overlay.larger: '{id}' should be drawn whole");
+        }
+        ctx.Expect(IsColored(Box("wide row").Left + 3, Box("wide row").Top + 5), "layout.overlay.larger: the wide row should be drawn whole");
+    }
+
+    /// <summary>TepPaddedFramesDemoView: layout.frame.padding.</summary>
+    private static async Task CheckPaddedFramesAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("frames");
+        Windows.Foundation.Rect Box(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+        var origin = Box("in stack");
+        void At(string id, double left, double top, double width, double height)
+        {
+            var box = Box(id);
+            ctx.Expect(Math.Abs(box.Left - origin.Left - left) <= 1.5 && Math.Abs(box.Top - origin.Top - top) <= 1.5 && Math.Abs(box.Width - width) <= 1.5 && Math.Abs(box.Height - height) <= 1.5,
+                $"layout.frame.padding: '{id}' should be {width}x{height} at {left},{top}, not {box.Width:F0}x{box.Height:F0} at {box.Left - origin.Left:F0},{box.Top - origin.Top:F0}");
+        }
+        // The first frame starts 30 to the left of what is in it.
+        At("in stack", 0, 0, 120, 60);
+        At("in layers", 140, 10, 80, 40);
+        At("color", 250, 10, 80, 40);
+        At("in row", -20, 80, 80, 40);
+        var (end, end2, wide) = (ctx.BoundsOfText("End") ?? default, ctx.BoundsOfText("End 2") ?? default, ctx.BoundsOfText("Wide enough") ?? default);
+        ctx.Expect(Math.Abs(end.Left - origin.Left - 350) <= 1.5, $"layout.frame.padding: the first row's end should be at 350, not {end.Left - origin.Left:F0}");
+        ctx.Expect(Math.Abs(end2.Left - origin.Left - 420) <= 1.5, $"layout.frame.padding: the second row's end should be at 420, not {end2.Left - origin.Left:F0}");
+        ctx.Expect(Math.Abs(wide.Left + wide.Width / 2 - origin.Left - 180) <= 1.5, $"layout.frame.padding: the text should be in the middle of its frame, not at {wide.Left + wide.Width / 2 - origin.Left:F0}");
+        // Padding after the frame is around it: these are 44, 44, 50 and 70 wide with their backgrounds.
+        At("padded color", 26, 162, 40, 20);
+        At("in padded stack", 83, 165, 40, 20);
+        var end3 = ctx.BoundsOfText("End 3") ?? default;
+        ctx.Expect(Math.Abs(end3.Left - origin.Left - 218) <= 1.5, $"layout.frame.padding: the third row's end should be at 218, not {end3.Left - origin.Left:F0}");
+        var under = ctx.Find<Border>(b => b.Background is not null && b.Child is Border color && Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(color) == "padded color");
+        ctx.Expect(under is not null && Math.Abs(ctx.BoundsOf(under).Width - 44) <= 1.5, "layout.frame.padding: the background should show under the padding around a color");
+        // decor.background.button: it is around the button, which keeps its bezel and its height.
+        // That isn't the same on every Windows (30 or 32): a button without a background tells it.
+        var plainHeight = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Add 0") is { } plain ? ctx.BoundsOf(plain).Height : 0;
+        foreach (var (name, width) in new[] { ("Go", 0.0), ("Go wide", 180.0) })
+        {
+            var go = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == name);
+            var around = go is null ? null : VisualTreeHelper.GetParent(go) as Border;
+            var (inner, outer) = (go is null ? default : ctx.BoundsOf(go), around is null ? default : ctx.BoundsOf(around));
+            ctx.Expect(around?.Background is not null && !Equals((go!.Background as SolidColorBrush)?.Color, (around.Background as SolidColorBrush)?.Color) &&
+                Math.Abs(outer.Width - inner.Width - 20) <= 1.5 && Math.Abs(outer.Height - inner.Height - 20) <= 1.5 && Math.Abs(inner.Height - plainHeight) <= 1.5 &&
+                (width == 0 ? inner.Width < 100 : Math.Abs(inner.Width - width) <= 1.5),
+                $"decor.background.button: '{name}' should have the background around it (button {inner.Width:F0}x{inner.Height:F0}, background {outer.Width:F0}x{outer.Height:F0}, another button {plainHeight:F0} high)");
+        }
+        await ctx.InvokeButtonAsync("Add 0");
+        var button = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Add 1");
+        ctx.Expect(button is not null, "layout.frame.padding: the button should still work");
+        if (button is not null)
+        {
+            var box = ctx.BoundsOf(button);
+            ctx.Expect(Math.Abs(box.Left + box.Width / 2 - origin.Left - 350) <= 1.5 && box.Width <= 100, $"layout.frame.padding: the button should be in the middle of its frame ({box.Width:F0} wide around {box.Left + box.Width / 2 - origin.Left:F0})");
+        }
+    }
+
+    /// <summary>TepStackFramesDemoView: layout.frame.stack.</summary>
+    private static async Task CheckStackFramesAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("stackframes");
+        Windows.Foundation.Rect Box(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+        var origin = Box("start");
+        void At(string id, double left, double top, double width, double height)
+        {
+            var box = Box(id);
+            ctx.Expect(Math.Abs(box.Left - origin.Left - left) <= 1.5 && Math.Abs(box.Top - origin.Top - top) <= 1.5 && Math.Abs(box.Width - width) <= 1.5 && Math.Abs(box.Height - height) <= 1.5,
+                $"layout.frame.stack: '{id}' should be {width}x{height} at {left},{top}, not {box.Width:F0}x{box.Height:F0} at {box.Left - origin.Left:F0},{box.Top - origin.Top:F0}");
+        }
+        // The frames start at 20, 230 and 440.
+        At("centered short", 80, 0, 40, 20);
+        At("centered long", 80, 20, 80, 20);
+        At("trailing short", 350, 0, 40, 20);
+        At("trailing long", 350, 20, 80, 20);
+        At("corner short", 440, 0, 40, 20);
+        At("corner long", 440, 20, 80, 20);
+        // The first row is 60 high, so the second starts at 70.
+        At("row short", 0, 100, 20, 20);
+        At("row long", 20, 100, 20, 40);
+        At("filled short", 50, 70, 40, 20);
+        At("filled long", 50, 90, 200, 20);
+        // 390 is left of the 650 for the last one.
+        At("widest short", 415, 70, 40, 20);
+        At("widest long", 415, 90, 80, 20);
+    }
+
+    /// <summary>TepSpokenActionsDemoView: a11y.actions.</summary>
+    private static async Task CheckSpokenActionsAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("spokenactions");
+        FrameworkElement? Named(string name) => ctx.TepElements().Concat(VisualTreeDump.Walk(ctx.Root)).OfType<FrameworkElement>()
+            .FirstOrDefault(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e) == name);
+        async Task Press(FrameworkElement? element, string name, string expected)
+        {
+            var peer = element is null ? null : FrameworkElementAutomationPeer.CreatePeerForElement(element);
+            if (peer?.GetPattern(PatternInterface.Invoke) is not IInvokeProvider press)
+            {
+                ctx.Expect(false, $"a11y.actions: '{name}' should be there to press ({peer?.GetClassName() ?? "no element"})");
+                return;
+            }
+            press.Invoke();
+            await Task.Delay(200);
+            ctx.ExpectText($"Last: {expected}");
+        }
+        async Task Choose(FrameworkElement? element, string name, string item, string expected)
+        {
+            if (element is null) { ctx.Expect(false, $"a11y.actions: there is no '{name}'"); return; }
+            FrameworkElementAutomationPeer.CreatePeerForElement(element).ShowContextMenu();
+            await Task.Delay(400);
+            var items = VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Where(p => p.Child is not null)
+                .SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<MenuFlyoutItem>().ToList();
+            var wanted = items.FirstOrDefault(i => i.Text == item);
+            ctx.Expect(wanted is not null, $"a11y.actions: the menu of '{name}' should have '{item}' (it has: {string.Join(", ", items.Select(i => i.Text))})");
+            if (wanted is null) return;
+            (FrameworkElementAutomationPeer.CreatePeerForElement(wanted).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+            await Task.Delay(300);
+            ctx.ExpectText($"Last: {expected}");
+        }
+
+        // Cells that can be pressed are laid out like those that cannot.
+        for (var column = 1; column < 4; column++)
+        {
+            if (Named($"Cell 1.{column}") is not { } plain || Named($"Cell 2.{column}") is not { } pressable) { ctx.Expect(false, $"a11y.actions: cell {column} is missing"); continue; }
+            var (a, b) = (ctx.BoundsOf(plain), ctx.BoundsOf(pressable));
+            ctx.Expect(Math.Abs(a.Left - b.Left) <= 1 && Math.Abs(a.Width - b.Width) <= 1 && Math.Abs(a.Height - b.Height) <= 1,
+                $"a11y.actions: cell {column} should have the same place and size with an action ({b}, not {a})");
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement(pressable);
+            ctx.Expect(peer.GetAutomationId() == $"cell2.{column}" && peer.GetHelpText() == "Marks it", $"a11y.actions: cell {column} should keep its identifier and hint");
+            ctx.Expect(peer.GetChildren() is null or { Count: 0 }, $"a11y.actions: cell {column} should be one element");
+        }
+        await Press(Named("Cell 2.2"), "Cell 2.2", "marked 2");
+        await Choose(Named("Cell 2.3"), "Cell 2.3", "Clear", "cleared 3");
+        // What stands for a text: the element around it that has its name.
+        FrameworkElement? HostOf(string text) => ctx.TextBlockWith(text)?.Parent is FrameworkElement host
+            && FrameworkElementAutomationPeer.CreatePeerForElement(host)?.GetName() == text ? host : null;
+        await Press(HostOf("A picture"), "A picture", "text");
+        await Choose(HostOf("A row"), "A row", "Archive", "archived");
+        await Choose(Named("Rating"), "Rating", "Decrease", "less");
+        await Choose(Named("Rating"), "Rating", "Increase", "more");
+        await Press(ctx.TepElements().OfType<TepWinUI.Host.TepTapGestureHost>().FirstOrDefault(), "Open", "opened");
+        var options = ctx.TepElements().OfType<Button>().FirstOrDefault();
+        await Press(options, "Options", "pressed");
+        await Choose(options, "Options", "Pin", "pinned");
+    }
+
+    /// <summary>TepScenePhaseDemoView: scenes.phase.</summary>
+    private static async Task CheckScenePhaseAsync(HarnessContext ctx)
+    {
+        async Task Expect(string when, string now, string had)
+        {
+            await Task.Delay(700);
+            ctx.Expect(ctx.TextBlockWith($"Now {now}") is not null && ctx.TextBlockWith($"Had {had}") is not null,
+                $"scenes.phase: {when}, the phase should be {now} after '{had}' (it is: {string.Join(", ", ctx.TepElements().OfType<TextBlock>().Select(t => t.Text))})");
+        }
+        var presenter = (Microsoft.UI.Windowing.OverlappedPresenter)ctx.Window.AppWindow.Presenter;
+        ctx.Expect(ctx.Find<TextBlock>(t => t.Text.StartsWith("Had active")) is not null, "scenes.phase: the views should see a window that opens become active");
+        // Restoring a window puts it in front, whatever had the keyboard when the check started.
+        presenter.Minimize();
+        await Task.Delay(700);
+        presenter.Restore(true);
+        await Task.Delay(700);
+        var before = ctx.Find<TextBlock>(t => t.Text.StartsWith("Had "))!.Text[4..];
+        ctx.Expect(before.EndsWith("background active", StringComparison.Ordinal), $"scenes.phase: a restored window should be active (it had: {before})");
+        var activated = ctx.Find<TextBlock>(t => t.Text.StartsWith("Activated "))!.Text;
+
+        // Another window of the app takes the keyboard: nothing changes.
+        var other = new Window { Content = new TextBlock { Text = "Other" } };
+        other.Activate();
+        await Expect("with another window of the app in front", "active", before);
+        other.Close();
+        await Expect("back in the window", "active", before);
+        // The desktop is another program's.
+        SetForegroundWindow(GetShellWindow());
+        await Expect("with another program in front", "inactive", before + " inactive");
+        presenter.Minimize();
+        await Expect("minimized", "background", before + " inactive background");
+        presenter.Restore(true);
+        await Expect("restored", "active", before + " inactive background active");
+        ctx.Expect(ctx.Find<TextBlock>(t => t.Text.StartsWith("Activated "))!.Text != activated, "scenes.phase: the app should be told that it became active");
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint GetShellWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(nint window);
+
+    /// <summary>TepFixedSizeDemoView: layout.fixed-size.stack.</summary>
+    private static async Task CheckFixedSizeAsync(HarnessContext ctx)
+    {
+        await ctx.CaptureAsync("fixedsize");
+        // The same three buttons, first with all the room they want and then in the narrow row.
+        var all = ctx.TepElements().OfType<Button>().Where(b => b.ActualWidth > 0).Select(b => ctx.BoundsOf(b)).OrderBy(b => b.Top).ThenBy(b => b.Left).ToList();
+        ctx.Expect(all.Count == 6, $"layout.fixed-size.stack: there should be 6 buttons, not {all.Count}");
+        if (all.Count == 6)
+        {
+            for (var i = 0; i < 3; i++)
+                ctx.Expect(Math.Abs(all[i].Width - all[i + 3].Width) <= 1, $"layout.fixed-size.stack: button {i + 1} should keep its width of {all[i].Width:F0} in the narrow row, not {all[i + 3].Width:F0}");
+            ctx.Expect(Math.Abs(all[5].Right - all[0].Left - 280) <= 1.5, $"layout.fixed-size.stack: the last button should end at the row's end, 280, not {all[5].Right - all[0].Left:F0}");
+        }
     }
 
     /// <summary>TepMovedDemoView: styles.background.moves.</summary>

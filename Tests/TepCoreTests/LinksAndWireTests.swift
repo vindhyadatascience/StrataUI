@@ -163,6 +163,13 @@ struct LinksAndWireTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let copy = folder.appendingPathComponent("a.txt")
 
+        // Android has no dialog for both files and folders: files come first.
+        dialogs.present(FileDialogRequest(mode: .open, allowedContentTypes: [.folder, .json])) { _ in }
+        let both = try asked()
+        #expect(both.kind == .open && both.mimeTypes == ["application/json"])
+        dialogs.present(FileDialogRequest(mode: .open, allowedContentTypes: [.folder])) { _ in }
+        #expect(try asked().kind == .folder)
+
         var opened: [Result<[URL], any Error>] = []
         dialogs.present(FileDialogRequest(mode: .open, allowedContentTypes: [.plainText, .image], allowsMultipleSelection: true)) {
             opened.append($0)

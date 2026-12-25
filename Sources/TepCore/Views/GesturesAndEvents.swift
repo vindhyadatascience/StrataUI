@@ -308,48 +308,6 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
     }
 }
 
-public struct DropDestinationModifierView<Content: View>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    let content: Content
-    let onDrop: @MainActor ([String], LayoutPoint) -> Bool
-    let isTargeted: (@MainActor (Bool) -> Void)?
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        props.acceptsDrop = true
-        modifiers.applying(to: &props, environment: environment)
-
-        let dropHandler = onDrop
-        let targetedHandler = isTargeted
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .group, properties: props),
-            hoverChanged: targetedHandler,
-            dropReceived: { [weak reconciler] items in
-                let location = reconciler?.backend.eventLocation ?? .zero
-                return dropHandler(items, LayoutPoint(x: location.x, y: location.y))
-            }
-        )
-        let childID = node.identity.appending(.slot(0))
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[childID],
-            identity: childID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        reconciler.attachChildren([childNode], to: node)
-    }
-}
-
 // MARK: - View Extension Gesture & DnD Modifiers
 
 public extension View {
@@ -435,40 +393,6 @@ public extension View {
         _ = phases
         return KeyPressModifierView(content: self, action: action)
     }
-
-    func draggable(_ payload: String) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.dragPayload = payload }
-    }
-
-    func draggable(_ url: URL) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.dragPayload = url.absoluteString }
-    }
-
-    func dropDestination(
-        for payloadType: String.Type,
-        action: @escaping @MainActor ([String], LayoutPoint) -> Bool,
-        isTargeted: (@MainActor (Bool) -> Void)? = nil
-    ) -> DropDestinationModifierView<Self> {
-        _ = payloadType
-        return DropDestinationModifierView(content: self, onDrop: action, isTargeted: isTargeted)
-    }
-
-    func dropDestination(
-        for payloadType: URL.Type,
-        action: @escaping @MainActor ([URL], LayoutPoint) -> Bool,
-        isTargeted: (@MainActor (Bool) -> Void)? = nil
-    ) -> DropDestinationModifierView<Self> {
-        _ = payloadType
-        return DropDestinationModifierView(
-            content: self,
-            onDrop: { strings, point in
-                let urls = strings.compactMap { URL(string: $0) }
-                guard !urls.isEmpty else { return false }
-                return action(urls, point)
-            },
-            isTargeted: isTargeted
-        )
-    }
 }
 
 // MARK: - MagnificationGesture & Live Gesture Dispatch (DragGesture, MagnifyGesture, MagnificationGesture)
@@ -496,12 +420,16 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     nonisolated(unsafe) let gesture: G
-    let isEnabled: Bool
+    /// Whether this gesture, and those of the views inside, get touches.
+    let mask: GestureMask
+    /// Before the gestures of the views inside.
+    let goesFirst: Bool
 
-    nonisolated init(content: Content, gesture: G, isEnabled: Bool = true) {
+    nonisolated init(content: Content, gesture: G, mask: GestureMask = .all, goesFirst: Bool = false) {
         self.content = content
         self.gesture = gesture
-        self.isEnabled = isEnabled
+        self.mask = mask
+        self.goesFirst = goesFirst
     }
 
     func _reconcile(
@@ -525,8 +453,16 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
         let inner = hosts.count > 1 ? hosts.removeLast() : nil
         let host = hosts[0]
         var props = WidgetProperties()
+        let isEnabled = mask.contains(.gesture)
+        #if os(Windows)
+        if goesFirst, isEnabled { _hasNoEffectYet("highPriorityGesture") }
         props.gestureKind = host.kind
+        #else
+        // Without one, touches go on to what is around it.
+        props.gestureKind = isEnabled ? host.kind : nil
+        #endif
         props.doubleValue = host.amount
+        props.gestureGoesFirst = goesFirst ? true : nil
         modifiers.applying(to: &props, environment: environment)
         let source = node.positionSource(for: spaces, environment: environment, props: &props)
         let isDisabled = (props.isDisabled ?? false) || !isEnabled
@@ -540,16 +476,21 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
         )
 
         let childID = node.identity.appending(.slot(0))
+        var contentModifiers = ModifierContext()
+        if !mask.contains(.subviews) { contentModifiers.allowsHitTesting = false }
         let innerHandlers = isDisabled ? nil : inner?.handlers(session, spaces, source, reconciler)
         let childNode: ViewNode = if let inner {
             reconciler.reconcile(
-                view: _GestureHostView(content: content, host: inner, handlers: innerHandlers), existing: node.childrenByIdentity[childID],
+                view: _GestureHostView(
+                    content: content, host: inner, handlers: innerHandlers, isEnabled: isEnabled, goesFirst: goesFirst, contentModifiers: contentModifiers
+                ),
+                existing: node.childrenByIdentity[childID],
                 identity: childID, environment: environment, modifiers: ModifierContext(), parent: node
             )
         } else {
             reconciler.reconcile(
                 view: content, existing: node.childrenByIdentity[childID],
-                identity: childID, environment: environment, modifiers: ModifierContext(), parent: node
+                identity: childID, environment: environment, modifiers: contentModifiers, parent: node
             )
         }
         reconciler.attachChildren([childNode], to: node)
@@ -612,10 +553,18 @@ struct _GestureHostView<Content: View>: _BuiltinView {
     let content: Content
     let host: _GestureHost
     let handlers: _GestureHost.Handlers?
+    let isEnabled: Bool
+    let goesFirst: Bool
+    let contentModifiers: ModifierContext
 
     func _reconcile(into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext) {
         var props = WidgetProperties()
+        #if os(Windows)
         props.gestureKind = host.kind
+        #else
+        props.gestureKind = isEnabled ? host.kind : nil
+        #endif
+        props.gestureGoesFirst = goesFirst ? true : nil
         props.doubleValue = host.amount
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
@@ -625,7 +574,7 @@ struct _GestureHostView<Content: View>: _BuiltinView {
         let identity = node.identity.appending(.slot(0))
         reconciler.attachChildren([reconciler.reconcile(
             view: content, existing: node.childrenByIdentity[identity], identity: identity,
-            environment: environment, modifiers: ModifierContext(), parent: node
+            environment: environment, modifiers: contentModifiers, parent: node
         )], to: node)
     }
 }

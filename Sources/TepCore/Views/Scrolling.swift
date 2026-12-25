@@ -58,6 +58,8 @@ final class _ScrollTargets {
     var geometry: ScrollGeometry?
     /// A point to scroll to once the size of the content is known.
     var pendingPoint: CGPoint?
+    /// Where it was sent, and the sizes at that time.
+    var sentPoint: (point: CGPoint, geometry: ScrollGeometry)?
 
     private var rows: [AnyHashableSendable: Row] = [:]
     private var current: AnyHashableSendable?
@@ -179,6 +181,12 @@ struct _ScrollPositionView<Content: View, Position: Equatable>: _BuiltinView {
             environment.scrollGeometrySinks.append { [weak targets, weak reconciler, weak node] geometry in
                 guard let targets, let reconciler, let node else { return }
                 targets.geometryChanged(geometry)
+                if let sent = targets.sentPoint {
+                    // Hosts are told a part of the way, which was of another length.
+                    let isSame = sent.geometry.contentSize == geometry.contentSize && sent.geometry.containerSize == geometry.containerSize
+                    targets.sentPoint = nil
+                    if !isSame { scroll(to: sent.point, targets, reconciler, node) }
+                }
                 if let point = targets.pendingPoint { scroll(to: point, targets, reconciler, node) }
             }
         }
@@ -197,10 +205,11 @@ struct _ScrollPositionView<Content: View, Position: Equatable>: _BuiltinView {
         guard !isReported, let (target, anchor) = target(new) else { return }
         targets.willScroll()
         targets.pendingPoint = nil
+        targets.sentPoint = nil
         if case .point(let point) = target {
             scroll(to: point, targets, reconciler, node)
         } else {
-            reconciler.scroll(to: target, anchor: anchor, in: node)
+            reconciler.scroll(to: target, anchor: reconciler.transaction.scrollTargetAnchor ?? anchor, in: node)
         }
     }
 
@@ -211,6 +220,7 @@ struct _ScrollPositionView<Content: View, Position: Equatable>: _BuiltinView {
         }
         targets.pendingPoint = nil
         targets.willScroll()
+        targets.sentPoint = (point, geometry)
         reconciler.scroll(to: point, geometry, in: node)
     }
 }

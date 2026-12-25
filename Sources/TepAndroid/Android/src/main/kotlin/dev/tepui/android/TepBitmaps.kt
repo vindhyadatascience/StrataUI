@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.DisplayMetrics
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,12 +87,25 @@ object TepImageDecoderRegistry {
         namedDecoders.firstNotNullOfOrNull { runCatching { it(context, name) }.getOrNull() }
 }
 
+/** How many points a pixel of it is. Android has scaled its own resources to the screen; of other images a pixel is a point. */
+internal val Bitmap.pointsPerPixel: Float
+    get() = if (density == Bitmap.DENSITY_NONE) 1f else DisplayMetrics.DENSITY_DEFAULT.toFloat() / density
+
 private fun decode(base64: String): Bitmap? = runCatching {
     val bytes = Base64.decode(base64, Base64.DEFAULT)
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: TepImageDecoderRegistry.decodeBytes(bytes)
-}.getOrNull()
+}.getOrNull()?.also { it.density = Bitmap.DENSITY_NONE }
 
-internal fun decodeNamed(context: Context, name: String): Bitmap? {
+internal fun decodeNamed(context: Context, name: String): Bitmap? =
+    decodeFile(context, name)?.also { it.density = Bitmap.DENSITY_NONE } ?: decodeResource(context, name)
+
+private fun decodeResource(context: Context, name: String): Bitmap? {
+    val resource = resolveDynamicDrawableId(context, name.lowercase().replace('-', '_').replace('.', '_'))
+    if (resource == 0) return null
+    return runCatching { BitmapFactory.decodeResource(context.resources, resource) }.getOrNull()
+}
+
+private fun decodeFile(context: Context, name: String): Bitmap? {
     TepImageDecoderRegistry.decodeNamed(context, name)?.let { return it }
     val normalizedPath = if (name.startsWith("file://")) name.removePrefix("file://") else name
     if (normalizedPath.startsWith("/")) {
@@ -110,7 +124,5 @@ internal fun decodeNamed(context: Context, name: String): Bitmap? {
     for (path in listOf("$name.png", "$name.jpg", "$name.webp", "Assets/$name.png", name)) {
         runCatching { context.assets.open(path).use(BitmapFactory::decodeStream) }.getOrNull()?.let { return it }
     }
-    val resource = resolveDynamicDrawableId(context, name.lowercase().replace('-', '_').replace('.', '_'))
-    if (resource == 0) return null
-    return runCatching { BitmapFactory.decodeResource(context.resources, resource) }.getOrNull()
+    return null
 }

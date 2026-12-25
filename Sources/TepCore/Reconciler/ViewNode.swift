@@ -19,6 +19,8 @@ public final class ViewNode {
     var isGeometryReportScheduled = false
     /// Where this node's widget is in its window.
     var positionSource: PositionSource?
+    /// Where the host last said that the widget is.
+    var reportedOrigin: (handle: WidgetHandle, origin: CGPoint)?
     var scrollContainer: _ScrollContainer?
     /// What `.focused` does when the widget in it gets or loses the focus.
     var focusHandler: (@MainActor (Bool) -> Void)?
@@ -107,6 +109,8 @@ public final class ViewNode {
 
     /// Structured concurrency task managed by `.task` / `.task(id:)`, auto-cancelled on unmount.
     var activeTask: Task<Void, Never>?
+    /// Waits for when a text that counts by itself changes.
+    var clockTask: Task<Void, Never>?
 
     /// Last task identity value for `.task(id:)` restart detection (supports any `Equatable`).
     var lastTaskID: Any?

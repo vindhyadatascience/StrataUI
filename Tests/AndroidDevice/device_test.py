@@ -82,6 +82,12 @@ def expect(what, text):
     failures.append(what)
 
 
+def carry(item, target, x=None):
+    (left, top, right, bottom), (x1, y1, x2, y2) = bounds(find(item)), bounds(find(target))
+    if x: left = right = x1 = x2 = x
+    shell(f"input draganddrop {(left + right) // 2} {(top + bottom) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2} 1500")
+
+
 def tap(text):
     node = find(text)
     for _ in range(2):  # It may be below the edge of a small screen.
@@ -164,7 +170,7 @@ class Picture:
         red, green, blue = self.color(name, across, down)
         for color, matches in {
             "red": red > 200 and green < 60 and blue < 60, "blue": red < 60 and green < 60 and blue > 200,
-            "cyan": red < 60 and green > 200 and blue > 200, "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
+            "green": red < 60 and green > 200 and blue < 60, "cyan": red < 60 and green > 200 and blue > 200, "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
         }.items():
             if matches:
                 return color
@@ -174,6 +180,13 @@ class Picture:
         """`expected`: how far across, how far down, and the color there."""
         found = [self.at(name, across, down) for across, down, _ in expected]
         check(what, found == [color for _, _, color in expected], found)
+
+
+def window_dp():
+    """The width and height of the screen in dp."""
+    size = [int(n) for n in re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1]]
+    density = int(re.findall(r"\d+", shell("wm density"))[-1])
+    return [n * 160 / density for n in size]
 
 
 def keeps_on():
@@ -253,6 +266,9 @@ def run():
     shell(f"rm -f {SAVED}")
     tap("Export")
     tap("(?i)save")
+    # A slow dialog shows the button before it listens to it.
+    if find("file saved", seconds=8) is None and find("(?i)save", seconds=1) is not None:
+        tap("(?i)save")
     expect("fileExporter saves through the system's dialog", "file saved")
     if (content := shell(f"cat {SAVED}", check=False)) != "from the app":
         print(f"FAIL  the saved file has {content!r}", flush=True)
@@ -423,6 +439,18 @@ def screens():
     tap("Say more")
     expect("a list stays at its anchor", "message 100")
 
+    show("anchors", "line 0")
+    check("content smaller than its scroll view is where it is aligned", bounds(find("line 1"))[1] > bounds(find("Add lines"))[3] + 600)
+    tap("Add lines")
+    time.sleep(1)
+    check("a scroll view follows its end from there", find("line 61") is not None and find("line 0", seconds=1) is None)
+    tap("Another")
+    time.sleep(1)
+    check("a scroll view starts at the top without an anchor for that", find("other 0") is not None and find("other 61", seconds=1) is None)
+    tap("Add lines")
+    time.sleep(1)
+    check("and stays there as it grows", find("other 0") is not None and find("other 121", seconds=1) is None)
+
     show("columns", "Plants")
     check("a split view starts with the sidebar on a phone", find("this is .*", seconds=1) is None)
     tap("Fern")
@@ -438,17 +466,35 @@ def screens():
 
     show("menus", "garden")
     check("a NavigationView shows its first view on a phone", find("the second column", seconds=1) is None)
-    tap("Garden")
-    tap("Water")
-    expect("a CommandMenu's button acts", "garden watered")
-    tap("File")
-    tap("Plant")
-    expect("a CommandGroup's button acts", "garden watered planted")
+    if min(window_dp()) < 500 or window_dp()[0] < 600:
+        check("a small window has no menu bar", find("Garden", seconds=1) is None)
+        if int(shell("getprop ro.build.version.sdk")) >= 31:
+            shell("input keycombination CTRL_LEFT W")
+            expect("the shortcut of a CommandMenu's button acts without it", "garden watered")
+    else:
+        tap("Garden")
+        tap("Water")
+        expect("a CommandMenu's button acts", "garden watered")
+        tap("File")
+        tap("Plant")
+        expect("a CommandGroup's button acts", "garden watered planted")
+    tap("Freeze")
+    expect("an AlertScene is shown", "Frost")
+    tap("Cover")
+    expect("its button acts", "garden.* covered")
+    tap("Open bed")
+    expect("openWindow shows the window for a value", "bed 4")
+    tap("bed 4")
+    expect("which can change it", "bed 5")
+    back()
     tap("Open almanac")
     expect("openWindow shows a Window", "moon phases")
     back()
     tap("Open settings")
     expect("openSettings shows Settings", "watering times")
+    back()
+    tap("Preferences")
+    expect("a SettingsLink shows Settings", "watering times")
     back()
     tap("Beds")
     expect("a link in a NavigationView pushes", "four beds")
@@ -567,6 +613,36 @@ def screens():
     y = (top + bottom) // 2
     shell(f"input swipe 900 {y} 150 {y} 200")
     expect("pages of a TabView can be swiped", "page 1")
+
+    show("gradients", "gradients")
+    picture = Picture()
+    for name in ("painted text", "painted symbol", "painted shape"):
+        picture.shows(f"a gradient colors the {name}", name, (0.26, 0.5, "red"), (0.74, 0.5, "blue"))
+
+    show("clocks", "clocks")
+    first = find(r"Left 1:0\d:\d\d").get("text")
+    latest.clear()
+    time.sleep(1.2)
+    second = find(r"Left 1:0\d:\d\d").get("text")
+    check("a text counts down by itself", second < first, f"{first}, {second}")
+    expect("a stopwatch shows hours", r"01:00:\d\d")
+    expect("a date's style says how far it is", "1 day, 1 hr")
+    expect("an offset has years and months", "1 year, 3 months")
+    expect("a reference is relative", "2 hours ago|yesterday")
+    expect("a progress view shows the time left", r"0:\d\d")
+
+    show("control-styles", "did nothing")
+    tap("Edit")
+    tap("Copy")
+    expect("a control group can be a menu", "did copy")
+    expect("a plain text editor shows its text", "a plain note")
+    check("pages without dots have none", find("Page 2", seconds=2) is None, "a dot")
+    left, top, right, bottom = bounds(find("first card"))
+    y = (top + bottom) // 2
+    shell(f"input swipe 900 {y} 150 {y} 200")
+    expect("pages without a selection can be swiped", "second card")
+    first, second = bounds(find("primary")), bounds(find("secondary"))
+    check("an arrangement puts its views next to each other", first[2] <= second[0] and first[1] == second[1], f"{first} {second}")
 
     show("styles", "opened nothing")
     expect("Markdown in a Text is shown", r"Hi \*Ann\*, read this now")
@@ -692,16 +768,28 @@ def screens():
     check("a link is as large as its label", credit is not None and bounds(credit)[3] - bounds(credit)[1] < 30 * dp)
 
     show("files", "folder none")
+    tap("Pick either")
+    time.sleep(3)
+    check("an importer of files and folders asks for a file", "documentsui" in shell("dumpsys window | grep mCurrentFocus"))
+    shell("input keyevent 4")
+    if find("either cancelled", seconds=3) is None:
+        shell("input keyevent 4")  # the first closed a drawer
+    expect("and it can be cancelled", "either cancelled")
     if int(shell("getprop ro.build.version.sdk")) >= 30:
         # The dialog says other things before. The scorecard can't name this check: it wants its
         # checks from every version that CI runs.
         folder = "/sdcard/Download/tepui-folder"
         shell(f"rm -rf {folder}; mkdir -p {folder}/inner; echo a > {folder}/a.txt; echo b > {folder}/inner/b.txt")
         tap("Pick folder")
-        if find("tepui-folder", seconds=5) is None:
-            if find("Downloads?", seconds=2) is None:
-                tap("(?i)show roots")
-            tap("Downloads?")
+        # Where it opens depends on the system, and it may take long to list what is there.
+        for _ in range(15):
+            if find("tepui-folder", seconds=2) is not None:
+                break
+            step = find("Downloads?", seconds=1)
+            if step is None:
+                step = find("(?i)show roots", seconds=1)
+            if step is not None:
+                touch(step)
         tap("tepui-folder")
         tap("(?i)use this folder")
         tap("(?i)allow")
@@ -754,6 +842,19 @@ def screens():
     picture.shows("an even-odd fill leaves holes", "hole", (0.1, 0.5, "red"), (0.5, 0.5, "white"))
     picture.shows("a shape may be outside of its frame", "beside", (1.15, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("a mesh gradient has its corners' colors", "mesh", (0.03, 0.5, "red"), (0.97, 0.5, "blue"))
+    picture.shows("a mesh gradient follows its points, in a shape", "meshCircle", (0.24, 0.5, "blue"), (0.8, 0.5, "red"), (0.04, 0.08, "white"))
+    picture.shows("tiles of an image repeat", "tiles", (2.5 / 60, 0.5, "red"), (7.5 / 60, 0.5, "blue"), (52.5 / 60, 0.5, "red"), (57.5 / 60, 0.5, "blue"))
+    picture.shows("the caps of an image keep their size", "caps", (2.5 / 60, 0.5, "red"), (42 / 60, 0.5, "blue"), (0.95, 0.5, "blue"))
+    picture.shows("a resizable image is stretched", "plain", (0.05, 0.05, "red"), (0.45, 0.95, "red"), (0.55, 0.05, "blue"), (0.95, 0.95, "blue"))
+    picture.shows("an image paints a shape", "paint", (25 / 60, 0.5, "red"), (35 / 60, 0.5, "blue"), (0.03, 0.05, "white"))
+    dp = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    picture.shows("an asset is drawn", "asset", (0.5, 0.5, "red"))
+    picture.shows("an asset has another file in the dark", "darkAsset", (0.5, 0.5, "blue"))
+    picture.shows("a template image has the foreground color", "template", (0.5, 0.5, "blue"))
+    picture.shows("an asset is drawn in a text", "assetText", (0.5, 0.5, "red"))
+    for name, size in (("natural", 10), ("naturalFile", 20), ("asset", 20), ("darkAsset", 20), ("template", 20)):
+        left, top, right, bottom = bounds(find(name))
+        check(f"an image is as large as its pixels, {name}", abs(right - left - size * dp) < 3 and abs(bottom - top - size * dp) < 3, (right - left, dp))
     picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
     picture.shows("a canvas stretches an image, and a copy of its context moves alone", "stretched", (0.05, 0.1, "red"), (0.45, 0.9, "red"), (0.55, 0.1, "blue"), (0.95, 0.9, "blue"))
     picture.shows("an image in a canvas has its own size around its point", "centered", (0.4, 0.5, "red"), (0.6, 0.5, "blue"), (0.25, 0.5, "white"), (0.5, 0.15, "white"))
@@ -795,6 +896,88 @@ def screens():
     left, top, right, bottom = picture.places["fruits"]
     adb("shell", "input", "tap", str(int(left + (right - left) * 0.65)), str((top + bottom) // 2))
     check("a tap on a chart's overlay finds the value there", find("picked Pear", seconds=5) is not None, seen_on_screen("picked"))
+
+    show("chartTouch", "place 20")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("a chart starts scrolled to where the app wants it", "scrolling", (0.2, 0.6, "red"), (0.8, 0.6, "blue"))
+    picture.shows("the plot of a function covers the axis", "function", (0.25, 0.4, "white"), (0.75, 0.4, "red"))
+    left, top, right, bottom = picture.places["scrolling"]
+    y, width = (top + bottom) // 2, right - left
+    shell(f"input swipe {right - width // 5} {y} {left + width // 5} {y} 900")
+    check("a chart tells how far it is scrolled, and stops at round values", find("place (25|30)", seconds=8) is not None, seen_on_screen("place"))
+    tap("Go to 5")
+    time.sleep(1.5)
+    Picture(picture.places).shows("a chart scrolls to a value", "scrolling", (0.2, 0.6, "blue"), (0.8, 0.6, "red"))
+    left, top, right, bottom = picture.places["values"]
+    x, y = left + (right - left) // 2, (top + bottom) // 2
+    shell(f"input swipe {x} {y} {x} {y} 1000")
+    expect("holding a chart selects a value until the finger is gone", "value 5 and gone")
+    left, top, right, bottom = picture.places["ranges"]
+    y, width = (top + bottom) // 2, right - left
+    shell(f"input draganddrop {left + width // 4} {y} {left + width * 3 // 4} {y} 1200")
+    expect("holding and dragging selects a range", "range [23] to [78]")
+    shell(f"input tap {left + width // 2} {y}")
+    expect("a tap takes the range back", "range nothing")
+
+    show("sliders", "level 8")
+    time.sleep(1)
+    picture = Picture()
+    filled = [picture.at("neutral", part, 0.5) == "red" for part in (0.2, 0.6, 0.75, 0.95)]
+    check("a slider is filled from its neutral value", filled == [False, True, True, False], filled)
+    for label in ("lo", "hi", "Five"):
+        check(f"a slider shows its label {label}", find(label) is not None, seen_on_screen(label))
+    left, top, right, bottom = bounds(find("steps"))
+    y, width = (top + bottom) // 2, right - left
+    shell(f"input swipe {left + width // 5} {y} {left + width * 7 // 10} {y} 600")
+    expect("a slider stops at its steps and tells when it is held", "steps 0.75 begin end ")
+    left, top, right, bottom = picture.places["neutral"]
+    y, width = (top + bottom) // 2, right - left
+    shell(f"input swipe {left + width * 8 // 10} {y} {left + width // 8} {y} 600")
+    expect("a slider stays in what can be chosen", "level 2")
+    tap("More")
+    expect("a button that repeats answers a tap once", "count 1")
+    left, top, right, bottom = bounds(find("More"))
+    x, y = (left + right) // 2, (top + bottom) // 2
+    shell(f"input swipe {x} {y} {x} {y} 1500")
+    expect("a held button repeats", r"count ([5-9]|1\d)")
+
+    show("reorder", "rows Ape Bee Cat")
+    carry("One", "Four")
+    expect("an item of a grid is dragged to another place", "cells Two Three Four One")
+    carry("Ape", "Cat", x=600)  # beside the words
+    expect("a row with onMove is dragged to another place", "rows Bee Cat Ape")
+    tap("Bee")
+    expect("a tap still selects a row that can be dragged", "chosen Bee")
+
+    show("dragItems", "got nothing")
+    carry("card 2", "drop here")
+    check("an item that its container doesn't have can't be dragged", find("drag none") is not None)
+    carry("card 1", "not here")
+    expect("a drop that is forbidden is cancelled", "drag cancelled")
+    check("and nothing is done with it", find("refused 0") is not None)
+    carry("card 1", "drop here")
+    expect("the selected items of an app's own type arrive together", "got 1 and 3")
+    expect("a drop session tells where the pointer is in the view", "over inside")
+    expect("a drag session ends when all is handed over", "drag dataTransferCompleted")
+
+    show("layoutCases", "layout cases")
+    expect("a view larger than its room is measured whole", "measured 80 by 10")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("padding inside a frame takes its room from it", "padding", (0.1, 0.5, "blue"), (0.25, 0.5, "red"), (0.97, 0.5, "red"))
+    picture.shows(
+        "a stack is placed in its frame as one block", "stack",
+        (0.2, 0.25, "blue"), (0.4, 0.25, "red"), (0.6, 0.25, "blue"), (0.6, 0.75, "green"), (0.8, 0.75, "blue"))
+    picture.shows("text gives way to a view of a fixed size", "fixed", (0.5, 0.1, "blue"), (0.98, 0.5, "green"))
+    check("and wraps in what is left", bounds(find("Several long words that give way"))[2] <= bounds(find("These stay whole"))[0] + 2)
+    picture.shows(
+        "an overlay is as tall as the view", "meter",
+        (0.05, 0.2, "blue"), (0.05, 0.3, "green"), (0.05, 0.7, "green"), (0.05, 0.8, "blue"), (0.5, 0.5, "red"))
+    picture.shows(
+        "a larger overlay is drawn whole", "larger", (0.1, 0.5, "blue"), (0.25, 0.25, "green"), (0.75, 0.75, "green"), (0.9, 0.5, "blue"))
+    (left, _, right, _), (x1, _, x2, _) = bounds(find("Several words here")), picture.places["meter"]  # as wide
+    check("text in an overlay wraps at the view's width", right - left <= x2 - x1, (right - left, x2 - x1))
 
     show("motion", "motion waiting")
     places = Picture().places
@@ -929,6 +1112,10 @@ def screens():
         if find("tapped twice", seconds=1) is not None:
             break
     expect("two taps are two", "tapped twice")
+    tap("First")
+    expect("a gesture of high priority goes before a button", "gesture first")
+    tap("Masked")
+    expect("a mask leaves the tap to the button", "button")
     tap("None")
     tap("Fir")
     expect("a picker offers what is in its sections", "Fir")
@@ -1009,6 +1196,35 @@ def screens():
     tap("Other")
     expect("another tab shows", "other page")
     check("with the same accessory", find("now playing") is not None)
+
+    show("hidingBars", "Renamed 0")
+    check("a tab that belongs in a sidebar isn't in a tab bar", find("Sidebar", seconds=1) is None)
+    screen = bounds(find("line 1"))
+    title = bounds(find("Renamed 0"))
+    # With the arrow after it.
+    check("a title is in the middle of its bar", abs((title[0] + title[2]) - (screen[0] + screen[2])) < 240, (title, screen))
+    tap("Renamed 0")
+    tap("Rename")
+    expect("a title opens its menu", "Renamed 1")
+    middle = (screen[0] + screen[2]) // 2
+    shell(f"input swipe {middle} 1400 {middle} 700 400")
+    time.sleep(1)
+    check("bars go away while a page is scrolled down", find("Renamed 1", seconds=1) is None and find("Find", seconds=1) is None)
+    shell(f"input swipe {middle} 900 {middle} 1300 400")
+    expect("and come back when it is scrolled up", "Renamed 1")
+    tap("Find")
+    check("choosing the search tab moves the focus to its field", control("EditText").get("focused") == "true")
+    shell("input text ab")
+    expect("a search field tells what is selected in it", "something selected")
+    touch(control("EditText"), across=0.9)
+    shell("input keyevent KEYCODE_DEL KEYCODE_DEL")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()  # The keyboard covers the tab bar.
+    tap("Small")
+    expect("a page with a small search field shows", "small page")
+    check("the field is a button", not any(node.get("class", "").endswith("EditText") for node in nodes()))
+    tap("Look")
+    check("which becomes the field", control("EditText") is not None)
 
     show("textDetails", "selected nothing")
     tap("Select word")

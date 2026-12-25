@@ -74,10 +74,9 @@ public struct CanvasPaint: Equatable, Hashable, Sendable, Codable {
         for (a, b) in zip(stops, stops.dropFirst()) where location <= b.location {
             let part = b.location > a.location ? (location - a.location) / (b.location - a.location) : 1
             func mix(_ x: Double, _ y: Double) -> Double { x + (y - x) * part }
-            return ColorValue(
-                semantic: .custom, red: mix(a.color.red, b.color.red), green: mix(a.color.green, b.color.green),
-                blue: mix(a.color.blue, b.color.blue), opacity: mix(a.color.opacity, b.color.opacity)
-            )
+            return .mixing(a.color, b.color) { a, b in
+                .rgba(red: mix(a.red, b.red), green: mix(a.green, b.green), blue: mix(a.blue, b.blue), opacity: mix(a.opacity, b.opacity))
+            }
         }
         return last.color
     }
@@ -109,8 +108,54 @@ extension CanvasDrawCommand {
     }
 }
 
+/// A gradient over a text or a symbol, whose size only the host knows.
+public struct ForegroundPaint: Equatable, Hashable, Sendable, Codable {
+    /// `start` and `end` are parts of the size. The radius is in points.
+    public var paint: CanvasPaint
+    /// The radius is a part of the width, and across it is one of the height.
+    public var isElliptical: Bool
+
+    init?(_ style: _ShapePaint?) {
+        guard let style, style.stops.count > 1 else { return nil }
+        paint = style.placed(in: CGSize(width: 1, height: 1))
+        isElliptical = style.kind == .elliptical
+    }
+
+    public func placed(in size: CGSize) -> CanvasPaint {
+        let width = Double(size.width), height = Double(size.height)
+        var placed = paint
+        placed.start = LayoutPoint(x: paint.start.x * width, y: paint.start.y * height)
+        placed.end = LayoutPoint(x: paint.end.x * width, y: paint.end.y * height)
+        if isElliptical { (placed.radius, placed.yScale) = (paint.radius * width, height / max(width, 0.001)) }
+        return placed
+    }
+}
+
+extension ShapeStyle {
+    nonisolated var gradientPaint: _ShapePaint? { (self as? any _PaintingStyle)?.paint }
+}
+
+extension Shape {
+    /// Draws a shape without a fill of its own in the gradient around it, if there is one.
+    func reconcilePainted(
+        into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) -> Bool {
+        guard let paint = modifiers.foregroundColor == nil ? environment.foregroundPaint : modifiers.foregroundPaint else { return false }
+        let first = paint.stops.first?.color ?? .primary
+        var view: FilledShapeView<Self>
+        if paint.kind == .linear {
+            view = FilledShapeView(shape: self, fillColor: first, gradientStops: paint.stops, gradientStart: paint.start, gradientEnd: paint.end)
+        } else {
+            view = FilledShapeView(shape: self, fillColor: first)
+            view.paint = paint
+        }
+        view._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        return true
+    }
+}
+
 /// A style's gradient, which gets its place from the frame of what it paints.
-struct _ShapePaint: Equatable, Sendable {
+struct _ShapePaint: Hashable, Sendable {
     enum Kind { case linear, radial, elliptical, angular }
     var kind: Kind
     var stops: [GradientStop]

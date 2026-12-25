@@ -68,12 +68,19 @@ public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable 
     public static let tertiary = HierarchicalShapeStyle(level: 3)
     public static let quaternary = HierarchicalShapeStyle(level: 4)
 
+    /// What SwiftUI draws: 10 % of the label color on a desktop, 18 % on a phone.
+    #if os(Android)
+    static let quaternaryOpacity = 0.18
+    #else
+    static let quaternaryOpacity = 0.10
+    #endif
+
     public var resolvedColorValue: ColorValue? {
         switch level {
         case 1: return .primary
         case 2: return .secondary
         case 3: return .tertiary
-        default: return ColorValue(semantic: .tertiary, opacity: 0.28)
+        default: return ColorValue(semantic: .tertiary, opacity: Self.quaternaryOpacity)
         }
     }
 }
@@ -432,10 +439,21 @@ public protocol Layout {
     typealias Subviews = LayoutSubviews
     associatedtype Cache = Void
 
+    static var layoutProperties: LayoutProperties { get }
     func makeCache(subviews: Self.Subviews) -> Self.Cache
     func updateCache(_ cache: inout Self.Cache, subviews: Self.Subviews)
     func sizeThatFits(proposal: ProposedViewSize, subviews: Self.Subviews, cache: inout Self.Cache) -> CGSize
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Self.Subviews, cache: inout Self.Cache)
+}
+
+public struct LayoutProperties: Sendable {
+    /// The way in which a stack puts its views, if the layout is one.
+    public var stackOrientation: Axis?
+    public init() {}
+}
+
+public extension Layout {
+    static var layoutProperties: LayoutProperties { LayoutProperties() }
 }
 
 public extension Layout where Cache == Void {
@@ -521,6 +539,18 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
     ) {
         // Fast path for canonical HStackLayout / VStackLayout / ZStackLayout -> native stack widget.
         if let fastPath {
+            switch fastPath {
+            case .hStack(let alignment, let spacing) where alignment.isCustom:
+                return _GuidedStack(axis: .horizontal(alignment), spacing: spacing, content: content)
+                    .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            case .vStack(let alignment, let spacing) where alignment.isCustom:
+                return _GuidedStack(axis: .vertical(alignment), spacing: spacing, content: content)
+                    .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            case .zStack(let alignment) where alignment.isCustom:
+                return _GuidedStack(axis: .depth(alignment), content: content)
+                    .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            default: break
+            }
             var props = WidgetProperties()
             let kind: WidgetKind
             switch fastPath {
@@ -1055,12 +1085,15 @@ public extension View {
     }
 
     func foregroundStyle<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.foregroundColor = style.resolvedColorValue }
+        ModifierView(content: self) {
+            $0.foregroundColor = style.resolvedColorValue
+            $0.foregroundPaint = style.gradientPaint
+        }
     }
 
     func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> ModifierView<Self> {
         _ = secondary
-        return ModifierView(content: self) { $0.foregroundColor = primary.resolvedColorValue }
+        return foregroundStyle(primary)
     }
 
     func tint(_ color: Color?) -> EnvironmentModifierView<ModifierView<Self>> {
@@ -1436,7 +1469,7 @@ public extension View {
         return transformEnvironment(\.rowBackground) { $0 = background }
     }
 
-    /// A screen reader offers the action by name. On Android; GTK has no such actions.
+    /// A screen reader offers the action by name. On Android and Linux.
     func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> ModifierView<Self> {
         _accessibilityAction(.named, name: name) { _ in handler() }
     }
@@ -1449,17 +1482,11 @@ public extension View {
         _accessibilityAction(.default, name: "") { _ in handler() }
     }
 
-    func accessibilityActions<Content: View>(@ViewBuilder _ content: () -> Content) -> Self {
-        _hasNoEffectYet()
-        _ = content
-        return self
-    }
-
     nonisolated internal func _accessibilityAction(
         _ kind: AccessibilityActionEntry.Kind, name: String, _ handler: @escaping @MainActor (Bool) -> Void
     ) -> ModifierView<Self> {
         #if !os(Android)
-        _hasNoEffectYet(kind == .focus ? "accessibilityFocused" : kind == .adjustable ? "accessibilityAdjustableAction" : "accessibilityAction")
+        if kind == .focus { _hasNoEffectYet("accessibilityFocused") }
         #endif
         return ModifierView(content: self) {
             // Modifiers apply outermost first; the innermost action comes first in the list.
@@ -1525,30 +1552,27 @@ public extension View {
     }
 
     func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask)
     }
 
     func gesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews)
     }
 
     func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask)
     }
 
     func simultaneousGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews)
     }
 
     func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
-        _ = mask
-        return GestureModifierView(content: self, gesture: gesture)
+        GestureModifierView(content: self, gesture: gesture, mask: mask, goesFirst: true)
     }
 
     func highPriorityGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
-        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+        GestureModifierView(content: self, gesture: gesture, mask: isEnabled ? .all : .subviews, goesFirst: true)
     }
 
     func onGeometryChange<T: Equatable>(
@@ -2678,9 +2702,7 @@ public extension View {
         ModifierView(content: self) { $0.textContentType = textContentType?.name }
     }
 
-    func menuIndicator(_ visibility: Visibility) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.menuIndicatorHidden = visibility == .hidden ? true : nil }
-    }
+    func menuIndicator(_ visibility: Visibility) -> some View { environment(\.menuIndicatorVisibility, visibility) }
 
     /// The heights a sheet with this content can have. Android sheets with several start half
     /// open and can be dragged up to the largest. Dialogs in large windows only follow `.height`.
@@ -2894,8 +2916,10 @@ public extension View {
 public struct AnyShapeStyle: ShapeStyle, Sendable {
     public let resolvedColorValue: ColorValue?
     let paint: _ShapePaint?
+    let viewStyle: (any _ViewPaintingStyle)?
 
     nonisolated public init<S: ShapeStyle>(_ style: S) {
+        self.viewStyle = style as? any _ViewPaintingStyle
         self.resolvedColorValue = style.resolvedColorValue
         self.paint = (style as? any _PaintingStyle)?.paint
     }

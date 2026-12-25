@@ -283,6 +283,8 @@ public struct Alignment: Equatable, Hashable, Sendable {
         self.vertical = vertical
     }
 
+    package var isCustom: Bool { horizontal.isCustom || vertical.isCustom }
+
     public static let topLeading = Alignment(horizontal: .leading, vertical: .top)
     public static let top = Alignment(horizontal: .center, vertical: .top)
     public static let topTrailing = Alignment(horizontal: .trailing, vertical: .top)
@@ -360,6 +362,8 @@ public struct Font: Equatable, Hashable, Sendable {
     public var fontWeight: Weight
     public var design: Design
     public var isItalic: Bool
+    /// Digits of equal width. Views show it as their own `isMonospacedDigit`.
+    var hasMonospacedDigits = false
 
     public init(
         style: TextStyle? = nil,
@@ -448,9 +452,10 @@ public struct Font: Equatable, Hashable, Sendable {
         return copy
     }
 
+    /// Keeps the font, and gives its digits the same width.
     public func monospacedDigit() -> Font {
         var copy = self
-        copy.design = .monospaced
+        copy.hasMonospacedDigits = true
         return copy
     }
 
@@ -496,9 +501,54 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
     public var red: Double
     public var green: Double
     public var blue: Double
-    public var opacity: Double
+    public var opacity: Double {
+        didSet {
+            guard let dark, oldValue != 0 else { return }
+            self.dark = dark.with(opacity: dark.opacity * opacity / oldValue)
+        }
+    }
     /// Whether it stands for the tint of where it is used, which isn't known before that. Hosts never see it.
     var isTint = false
+    /// What it is in a dark theme, if that is another color. Hosts never see it either.
+    private var darkOne: [ColorValue] = []
+
+    var dark: ColorValue? {
+        get { darkOne.first }
+        set { darkOne = newValue.map { [$0] } ?? [] }
+    }
+
+    /// Itself with another color for a dark theme.
+    func inDarkTheme(_ dark: ColorValue?) -> ColorValue {
+        var color = self
+        color.dark = dark == self ? nil : dark
+        return color
+    }
+
+    /// What `mix` makes of two colors, for each theme.
+    static func mixing(_ a: ColorValue, _ b: ColorValue, _ mix: (ColorValue, ColorValue) -> ColorValue) -> ColorValue {
+        let light = mix(a, b)
+        return a.dark == nil && b.dark == nil ? light : light.inDarkTheme(mix(a.dark ?? a, b.dark ?? b))
+    }
+
+    private func with(opacity: Double) -> ColorValue {
+        var color = self
+        color.opacity = opacity
+        return color
+    }
+
+    /// Whether the real color depends on where it is used.
+    var needsPlace: Bool { isTint || !darkOne.isEmpty }
+
+    /// The real color where the tint and the theme are these.
+    func resolved(tint: ColorValue?, _ scheme: ColorScheme) -> ColorValue {
+        guard needsPlace else { return self }
+        var color = tinted(tint)
+        if let dark = color.dark {
+            if scheme == .dark { return dark.resolved(tint: tint, scheme) }
+            color.dark = nil
+        }
+        return color
+    }
 
     private enum CodingKeys: String, CodingKey { case semantic, red, green, blue, opacity }
 

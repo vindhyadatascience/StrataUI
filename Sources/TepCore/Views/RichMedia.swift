@@ -27,7 +27,7 @@ public enum TepAssetCatalog {
         }
     }
 
-    private static func candidateRoots(bundle: Bundle?) -> [String] {
+    static func candidateRoots(bundle: Bundle?) -> [String] {
         var roots: [String] = []
         if let envDir = ProcessInfo.processInfo.environment["TEPUI_ASSETS_DIR"], !envDir.isEmpty {
             roots.append(envDir)
@@ -78,32 +78,7 @@ public enum TepAssetCatalog {
     /// Resolves a named image (including nested paths like `"header/Truck"`) against `.xcassets`
     /// `.imageset/Contents.json` manifests and flat `Assets/` files.
     nonisolated public static func resolveImagePath(named name: String, bundle: Bundle? = nil) -> String? {
-        let fm = FileManager.default
-        if fm.fileExists(atPath: name) { return name }
-
-        for root in candidateRoots(bundle: bundle) {
-            let imagesetDir = "\(root)/\(name).imageset"
-            let manifestPath = "\(imagesetDir)/Contents.json"
-            if let data = fm.contents(atPath: manifestPath),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let images = json["images"] as? [[String: Any]] {
-                for entry in images {
-                    if let filename = entry["filename"] as? String, !filename.isEmpty {
-                        let candidate = "\(imagesetDir)/\(filename)"
-                        if fm.fileExists(atPath: candidate) {
-                            return candidate
-                        }
-                    }
-                }
-            }
-            for ext in ["", ".png", ".jpg", ".jpeg", ".webp", ".svg"] {
-                let candidate = "\(root)/\(name)\(ext)"
-                if fm.fileExists(atPath: candidate) {
-                    return candidate
-                }
-            }
-        }
-        return nil
+        image(named: name, bundle: bundle)?.light.path
     }
 
     /// Parses light and dark entries from an Xcode `.colorset/Contents.json` payload.
@@ -265,8 +240,13 @@ public struct Image: Sendable {
     nonisolated private var largeCGImage: CGImage? = nil
     /// The most pixels encoded in place: a few milliseconds' work.
     nonisolated static let inPlaceEncodingPixelLimit = 256 * 256
-    nonisolated public let isResizable: Bool
-    nonisolated public let contentMode: ContentMode?
+    nonisolated public private(set) var isResizable: Bool
+    nonisolated public internal(set) var contentMode: ContentMode?
+    /// Which parts of it stretch or repeat, if not all of it stretches.
+    nonisolated var resizing: ImageResizing? = nil
+    /// The files it has in the app's resources.
+    nonisolated var asset: TepAssetCatalog.ImageAsset? = nil
+    nonisolated var templateMode: TemplateRenderingMode? = nil
     nonisolated public let accessibilityLabelText: String?
     nonisolated public let isDecorative: Bool
     nonisolated public var explicitAspectRatio: Double? = nil
@@ -291,11 +271,8 @@ public struct Image: Sendable {
     }
 
     nonisolated public init(_ name: String, bundle: Bundle? = nil) {
-        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle) {
-            self.source = .filePath(resolved)
-        } else {
-            self.source = .named(name)
-        }
+        self.asset = TepAssetCatalog.image(named: name, bundle: bundle)
+        self.source = asset.map { .filePath($0.light.path) } ?? .named(name)
         self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
@@ -309,11 +286,8 @@ public struct Image: Sendable {
     }
 
     nonisolated public init(_ name: String, bundle: Bundle? = nil, label: Text) {
-        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle) {
-            self.source = .filePath(resolved)
-        } else {
-            self.source = .named(name)
-        }
+        self.asset = TepAssetCatalog.image(named: name, bundle: bundle)
+        self.source = asset.map { .filePath($0.light.path) } ?? .named(name)
         self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
@@ -397,11 +371,8 @@ public struct Image: Sendable {
     }
 
     nonisolated public init(decorative name: String, bundle: Bundle? = nil) {
-        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle) {
-            self.source = .filePath(resolved)
-        } else {
-            self.source = .named(name)
-        }
+        self.asset = TepAssetCatalog.image(named: name, bundle: bundle)
+        self.source = asset.map { .filePath($0.light.path) } ?? .named(name)
         self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
@@ -496,34 +467,26 @@ public struct Image: Sendable {
         case high
     }
 
-    nonisolated public func resizable() -> Image {
-        Image(
-            source: source,
-            storedData: storedData,
-            largeCGImage: largeCGImage,
-            isResizable: true,
-            contentMode: contentMode,
-            accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative,
-            explicitAspectRatio: explicitAspectRatio,
-            dataScale: dataScale,
-            imageInterpolation: imageInterpolation
+    public enum ResizingMode: Hashable, Sendable {
+        case tile
+        case stretch
+    }
+
+    /// The parts within `capInsets` keep their size, and the middle fills the rest.
+    nonisolated public func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: ResizingMode = .stretch) -> Image {
+        var image = self
+        image.isResizable = true
+        image.resizing = capInsets == EdgeInsets() && resizingMode == .stretch ? nil : ImageResizing(
+            top: Double(capInsets.top), leading: Double(capInsets.leading), bottom: Double(capInsets.bottom),
+            trailing: Double(capInsets.trailing), isTiled: resizingMode == .tile
         )
+        return image
     }
 
     nonisolated public func interpolation(_ interpolation: Interpolation) -> Image {
-        Image(
-            source: source,
-            storedData: storedData,
-            largeCGImage: largeCGImage,
-            isResizable: isResizable,
-            contentMode: contentMode,
-            accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative,
-            explicitAspectRatio: explicitAspectRatio,
-            dataScale: dataScale,
-            imageInterpolation: interpolation
-        )
+        var image = self
+        image.imageInterpolation = interpolation
+        return image
     }
 
     nonisolated public func antialiased(_ isAntialiased: Bool) -> Image {
@@ -532,36 +495,71 @@ public struct Image: Sendable {
     }
 
     nonisolated public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> Image {
-        Image(
-            source: source,
-            storedData: storedData,
-            largeCGImage: largeCGImage,
-            isResizable: isResizable,
-            contentMode: contentMode,
-            accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative,
-            explicitAspectRatio: aspectRatio.flatMap { $0 > 0 ? Double($0) : nil } ?? explicitAspectRatio,
-            dataScale: dataScale,
-            imageInterpolation: imageInterpolation
-        )
+        var image = self
+        image.contentMode = contentMode
+        if let aspectRatio, aspectRatio > 0 { image.explicitAspectRatio = Double(aspectRatio) }
+        return image
     }
 
     nonisolated public func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> Image {
-        let ratio = (aspectRatio.width > 0 && aspectRatio.height > 0)
-            ? Double(aspectRatio.width / aspectRatio.height)
-            : explicitAspectRatio
-        return Image(
-            source: source,
-            storedData: storedData,
-            largeCGImage: largeCGImage,
-            isResizable: isResizable,
-            contentMode: contentMode,
-            accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative,
-            explicitAspectRatio: ratio,
-            dataScale: dataScale,
-            imageInterpolation: imageInterpolation
+        self.aspectRatio(aspectRatio.width > 0 && aspectRatio.height > 0 ? aspectRatio.width / aspectRatio.height : nil, contentMode: contentMode)
+    }
+}
+
+/// How an image fills a size that isn't its own.
+public struct ImageResizing: Equatable, Hashable, Sendable, Codable {
+    /// How much of the image, in points, keeps its size at each edge.
+    public var top = 0.0, leading = 0.0, bottom = 0.0, trailing = 0.0
+    /// Whether the rest repeats, from the top leading corner, and doesn't stretch.
+    public var isTiled = false
+    /// The part of the image that is used, in parts of its size. Each point of it is where it would be if all of
+    /// the image were used.
+    public var x = 0.0, y = 0.0, width = 1.0, height = 1.0
+    /// How large the image is drawn.
+    public var scale = 1.0
+
+    public init(
+        top: Double = 0, leading: Double = 0, bottom: Double = 0, trailing: Double = 0, isTiled: Bool = false,
+        x: Double = 0, y: Double = 0, width: Double = 1, height: Double = 1, scale: Double = 1
+    ) {
+        (self.top, self.leading, self.bottom, self.trailing) = (top, leading, bottom, trailing)
+        self.isTiled = isTiled
+        (self.x, self.y, self.width, self.height) = (x, y, width, height)
+        self.scale = scale
+    }
+}
+
+/// Fills a shape with copies of an image.
+public struct ImagePaint: ShapeStyle, _ViewPaintingStyle {
+    public var image: Image
+    /// The part of the image that repeats, in parts of its size.
+    public var sourceRect: CGRect
+    public var scale: CGFloat
+
+    nonisolated public init(image: Image, sourceRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), scale: CGFloat = 1) {
+        self.image = image
+        self.sourceRect = sourceRect
+        self.scale = scale
+    }
+
+    nonisolated public var resolvedColorValue: ColorValue? { nil }
+
+    var painting: AnyView? {
+        var image = image.resizable(resizingMode: .tile)
+        image.contentMode = nil
+        image.resizing = ImageResizing(
+            isTiled: true, x: Double(sourceRect.minX), y: Double(sourceRect.minY),
+            width: Double(sourceRect.width), height: Double(sourceRect.height), scale: Double(scale)
         )
+        return AnyView(image.frame(maxWidth: .infinity, maxHeight: .infinity))
+    }
+}
+
+extension ShapeStyle where Self == ImagePaint {
+    nonisolated public static func image(
+        _ image: Image, sourceRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), scale: CGFloat = 1
+    ) -> ImagePaint {
+        ImagePaint(image: image, sourceRect: sourceRect, scale: scale)
     }
 }
 
@@ -580,7 +578,17 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
+        // The file for the appearance.
+        let file = asset.map { environment.colorScheme == .dark ? $0.dark ?? $0.light : $0.light }
+        let source = file.map { ImageSource.filePath($0.path) } ?? source
         props.imageSource = source
+        if let file, file.scale != 1, let size = file.size { (props.imagePointWidth, props.imagePointHeight) = (size.width, size.height) }
+        if case .systemSymbol = source {} else if templateMode.map({ $0 == .template }) ?? (asset?.isTemplate == true) {
+            props.isTemplateImage = true
+            #if os(Windows)
+            _hasNoEffectYet("renderingMode")
+            #endif
+        }
         if let largeCGImage {
             // Its size is known now, so nothing moves when the encoded image arrives.
             switch reconciler.backend.largeImageData {
@@ -606,6 +614,10 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         }
         props.imageContentMode = contentMode?.rawValue
         props.imageInterpolation = imageInterpolation?.rawValue
+        props.imageResizing = resizing
+        #if os(Windows)
+        if resizing != nil { _hasNoEffectYet("resizable(capInsets:resizingMode:)") }
+        #endif
         if let explicitAspectRatio {
             props.aspectRatio = explicitAspectRatio
         }
@@ -836,36 +848,35 @@ public protocol ImageLoader: Sendable {
 public struct DefaultURLImageLoader: ImageLoader {
     nonisolated public init() {}
 
-    public func loadData(from url: URL) async throws -> Data {
-        if url.isFileURL {
-            return try Data(contentsOf: url)
-        }
-        #if canImport(FoundationNetworking)
-        let (data, response): (Data, URLResponse?) = try await withCheckedThrowingContinuation { continuation in
-            let task = URLSession.shared.dataTask(with: url) { data, response, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                    return
-                }
-                guard let data else {
-                    continuation.resume(throwing: ImageLoaderError.noData)
-                    return
-                }
-                continuation.resume(returning: (data, response))
+    public func loadData(from url: URL) async throws -> Data { try await loadData(for: URLRequest(url: url), in: .shared) }
+
+    /// Answers are kept as the server says and the request allows, in the session's cache.
+    func loadData(for request: URLRequest, in session: URLSession) async throws -> Data {
+        if let url = request.url, url.isFileURL { return try Data(contentsOf: url) }
+        let (data, response): (Data?, URLResponse?) = try await withCheckedThrowingContinuation { continuation in
+            session.dataTask(with: request) { data, response, error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: (data, response)) }
             }
-            task.resume()
+            .resume()
         }
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw ImageLoaderError.invalidResponse
-        }
-        guard !data.isEmpty else { throw ImageLoaderError.noData }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw ImageLoaderError.invalidResponse }
+        guard let data, !data.isEmpty else { throw ImageLoaderError.noData }
         return data
-        #else
-        let (data, _) = try await URLSession.shared.data(from: url)
-        guard !data.isEmpty else { throw ImageLoaderError.noData }
-        return data
-        #endif
     }
+}
+
+private struct ImageSessionKey: EnvironmentKey { static var defaultValue: URLSession { .shared } }
+
+extension EnvironmentValues {
+    var asyncImageURLSession: URLSession {
+        get { self[ImageSessionKey.self] }
+        set { self[ImageSessionKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// The session, and with it the cache, that `AsyncImage`s in this view load with.
+    public func asyncImageURLSession(_ urlSession: URLSession) -> some View { environment(\.asyncImageURLSession, urlSession) }
 }
 
 private struct ImageLoaderKey: EnvironmentKey {
@@ -898,7 +909,7 @@ public enum AsyncImagePhase {
 
 @MainActor
 private final class AsyncImageState {
-    var loadedURL: URL?
+    var loaded: URLRequest?
     var phase: AsyncImagePhase = .empty
 }
 
@@ -906,30 +917,56 @@ public struct AsyncImage<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let url: URL?
+    private let request: URLRequest?
+    private let scale: CGFloat
+    private let transaction: Transaction
     private let content: @MainActor (AsyncImagePhase) -> Content
 
+    public var url: URL? { request?.url }
+
     nonisolated public init(
-        url: URL?,
+        request: URLRequest?, scale: CGFloat = 1, transaction: Transaction = Transaction(),
         @ViewBuilder content: @escaping @MainActor (AsyncImagePhase) -> Content
     ) {
-        self.url = url
+        self.request = request
+        self.scale = scale
+        self.transaction = transaction
         self.content = content
     }
 
+    nonisolated public init(
+        url: URL?, scale: CGFloat = 1, transaction: Transaction = Transaction(),
+        @ViewBuilder content: @escaping @MainActor (AsyncImagePhase) -> Content
+    ) {
+        self.init(request: url.map { URLRequest(url: $0) }, scale: scale, transaction: transaction, content: content)
+    }
+
     nonisolated public init<I: View, P: View>(
-        url: URL?,
+        request: URLRequest?, scale: CGFloat = 1,
         @ViewBuilder content: @escaping @MainActor (Image) -> I,
         @ViewBuilder placeholder: @escaping @MainActor () -> P
     ) where Content == ConditionalView<I, P> {
-        self.url = url
-        self.content = { phase in
-            if case .success(let image) = phase {
-                return .first(content(image))
-            } else {
-                return .second(placeholder())
-            }
-        }
+        self.request = request
+        self.scale = scale
+        transaction = Transaction()
+        self.content = { phase in phase.image.map { .first(content($0)) } ?? .second(placeholder()) }
+    }
+
+    nonisolated public init<I: View, P: View>(
+        url: URL?, scale: CGFloat = 1,
+        @ViewBuilder content: @escaping @MainActor (Image) -> I,
+        @ViewBuilder placeholder: @escaping @MainActor () -> P
+    ) where Content == ConditionalView<I, P> {
+        self.init(request: url.map { URLRequest(url: $0) }, scale: scale, content: content, placeholder: placeholder)
+    }
+
+    /// Empty until the image is there.
+    nonisolated public init(url: URL?, scale: CGFloat = 1) where Content == ConditionalView<Image, Color> {
+        self.init(url: url, scale: scale) { $0 } placeholder: { Color.clear }
+    }
+
+    nonisolated public init(request: URLRequest, scale: CGFloat = 1) where Content == ConditionalView<Image, Color> {
+        self.init(request: request, scale: scale) { $0 } placeholder: { Color.clear }
     }
 
     func _reconcile(
@@ -947,24 +984,28 @@ public struct AsyncImage<Content: View>: _BuiltinView {
             state = created
         }
 
-        if state.loadedURL != url {
+        if state.loaded != request {
             node.activeTask?.cancel()
-            state.loadedURL = url
+            state.loaded = request
             state.phase = .empty
 
-            if let targetURL = url {
-                let loader = environment.imageLoader
-                node.activeTask = Task { @MainActor [weak node] in
+            if let request, let url = request.url {
+                let loader = environment.imageLoader, session = environment.asyncImageURLSession
+                node.activeTask = Task { @MainActor [weak node, scale, transaction] in
+                    let phase: AsyncImagePhase
                     do {
-                        let data = try await loader.loadData(from: targetURL)
-                        guard !Task.isCancelled else { return }
-                        state.phase = .success(Image(data: data))
-                        node?.markDirty()
+                        let data = if let loader = loader as? DefaultURLImageLoader {
+                            try await loader.loadData(for: request, in: session)
+                        } else {
+                            try await loader.loadData(from: url)
+                        }
+                        phase = .success(Image(data: data, scale: scale))
                     } catch {
-                        guard !Task.isCancelled else { return }
-                        state.phase = .failure(error)
-                        node?.markDirty()
+                        phase = .failure(error)
                     }
+                    guard !Task.isCancelled else { return }
+                    state.phase = phase
+                    withTransaction(transaction) { node?.markDirty() }
                 }
             }
         }

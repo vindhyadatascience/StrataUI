@@ -87,8 +87,12 @@ struct _SelectionEntry {
     var hasTabItem: Bool
     var buildView: @MainActor () -> AnyView
     var traits = _TabTraits()
+    var isSearchTab = false
+    var section: _TabSectionPart?
     /// Among all tabs, also those that aren't shown.
     var position = 0
+    /// What the entry does, if it is a button that can be used.
+    var accessibilityActions: [AccessibilityActionEntry] = []
     /// What is in a `Section`, which is one entry here: its rows, one after another.
     var sectionEntries: (@MainActor () -> [_SelectionEntry])?
 
@@ -132,6 +136,7 @@ func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
         hasTabItem: false,
         buildView: { AnyView(view) }
     )
+    if let action = (view as? any _AccessibilityActionProvider)?._accessibilityEntry { entry.accessibilityActions = [action] }
     if let section = view as? any _SectionEntryProvider {
         entry.sectionEntries = { section._collectSectionEntries() }
     }
@@ -361,6 +366,7 @@ extension ModifierView: _SelectionEntryProvider {
             if let probedBadge {
                 updated.badgeText = probedBadge
             }
+            if probe.isDisabled == true { updated.accessibilityActions = [] }
             let innerBuild = entry.buildView
             updated.buildView = {
                 AnyView(ModifierView<AnyView>(content: innerBuild(), transform: modTransform))
@@ -373,8 +379,12 @@ extension ModifierView: _SelectionEntryProvider {
 extension EnvironmentModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         let envTransform = transform
+        var probe = EnvironmentValues()
+        envTransform(&probe)
+        let isEnabled = probe.isEnabled
         return _extractEntries(from: content).map { entry in
             var updated = entry
+            if !isEnabled { updated.accessibilityActions = [] }
             let innerBuild = entry.buildView
             updated.buildView = {
                 AnyView(EnvironmentModifierView<AnyView>(content: innerBuild(), transform: envTransform))
@@ -412,6 +422,9 @@ public enum TabContentBuilder<TabValue: Hashable> {
     public static func buildExpression<Content: View, LabelView: View>(
         _ tab: Tab<TabValue, Content, LabelView>
     ) -> Tab<TabValue, Content, LabelView> { tab }
+
+    /// A section or a type of the app's own, whose tabs have values of this type too.
+    public static func buildExpression<Content: TabContent>(_ content: Content) -> Content where Content.TabValue == TabValue { content }
 
     @_disfavoredOverload
     public static func buildExpression<Content: View>(_ content: Content) -> Content { content }
@@ -466,7 +479,8 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
     ) {
         var entries = _extractEntries(from: content)
         for index in entries.indices { entries[index].position = index }
-        let usesTabbedSelection = selection != nil || entries.contains(where: \.hasTabItem)
+        let isPages = (modifiers.tabViewStyleName.flatMap { $0 == "automatic" ? nil : $0 } ?? environment.defaultTabViewStyle) == "page"
+        let usesTabbedSelection = selection != nil || isPages || entries.contains(where: \.hasTabItem)
 
         guard usesTabbedSelection, !entries.isEmpty else {
             node.presentedChildren = nil
@@ -502,10 +516,23 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             }
         }
         // Only where there surely is no sidebar do tabs that belong in one go away.
+        if !isPages, props.tabViewStyleName != "tabBarOnly" {
+            switch environment.tabDetails.defaultPlacement {
+            case .tabBar: props.tabViewStyleName = "tabBarOnly"
+            case .sidebar: props.prefersTabSidebar = true
+            default: break
+            }
+        }
+        props.tabBarMinimizes = isPages ? nil : environment.tabDetails.minimizes
         let isTabBar = props.tabViewStyleName == "tabBarOnly" || environment.horizontalSizeClass == .compact
         let customization = environment.tabViewCustomization?.wrappedValue
         let shown = entries.filter { $0.traits.isVisible(in: isTabBar ? .tabBar : .sidebar, customization: customization) }
         if !shown.isEmpty { entries = shown }
+        if isPages {
+            // A single page has no dot unless the app says so.
+            if props.pageDots != "always", entries.count < 2 { props.pageDots = "never" }
+            if props.pageDots != "never" { props.pageDots = environment.pageDotsHaveBackground ? "background" : "always" }
+        }
 
         // Unmanaged tab index storage when `selection:` is nil
         let internalIndexBacking: StateBacking<Int>
@@ -537,6 +564,8 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             props.tabBadges = extractedBadges
         }
         props.selectedIndex = activeIndex
+        let parts = isPages || isTabBar ? [] : _sidebarParts(of: entries, environment.tabDetails, properties: &props)
+        if !parts.isEmpty { props.tabParts = parts.map(\.name) }
 
         let selectionBinding = selection
         _ = reconciler.upsertWidget(
@@ -569,6 +598,14 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         var pageEnvironment = environment
         let accessory = environment.tabAccessory
         pageEnvironment.tabAccessory = nil
+        pageEnvironment.tabDetails = _TabDetails()
+        pageEnvironment.tabBarPlacement = isPages ? .pageIndicator : _tabBarPlacement(isTabBar: isTabBar)
+        pageEnvironment.isTabViewSidebarAvailable = !isPages && !isTabBar
+        let searching = node.stateBackings[110] as? StateBacking<_SearchTabVisits> ?? StateBacking(initialValue: _SearchTabVisits())
+        node.stateBackings[110] = searching
+        pageEnvironment.searchActivation = searching.value.show(
+            tab: activeIndex, activates: selectedEntry.isSearchTab && environment.tabDetails.searchActivation == .searchTabSelection
+        )
         let activeNode = reconciler.reconcile(
             view: reconciler.tracked(node) { () -> AnyView in
                 let page = selectedEntry.buildView()
@@ -580,9 +617,20 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             modifiers: ModifierContext(),
             parent: node
         )
+        var partEnvironment = environment
+        partEnvironment.tabAccessory = nil
+        partEnvironment.tabDetails = _TabDetails()
+        partEnvironment.tabBarPlacement = .sidebar
+        let partNodes = parts.map { part in
+            let id = node.identity.appending(.explicit(AnyHashableSendable("part-\(part.name)")))
+            return reconciler.reconcile(
+                view: part.view, existing: node.childrenByIdentity[id], identity: id,
+                environment: partEnvironment, modifiers: ModifierContext(), parent: node
+            )
+        }
         let others = node.children.filter { $0.identity != activeID && tabIDs.contains($0.identity) }
-        node.presentedChildren = [activeNode]
-        reconciler.attachChildren(others + [activeNode], to: node)
+        node.presentedChildren = [activeNode] + partNodes
+        reconciler.attachChildren(others + [activeNode] + partNodes, to: node)
     }
 }
 
@@ -714,7 +762,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
         value: Value,
         role: TabRole? = nil,
         @ViewBuilder content: () -> Content
-    ) where LabelView == EmptyView {
+    ) where LabelView == DefaultTabLabel {
         self.title = title
         self.systemImage = systemImage
         self.role = role
@@ -730,7 +778,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
         systemImage: String,
         role: TabRole? = nil,
         @ViewBuilder content: () -> Content
-    ) where Value == Never, LabelView == EmptyView {
+    ) where Value == Never, LabelView == DefaultTabLabel {
         self.title = title
         self.systemImage = systemImage
         self.role = role
@@ -747,7 +795,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
         value: Value,
         role: TabRole? = nil,
         @ViewBuilder content: () -> Content
-    ) where LabelView == EmptyView {
+    ) where LabelView == DefaultTabLabel {
         self.title = title
         self.systemImage = image
         self.role = role
@@ -763,7 +811,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
         image: String,
         role: TabRole? = nil,
         @ViewBuilder content: () -> Content
-    ) where Value == Never, LabelView == EmptyView {
+    ) where Value == Never, LabelView == DefaultTabLabel {
         self.title = title
         self.systemImage = image
         self.role = role
@@ -818,7 +866,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
         value: Value,
         role: TabRole,
         @ViewBuilder content: () -> Content
-    ) where LabelView == EmptyView {
+    ) where LabelView == DefaultTabLabel {
         self.title = role == .search ? "Search" : role.rawValue.capitalized
         self.systemImage = role == .search ? "magnifyingglass" : nil
         self.role = role
@@ -831,7 +879,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
     nonisolated public init(
         role: TabRole,
         @ViewBuilder content: () -> Content
-    ) where Value == Never, LabelView == EmptyView {
+    ) where Value == Never, LabelView == DefaultTabLabel {
         self.title = role == .search ? "Search" : role.rawValue.capitalized
         self.systemImage = role == .search ? "magnifyingglass" : nil
         self.role = role
@@ -893,7 +941,8 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
                 tag: boxedTag,
                 hasTabItem: true,
                 buildView: { AnyView(builtContent) },
-                traits: traits
+                traits: traits,
+                isSearchTab: role == .search
             )
         ]
     }
@@ -917,30 +966,26 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
     }
 }
 
-public struct TabSection<Header: View, Content: View, Footer: View>: _BuiltinView, _SelectionEntryProvider {
+public struct TabSection<Header: View, Content: View, Footer: View, SelectionValue: Hashable>: _BuiltinView, _SelectionEntryProvider {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     public let title: String?
     nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) var actions: AnyView?
     nonisolated var traits = _TabTraits()
 
-    @_disfavoredOverload
-    nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where Header == EmptyView, Footer == EmptyView {
+    nonisolated private init(title: String?, content: Content) {
         self.title = title
-        self.content = content()
-    }
-
-    nonisolated public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) where Footer == EmptyView {
-        _ = header
-        self.title = nil
-        self.content = content()
+        self.content = content
     }
 
     func _collectSelectionEntries() -> [_SelectionEntry] {
-        _extractEntries(from: content).map { entry in
+        let section = _TabSectionPart(title: title ?? "", actions: actions)
+        return _extractEntries(from: content).map { entry in
             var entry = entry
             entry.traits = traits.applied(to: entry.traits)
+            entry.section = section
             return entry
         }
     }
@@ -961,5 +1006,51 @@ public struct TabSection<Header: View, Content: View, Footer: View>: _BuiltinVie
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+extension TabSection where Content: TabContent, SelectionValue == Content.TabValue {
+    nonisolated public init(
+        @TabContentBuilder<SelectionValue> content: () -> Content, @ViewBuilder header: () -> Header
+    ) where Footer == EmptyView {
+        let header = header() as? any _LabelDescriptorProvider
+        self.init(title: header?._extractLabel().title, content: content())
+    }
+
+    nonisolated public init(@TabContentBuilder<SelectionValue> content: () -> Content) where Header == EmptyView, Footer == EmptyView {
+        self.init(title: nil, content: content())
+    }
+
+    @_disfavoredOverload
+    nonisolated public init<S: StringProtocol>(_ title: S, @TabContentBuilder<SelectionValue> content: () -> Content)
+    where Header == Text, Footer == EmptyView {
+        self.init(title: String(title), content: content())
+    }
+
+    nonisolated public init(_ titleKey: LocalizedStringKey, @TabContentBuilder<SelectionValue> content: () -> Content)
+    where Header == Text, Footer == EmptyView {
+        self.init(title: Text(titleKey).content, content: content())
+    }
+
+    @_disfavoredOverload
+    nonisolated public init(_ titleResource: LocalizedStringResource, @TabContentBuilder<SelectionValue> content: () -> Content)
+    where Header == Text, Footer == EmptyView {
+        self.init(title: String(localized: titleResource), content: content())
+    }
+}
+
+extension TabSection: TabContent where Content: TabContent, SelectionValue == Content.TabValue {
+    public typealias TabValue = SelectionValue
+}
+
+/// The section tabs are in, the same object for all of them.
+@MainActor
+final class _TabSectionPart {
+    let title: String
+    let actions: AnyView?
+
+    init(title: String, actions: AnyView?) {
+        self.title = title
+        self.actions = actions
     }
 }

@@ -25,10 +25,21 @@ public extension EnvironmentValues {
     }
 }
 
+/// The color of the icons in a list's labels.
 public struct ListItemTint: Sendable {
-    public static func fixed(_ tint: Color) -> ListItemTint { ListItemTint() }
-    public static func preferred(_ tint: Color) -> ListItemTint { ListItemTint() }
-    public static let monochrome = ListItemTint()
+    let color: Color
+    public static func fixed(_ tint: Color) -> ListItemTint { ListItemTint(color: tint) }
+    public static func preferred(_ tint: Color) -> ListItemTint { ListItemTint(color: tint) }
+    public static let monochrome = ListItemTint(color: .primary)
+}
+
+private struct ListItemTintKey: EnvironmentKey { static var defaultValue: ListItemTint? { nil } }
+
+extension EnvironmentValues {
+    var listItemTint: ListItemTint? {
+        get { self[ListItemTintKey.self] }
+        set { self[ListItemTintKey.self] = newValue }
+    }
 }
 
 public extension View {
@@ -54,13 +65,10 @@ public extension View {
     /// No platform draws lines around sections, so there is nothing to color.
     nonisolated func listSectionSeparatorTint(_ color: Color?, edges: VerticalEdge.Set = .all) -> Self { self }
 
-    nonisolated func listItemTint(_ tint: ListItemTint?) -> Self {
-        if tint != nil { _hasNoEffectYet() }
-        return self
-    }
+    nonisolated func listItemTint(_ tint: ListItemTint?) -> some View { transformEnvironment(\.listItemTint) { $0 = tint } }
 
     @_disfavoredOverload
-    nonisolated func listItemTint(_ tint: Color?) -> Self { listItemTint(tint.map { .fixed($0) }) }
+    nonisolated func listItemTint(_ tint: Color?) -> some View { listItemTint(tint.map { .fixed($0) }) }
 
     nonisolated func listSectionMargins(_ edges: Edge.Set = .all, _ length: CGFloat?) -> Self {
         if length != nil { _hasNoEffectYet() }

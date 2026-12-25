@@ -55,6 +55,12 @@ public final class Reconciler {
         self.rootEnvironment = env
     }
 
+    /// Where a widget can have a color that is another one with another tint or theme.
+    private static let colorProperties: [WritableKeyPath<WidgetProperties, ColorValue?>] = [
+        \.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor, \.shadowColor,
+        \.barBackground, \.sheetBackground, \.listRowBackground, \.separatorTintAbove, \.separatorTintBelow,
+    ]
+
     /// Dynamically updates the active OS `ColorScheme` (light/dark) and re-reconciles the live tree
     /// in place without destroying `@State` or recreating unchanged native widgets.
     public func setColorScheme(_ scheme: ColorScheme) {
@@ -772,6 +778,11 @@ public final class Reconciler {
         if descriptor.kind == .list || descriptor.kind == .section, let spacing = node.environment.listRowSpacing {
             descriptor.properties.listRowSpacing = Double(max(0, spacing))
         }
+        if descriptor.kind == .menu {
+            // The plain style is only the label, as in SwiftUI.
+            let visibility = node.environment.menuIndicatorVisibility
+            if visibility == .hidden || (visibility == .automatic && descriptor.properties.buttonStyleName == "plain") { descriptor.properties.menuIndicatorHidden = true }
+        }
         if descriptor.kind == .list { descriptor.properties.minListRowHeight = node.environment.minListRowHeight }
         if descriptor.kind == .list || descriptor.kind == .table {
             let style = node.environment.rowStyle
@@ -791,15 +802,40 @@ public final class Reconciler {
             if descriptor.kind == .shape { descriptor.properties.color = styled(descriptor.properties.color) }
         }
         let tint = node.environment.tintColor
-        for property in [\WidgetProperties.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor] {
-            if let color = descriptor.properties[keyPath: property], color.isTint { descriptor.properties[keyPath: property] = color.tinted(tint) }
+        let scheme = node.environment.colorScheme
+        for property in Self.colorProperties {
+            if let color = descriptor.properties[keyPath: property], color.needsPlace {
+                descriptor.properties[keyPath: property] = color.resolved(tint: tint, scheme)
+            }
         }
-        if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.usesTint) {
-            descriptor.properties.canvasCommands = commands.map { $0.tinted(tint) }
+        if let runs = descriptor.properties.textRuns, runs.contains(where: { $0.foregroundColor?.needsPlace == true || $0.backgroundColor?.needsPlace == true }) {
+            descriptor.properties.textRuns = runs.map { run in
+                var run = run
+                run.foregroundColor = run.foregroundColor?.resolved(tint: tint, scheme)
+                run.backgroundColor = run.backgroundColor?.resolved(tint: tint, scheme)
+                return run
+            }
+        }
+        if var painted = descriptor.properties.foregroundPaint {
+            if descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
+                for index in painted.paint.stops.indices { painted.paint.stops[index].color = painted.paint.stops[index].color.resolved(tint: tint, scheme) }
+                descriptor.properties.foregroundPaint = painted
+                // Hosts may cut the gradient out with the text.
+                descriptor.properties.foregroundColor?.opacity = 1
+            } else {
+                descriptor.properties.foregroundPaint = nil
+            }
+        }
+        if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.needsPlace) {
+            descriptor.properties.canvasCommands = commands.map { $0.resolved(tint: tint, scheme) }
         }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadTextSelection = node.lastDescriptor?.properties.textSelection != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
+        // As when an `AnyLayout` turns a row into a column. The views inside stay.
+        let changesKind = node.lastDescriptor.map { $0.kind != descriptor.kind } ?? false
+        if changesKind { releaseWidget(of: node) }
+        defer { if changesKind { propagateChildAttachmentUpward(from: node) } }
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
             handle = existingHandle
@@ -845,6 +881,20 @@ public final class Reconciler {
         backend.setHoverChanged(batching(hoverChanged), for: handle)
         backend.setLongPress(batching(longPress), for: handle)
         backend.setKeyPress(batching(keyPress), for: handle)
+        var dropReceived = dropReceived, geometryChanged = geometryChanged
+        if let row = descriptor.properties.movableRow {
+            let own = dropReceived, ownGeometry = geometryChanged
+            dropReceived = { [weak self] items in
+                // First what the view itself takes: one item dropped on another to combine them.
+                own?(items) ?? false || row.receive(items, at: self?.backend.eventLocation ?? .zero)
+            }
+            if node.environment.reorderContainer != nil {
+                geometryChanged = {
+                    row.size = $0
+                    ownGeometry?($0)
+                }
+            }
+        }
         backend.setDropReceived(batching(dropReceived), for: handle)
         backend.setGestureEvent(batching(gestureEvent), for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
@@ -857,8 +907,16 @@ public final class Reconciler {
             backend.setAccessibilityAction(nil, for: handle)
         }
         if let sources = descriptor.properties.positionSources {
-            backend.setPositionChanged({ origin in sources.forEach { $0.update(origin) } }, for: handle)
+            backend.setPositionChanged({ [weak node] origin in
+                node?.reportedOrigin = (handle, origin)
+                sources.forEach { $0.update(origin) }
+            }, for: handle)
+            // The host says where a widget is once, so who asks later hears it from here.
+            if let known = node.reportedOrigin, known.handle == handle {
+                for source in sources where source.origin == nil { source.update(known.origin) }
+            }
         } else if hadPosition {
+            node.reportedOrigin = nil
             backend.setPositionChanged(nil, for: handle)
         }
         if let selection = descriptor.properties.textSelection {
@@ -999,6 +1057,8 @@ public final class Reconciler {
     func unmountNode(_ node: ViewNode) {
         node.activeTask?.cancel()
         node.activeTask = nil
+        node.clockTask?.cancel()
+        node.clockTask = nil
         node.lastTaskID = nil
         for child in node.children + node.leaving.map(\.node) {
             unmountNode(child)
@@ -1058,7 +1118,9 @@ public struct ModifierContext {
         public var toolbarPlacement: String?
         public var frame: FrameConstraints?
         public var font: Font?
-        public var foregroundColor: ColorValue?
+        public var foregroundColor: ColorValue? { didSet { foregroundPaint = nil } }
+        /// Set after its first color.
+        var foregroundPaint: _ShapePaint?
         public var backgroundColor: ColorValue?
         public var tintColor: ColorValue?
         public var borderColor: ColorValue?
@@ -1126,10 +1188,10 @@ public struct ModifierContext {
         var customButtonStyle: _CustomButtonStyle?
         var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
         var customToggleStyle: _CustomToggleStyle?
-        public var menuIndicatorHidden: Bool?
         public var scrollIndicatorsHidden: Bool?
         public var scrollDisabled: Bool?
         var scrollAnchor: UnitPoint??
+        var scrollAnchorRoles: [ScrollAnchorRole: UnitPoint?]?
         var scrollSnap: String??
         var blendMode: String?
         var isScrollTargetLayout: Bool?
@@ -1139,6 +1201,9 @@ public struct ModifierContext {
         public var listStyleName: String?
         var alternatesRows: Bool?
         public var tabViewStyleName: String?
+        public var pageDots: String?
+        var barMinimizes: String?
+        var titleAlignment: String?
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?
@@ -1153,6 +1218,7 @@ public struct ModifierContext {
         public var helpText: String?
         var pointerStyle: String?
         public var dragPayload: String?
+        var movableRow: _MovableRow?
         public var keyboardType: String?
         public var autocapitalization: String?
         public var rotationDegrees: Double?
@@ -1205,7 +1271,10 @@ public struct ModifierContext {
             if let toolbarPlacement { properties.toolbarPlacement = toolbarPlacement }
             if let frame { properties.frame = frame }
             let resolvedFont = font ?? environment.font
-            if let resolvedFont { properties.font = resolvedFont }
+            if let resolvedFont {
+                properties.font = resolvedFont
+                if resolvedFont.hasMonospacedDigits { properties.isMonospacedDigit = true }
+            }
             let resolvedTint = tintColor ?? environment.tintColor
             func applyActiveTint(_ color: ColorValue) -> ColorValue {
                 guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
@@ -1219,6 +1288,7 @@ public struct ModifierContext {
             if let resolvedFG {
                 properties.foregroundColor = applyActiveTint(resolvedFG)
             }
+            properties.foregroundPaint = ForegroundPaint(foregroundColor == nil ? environment.foregroundPaint : foregroundPaint)
             if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
             if let resolvedTint { properties.tintColor = resolvedTint }
             if let borderColor { properties.borderColor = applyActiveTint(borderColor) }
@@ -1276,7 +1346,6 @@ public struct ModifierContext {
             if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
             if let controlSize { properties.controlSize = controlSize }
             if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
-            if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
             if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
             if let scrollDisabled { properties.scrollDisabled = scrollDisabled }
             if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
@@ -1284,6 +1353,9 @@ public struct ModifierContext {
             if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
             if let listStyleName { properties.listStyleName = listStyleName }
             if let alternatesRows { properties.alternatesRows = alternatesRows }
+            if let pageDots { properties.pageDots = pageDots }
+            if let barMinimizes { properties.barMinimizes = barMinimizes }
+            if let titleAlignment { properties.titleAlignment = titleAlignment }
             if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
             if let searchText { properties.searchText = searchText }
             if let searchPrompt { properties.searchPrompt = searchPrompt }
@@ -1303,6 +1375,10 @@ public struct ModifierContext {
             if let helpText { properties.helpText = helpText }
             if let pointerStyle { properties.pointerStyle = pointerStyle }
             if let dragPayload { properties.dragPayload = dragPayload }
+            if let movableRow {
+                properties.movableRow = movableRow
+                properties.acceptsDrop = true
+            }
             if let keyboardType { properties.keyboardType = keyboardType }
             if let autocapitalization { properties.autocapitalization = autocapitalization }
             if let rotationDegrees { properties.rotationDegrees = rotationDegrees }

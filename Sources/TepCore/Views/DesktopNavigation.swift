@@ -16,13 +16,6 @@ public enum NavigationSplitViewColumn: String, Equatable, Hashable, Sendable {
     case detail
 }
 
-public struct NavigationSplitViewStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = NavigationSplitViewStyleDescriptor(name: "automatic")
-    public static let balanced = NavigationSplitViewStyleDescriptor(name: "balanced")
-    public static let prominentDetail = NavigationSplitViewStyleDescriptor(name: "prominentDetail")
-}
-
 /// What a leading column of a `NavigationSplitView` tells the columns after it.
 @MainActor
 struct _LeadingColumn {
@@ -601,6 +594,8 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         modifiers.applying(to: &barProps, environment: environment)
 
         let binding = text
+        if let selection = environment.searchSelection { barProps.textSelection = _selectionLink(selection, text: text) }
+        if environment.searchToolbarBehavior == .minimize { barProps.isSearchMinimized = true }
         let suggestions = environment.searchSuggestions
         let suggesting = node.stateBackings[90] as? StateBacking<_SearchSuggesting> ?? StateBacking(initialValue: _SearchSuggesting())
         node.stateBackings[90] = suggesting
@@ -630,6 +625,17 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
                 own?(isFocused)
             }
         }
+        let activation = node.stateBackings[92] as? StateBacking<_SearchActivation> ?? StateBacking(initialValue: _SearchActivation())
+        node.stateBackings[92] = activation
+        let activated = activation.value
+        if activated.wantsFocus(for: environment.searchActivation) {
+            barProps.isFocused = true
+            let own = focusChanged
+            focusChanged = { [weak node] isFocused in
+                if !isFocused, activated.end() { node?.markDirty() }
+                own?(isFocused)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .searchBar, properties: barProps),
@@ -652,6 +658,9 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         }
         childEnv.searchSuggestions = nil
         childEnv.searchFocus = nil
+        childEnv.searchSelection = nil
+        childEnv.searchToolbarBehavior = .automatic
+        childEnv.searchActivation = nil
         childEnv.searchScopes = nil
 
         var children: [ViewNode] = []
@@ -804,9 +813,13 @@ public struct BackgroundModifierView<Content: View, BackgroundContent: View>: Vi
     let backgroundContent: BackgroundContent
 
     public var body: some View {
-        ZStack(alignment: alignment, sizedBy: "last") {
-            backgroundContent
-            content
+        if alignment.isCustom {
+            _GuidedLayer(base: content, layer: backgroundContent, alignment: alignment, isBehind: true)
+        } else {
+            ZStack(alignment: alignment, sizedBy: "last") {
+                backgroundContent
+                content
+            }
         }
     }
 }
@@ -865,10 +878,5 @@ public extension View {
         @ViewBuilder content: () -> V
     ) -> BackgroundModifierView<Self, V> {
         BackgroundModifierView(content: self, alignment: alignment, backgroundContent: content())
-    }
-
-    func navigationSplitViewStyle(_ style: NavigationSplitViewStyleDescriptor) -> Self {
-        _ = style
-        return self
     }
 }

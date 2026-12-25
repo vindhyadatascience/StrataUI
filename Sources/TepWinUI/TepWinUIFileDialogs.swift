@@ -40,16 +40,13 @@ final class WinUIFileDialogs: FileDialogHandler {
     }
 
     func present(_ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void) {
-        let types = request.allowedContentTypes
-        let filter = request.typeFilter
+        let filter = request.forFiles.typeFilter
         var kind = WireWindowsFileRequest.Kind.open
         if request.mode == .save {
             kind = .save
-        } else if types.contains(where: { $0.conforms(to: .directory) }) {
-            // The system has one dialog for folders and another for files.
-            guard types.allSatisfy({ $0.conforms(to: .directory) }) else {
-                return completion(.failure(Self.failure("Windows can't show files and folders in one dialog.")))
-            }
+        } else if request.asksForFolders {
+            // The system has one dialog for folders and another for files. Where both will do, it asks for files:
+            // the files in a folder can be chosen together there.
             kind = .folder
         }
         Self.lastID += 1

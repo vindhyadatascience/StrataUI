@@ -27,6 +27,7 @@ import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.abs
@@ -36,7 +37,7 @@ internal val LocalTepOuterTap = compositionLocalOf<((Offset) -> Unit)?> { null }
 
 /** `.onTapGesture`: draws nothing when touched, as in SwiftUI, and says where the tap was. */
 @Composable
-internal fun Modifier.tepTap(handle: Long, count: Int, bridge: TepEventBridge): Modifier {
+internal fun Modifier.tepTap(handle: Long, count: Int, bridge: TepEventBridge, goesFirst: Boolean = false): Modifier {
     val density = LocalDensity.current.density
     val size = remember(handle) { mutableStateOf(IntSize.Zero) }
     val touch = remember(handle) { arrayOfNulls<Offset>(1) }
@@ -47,6 +48,29 @@ internal fun Modifier.tepTap(handle: Long, count: Int, bridge: TepEventBridge): 
         bridge.onClickAt(handle, (point.x / density).toDouble(), (point.y / density).toDouble())
     }
     val measured = this.onSizeChanged { size.value = it }
+    if (goesFirst) {
+        return measured
+            .pointerInput(handle, count) {
+                awaitEachGesture {
+                    var last = Offset.Zero
+                    for (tap in 1..count) {
+                        if (tap == 1) {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        } else {
+                            withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            } ?: return@awaitEachGesture
+                        }
+                        val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+                        // The views inside have seen the finger go down, but there is no tap for them.
+                        if (tap == count) up.consume()
+                        last = up.position
+                    }
+                    report(last)
+                }
+            }
+            .semantics { onClick { report(null); true } }
+    }
     if (count == 1) {
         return measured
             .pointerInput(handle) {
@@ -89,6 +113,25 @@ internal fun Modifier.tepTap(handle: Long, count: Int, bridge: TepEventBridge): 
         .semantics { onClick { report(null); true } }
 }
 
+/** `.highPriorityGesture(LongPressGesture())`: what is inside loses the touch once it was long enough. */
+internal fun Modifier.tepFirstLongPress(handle: Long, bridge: TepEventBridge): Modifier =
+    pointerInput(handle) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var ended = false
+            withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                waitForUpOrCancellation(PointerEventPass.Initial)
+                ended = true
+            }
+            if (ended) return@awaitEachGesture
+            bridge.onLongPress(handle)
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+        }
+    }.semantics { onLongClick { bridge.onLongPress(handle); true } }
+
 private fun pointerKindWireName(type: PointerType): String = when (type) {
     PointerType.Mouse -> "mouse"
     PointerType.Stylus -> "stylus"
@@ -103,11 +146,12 @@ private fun pointerKindWireName(type: PointerType): String = when (type) {
  * Reports pointer kind (`touch`/`mouse`/`stylus`/`eraser`) and pointer button (`primary`/`secondary`/`tertiary`).
  */
 @Composable
-internal fun Modifier.tepDrag(handle: Long, minimumDistance: Float, bridge: TepEventBridge): Modifier =
-    pointerInput(handle, minimumDistance) {
+internal fun Modifier.tepDrag(handle: Long, minimumDistance: Float, bridge: TepEventBridge, goesFirst: Boolean = false): Modifier =
+    pointerInput(handle, minimumDistance, goesFirst) {
+        val pass = if (goesFirst) PointerEventPass.Initial else PointerEventPass.Main
         awaitEachGesture {
             val fromTouchDown = minimumDistance <= 0f
-            val downEvent = awaitPointerEvent(PointerEventPass.Main)
+            val downEvent = awaitPointerEvent(pass)
             val down = downEvent.changes.firstOrNull {
                 it.pressed && (!fromTouchDown || !it.isConsumed)
             } ?: return@awaitEachGesture
@@ -131,17 +175,23 @@ internal fun Modifier.tepDrag(handle: Long, minimumDistance: Float, bridge: TepE
                     button, pointerKind,
                 )
             }
-            val claimDistance = if (minimumDistance == 0f) viewConfiguration.touchSlop else minimumDistance * density
+            val claimDistance = when {
+                minimumDistance == 0f -> viewConfiguration.touchSlop
+                // Not after a scroll view inside has begun to scroll.
+                goesFirst -> minOf(viewConfiguration.touchSlop, minimumDistance * density)
+                else -> minimumDistance * density
+            }
             val claimTime = down.uptimeMillis + (-minimumDistance.toDouble() * 1000).toLong()
             if (fromTouchDown) report("changed")
             while (true) {
-                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                val change = awaitPointerEvent(pass).changes.firstOrNull { it.id == down.id }
                 if (change == null || (change.isConsumed && !change.changedToUpIgnoreConsumed())) {
                     if (isReported) report("cancelled")
                     return@awaitEachGesture
                 }
                 val step = change.positionChangeIgnoreConsumed()
                 moved += step
+                if (goesFirst && isClaimed) change.consume()
                 if (change.changedToUpIgnoreConsumed()) {
                     if (isReported) report("ended")
                     return@awaitEachGesture
@@ -238,8 +288,9 @@ internal fun Modifier.tepScrollWheel(handle: Long, bridge: TepEventBridge): Modi
     }
 
 /** `MagnifyGesture` and `RotateGesture`: two fingers, with an end. */
-internal fun Modifier.tepMagnification(handle: Long, bridge: TepEventBridge): Modifier =
-    pointerInput(handle) {
+internal fun Modifier.tepMagnification(handle: Long, bridge: TepEventBridge, goesFirst: Boolean = false): Modifier =
+    pointerInput(handle, goesFirst) {
+        val pass = if (goesFirst) PointerEventPass.Initial else PointerEventPass.Main
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             var scale = 1.0
@@ -250,7 +301,7 @@ internal fun Modifier.tepMagnification(handle: Long, bridge: TepEventBridge): Mo
                 handle, phase, scale, rotation, (start.x / density).toDouble(), (start.y / density).toDouble(),
             )
             do {
-                val event = awaitPointerEvent()
+                val event = awaitPointerEvent(pass)
                 if (event.changes.count { it.pressed } >= 2) {
                     if (start == Offset.Unspecified) start = event.calculateCentroid()
                     scale *= event.calculateZoom().toDouble()
@@ -280,3 +331,23 @@ internal fun Modifier.tepPointerTracking(handle: Long, bridge: TepEventBridge): 
             }
         }
     }
+
+/** Tells when a button is pressed and let go. The button still takes its clicks. */
+internal fun Modifier.tepTracksPresses(handle: Long, bridge: TepEventBridge): Modifier = pointerInput(handle) {
+    awaitEachGesture {
+        // Seen on the way in, as the button takes it.
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        bridge.onBoolChanged(handle, true)
+        try {
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: break
+                val isOutside = change.position.x < 0 || change.position.y < 0 ||
+                    change.position.x > size.width || change.position.y > size.height
+                // Something around it scrolls.
+                if (!change.pressed || isOutside || change.positionChangeIgnoreConsumed() != Offset.Zero && change.isConsumed) break
+            }
+        } finally {
+            bridge.onBoolChanged(handle, false)
+        }
+    }
+}

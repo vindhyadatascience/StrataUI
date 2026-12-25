@@ -14,20 +14,43 @@ public sealed record TepWinUIHostCommand(
     [property: JsonPropertyName("height")] double? Height = null,
     [property: JsonPropertyName("url")] string? Url = null,
     [property: JsonPropertyName("clipboardText")] string? ClipboardText = null,
-    [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null
+    [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null,
+    [property: JsonPropertyName("window")] TepWinUIWindowState? Window = null
+);
+
+/// <summary>What a window lets people do, and how it is.</summary>
+public sealed record TepWinUIWindowState(
+    [property: JsonPropertyName("canClose")] bool CanClose = true,
+    [property: JsonPropertyName("canMinimize")] bool CanMinimize = true,
+    [property: JsonPropertyName("canResize")] bool CanResize = true,
+    [property: JsonPropertyName("staysAboveMainWindow")] bool StaysAboveMainWindow = false,
+    [property: JsonPropertyName("movesByBackground")] bool MovesByBackground = false,
+    [property: JsonPropertyName("fitsContent")] bool FitsContent = false
 );
 
 public interface ITepWinUIEventSink
 {
     void SendClick(ulong handle);
+    /// <summary>A click on a view with a tap gesture, and where it was in the view.</summary>
+    void SendTap(ulong handle, double x, double y) => SendClick(handle);
+    /// <summary>Several reports of a list with a Set selection; -1 deselects all.</summary>
+    void SendSelectionChanges(ulong handle, IReadOnlyList<int> indices) { }
+    void SendPointerMoved(ulong handle, double x, double y) { }
     void SendBoolChanged(ulong handle, bool value);
     void SendTextChanged(ulong handle, string value);
     void SendDoubleChanged(ulong handle, double value);
     void SendSelectionChanged(ulong handle, int index);
     void SendFocusChanged(ulong handle, bool isFocused);
-    void SendDrop(ulong handle, IReadOnlyList<string> items) { }
+    void SendDrop(ulong handle, IReadOnlyList<string> items, double x = 0, double y = 0) { }
+    /// <summary>A view is about to be dragged. The answer is the text to drag, or null not to.</summary>
+    string? BeginDrag(string payload, double x, double y) => payload;
+    void EndDrag(bool accepted) { }
+    void SendDropMoved(ulong handle, double x, double y) { }
+    /// <summary>Whether the view under the pointer doesn't want what is dragged over it.</summary>
+    bool DropIsRefused => false;
     void SendHoverChanged(ulong handle, bool isHovered) { }
     void SendLongPress(ulong handle) { }
+    void SendAccessibilityAction(ulong handle, int index, bool flag) { }
     void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y, string button, string pointerKind) { }
@@ -36,8 +59,8 @@ public interface ITepWinUIEventSink
     void SendSizeChanged(ulong handle, double width, double height) { }
     void SendRowsNeeded(ulong handle, int first, int end) { }
 
-    /// <summary>Several laid-out sizes at once, applied before the app renders again.</summary>
-    void SendSizesChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes)
+    /// <summary>What a layout pass settled on, sizes and places in the window, applied before the app renders again.</summary>
+    void SendLayoutChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes, IReadOnlyList<(ulong Handle, double X, double Y)> positions)
     {
         foreach (var (handle, width, height) in sizes) SendSizeChanged(handle, width, height);
     }
@@ -143,6 +166,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     private static extern nint tepui_winui_set_viewport_size(ulong sessionId, double width, double height);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_set_scene_phase(ulong sessionId, int phase);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_destroy_session(ulong sessionId);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
@@ -196,6 +222,43 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         VerifyThread();
         return _disposed || tepui_winui_can_close(_sessionId) != 0;
+    }
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_set_resizing(ulong sessionId, int isResizing);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void MeasureDelegate(ref double width, ref double height);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_place(ulong sessionId, [In, Out] double[] values, MeasureDelegate measure);
+
+    /// <summary>The person starts or stops resizing the window.</summary>
+    public void SetResizing(bool isResizing)
+    {
+        if (_disposed) return;
+        VerifyThread();
+        tepui_winui_set_resizing(_sessionId, isResizing ? 1 : 0);
+    }
+
+    /// <summary>
+    /// How large the window's scene wants it at first and where on the display its top left corner goes, each null if
+    /// it doesn't say. <paramref name="frame"/> is how much larger the window is than its content, and
+    /// <paramref name="measure"/> gives the size that the content takes of one that is offered; null in it means any.
+    /// </summary>
+    public (double? Width, double? Height, double? X, double? Y) Place(
+        (double Width, double Height) size, (double Width, double Height) display,
+        (double X, double Y, double Width, double Height) workArea, (double Width, double Height) frame,
+        Func<double?, double?, (double Width, double Height)> measure)
+    {
+        if (_disposed) return default;
+        VerifyThread();
+        double[] values = [size.Width, size.Height, display.Width, display.Height, workArea.X, workArea.Y, workArea.Width, workArea.Height, frame.Width, frame.Height];
+        void Measure(ref double width, ref double height) =>
+            (width, height) = measure(width < 0 ? null : width, height < 0 ? null : height);
+        tepui_winui_place(_sessionId, values, Measure);
+        double? Said(int index) => double.IsFinite(values[index]) ? values[index] : null;
+        return (Said(0), Said(1), Said(2), Said(3));
     }
 
     /// <summary>Tells the app what the person chose for a <c>chooseFiles</c> command. Call it on the UI thread.</summary>
@@ -294,6 +357,18 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         }
     }
 
+    /// <summary>
+    /// Tells Swift's <c>@Environment(\.scenePhase)</c> whether the app is in front, and the app's
+    /// delegates and lifecycle notifications along with it.
+    /// </summary>
+    public void SetScenePhase(TepScenePhase phase)
+    {
+        if (_disposed) return;
+        VerifyThread();
+        if (ConsumeOwnedUtf8(tepui_winui_set_scene_phase(_sessionId, (int)phase)) is { } diffJson) _store.ApplyMutationBatchJson(diffJson);
+        DrainHostCommands();
+    }
+
     /// <summary>Enables Swift multi-window, openURL, and clipboard host commands.</summary>
     public void EnableMultiWindow()
     {
@@ -363,16 +438,48 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         Dispatch(new { type = "focusChanged", handle, boolValue = isFocused });
 
     /// <summary>Items dropped on a .dropDestination view (text, URLs or file paths).</summary>
-    public void SendDrop(ulong handle, IReadOnlyList<string> items) =>
-        Dispatch(new { type = "drop", handle, textValues = items });
+    public void SendDrop(ulong handle, IReadOnlyList<string> items, double x = 0, double y = 0) =>
+        Dispatch(new { type = "drop", handle, textValues = items, x, y });
 
-    /// <summary>A drag entered or left a .dropDestination view (its isTargeted binding).</summary>
+    public string? BeginDrag(string payload, double x, double y)
+    {
+        Dispatch(new { type = "dragBegan", handle = 0UL, textValue = payload, x, y });
+        return ConsumeOwnedUtf8(tepui_winui_dragged_text(_sessionId));
+    }
+
+    public void EndDrag(bool accepted) => Dispatch(new { type = "dragEnded", handle = 0UL, boolValue = accepted });
+
+    public void SendDropMoved(ulong handle, double x, double y) => Dispatch(new { type = "dropMoved", handle, x, y });
+
+    public bool DropIsRefused => tepui_winui_drop_is_refused() != 0;
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_dragged_text(ulong sessionId);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tepui_winui_drop_is_refused();
+
+    /// <summary>A click on a view with a tap gesture, and where it was in the view.</summary>
+    public void SendTap(ulong handle, double x, double y) =>
+        Dispatch(new { type = "click", handle, x, y });
+
+    public void SendSelectionChanges(ulong handle, IReadOnlyList<int> indices) =>
+        Dispatch(indices.Select(index => new { type = "selectionChanged", handle, intValue = index }).ToArray());
+
+    /// <summary>The pointer is over an .onContinuousHover host, or a drag came over a .dropDestination.</summary>
+    public void SendPointerMoved(ulong handle, double x, double y) =>
+        Dispatch(new { type = "hoverChanged", handle, boolValue = true, x, y });
+
     public void SendHoverChanged(ulong handle, bool isHovered) =>
         Dispatch(new { type = "hoverChanged", handle, boolValue = isHovered });
 
     /// <summary>Long-press gesture fired on a .onLongPressGesture host.</summary>
     public void SendLongPress(ulong handle) =>
         Dispatch(new { type = "longPress", handle });
+
+    /// <summary>A screen reader ran the action at this place in the view's list. The flag is for stepping up or forward.</summary>
+    public void SendAccessibilityAction(ulong handle, int index, bool flag) =>
+        Dispatch(new { type = "accessibilityAction", handle, intValue = index, boolValue = flag });
 
     /// <summary>Hardware key press event fired on a .onKeyPress host.</summary>
     public void SendKeyPress(ulong handle, string key, int modifiers = 0) =>
@@ -401,18 +508,19 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         Dispatch(new { type = "rowsNeeded", handle, intValue = first, endValue = end });
 
     /// <summary>
-    /// The sizes one layout pass settled on, as one event array: the app applies them all and
-    /// renders once, rather than once (and at an intermediate size) per view.
+    /// The sizes and places one layout pass settled on, as one event array: the app applies them all
+    /// and renders once, rather than once (and at an intermediate size) per view.
     /// </summary>
-    public void SendSizesChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes)
+    public void SendLayoutChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes, IReadOnlyList<(ulong Handle, double X, double Y)> positions)
     {
-        if (sizes.Count == 0) return;
-        if (sizes.Count == 1)
+        if (sizes.Count + positions.Count == 0) return;
+        if (sizes.Count == 1 && positions.Count == 0)
         {
             SendSizeChanged(sizes[0].Handle, sizes[0].Width, sizes[0].Height);
             return;
         }
-        Dispatch(sizes.Select(s => new { type = "sizeChanged", handle = s.Handle, doubleValue = s.Width, heightValue = s.Height }).ToArray());
+        Dispatch(sizes.Select(s => (object)new { type = "sizeChanged", handle = s.Handle, doubleValue = s.Width, heightValue = s.Height })
+            .Concat(positions.Select(p => new { type = "positionChanged", handle = p.Handle, x = p.X, y = p.Y })).ToArray());
     }
 
     private void Dispatch(object payload)

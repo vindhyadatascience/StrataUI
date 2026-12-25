@@ -544,7 +544,7 @@ public extension Font {
 
 public final class UIColor: Equatable, Hashable, Sendable {
     public let colorValue: ColorValue
-    private let darkColorValue: ColorValue?
+    fileprivate let darkColorValue: ColorValue?
 
     nonisolated public init(colorValue: ColorValue, darkColorValue: ColorValue? = nil) {
         self.colorValue = colorValue
@@ -608,8 +608,8 @@ public final class UIColor: Equatable, Hashable, Sendable {
     }
 
     nonisolated public init(_ color: Color) {
-        self.colorValue = color.value
-        self.darkColorValue = nil
+        self.colorValue = color.value.resolved(tint: nil, .light)
+        self.darkColorValue = color.value.dark
     }
 
     nonisolated public func withAlphaComponent(_ alpha: CGFloat) -> UIColor {
@@ -659,7 +659,7 @@ public final class UIColor: Equatable, Hashable, Sendable {
     nonisolated public static let label = UIColor(colorValue: .primary)
     nonisolated public static let secondaryLabel = UIColor(colorValue: .secondary)
     nonisolated public static let tertiaryLabel = UIColor(colorValue: .tertiary)
-    nonisolated public static let quaternaryLabel = UIColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.45))
+    nonisolated public static let quaternaryLabel = UIColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.18))
     nonisolated public static let placeholderText = UIColor(colorValue: .tertiary)
     nonisolated public static let link = UIColor(colorValue: .accentColor)
 
@@ -717,12 +717,12 @@ public final class UIColor: Equatable, Hashable, Sendable {
 
 public extension Color {
     nonisolated init(uiColor: UIColor) {
-        self.init(uiColor.colorValue)
+        self.init(uiColor.colorValue.inDarkTheme(uiColor.darkColorValue))
     }
 
     @_disfavoredOverload
     nonisolated init(_ uiColor: UIColor) {
-        self.init(uiColor.colorValue)
+        self.init(uiColor.colorValue.inDarkTheme(uiColor.darkColorValue))
     }
 }
 
@@ -820,11 +820,9 @@ public final class UIImage: Equatable, Hashable, @unchecked Sendable {
     ) {
         _ = traitCollection
         guard !name.isEmpty else { return nil }
-        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle),
-           let data = try? Data(contentsOf: URL(fileURLWithPath: resolved)) {
-            let dims = _tepParseImagePixelSize(from: data)
-            let pointSize = dims.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) } ?? .zero
-            self.init(size: pointSize, scale: 1.0, assetName: name, encodedData: data)
+        if let file = TepAssetCatalog.image(named: name, bundle: bundle)?.light, let data = try? Data(contentsOf: URL(fileURLWithPath: file.path)) {
+            let pointSize = file.size.map { CGSize(width: $0.width, height: $0.height) } ?? .zero
+            self.init(size: pointSize, scale: CGFloat(file.scale), assetName: name, encodedData: data)
         } else {
             self.init(size: .zero, scale: 1.0, assetName: name)
         }

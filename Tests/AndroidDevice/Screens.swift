@@ -24,12 +24,16 @@ struct Screens: View {
         case "several": SeveralScreen()
         case "search": SearchScreen()
         case "files": FilesScreen()
+        case "hidingBars": HidingBarsScreen()
         case "rows": RowsScreen()
         case "covers": CoversScreen()
         case "backgrounds": BackgroundsScreen()
         case "tips": TipsScreen()
         case "map": MapScreen()
         case "chat": ChatScreen()
+        case "control-styles": ControlStylesScreen()
+        case "clocks": ClocksScreen()
+        case "gradients": GradientsScreen()
         case "columns": ColumnsScreen()
         case "menus": AppSceneView(GardenApp())
         case "paths": PathsScreen()
@@ -39,6 +43,12 @@ struct Screens: View {
         case "styles": StylesScreen()
         case "drawing": DrawingScreen()
         case "charts": ChartsScreen()
+        case "chartTouch": ChartTouchScreen()
+        case "sliders": SlidersScreen()
+        case "reorder": ReorderScreen()
+        case "dragItems": DragItemsScreen()
+        case "anchors": AnchorsScreen()
+        case "layoutCases": LayoutCasesScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
         case "spacers": SpacersScreen()
@@ -298,10 +308,19 @@ private struct FilesScreen: View {
     @State private var picksFolder = false
     @State private var folder = "none"
     @State private var photos: [PhotosPickerItem] = []
+    @State private var picksEither = false
+    @State private var either = "none"
 
     var body: some View {
         VStack {
             Text(verbatim: "folder \(folder)")
+            Text(verbatim: "either \(either)")
+            Button("Pick either") { picksEither = true }
+                .fileImporter(isPresented: $picksEither, allowedContentTypes: [.folder, .json], allowsMultipleSelection: false) { result in
+                    either = (try? result.get().first?.lastPathComponent) ?? "failed"
+                } onCancellation: {
+                    either = "cancelled"
+                }
             Button("Pick folder") { picksFolder = true }
                 .fileImporter(isPresented: $picksFolder, allowedContentTypes: [.folder]) { result in
                     do {
@@ -554,13 +573,17 @@ private struct ColumnsScreen: View {
 /// The scenes of an app besides its main window, and the commands of its menus.
 private struct GardenApp: App {
     var body: some Scene {
+        AlertScene("Frost", isPresented: Bindable(Garden.shared).isFreezing) { Button("Cover") { Garden.shared.log += " covered" } }
         WindowGroup { GardenView() }
             .commands {
                 SidebarCommands()
-                CommandMenu("Garden") { Button("Water") { Garden.shared.log += " watered" } }
+                CommandMenu("Garden") { Button("Water") { Garden.shared.log += " watered" }.keyboardShortcut("w") }
                 CommandGroup(after: .newItem) { Button("Plant") { Garden.shared.log += " planted" } }
             }
         Window("Almanac", id: "almanac") { Text("moon phases") }
+        WindowGroup("Bed", for: Int.self) { number in
+            Button("bed \(number.wrappedValue ?? 0)") { number.wrappedValue = (number.wrappedValue ?? 0) + 1 }
+        }
         Settings { Text("watering times") }
     }
 }
@@ -568,6 +591,7 @@ private struct GardenApp: App {
 @Observable private final class Garden {
     @MainActor static let shared = Garden()
     var log = ""
+    var isFreezing = false
 }
 
 private struct GardenView: View {
@@ -580,6 +604,9 @@ private struct GardenView: View {
                 Text(verbatim: "garden\(Garden.shared.log)")
                 Button("Open almanac") { openWindow(id: "almanac") }
                 Button("Open settings") { openSettings() }
+                SettingsLink { Text("Preferences") }
+                Button("Open bed") { openWindow(value: 4) }
+                Button("Freeze") { Garden.shared.isFreezing = true }
                 NavigationLink("Beds", destination: Text("four beds"))
             }
             Text("the second column")
@@ -772,6 +799,10 @@ private struct GesturesScreen: View {
                     if case .first = value { taps = "tapped twice" } else { taps = "tapped once" }
                 }
             )
+            HStack {
+                Button("First") { taps = "button" }.highPriorityGesture(TapGesture().onEnded { taps = "gesture first" })
+                Button("Masked") { taps = "button" }.highPriorityGesture(TapGesture().onEnded { taps = "gesture" }, including: .subviews)
+            }
             Picker("Tree", selection: $choice) {
                 Text("None").tag("none")
                 Section("Tall") { Text("Fir").tag("fir") }
@@ -885,6 +916,59 @@ private struct EffectsScreen: View {
     }
 }
 
+private struct GradientsScreen: View {
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("gradients")
+            Group {
+                Text("███████").font(.system(size: 40)).accessibilityLabel("painted text")
+                Image(systemName: "stop.fill").font(.system(size: 80)).accessibilityLabel("painted symbol")
+                Rectangle().frame(width: 200, height: 60).accessibilityLabel("painted shape")
+            }
+            .foregroundStyle(LinearGradient(
+                stops: [.init(color: red, location: 0.3), .init(color: blue, location: 0.7)], startPoint: .leading, endPoint: .trailing
+            ))
+        }
+    }
+    private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+}
+
+private struct ClocksScreen: View {
+    private let start = Date()
+    var body: some View {
+        VStack {
+            Text("clocks")
+            Text("Left \(timerInterval: start...start.addingTimeInterval(4000))")
+            Text(.currentDate, format: .stopwatch(startingAt: start.addingTimeInterval(-3600), maxPrecision: .seconds(1)))
+            Text(start.addingTimeInterval(-90_061), style: .relative)
+            Text(.currentDate, format: .offset(to: start.addingTimeInterval(-40_000_000)))
+            Text(.currentDate, format: .reference(to: start.addingTimeInterval(-7300)))
+            ProgressView(timerInterval: start...start.addingTimeInterval(60)).frame(width: 200)
+        }
+        .environment(\.locale, Locale(identifier: "en_US"))
+    }
+}
+
+private struct ControlStylesScreen: View {
+    @State private var log = "nothing"
+    @State private var note = "a plain note"
+    var body: some View {
+        VStack {
+            Text("did \(log)")
+            ControlGroup("Edit") {
+                Button("Cut") { log = "cut" }
+                Button("Copy") { log = "copy" }
+            }
+            .controlGroupStyle(.menu)
+            TextEditor(text: $note).textEditorStyle(.plain).frame(height: 90)
+            TabView { Text("first card"); Text("second card") }
+                .tabViewStyle(.page(indexDisplayMode: .never)).frame(height: 120)
+            ArrangementView { Text("primary") } secondary: { Text("secondary") }
+                .arrangementViewStyle(.split.axes(.horizontal)).frame(height: 60)
+        }
+    }
+}
+
 private struct ChatScreen: View {
     @State private var count = 100
     var body: some View {
@@ -990,10 +1074,32 @@ private struct DrawingScreen: View {
         try? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAHUlEQVR42mP4z8CAB+GV/M8wqnlU86jmUc0DqxkAoz+OgGX8fzkAAAAASUVORK5CYII=")?.write(to: file)
         return file.path
     }()
+    /// A catalog with an image of 60 pixels for a screen of three pixels to the point: red, and blue in the dark.
+    private let assets: Bundle? = {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("drawing-assets")
+        let set = folder.appendingPathComponent("Assets.xcassets/logo.imageset")
+        try? FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
+        for (name, color) in [("light", [255, 0, 0, 255] as [UInt8]), ("dark", [0, 0, 255, 255])] {
+            try? TepRasterImageEncoder.encodePNG(rgba: Data((0..<3600).flatMap { _ in color }), width: 60, height: 60)?
+                .write(to: set.appendingPathComponent("\(name).png"))
+        }
+        try? Data("""
+            {"images": [{"idiom": "universal", "scale": "3x", "filename": "light.png"},
+                {"idiom": "universal", "scale": "3x", "filename": "dark.png", "appearances": [{"appearance": "luminosity", "value": "dark"}]}]}
+            """.utf8).write(to: set.appendingPathComponent("Contents.json"))
+        return Bundle(path: folder.path)
+    }()
     private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
 
     var body: some View {
         VStack(spacing: 6) {
+            HStack {
+                let logo = Image("logo", bundle: assets)
+                logo.accessibilityElement().accessibilityLabel("asset")
+                logo.environment(\.colorScheme, .dark).accessibilityElement().accessibilityLabel("darkAsset")
+                logo.renderingMode(.template).foregroundStyle(blue).accessibilityElement().accessibilityLabel("template")
+                Text(logo).accessibilityElement().accessibilityLabel("assetText")
+            }
             HStack {
                 red.swatch("color")
                 Color.black.opacity(0.5).swatch("opacity")
@@ -1006,6 +1112,10 @@ private struct DrawingScreen: View {
                 AngularGradient(colors: [red, blue], center: .center).swatch("angular")
                 MeshGradient(width: 2, height: 2, points: [[0, 0], [1, 0], [0, 1], [1, 1]], colors: [red, blue, red, blue])
                     .swatch("mesh")
+                Circle().fill(MeshGradient(
+                    width: 3, height: 2, points: [[0, 0], [0.2, 0], [1, 0], [0, 1], [0.2, 1], [1, 1]], colors: [red, blue, red, red, blue, red]
+                ))
+                .swatch("meshCircle")
             }
             HStack {
                 Canvas { context, size in
@@ -1015,6 +1125,15 @@ private struct DrawingScreen: View {
                 red.clipShape(Circle()).swatch("clip")
                 Color.white.border(blue, width: 6).swatch("border")
                 Color.white.overlay(alignment: .trailing) { blue.frame(width: 20) }.swatch("overlay")
+            }
+            HStack {
+                let striped = Image(decorativeRGBA: Data((0..<100).flatMap { $0 % 10 < 5 ? [255, 0, 0, 255] : [0, 0, 255, 255] }), width: 10, height: 10)
+                striped.resizable(resizingMode: .tile).swatch("tiles")
+                striped.resizable(capInsets: EdgeInsets(top: 0, leading: 5, bottom: 0, trailing: 4)).swatch("caps")
+                striped.resizable().swatch("plain")
+                Circle().fill(ImagePaint(image: striped, scale: 2)).swatch("paint")
+                striped.accessibilityElement().accessibilityLabel("natural")
+                Image(filePath: halves).accessibilityElement().accessibilityLabel("naturalFile")
             }
             HStack {
                 // 20 x 20, the left half red and the right half blue: over all of it, and in its own size in the middle.
@@ -1467,4 +1586,39 @@ private struct Wipe: Shape {
         set { fraction = newValue }
     }
     func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width * fraction, height: rect.height)) }
+}
+
+/// Bars that go away while a page is scrolled, a title with a menu, and a tab for searching.
+struct HidingBarsScreen: View {
+    @State private var tab = "pages"
+    @State private var renamed = 0
+    @State private var query = ""
+    @State private var selection: TextSelection?
+
+    var body: some View {
+        TabView(selection: $tab) {
+            Tab("Pages", systemImage: "doc", value: "pages") {
+                NavigationStack {
+                    ScrollView {
+                        VStack { ForEach(1..<60) { Text("line \($0)").frame(maxWidth: .infinity, minHeight: 40) } }
+                    }
+                    .navigationTitle("Renamed \(renamed)")
+                    .toolbarTitleAlignment(.center)
+                    .toolbarTitleMenu { Button("Rename") { renamed += 1 } }
+                    .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
+                }
+            }
+            Tab("Sidebar", systemImage: "sidebar.left", value: "sidebar") { Text("side") }.tabPlacement(.sidebarOnly)
+            Tab("Find", systemImage: "magnifyingglass", value: "find", role: .search) {
+                Text(selection == nil ? "nothing selected" : "something selected")
+                    .searchable(text: $query)
+                    .searchSelection($selection)
+            }
+            Tab("Small", systemImage: "circle", value: "small") {
+                Text("small page").searchable(text: $query, prompt: "Look").searchToolbarBehavior(.minimize)
+            }
+        }
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabViewSearchActivation(.searchTabSelection)
+    }
 }

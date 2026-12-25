@@ -11,6 +11,7 @@ public final class WinUI3Backend: TepBackend {
     public let backendName = "WinUI3"
     public let largeImageData = LargeImageDataTiming.later
     public let reportsLaidOutSizes = true
+    public let reportsPositions = true
     public let buildsRowsLazily = true
 
     /// Curated WinRT namespaces required by `TepWinUI` when generating projections via `swift-winrt`.
@@ -111,9 +112,11 @@ public final class WinUI3Backend: TepBackend {
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
 
@@ -150,9 +153,11 @@ public final class WinUI3Backend: TepBackend {
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
+        accessibilityHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
@@ -213,6 +218,10 @@ public final class WinUI3Backend: TepBackend {
         geometryHandlers[handle] = handler
     }
 
+    public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
+        positionHandlers[handle] = handler
+    }
+
     public func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
         rowsNeededHandlers[handle] = handler
     }
@@ -223,6 +232,10 @@ public final class WinUI3Backend: TepBackend {
 
     public func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
         longPressHandlers[handle] = action
+    }
+
+    public func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {
+        accessibilityHandlers[handle] = handler
     }
 
     public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
@@ -294,8 +307,16 @@ public final class WinUI3Backend: TepBackend {
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 
+    /// What the drag that just began carries; nil if there is nothing to drag.
+    public private(set) var draggedText: String?
+
+    /// Where the pointer was in the widget, while its handler runs.
+    public private(set) var eventLocation: CGPoint?
+
     private func applyInboundEvent(_ event: WinUIInboundEvent) {
         let handle = WidgetHandle(rawValue: event.handle)
+        if let x = event.x, let y = event.y { eventLocation = CGPoint(x: x, y: y) }
+        defer { eventLocation = nil }
         switch event.type {
         case .click:
             actions[handle]?()
@@ -311,16 +332,28 @@ public final class WinUI3Backend: TepBackend {
             if let value = event.boolValue { focusHandlers[handle]?(value) }
         case .drop:
             _ = dropHandlers[handle]?(event.textValues ?? [])
+        case .dropMoved:
+            let x = event.x ?? 0, y = event.y ?? 0
+            gestureHandlers[handle]?(GestureEvent(kind: .drop, phase: .changed, startX: x, startY: y, x: x, y: y))
+        case .dragBegan:
+            draggedText = _DragCenter.began(event.textValue ?? "", at: eventLocation ?? .zero)
+        case .dragEnded:
+            draggedText = nil
+            _DragCenter.ended(accepted: event.boolValue ?? false)
         case .hoverChanged:
             if let value = event.boolValue { hoverHandlers[handle]?(value) }
         case .sizeChanged:
             if let width = event.doubleValue, let height = event.heightValue {
                 geometryHandlers[handle]?(CGSize(width: width, height: height))
             }
+        case .positionChanged:
+            if let x = event.x, let y = event.y { positionHandlers[handle]?(CGPoint(x: x, y: y)) }
         case .rowsNeeded:
             if let first = event.intValue, let end = event.endValue, first >= 0, first < end {
                 rowsNeededHandlers[handle]?(first..<end)
             }
+        case .accessibilityAction:
+            if let index = event.intValue { accessibilityHandlers[handle]?(index, event.boolValue ?? false) }
         case .longPress:
             if let handler = longPressHandlers[handle] {
                 handler()

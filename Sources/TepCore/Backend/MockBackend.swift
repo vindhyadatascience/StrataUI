@@ -279,7 +279,13 @@ public final class MockBackend: DesktopBackend {
     }
 
     @discardableResult
-    public func deliverDrop(_ handle: WidgetHandle, items: [String]) -> Bool {
+    public func deliverDrop(_ handle: WidgetHandle, items: [String], at location: CGPoint? = nil) -> Bool {
+        eventLocation = location
+        defer { eventLocation = nil }
+        return deliver(items, on: handle)
+    }
+
+    private func deliver(_ items: [String], on handle: WidgetHandle) -> Bool {
         dropHandlers[handle]?(items) ?? false
     }
 

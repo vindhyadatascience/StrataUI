@@ -108,7 +108,7 @@ final class _GestureSession {
     func wake(at time: Double) { deadlines.append(time) }
 
     func takes(_ event: GestureEvent, spaces: [CoordinateSpace], source: PositionSource) {
-        guard event.kind != .scrollWheel else { return }
+        guard event.kind != .scrollWheel, event.kind != .drop else { return }
         let isPinch = event.kind == .magnification
         let isFirst = isPinch ? !isPinching : !isDown
         if isFirst {
@@ -475,6 +475,40 @@ extension SequenceGesture: _Recognizer {
             memory.value = value
             return .changed(.second(value, nil))
         case .failed?: return .failed
+        }
+    }
+}
+
+/// A finger that is held and then moves. Unlike a drag after a long press, this tells where the finger is
+/// as soon as it was held long enough.
+package struct _HoldGesture: Gesture, _Recognizer {
+    package typealias Body = Never
+    package typealias Value = DragGesture.Value
+    nonisolated(unsafe) private let parts: SequenceGesture<LongPressGesture, DragGesture>
+
+    nonisolated package init(minimumDuration: Double) {
+        parts = SequenceGesture(LongPressGesture(minimumDuration: minimumDuration), DragGesture(minimumDistance: 0))
+    }
+
+    var leaves: [_GestureLeaf] { parts.leaves }
+
+    func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<DragGesture.Value>? {
+        let phase = parts.update(input, memory), wasHeld = memory.count == 1
+        let place = DragGesture.Value(
+            location: input.point(input.event.x, input.event.y, in: .local),
+            startLocation: input.point(input.event.startX, input.event.startY, in: .local),
+            button: input.event.button, pointerKind: input.event.pointerKind
+        )
+        switch phase {
+        case nil: return nil
+        case .possible?, .changed(.first)?: return .possible
+        case .changed(.second(_, let drag))?:
+            memory.count = 1
+            return .changed(drag ?? place)
+        case .ended?, .failed?:
+            memory.count = 0
+            // Also without a movement, and when something else takes the touch.
+            return wasHeld ? .ended(place) : .failed
         }
     }
 }

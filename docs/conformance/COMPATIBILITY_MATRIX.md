@@ -15,9 +15,9 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 120 | 5 | 40 |
-| Linux | 95 | 44 | 26 |
-| Windows | 92 | 32 | 41 |
-| Android | 143 | 13 | 9 |
+| Linux | 100 | 41 | 24 |
+| Windows | 96 | 31 | 38 |
+| Android | 146 | 12 | 7 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -28,18 +28,17 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `DocumentGroup` | Windows | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Android | shows one document at a time (strata-ogi) |
 | `DocumentGroup` | Windows | closing the window doesn't ask to save (strata-ogi) |
-| `ScenePhase` | Windows | always .active (strata-czz) |
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
 | `@FocusedValue` | all | a value is there even when its view has no focus (strata-y3n) |
 | `@FocusedBinding` | all | a value is there even when its view has no focus (strata-y3n) |
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
 | `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
-| `Menu` | Windows | .buttonStyle(.borderedProminent) changes nothing for menus |
 | `ShareLink` | Linux | does nothing (strata-as2) |
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
 | `Image` | Linux | images over 256 points shrink when they don't fit |
+| `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.visualEffect / .scrollTransition` | Windows | .scrollTransition does nothing (strata-roi.17) |
 | `ImageRenderer` | Windows | the image is nil (strata-q94) |
@@ -122,7 +121,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `CommandGroup` | ✅ works | untested | ✅ works | ✅ works |
 | `SidebarCommands` | ✅ works | ✅ works | untested | untested |
-| `ScenePhase` | ✅ works | 🟡 shown | untested (gap) | ✅ works |
+| `ScenePhase` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `#Preview` | ✅ works | untested | untested | untested |
 
 ### State & Data Flow
@@ -196,7 +195,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Table` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `ContentUnavailableView` | untested | ✅ works | ✅ works | 🟡 shown |
 | `HSplitView / VSplitView` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
-| `EditButton / .onDelete / .onMove` | untested | ✅ works | untested | ✅ works |
+| `EditButton / .onDelete / .onMove` | untested | ✅ works | ✅ works | ✅ works |
 
 ### Navigation & Chrome
 
@@ -210,7 +209,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.navigationDestination` | ✅ works | untested | ✅ works | ✅ works |
 | `.navigationTitle` | untested | ✅ works | ✅ works | ✅ works |
 | `TabView` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Tab / TabSection` | ✅ works (gap) | untested (gap) | untested (gap) | untested (gap) |
+| `Tab / TabSection` | ✅ works (gap) | ✅ works (gap) | untested (gap) | ✅ works (gap) |
 | `.toolbar` | untested | ✅ works | ✅ works | ✅ works |
 | `ToolbarItem` | untested | ✅ works | ✅ works | ✅ works |
 | `.searchable` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -229,7 +228,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | untested | ✅ works |
-| `Menu` | ✅ works | 🟡 shown | 🟡 shown (gap) | ✅ works |
+| `Menu` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ShareLink` | 🟡 shown | untested (gap) | untested (gap) | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -248,7 +247,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Picker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DatePicker` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ColorPicker` | ✅ works | ✅ works | untested | ✅ works |
-| `Slider` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `Slider` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Stepper` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ProgressView` | untested | ✅ works | ✅ works | 🟡 shown |
 | `Gauge` | ✅ works | ✅ works | untested | 🟡 shown |
@@ -268,7 +267,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `LinearGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `RadialGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `AngularGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `MeshGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `MeshGradient` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
 | `Canvas / GraphicsContext / Path` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `TimelineView` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -310,17 +309,17 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.onTapGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onLongPressGesture` | ✅ works | ✅ works | untested | ✅ works |
 | `DragGesture / MagnificationGesture` | ✅ works | ✅ works | untested | ✅ works |
-| `.onHover` | ✅ works | ✅ works | untested | ✅ works |
+| `.onHover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onKeyPress / KeyPress` | ✅ works | ✅ works | untested | ✅ works |
 | `.keyboardShortcut` | untested | ✅ works | ✅ works | ✅ works |
-| `.draggable / .dropDestination` | ✅ works | 🟡 shown | ✅ works | 🟡 shown |
+| `.draggable / .dropDestination` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.help (Tooltip)` | untested | 🟡 shown | untested | ✅ works |
 | `.disabled` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.onSubmit` | ✅ works | untested | untested | ✅ works |
 | `@Environment(\.openURL)` | ✅ works | ✅ works | untested | ✅ works |
 | `@Environment(\.colorScheme)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment(\.layoutDirection)` | ✅ works | ✅ works | untested | ✅ works |
-| `Asset Catalog (.xcassets)` | ✅ works | untested | untested | untested |
+| `Asset Catalog (.xcassets)` | ✅ works | ✅ works | untested | ✅ works |
 | `NativeRepresentable Escape Hatch` | ✅ works | 🟡 shown | 🟡 shown | untested |
 
 ## Changing this

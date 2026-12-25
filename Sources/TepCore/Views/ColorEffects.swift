@@ -191,6 +191,7 @@ extension _InheritedStyles {
         }
         guard isRedacted else { return }
         let bar = ColorValue.rgba(red: 0.5, green: 0.5, blue: 0.5, opacity: 0.3)
+        descriptor.properties.foregroundPaint = nil
         switch descriptor.kind {
         case .text:
             descriptor.properties.textRuns = nil

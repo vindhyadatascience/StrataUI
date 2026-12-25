@@ -21,11 +21,14 @@ namespace TepWinUI.Host;
 /// children get their natural (or minimum) length.</item>
 /// </list>
 /// When the fixed children don't fit, they are offered less, least flexible first (as SwiftUI
-/// does), so text wraps or truncates instead of pushing its neighbours out of the stack.
+/// does), so text wraps or truncates instead of pushing its neighbours out of the stack. A child
+/// with <c>.fixedSize()</c> keeps its natural length (<see cref="GetKeepsLength"/>).
 /// Across the axis every child gets the stack's full width (VStack) or height (HStack) and
 /// positions itself with its own HorizontalAlignment/VerticalAlignment, which the renderer sets
 /// from the stack's alignment. A child that fills the axis up to a maximum size also sits at the
 /// stack's alignment, where WinUI would center it.
+/// In a frame wider than its children need (<see cref="CrossFramePosition"/>), they line up with each
+/// other in a box as wide as the widest of them, and the frame's alignment places that box.
 /// </summary>
 public sealed class TepStackLayoutPanel : Panel
 {
@@ -69,6 +72,14 @@ public sealed class TepStackLayoutPanel : Panel
     public static double GetMaxLength(UIElement element) => (double)element.GetValue(MaxLengthProperty);
     public static void SetMaxLength(UIElement element, double value) => element.SetValue(MaxLengthProperty, value);
 
+    public static readonly DependencyProperty KeepsLengthProperty = DependencyProperty.RegisterAttached(
+        "KeepsLength", typeof(bool), typeof(TepStackLayoutPanel),
+        new PropertyMetadata(false, OnChildLayoutPropertyChanged));
+
+    /// <summary>Whether the child is as long as it wants to be even where the stack is too short (<c>.fixedSize()</c>).</summary>
+    public static bool GetKeepsLength(UIElement element) => (bool)element.GetValue(KeepsLengthProperty);
+    public static void SetKeepsLength(UIElement element, bool value) => element.SetValue(KeepsLengthProperty, value);
+
     private static void OnChildLayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is FrameworkElement { Parent: TepStackLayoutPanel panel })
@@ -81,6 +92,7 @@ public sealed class TepStackLayoutPanel : Panel
     private double _spacing;
     private double _mainPosition;
     private double _crossPosition = 0.5;
+    private double? _crossFramePosition;
 
     /// <summary>
     /// Where the children sit in a frame longer than they need: 0 at its start, 0.5 in the middle,
@@ -97,6 +109,16 @@ public sealed class TepStackLayoutPanel : Panel
     {
         get => _crossPosition;
         set { if (_crossPosition != value) { _crossPosition = value; InvalidateArrange(); } }
+    }
+
+    /// <summary>
+    /// Where the box around all children sits across the axis in the stack's frame, as a fraction like
+    /// <see cref="MainPosition"/>; null without such a frame.
+    /// </summary>
+    public double? CrossFramePosition
+    {
+        get => _crossFramePosition;
+        set { if (_crossFramePosition != value) { _crossFramePosition = value; InvalidateArrange(); } }
     }
 
     public Orientation Orientation
@@ -158,10 +180,11 @@ public sealed class TepStackLayoutPanel : Panel
         var minimums = flexible.Sum(GetMinLength);
         if (bounded && fixedMain > mainAvailable - spacingTotal - minimums)
         {
-            var remaining = Math.Max(0, mainAvailable - spacingTotal - minimums);
-            var pending = _fixedLengths.OrderBy(kv => kv.Value).Select(kv => kv.Key).ToList();
-            fixedMain = 0;
-            cross = 0;
+            var kept = _fixedLengths.Keys.Where(GetKeepsLength).ToList();
+            fixedMain = kept.Sum(c => _fixedLengths[c]);
+            cross = kept.Select(c => Cross(c.DesiredSize)).DefaultIfEmpty(0).Max();
+            var remaining = Math.Max(0, mainAvailable - spacingTotal - minimums - fixedMain);
+            var pending = _fixedLengths.Where(kv => !GetKeepsLength(kv.Key)).OrderBy(kv => kv.Value).Select(kv => kv.Key).ToList();
             for (var i = 0; i < pending.Count; i++)
             {
                 var child = pending[i];
@@ -258,11 +281,15 @@ public sealed class TepStackLayoutPanel : Panel
         var shares = ShareOut(finalMain - fixedMain - spacingTotal, flexible);
 
         var position = flexible.Count > 0 ? 0 : Math.Max(0, finalMain - fixedMain - spacingTotal) * MainPosition;
+        var box = finalCross;
+        if (_crossFramePosition is not null && children.Count > 0)
+            box = Math.Min(finalCross, children.Max(c => FillsCross(c) ? MaxCross(c) : Cross(c.DesiredSize)));
+        var boxStart = (finalCross - box) * (_crossFramePosition ?? 0);
         foreach (var child in children)
         {
             var length = shares.TryGetValue(child, out var share) ? share : FixedLength(child);
-            var cross = Math.Min(finalCross, MaxCross(child));
-            var crossStart = (finalCross - cross) * CrossPosition;
+            var cross = Math.Min(box, MaxCross(child));
+            var crossStart = boxStart + (box - cross) * CrossPosition;
             child.Arrange(IsVertical
                 ? new Rect(crossStart, position, cross, length)
                 : new Rect(position, crossStart, length, cross));
@@ -270,6 +297,9 @@ public sealed class TepStackLayoutPanel : Panel
         }
         return finalSize;
     }
+
+    private bool FillsCross(UIElement child) => child is FrameworkElement e &&
+        (IsVertical ? e.HorizontalAlignment == HorizontalAlignment.Stretch : e.VerticalAlignment == VerticalAlignment.Stretch);
 
     /// <summary>The most a child that fills the cross axis takes of it, its margin included.</summary>
     private double MaxCross(UIElement child) => child switch

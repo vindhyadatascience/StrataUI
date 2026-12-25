@@ -165,15 +165,18 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         _mainWindow ??= window;
         SessionWindows[sessionId] = window;
         // Raised for the person's ways to close a window, not for Window.Close().
-        window.AppWindow.Closing += (_, args) => args.Cancel = !bridge.CanClose();
+        window.AppWindow.Closing += (_, args) => args.Cancel = !window.LetsPersonClose || !bridge.CanClose();
         window.Closed += (_, _) =>
         {
+            window.LetGoOfOwned();
             bridge.Dispose();
             SessionWindows.Remove(sessionId);
             if (_mainWindow == window) _mainWindow = null;
+            QueuePhase();
         };
         beforeInitialSync?.Invoke(window);
         bridge.SyncInitialTree(); // after the window: the renderer subscribes to store events
+        FollowPhase(window.DispatcherQueue);
         return window;
     }
 
@@ -195,6 +198,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                     // The scene's size is in points: scale it for the display.
                     auxWindow.ResizeClient(Math.Clamp(w, 280, 3840), Math.Clamp(h, 200, 2160));
                 }
+                auxWindow.TakeScenePlacement();
                 AuxiliaryWindows[cmd.Id] = auxWindow;
                 auxWindow.Closed += (_, _) => AuxiliaryWindows.Remove(cmd.Id);
                 auxWindow.Activate();
@@ -217,6 +221,16 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             case "close" when SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var closing):
                 // Not while the answer is still being handled by the session that goes with it.
                 closing.DispatcherQueue.TryEnqueue(closing.Close);
+                break;
+            case "hide" when SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var hidden):
+                hidden.AppWindow.Hide();
+                break;
+            case "show" when SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var shown):
+                shown.AppWindow.Show();
+                shown.Activate();
+                break;
+            case "window" when cmd.Window is not null && SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var changed):
+                changed.Apply(cmd.Window, _mainWindow);
                 break;
             case "openURL" when !string.IsNullOrWhiteSpace(cmd.Url):
             {

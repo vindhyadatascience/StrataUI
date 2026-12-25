@@ -70,6 +70,7 @@ public sealed partial class TepWinUIRenderer
         SyncDecoration(node, attached: false);
         SyncRatioBox(node, attached: false);
         PrepareInsertionTransition(node);
+        SyncPositioned(node);
         if (node.Kind == "divider") _dividers.Add(node.Handle);
     }
 
@@ -80,6 +81,7 @@ public sealed partial class TepWinUIRenderer
             ApplyProperties(node, ContentElementOf(node.Handle, element));
             SyncDecoration(node, attached: true);
             SyncRatioBox(node, attached: true);
+            SyncPositioned(node);
         }
         _dividersChanged |= node.Kind == "divider";
     }
@@ -97,7 +99,9 @@ public sealed partial class TepWinUIRenderer
         _elements.Remove(handle);
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
+        _positioned.Remove(handle);
         _ratioBoxes.Remove(handle);
+        _listRows.Remove(handle);
         _tables.Remove(handle);
         CloseNativeView(handle);
     }
@@ -119,7 +123,7 @@ public sealed partial class TepWinUIRenderer
         {
             if (_elements.TryGetValue(childId, out var childEl))
             {
-                childElements.Add(childEl);
+                childElements.Add(AsListRow(childId, childEl));
             }
         }
 
@@ -179,6 +183,11 @@ public sealed partial class TepWinUIRenderer
                 ReleaseMenuViews(contextHost);
                 SyncPanelChildren(contextHost, childElements.Take(1).ToList());
                 _changedMenus.Add(parentNode.Handle); // SyncMenus
+                break;
+
+            case TepPageHost pages:
+                if (childElements.FirstOrDefault() is { } shownPage && !ReferenceEquals(pages.Page, shownPage)) DetachFromParent(shownPage);
+                pages.Page = childElements.FirstOrDefault();
                 break;
 
             case Panel panel:
@@ -288,6 +297,7 @@ public sealed partial class TepWinUIRenderer
         SyncCommandMenus();
         SyncBadges();
         SyncLazyRowsAfterLayout();
+        SyncPositionReports();
         PerformScrolls();
         FinishAnimatedBatch();
     }
@@ -472,6 +482,15 @@ public sealed partial class TepWinUIRenderer
         return result;
     }
 
+    /// <summary>Whether a view has .fixedSize() along an axis, itself or around it without a frame.</summary>
+    private bool KeepsLength(ulong handle, bool horizontal, int depth = 0)
+    {
+        if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
+        if (horizontal ? node.FixedSizeHorizontal : node.FixedSizeVertical) return true;
+        return node.Kind == "group" && !(horizontal ? FramesWidth(node) : FramesHeight(node)) &&
+               node.SafeChildren.Count == 1 && KeepsLength(node.SafeChildren[0], horizontal, depth + 1);
+    }
+
     private bool ComputeGreedy(ulong handle, bool horizontal, int depth)
     {
         if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
@@ -648,12 +667,15 @@ public sealed partial class TepWinUIRenderer
         if (parent.Kind == "scrollView")
         {
             // Content shorter than the viewport starts at the top (leading edge when scrolling
-            // horizontally), as in SwiftUI; WinUI would center one with a fixed height.
+            // horizontally), as in SwiftUI, unless the app gives it another place (.defaultScrollAnchor);
+            // WinUI would center one with a fixed height.
             foreach (var childHandle in childHandles)
             {
                 if (!_elements.TryGetValue(childHandle, out var scrolled) || scrolled is not FrameworkElement content) continue;
-                if (parent.ScrollAxes is "horizontal" or "both") content.HorizontalAlignment = HorizontalAlignment.Left;
-                if (parent.ScrollAxes is not "horizontal") content.VerticalAlignment = VerticalAlignment.Top;
+                if (parent.ScrollAxes is "horizontal" or "both")
+                    content.HorizontalAlignment = parent.ScrollAlignmentX switch { > 0.75 => HorizontalAlignment.Right, > 0.25 => HorizontalAlignment.Center, _ => HorizontalAlignment.Left };
+                if (parent.ScrollAxes is not "horizontal")
+                    content.VerticalAlignment = parent.ScrollAlignmentY switch { > 0.75 => VerticalAlignment.Bottom, > 0.25 => VerticalAlignment.Center, _ => VerticalAlignment.Top };
             }
         }
         if (!alignX && !alignY) return;
@@ -671,6 +693,7 @@ public sealed partial class TepWinUIRenderer
                 TepStackLayoutPanel.SetFlexible(childEl, isSpacer || greedyAlongAxis);
                 TepStackLayoutPanel.SetIsSpacer(childEl, isSpacer);
                 TepStackLayoutPanel.SetMaxLength(childEl, greedyAlongAxis && !isSpacer ? LongestLength(childHandle, horizontalStack) : double.PositiveInfinity);
+                TepStackLayoutPanel.SetKeepsLength(childEl, KeepsLength(childHandle, horizontalStack));
                 TepStackLayoutPanel.SetFits(childEl, !isSpacer && Fits(childHandle, horizontalStack));
                 // A flexible child fills its share: a control's own default alignment (a Button's
                 // is Left) would otherwise keep it at its natural length inside that share.
@@ -736,6 +759,7 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void ReportLaidOutSize(FrameworkElement element, ulong handle)
     {
+        element.SetValue(TepModifiedViewPanel.ReportsSizeProperty, true);
         var reported = Size.Empty;
         element.SizeChanged += (_, e) =>
         {
@@ -752,6 +776,12 @@ public sealed partial class TepWinUIRenderer
     }
 
     private readonly Dictionary<ulong, FrameworkElement> _unsized = new();
+
+    /// <summary>Whether a view is still hidden because the app hasn't had its size.</summary>
+    internal bool HasUnsizedViews => _unsized.Count > 0;
+
+    /// <summary>Whether the window is kept off the screen until its content is drawn.</summary>
+    internal bool IsWindowCovered { get; set; }
     private int _sizeRounds;
 
     /// <summary>
@@ -780,7 +810,8 @@ public sealed partial class TepWinUIRenderer
         // The sizes just sent changed the content, and what is in it may report in its turn: a
         // view shown before that would have its parts over one another.
         foreach (var element in _unsized.Values.ToList()) element.UpdateLayout();
-        if (_pendingSizes.Count > 0 && ++_sizeRounds < MostSizeRounds) return;
+        QueuePositionReport();
+        if (_sizeFlushQueued && ++_sizeRounds < MostSizeRounds) return;
         _sizeRounds = 0;
         foreach (var element in _unsized.Values)
         {
@@ -797,8 +828,15 @@ public sealed partial class TepWinUIRenderer
         // Low priority runs after layout and rendering work queued at normal priority, so
         // the sizes a load passes through on its way to settling are mostly overwritten here
         // rather than each sent (and each re-rendering the app) on its own.
-        element.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushSizes);
+        element.DispatcherQueue.TryEnqueue(SizePriority, FlushSizes);
     }
+
+    /// <summary>
+    /// The first content waits for its size (HideUntilSized), and the window for that content, so
+    /// it goes before the updates that a new view starts: they can take seconds.
+    /// </summary>
+    private Microsoft.UI.Dispatching.DispatcherQueuePriority SizePriority => IsWindowCovered
+        ? Microsoft.UI.Dispatching.DispatcherQueuePriority.High : Microsoft.UI.Dispatching.DispatcherQueuePriority.Low;
 
     private readonly ResizePacer _pacer = new();
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
@@ -819,7 +857,7 @@ public sealed partial class TepWinUIRenderer
         _sendWindowSize = send;
         if (_sizeFlushQueued) return;
         _sizeFlushQueued = true;
-        queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushSizes);
+        queue.TryEnqueue(SizePriority, FlushSizes);
     }
 
     private void FlushSizes()
@@ -859,20 +897,22 @@ public sealed partial class TepWinUIRenderer
 
     private readonly Dictionary<ulong, Size> _sentSizes = new();
 
-    /// <summary>Whether there was a size the app didn't have.</summary>
+    /// <summary>Whether there was a size or a place the app didn't have.</summary>
     private bool FlushLaidOutSizes()
     {
         _sizeFlushQueued = false;
-        if (_pendingSizes.Count == 0) return false;
+        var positions = MovedViews();
+        if (_pendingSizes.Count + positions.Count == 0) return false;
         var sizes = _pendingSizes
             .Where(p => _store.Nodes.ContainsKey(p.Key) && !(_sentSizes.TryGetValue(p.Key, out var sent) && sent == p.Value))
             .Select(p => (p.Key, p.Value.Width, p.Value.Height))
             .ToList();
         _pendingSizes.Clear();
-        if (sizes.Count == 0) return false;
+        if (sizes.Count + positions.Count == 0) return false;
         foreach (var gone in _sentSizes.Keys.Where(h => !_store.Nodes.ContainsKey(h)).ToList()) _sentSizes.Remove(gone);
         foreach (var (handle, width, height) in sizes) _sentSizes[handle] = new Size(width, height);
-        _events.SendSizesChanged(sizes);
+        foreach (var (handle, x, y) in positions) _positioned[handle] = new Point(x, y);
+        _events.SendLayoutChanged(sizes, positions);
         return true;
     }
 
@@ -1004,10 +1044,13 @@ public sealed partial class TepWinUIRenderer
 
             case "slider":
             {
-                var slider = new Slider();
+                var slider = new TepSlider(isHeld => _events.SendBoolChanged(handle, isHeld));
                 slider.ValueChanged += (_, e) =>
                 {
-                    if (!_isApplyingProperties) _events.SendDoubleChanged(handle, e.NewValue);
+                    if (_isApplyingProperties) return;
+                    var allowed = slider.Allowed(e.NewValue);
+                    if (allowed != e.NewValue) slider.Value = allowed; // comes back here
+                    else _events.SendDoubleChanged(handle, e.NewValue);
                 };
                 return slider;
             }
@@ -1027,7 +1070,10 @@ public sealed partial class TepWinUIRenderer
 
             case "link":
                 // Its text, not the edge of its hover area, lines up with the views around it.
-                return new HyperlinkButton { Padding = new Thickness(0, 5, 0, 6), BorderThickness = new Thickness(0) };
+                var hyperlink = new HyperlinkButton { Padding = new Thickness(0, 5, 0, 6), BorderThickness = new Thickness(0) };
+                // The view decides what a press does (openURL), so there is no NavigateUri.
+                hyperlink.Click += (_, _) => { if (!_isApplyingProperties) _events.SendClick(handle); };
+                return hyperlink;
 
             case "image":
                 // A point size without data: a raster still being encoded, whose data comes in an update.
@@ -1067,6 +1113,14 @@ public sealed partial class TepWinUIRenderer
                 search.TextChanged += (_, e) =>
                 {
                     if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ReportText(handle, search, search.Text);
+                };
+                // Return, or a press of the magnifying glass: .onSubmit(of: .search).
+                search.QuerySubmitted += (_, _) =>
+                {
+                    if (_isApplyingProperties) return;
+                    // The box's own Text, and TextChanged, come a moment after the typing.
+                    ReportText(handle, search, FieldIn(search)?.Text ?? search.Text);
+                    _events.SendClick(handle);
                 };
                 var host = new Grid { RowSpacing = 8 };
                 host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1257,6 +1311,12 @@ public sealed partial class TepWinUIRenderer
                 // Title row, then the screen; a screen that takes all the space fills the rest.
                 return new TepStackLayoutPanel { Orientation = Orientation.Vertical };
 
+            case "tabView" when node.TabViewStyle == "page":
+                return new TepPageHost(page =>
+                {
+                    if (!_isApplyingProperties) _events.SendSelectionChanged(handle, page);
+                });
+
             case "tabView":
             {
                 var nav = new NavigationView
@@ -1283,7 +1343,7 @@ public sealed partial class TepWinUIRenderer
 
             case "zStack":
                 // Grid children share one cell, so they overlay back-to-front like a ZStack.
-                var zStack = new Grid();
+                var zStack = node.StackSizedBy is { } sizedBy ? new TepModifiedViewPanel { IsViewLast = sizedBy == "last" } : new Grid();
                 if (node.GestureKind == "geometry") ReportLaidOutSize(zStack, handle); // a measured custom Layout
                 return zStack;
 
@@ -1297,12 +1357,33 @@ public sealed partial class TepWinUIRenderer
                     {
                         if (!_isApplyingProperties) _events.SendClick(handle);
                     });
-                    tapHost.Tapped += (_, e) =>
+                    bool Click(object source, Windows.Foundation.Point at, bool isDoubleTap)
                     {
-                        if (e.OriginalSource is ButtonBase) return; // let nested buttons handle their own taps
-                        tapHost.Activate();
-                    };
+                        if (source is ButtonBase || !tapHost.Completes(isDoubleTap)) return false; // nested buttons handle their own taps
+                        if (!_isApplyingProperties) _events.SendTap(handle, at.X, at.Y);
+                        return tapHost.Count > 1; // then it is no click for a view around this one
+                    }
+                    tapHost.Tapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost), isDoubleTap: false);
+                    tapHost.DoubleTapped += (_, e) => e.Handled |= Click(e.OriginalSource, e.GetPosition(tapHost), isDoubleTap: true);
                     return tapHost;
+                }
+                if (node.GestureKind == "hover")
+                {
+                    var hoverHost = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+                    void Moved(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e, bool entered)
+                    {
+                        // Only .onContinuousHover wants to know where the pointer is.
+                        if (_store.Nodes.TryGetValue(handle, out var n) && n.DoubleValue == 1)
+                        {
+                            var at = e.GetCurrentPoint(hoverHost).Position;
+                            _events.SendPointerMoved(handle, at.X, at.Y);
+                        }
+                        else if (entered) _events.SendHoverChanged(handle, true);
+                    }
+                    hoverHost.PointerEntered += (_, e) => Moved(e, entered: true);
+                    hoverHost.PointerMoved += (_, e) => Moved(e, entered: false);
+                    hoverHost.PointerExited += (_, _) => _events.SendHoverChanged(handle, false);
+                    return hoverHost;
                 }
                 if (node.GestureKind == "drag")
                 {
@@ -1495,12 +1576,13 @@ public sealed partial class TepWinUIRenderer
                     if (height is null) height = width / aspectRatio;
                     else width ??= height * aspectRatio;
                 }
-                SetOptional(fe, FrameworkElement.WidthProperty, width);
-                SetOptional(fe, FrameworkElement.HeightProperty, height);
-                SetOptional(fe, FrameworkElement.MinWidthProperty, node.MinWidth);
-                SetOptional(fe, FrameworkElement.MaxWidthProperty, node.MaxWidth);
-                SetOptional(fe, FrameworkElement.MinHeightProperty, node.MinHeight ?? StandardButtonHeight(node, fe));
-                SetOptional(fe, FrameworkElement.MaxHeightProperty, node.MaxHeight);
+                var room = PaddingAroundFrame(node);
+                SetOptional(fe, FrameworkElement.WidthProperty, width + room.Width);
+                SetOptional(fe, FrameworkElement.HeightProperty, height + room.Height);
+                SetOptional(fe, FrameworkElement.MinWidthProperty, node.MinWidth + room.Width);
+                SetOptional(fe, FrameworkElement.MaxWidthProperty, node.MaxWidth + room.Width);
+                SetOptional(fe, FrameworkElement.MinHeightProperty, node.MinHeight + room.Height ?? StandardButtonHeight(node, fe));
+                SetOptional(fe, FrameworkElement.MaxHeightProperty, node.MaxHeight + room.Height);
                 // A node's own HorizontalAlignment/VerticalAlignment describe how a stack aligns its
                 // children (ApplyChildAlignment), never the node itself. frame(max…: .infinity) also
                 // stretches outside stacks (ScrollView content, Border children), which that pass skips.
@@ -1560,7 +1642,8 @@ public sealed partial class TepWinUIRenderer
                 if (!string.IsNullOrEmpty(node.AccessibilityValue)) AutomationProperties.SetItemStatus(fe, node.AccessibilityValue);
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
                 ApplyTint(fe, node.TintHex);
-                SyncDragAndDrop(node, fe);
+                if (fe is TepTapGestureHost clicked && node.GestureKind == "tap") clicked.Count = Math.Max(1, (int)node.DoubleValue);
+                if (node.ListRowIndex is null) SyncDragAndDrop(node, fe); // else the whole row, in StyleListRows
                 SyncClip(node.IsClipped, fe);
                 SetOptional(fe, AutomationProperties.HeadingLevelProperty, !node.IsHeading ? null
                     : node.HeadingLevel is >= 1 and <= 6 ? (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)node.HeadingLevel.Value
@@ -1589,6 +1672,8 @@ public sealed partial class TepWinUIRenderer
                     tb.IsTextSelectionEnabled = node.IsTextSelectable;
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
                     SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);
+                    // The 1 of Segoe UI Variable is narrower than its other digits.
+                    SetOptional(tb, Microsoft.UI.Xaml.Documents.Typography.NumeralAlignmentProperty, node.IsMonospacedDigit ? FontNumeralAlignment.Tabular : null);
                     SetOptional(tb, TextBlock.FontWeightProperty, node.FluentFontWeight is string fw ? ParseFontWeight(fw) : null);
                     tb.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
                     // SwiftUI Text wraps when width is constrained and truncates with an ellipsis
@@ -1627,11 +1712,7 @@ public sealed partial class TepWinUIRenderer
 
                 case DropDownButton menuBtn:
                     SetMenuIndicatorHidden(menuBtn, node.MenuIndicatorHidden);
-                    if (node.FluentButtonStyle == PlainButtonStyleKey)
-                    {
-                        SetOptional(menuBtn, Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-                        SetOptional(menuBtn, Control.BorderBrushProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-                    }
+                    ApplyMenuButtonStyle(menuBtn, node);
                     if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
                     {
                         menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view
@@ -1729,10 +1810,8 @@ public sealed partial class TepWinUIRenderer
                     pwdBox.PlaceholderText = node.Placeholder ?? string.Empty;
                     break;
 
-                case Slider slider:
-                    slider.Minimum = node.RangeLower;
-                    slider.Maximum = node.RangeUpper;
-                    slider.StepFrequency = node.StepValue > 0 ? node.StepValue : 0.01;
+                case TepSlider slider:
+                    slider.Configure(node.RangeLower, node.RangeUpper, node.StepValue, node.SliderDetails);
                     slider.Value = node.DoubleValue;
                     break;
 
@@ -1756,7 +1835,6 @@ public sealed partial class TepWinUIRenderer
                 case HyperlinkButton link:
                     // A label built from views is its content already (SetChildren).
                     if (node.SafeChildren.Count == 0) link.Content = node.Title ?? node.UrlString ?? string.Empty;
-                    link.NavigateUri = Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri) ? uri : null;
                     break;
 
                 case FontIcon icon:
@@ -1819,7 +1897,7 @@ public sealed partial class TepWinUIRenderer
                             scroller.VerticalScrollMode = ScrollMode.Auto;
                             break;
                     }
-                    HoldScroll(scroller, node.ScrollAnchorX, node.ScrollAnchorY);
+                    HoldScroll(scroller, node.ScrollAnchorX, node.ScrollAnchorY, node.ScrollSizeAnchorX, node.ScrollSizeAnchorY);
                     if (node.ScrollIndicatorsHidden)
                     {
                         // Still scrolls (wheel, touch, keyboard); only the bars are hidden.
@@ -1831,10 +1909,14 @@ public sealed partial class TepWinUIRenderer
                     if (node.ScrollDisabled) DisableScrolling(scroller);
                     break;
 
+                case TepPageHost pages:
+                    pages.Update(node.Options?.Count ?? 0, node.SelectedIndex, node.PageDots, ThemeBrush("ControlFillColorSecondaryBrush"));
+                    break;
+
                 case NavigationView navView when node.Kind == "tabView":
                 {
                     var tabStyle = node.TabViewStyle ?? "automatic";
-                    if (tabStyle is "tabBarOnly" or "page")
+                    if (tabStyle == "tabBarOnly")
                     {
                         _adaptiveTabViews.Remove(navView);
                         navView.PaneDisplayMode = NavigationViewPaneDisplayMode.Top;
@@ -2015,6 +2097,9 @@ public sealed partial class TepWinUIRenderer
                             : vertical ? Fraction(ToVertical(node.FrameVerticalAlignment)) : Fraction(ToHorizontal(node.FrameHorizontalAlignment));
                         stackLayout.CrossPosition = vertical
                             ? Fraction(ToHorizontal(node.HorizontalAlignment)) : Fraction(ToVertical(node.VerticalAlignment));
+                        // Across the axis, a frame places the children as one block.
+                        stackLayout.CrossFramePosition = !(vertical ? FramesWidth(node) : FramesHeight(node)) ? null
+                            : vertical ? Fraction(ToHorizontal(node.FrameHorizontalAlignment)) : Fraction(ToVertical(node.FrameVerticalAlignment));
                     }
                     break;
 
