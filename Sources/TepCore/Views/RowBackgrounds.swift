@@ -61,10 +61,10 @@ struct _RowWithBackground: _BuiltinView {
     let ownModifiers: ModifierContext
 
     #if os(Android)
-    private static let insets = EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+    static let insets = EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
     private static let minHeight: CGFloat? = 48
     #else
-    private static let insets = EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+    static let insets = EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
     private static let minHeight: CGFloat? = nil
     #endif
 

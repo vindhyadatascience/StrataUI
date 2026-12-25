@@ -130,6 +130,7 @@ struct _FocusableView<Content: View>: _BuiltinView {
 
     let content: Content
     let isFocusable: Bool
+    var changed: (@MainActor (Bool) -> Void)?
 
     func _reconcile(
         into node: ViewNode,
@@ -148,6 +149,14 @@ struct _FocusableView<Content: View>: _BuiltinView {
             // Hosts are told what the user did, or the next update would take the focus away.
             modifiers.isFocused = remembered.hasFocus
             modifiers.focusChanged = { remembered.hasFocus = $0 }
+            node.focusHandler = modifiers.focusChanged
+        }
+        if isFocusable, let changed {
+            let own = modifiers.focusChanged
+            modifiers.focusChanged = { isFocused in
+                own?(isFocused)
+                changed(isFocused)
+            }
             node.focusHandler = modifiers.focusChanged
         }
         let childID = node.identity.appending(.slot(0))

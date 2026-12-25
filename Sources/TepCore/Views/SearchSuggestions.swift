@@ -55,6 +55,49 @@ struct _SearchSuggestions {
     let views: AnyView
     /// None for this text: then there is nothing to show over what is found.
     let isEmpty: Bool
+
+    @MainActor func with(_ others: _SearchSuggestions?) -> _SearchSuggestions {
+        guard let others else { return self }
+        return _SearchSuggestions(views: AnyView(TupleView(views, others.views)), isEmpty: isEmpty && others.isEmpty)
+    }
+}
+
+/// Whether the person is searching: `isPresented` of `.searchable`, and the focus of its field.
+@MainActor
+final class _SearchPresenting {
+    /// Nil until the field had the focus or the app asked for it.
+    private(set) var hasFocus: Bool?
+    private var last = false
+
+    /// The app shows the search or ends it.
+    func follow(_ isPresented: Binding<Bool>?, text: Binding<String>) {
+        guard let isPresented, isPresented.wrappedValue != last else { return }
+        last.toggle()
+        hasFocus = last
+        // Not while views are evaluated.
+        if !last, !text.wrappedValue.isEmpty { Task { text.wrappedValue = "" } }
+    }
+
+    /// Whether this changes anything.
+    func fieldChangedFocus(_ isFocused: Bool, _ isPresented: Binding<Bool>?, text: Binding<String>) -> Bool {
+        let changes = isFocused != (hasFocus ?? false)
+        hasFocus = isFocused
+        // The search goes on without the focus while there is a text.
+        if isFocused || text.wrappedValue.isEmpty { present(isFocused, isPresented) }
+        return changes
+    }
+
+    func end(_ isPresented: Binding<Bool>?) -> Bool {
+        defer { hasFocus = hasFocus.map { _ in false } }
+        present(false, isPresented)
+        return hasFocus == true
+    }
+
+    private func present(_ isShown: Bool, _ isPresented: Binding<Bool>?) {
+        guard let isPresented, isPresented.wrappedValue != isShown else { return }
+        last = isShown
+        isPresented.wrappedValue = isShown
+    }
 }
 
 /// Whether the suggestions of a search field are shown.

@@ -1259,6 +1259,8 @@ public struct ModifierContext {
         public var glassEffect: Bool?
         public var sidebarWidth: Double?
         public var listRowInsets: EdgeInsets?
+        /// The edges that `.listRowInsets(_:_:)` has set.
+        var listRowInsetEdges: Edge.Set = []
         public var hidesSeparatorAbove: Bool?
         public var hidesSeparatorBelow: Bool?
         var separatorTintAbove: ColorValue?

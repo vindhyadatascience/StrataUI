@@ -4394,8 +4394,8 @@ private fun TepGroupNode(
             node.gestureKind == "secondaryDrag" -> modifier.tepSecondaryDrag(handle, node.doubleValue.toFloat(), bridge)
             node.gestureKind == "scrollWheel" -> modifier.tepScrollWheel(handle, bridge)
             node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge, node.gestureGoesFirst)
-            node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepFirstLongPress(handle, bridge)
-            node.gestureKind == "longPress" -> modifier.combinedClickable(
+            node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepPresses(node, bridge).tepFirstLongPress(handle, bridge)
+            node.gestureKind == "longPress" -> modifier.tepPresses(node, bridge).combinedClickable(
                 onClick = {},
                 onLongClick = { bridge.onLongPress(handle) },
             )
@@ -4482,9 +4482,13 @@ private fun Modifier.tepTextInputFocus(
     val focusRequester = remember(handle) { FocusRequester() }
     val textInputFocused = LocalTepTextInputFocused.current
     var lastReportedFocus by remember(handle) { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(handle, isFocused) {
         if (isFocused && !lastReportedFocus) {
             runCatching { focusRequester.requestFocus() }
+        } else if (!isFocused && lastReportedFocus) {
+            // The app takes the focus away, and with it the keyboard.
+            focusManager.clearFocus()
         }
     }
     return this
@@ -5141,8 +5145,10 @@ private fun tepPointerIcon(style: String?): PointerIcon? = when (style) {
 private fun Modifier.tepFocus(handle: Long, isFocused: Boolean, bridge: TepEventBridge): Modifier {
     val requester = remember(handle) { FocusRequester() }
     var hasFocus by remember(handle) { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(handle, isFocused) {
         if (isFocused && !hasFocus) runCatching { requester.requestFocus() }
+        if (!isFocused && hasFocus) focusManager.clearFocus()
     }
     return this
         .focusRequester(requester)

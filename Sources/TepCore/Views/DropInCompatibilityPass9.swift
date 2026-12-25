@@ -1643,7 +1643,11 @@ public struct EmptyVisualEffect: VisualEffect, Sendable {
         _recordedRotationY = mixed(from._recordedRotationY, to._recordedRotationY, 0)
         let a = from._recordedColorEffects, b = to._recordedColorEffects
         if a.map(\.kind) == b.map(\.kind) {
-            _recordedColorEffects = zip(a, b).map { _ColorEffect(kind: $0.kind, amount: $0.amount + ($1.amount - $0.amount) * part) }
+            _recordedColorEffects = zip(a, b).map { a, b in
+                _ColorEffect(
+                    kind: a.kind, amount: a.amount + (b.amount - a.amount) * part,
+                    factors: zip(a.factors, b.factors).map { $0 + ($1 - $0) * part })
+            }
         } else {
             _recordedColorEffects = part < 0.5 ? a : b
         }

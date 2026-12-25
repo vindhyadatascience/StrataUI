@@ -236,6 +236,7 @@ public enum GTK4StyleRenderer {
             case .contrast: filterParts.append("contrast(\(max(effect.amount, 0)))")
             case .invert: filterParts.append("invert(\(effect.amount))")
             case .hueRotation: filterParts.append("hue-rotate(\(effect.amount)deg)")
+            case .multiply, .luminanceToAlpha: break // no filter of CSS: `tepui_widget_set_color_matrix`
             }
         }
         if !filterParts.isEmpty {
@@ -2651,6 +2652,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 MainActor.assumeIsolated {
                     box.backend?.handleNativeLongPress(box.handle)
                 }
+            }, { raw, held in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { box.backend?.handleNativeBoolChange(box.handle, isOn: held != 0) }
             }, rawCtx)
         } else {
             tepui_detach_long_press(ptr)
@@ -6903,6 +6908,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
         let props = descriptor.properties
         if descriptor.kind == .text || descriptor.kind == .image { applyForegroundPaint(props, to: ptr) }
+        // The other effects are filters of CSS.
+        let drawn = props.colorEffects?.filter { $0.kind == .multiply || $0.kind == .luminanceToAlpha } ?? []
+        tepui_widget_set_color_matrix(ptr, drawn.isEmpty ? nil : _ColorEffect.matrix(of: drawn))
         switch descriptor.kind {
         case .text:
             let baseText = props.text ?? ""

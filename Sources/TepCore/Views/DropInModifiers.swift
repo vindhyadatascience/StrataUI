@@ -341,11 +341,11 @@ public extension View {
         ModifierView(content: self) { $0.textAlignment = alignment }
     }
 
-    func cornerRadius(_ radius: CGFloat) -> ModifierView<Self> {
+    func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> ModifierView<Self> {
         ModifierView(content: self) { $0.cornerRadius = Double(radius) }
     }
 
-    func clipShape<S: Shape>(_ shape: S) -> _ClipShapeView<Self, S> {
+    func clipShape<S: Shape>(_ shape: S, style: FillStyle = FillStyle()) -> _ClipShapeView<Self, S> {
         _ClipShapeView(content: self, shape: shape)
     }
 

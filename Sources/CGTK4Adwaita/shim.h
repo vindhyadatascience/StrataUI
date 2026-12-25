@@ -5629,7 +5629,21 @@ static inline void tepui_detach_long_press(GtkWidget *w) {
     }
 }
 
-static inline void tepui_attach_long_press(GtkWidget *w, tepui_void_fn fn, void *ctx) {
+typedef void (*tepui_held_fn)(void *ctx, int held);
+
+static inline void tepui_on_long_press_begin(GtkGesture *g, GdkEventSequence *sequence, gpointer fn) {
+    (void)sequence;
+    tepui_void_closure *c = (tepui_void_closure *)g_object_get_data(G_OBJECT(g), "tepui-closure");
+    if (c) ((tepui_held_fn)fn)(c->ctx, 1);
+}
+
+static inline void tepui_on_long_press_end(GtkGesture *g, GdkEventSequence *sequence, gpointer fn) {
+    (void)sequence;
+    tepui_void_closure *c = (tepui_void_closure *)g_object_get_data(G_OBJECT(g), "tepui-closure");
+    if (c) ((tepui_held_fn)fn)(c->ctx, 0);
+}
+
+static inline void tepui_attach_long_press(GtkWidget *w, tepui_void_fn fn, tepui_held_fn held, void *ctx) {
     if (!w) return;
     if (!fn) {
         tepui_detach_long_press(w);
@@ -5654,6 +5668,8 @@ static inline void tepui_attach_long_press(GtkWidget *w, tepui_void_fn fn, void 
     c->fn = fn; c->ctx = ctx;
     g_object_set_data_full(G_OBJECT(gesture), "tepui-closure", c, free);
     g_signal_connect(G_OBJECT(gesture), "pressed", G_CALLBACK(tepui_on_long_press_pressed), c);
+    g_signal_connect(G_OBJECT(gesture), "begin", G_CALLBACK(tepui_on_long_press_begin), (gpointer)held);
+    g_signal_connect(G_OBJECT(gesture), "end", G_CALLBACK(tepui_on_long_press_end), (gpointer)held);
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
     g_object_set_data(G_OBJECT(w), "tepui-longpress-ctrl", gesture);
 }
@@ -9388,6 +9404,56 @@ static inline void tepui_widget_set_foreground_paint(
         paint->stops[i].color = (GdkRGBA){ (float)r[i], (float)g[i], (float)b[i], (float)a[i] };
     }
     g_object_set_data_full(G_OBJECT(w), "tepui-foreground-paint", paint, g_free);
+    gtk_widget_queue_draw(w);
+}
+
+// MARK: Color matrices
+
+typedef struct {
+    graphene_matrix_t matrix;
+    graphene_vec4_t added;
+} TepuiColorMatrix;
+
+static inline GQuark tepui_colored_plain_quark(void) { return g_quark_from_static_string("tepui-colored-plain"); }
+
+static inline void tepui_colored_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
+    typedef void (*Snapshot)(GtkWidget *, GtkSnapshot *);
+    // A class made from ours after it was changed has the drawing of ours.
+    Snapshot plain = NULL;
+    for (GType type = G_OBJECT_TYPE(w); type && !plain; type = g_type_parent(type)) plain = (Snapshot)g_type_get_qdata(type, tepui_colored_plain_quark());
+    if (!plain) return;
+    TepuiColorMatrix *colors = (TepuiColorMatrix *)g_object_steal_data(G_OBJECT(w), "tepui-color-matrix");
+    if (colors) gtk_snapshot_push_color_matrix(snapshot, &colors->matrix, &colors->added);
+    plain(w, snapshot);
+    if (!colors) return;
+    gtk_snapshot_pop(snapshot);
+    g_object_set_data_full(G_OBJECT(w), "tepui-color-matrix", colors, g_free);
+}
+
+/// Changes the colors of what is in `w`, not of its background. `values`: four rows for red, green, blue
+/// and opacity, with the parts of the old ones and what is added. NULL ends that.
+static inline void tepui_widget_set_color_matrix(GtkWidget *w, const double *values) {
+    if (!w) return;
+    if (!values) {
+        if (!g_object_get_data(G_OBJECT(w), "tepui-color-matrix")) return;
+        g_object_set_data(G_OBJECT(w), "tepui-color-matrix", NULL);
+        gtk_widget_queue_draw(w);
+        return;
+    }
+    GType type = G_OBJECT_TYPE(w);
+    if (!g_type_get_qdata(type, tepui_colored_plain_quark())) {
+        GtkWidgetClass *klass = GTK_WIDGET_CLASS(g_type_class_ref(type));
+        if (klass->snapshot != tepui_colored_snapshot) {
+            g_type_set_qdata(type, tepui_colored_plain_quark(), (gpointer)klass->snapshot);
+            klass->snapshot = tepui_colored_snapshot;
+        }
+    }
+    TepuiColorMatrix *colors = g_new0(TepuiColorMatrix, 1);
+    float parts[16];
+    for (int row = 0; row < 4; row++) for (int column = 0; column < 4; column++) parts[column * 4 + row] = (float)values[row * 5 + column];
+    graphene_matrix_init_from_float(&colors->matrix, parts);
+    graphene_vec4_init(&colors->added, (float)values[4], (float)values[9], (float)values[14], (float)values[19]);
+    g_object_set_data_full(G_OBJECT(w), "tepui-color-matrix", colors, g_free);
     gtk_widget_queue_draw(w);
 }
 

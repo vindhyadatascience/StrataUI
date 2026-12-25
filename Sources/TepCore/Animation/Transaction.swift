@@ -151,13 +151,22 @@ public struct _TransactionView<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     nonisolated(unsafe) let transform: (inout Transaction) -> Void
+    /// With a value: only for the updates that change it. The first is nil.
+    nonisolated(unsafe) var value: (any Equatable)?
+
+    private func hasChanged(_ node: ViewNode) -> Bool {
+        guard let value else { return true }
+        func differs<V: Equatable>(_ value: V) -> Bool { node.previousObservedValue as? V != value }
+        defer { node.previousObservedValue = value }
+        return differs(value)
+    }
 
     func _reconcile(
         into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
     ) {
         var transaction = reconciler.transaction
         // A view isn't animated as it appears for the first time.
-        if !node.children.isEmpty { transform(&transaction) }
+        if hasChanged(node), !node.children.isEmpty { transform(&transaction) }
         var modifiers = modifiers
         if transaction != reconciler.transaction { modifiers.animationName = transaction.animation?.name }
         reconciler.updating(with: transaction) {

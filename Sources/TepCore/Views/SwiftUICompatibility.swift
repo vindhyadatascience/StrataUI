@@ -1110,22 +1110,16 @@ public extension View {
         }
     }
 
-    func background<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.backgroundColor = style.resolvedColorValue }
+    func background<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> _StyledBackground<Self, Rectangle, S> {
+        _StyledBackground(content: self, shape: nil, style: style)
     }
 
     func background<S: ShapeStyle, T: Shape>(
         _ style: S,
         in shape: T,
-        fillStyle: Bool = false
-    ) -> ModifierView<Self> {
-        _ = fillStyle
-        return ModifierView(content: self) {
-            $0.backgroundColor = style.resolvedColorValue
-            if let radius = shape.shapeCornerRadius {
-                $0.cornerRadius = radius
-            }
-        }
+        fillStyle: FillStyle = FillStyle()
+    ) -> _StyledBackground<Self, T, S> {
+        _StyledBackground(content: self, shape: shape, style: style, fillStyle: fillStyle)
     }
 
     @_disfavoredOverload
@@ -1136,6 +1130,7 @@ public extension View {
         BackgroundModifierView(content: self, alignment: alignment, backgroundContent: background)
     }
 
+    @_disfavoredOverload
     func overlay<Overlay: View>(
         _ overlay: Overlay,
         alignment: Alignment = .center
@@ -1453,6 +1448,21 @@ public extension View {
 
     func listRowInsets(_ insets: EdgeInsets?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.listRowInsets = insets }
+    }
+
+    func listRowInsets(_ edges: Edge.Set = .all, _ length: CGFloat?) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            guard let length else { return }
+            // An outer one was applied before and wins.
+            var insets = $0.listRowInsets ?? _RowWithBackground.insets
+            let isSet = $0.listRowInsetEdges
+            if edges.contains(.top), !isSet.contains(.top) { insets.top = length }
+            if edges.contains(.leading), !isSet.contains(.leading) { insets.leading = length }
+            if edges.contains(.bottom), !isSet.contains(.bottom) { insets.bottom = length }
+            if edges.contains(.trailing), !isSet.contains(.trailing) { insets.trailing = length }
+            $0.listRowInsetEdges = isSet.union(edges)
+            $0.listRowInsets = insets
+        }
     }
 
     func listRowBackground(_ color: Color?) -> ModifierView<Self> {

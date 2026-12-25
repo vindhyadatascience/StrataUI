@@ -116,6 +116,7 @@ public struct BackgroundPreferenceValueModifierView<Content: View, Key: Preferen
 
     nonisolated(unsafe) public let content: Content
     public let transform: @MainActor (Key.Value) -> Background
+    var alignment = Alignment.center
 
     nonisolated public init(content: Content, transform: @escaping @MainActor (Key.Value) -> Background) {
         self.content = content
@@ -129,7 +130,7 @@ public struct BackgroundPreferenceValueModifierView<Content: View, Key: Preferen
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.alignment = .center
+        props.alignment = alignment
         props.stackSizedBy = "last"
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .zStack, properties: props))
@@ -173,6 +174,7 @@ public struct OverlayPreferenceValueModifierView<Content: View, Key: PreferenceK
 
     nonisolated(unsafe) public let content: Content
     public let transform: @MainActor (Key.Value) -> Overlay
+    var alignment = Alignment.center
 
     nonisolated public init(content: Content, transform: @escaping @MainActor (Key.Value) -> Overlay) {
         self.content = content
@@ -186,7 +188,7 @@ public struct OverlayPreferenceValueModifierView<Content: View, Key: PreferenceK
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.alignment = .center
+        props.alignment = alignment
         props.stackSizedBy = "first"
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .zStack, properties: props))

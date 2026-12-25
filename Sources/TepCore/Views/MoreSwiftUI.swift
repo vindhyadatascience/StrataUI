@@ -83,8 +83,6 @@ extension View {
     public func accentColor(_ color: Color?) -> some View { tint(color) }
 
     /// Content is always inside the safe area here, and so is its background.
-    public func background<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set) -> ModifierView<Self> { background(style) }
-
     /// Shows the alert that `content` makes for `item` while there is one.
     public func alert<Item: Identifiable>(item: Binding<Item?>, content: @escaping @MainActor (Item) -> Alert) -> some View {
         let shown = item.wrappedValue
@@ -175,8 +173,23 @@ extension EnvironmentValues {
 // MARK: Glass buttons
 
 public struct GlassButtonStyle: PrimitiveButtonStyle {
+    var tint: Color?
+
     nonisolated public init() {}
-    public func makeBody(configuration: Configuration) -> some View { Button(configuration).buttonStyle(ButtonStyleDescriptor.glass) }
+    /// Of the glass, buttons take the tint.
+    nonisolated public init(_ glass: Glass) { tint = glass.tintColor }
+
+    @ViewBuilder public func makeBody(configuration: Configuration) -> some View {
+        if let tint {
+            Button(configuration).buttonStyle(ButtonStyleDescriptor.glass).tint(tint)
+        } else {
+            Button(configuration).buttonStyle(ButtonStyleDescriptor.glass)
+        }
+    }
+}
+
+extension PrimitiveButtonStyle where Self == GlassButtonStyle {
+    nonisolated public static func glass(_ glass: Glass) -> GlassButtonStyle { GlassButtonStyle(glass) }
 }
 
 public struct GlassProminentButtonStyle: PrimitiveButtonStyle {
