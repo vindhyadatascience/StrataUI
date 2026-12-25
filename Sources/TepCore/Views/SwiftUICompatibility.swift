@@ -693,10 +693,11 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         }
 
         let subviewsCollection = LayoutSubviews(layoutProxies)
-        let fittedSize = sizeThatFitsClosure?(proposal, subviewsCollection)
+        // What the layout reads of the app's objects lays out again when it changes.
+        let fittedSize = sizeThatFitsClosure.map { fits in reconciler.tracked(node) { fits(proposal, subviewsCollection) } }
             ?? proposal.replacingUnspecifiedDimensions(by: CGSize(width: 100, height: 40))
         let bounds = CGRect(origin: .zero, size: fittedSize)
-        placeSubviewsClosure?(bounds, proposal, subviewsCollection)
+        if let placeSubviewsClosure { reconciler.tracked(node) { placeSubviewsClosure(bounds, proposal, subviewsCollection) } }
 
         // A slot takes the width its child was proposed, so its next report is at that width. Not
         // before the child has reported its natural size: a slot held at an estimate never would.
