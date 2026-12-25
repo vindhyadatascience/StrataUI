@@ -47,6 +47,12 @@ struct TepAdoptTests {
         }
     }
 
+    @Test("The folder of files, also on a drive of Windows")
+    func commonFolder() {
+        #expect(TepAdoption.commonFolder(["/a/b/c.swift", "/a/b/d/e.swift"]) == "/a/b")
+        #expect(TepAdoption.commonFolder(["D:/a/b/c.swift", "D:/a/b/d/e.swift"]) == "D:/a/b")
+    }
+
     @Test("The package has what the project has, and leaves out the rest")
     func package() throws {
         try withCopy { root in

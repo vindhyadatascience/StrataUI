@@ -102,7 +102,7 @@ struct TepXcodeProject {
             case "<absolute>": ""
             default: parent
             }
-            let path = own.map { $0.hasPrefix("/") ? $0 : Self.standard("\(base)/\($0)") } ?? base
+            let path = own.map { $0.hasPrefix("/") || $0.dropFirst().hasPrefix(":/") ? $0 : Self.standard("\(base)/\($0)") } ?? base
             paths[id] = path
             children[id] = object["children"] as? [String]
             for child in children[id] ?? [] { place(child, in: path, source) }
