@@ -27,8 +27,9 @@ internal static class TepLostFocus
         FocusManager.GotFocus += (_, e) => _isInPage = e.NewFocusedElement is UIElement element && IsInPage(element);
         FocusManager.LosingFocus += (_, e) =>
         {
-            // The person moves it with a direction or a device.
-            if (e.Direction != FocusNavigationDirection.None || e.InputDevice != FocusInputDeviceKind.None) return;
+            // Tab and the arrow keys have a direction. The input device says nothing here: it is the one that was used
+            // last, even in another program.
+            if (e.Direction != FocusNavigationDirection.None) return;
             if (e.OldFocusedElement is not UIElement old || e.NewFocusedElement is null) return;
             var isGone = !IsInPage(old);
             if (isGone && !_isInPage) return;
