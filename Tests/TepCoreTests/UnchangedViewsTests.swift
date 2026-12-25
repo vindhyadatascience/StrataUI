@@ -179,6 +179,35 @@ struct UnchangedViewsTests {
         var body: some View { ran("holder"); return WidthLeaf() }
     }
 
+    @Test("The actions of an app's windows leave what is in them alone")
+    func appScene() throws {
+        Counting.model.name = "first"
+        let test = mounted(AppSceneView(Counting()))
+        try press("next", test)
+        #expect(texts(test.backend) == ["1", "dark", "kept", "first"])
+        #expect(bodies == ["environment": 1, "kept": 1])
+        // Now the app's own body.
+        Counting.model.name = "second"
+        test.reconciler.flushIfNeeded()
+        #expect(texts(test.backend) == ["1", "dark", "kept", "second"])
+        #expect(bodies == ["environment": 1, "kept": 1])
+    }
+
+    private struct Counting: App {
+        static let model = Model()
+        var body: some Scene {
+            let name = Self.model.name
+            WindowGroup {
+                Parent { value, _ in
+                    Text(verbatim: "\(value)")
+                    EnvironmentLeaf().environment(\.colorScheme, .dark)
+                }
+                Leaf(name: "kept")
+                Text(verbatim: name)
+            }
+        }
+    }
+
     @Test("Rows show what is selected")
     func selection() {
         struct Rows: View {
