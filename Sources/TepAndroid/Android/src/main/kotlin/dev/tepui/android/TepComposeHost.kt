@@ -6846,7 +6846,7 @@ private fun tepIsLimited(handle: Long, store: TepStore, depth: Int = 0): Boolean
     val node = store.nodes[handle] ?: return false
     if (depth > 96 || node.widthDp != null || node.fixedSizeHorizontal || node.fillMaxWidth) return false
     if (node.maxWidthDp != null) return node.kind != "image" && node.aspectRatio == null && node.gestureKind != "geometry"
-    return node.kind in setOf("group", "zStack", "vStack", "button", "sheet", "popover", "alert", "contextMenu") && node.gestureKind != "geometry" &&
+    return node.kind in setOf("group", "zStack", "vStack", "button", "sheet", "popover", "alert", "contextMenu") && !(node.kind == "zStack" && node.gestureKind == "geometry") &&
         node.children.any { tepIsLimited(it, store, depth + 1) }
 }
 
