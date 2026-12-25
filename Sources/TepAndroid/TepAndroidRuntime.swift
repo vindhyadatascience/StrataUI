@@ -177,9 +177,15 @@ public final class TepAndroidSessionRegistry {
         UIPasteboard.general.onWriteString = { [weak self] text in
             _ = self?.send { $0.copyText(text ?? "") }
         }
+        UIPasteboard.general.onWriteImage = { [weak self] data, text in
+            let file = Self.fileToCopy(data)
+            _ = self?.send { $0.copyText(text ?? "", imageFile: file) }
+        }
         if clipboardReader != nil {
             UIPasteboard.general.onReadString = { [weak self] in self?.readClipboard(onlyCheck: false) }
             UIPasteboard.general.onCheckString = { [weak self] in self?.readClipboard(onlyCheck: true) != nil }
+            UIPasteboard.general.onReadImage = { [weak self] in self?.readClipboardImage() }
+            UIPasteboard.general.onCheckImage = { [weak self] in self?.hasClipboardImage ?? false }
         }
     }
 
@@ -203,11 +209,46 @@ public final class TepAndroidSessionRegistry {
 
     private func readClipboard(onlyCheck: Bool) -> String? {
         if let copied = sessions.values.lazy.compactMap(\.backend.pendingCopy).first {
-            return copied.isEmpty ? nil : copied
+            return copied.text.isEmpty ? nil : copied.text
         }
-        guard let text = clipboardReader?(onlyCheck ? 1 : 0) else { return nil }
-        defer { free(text) }
-        return String(cString: text)
+        return askClipboard(onlyCheck ? 1 : 0)
+    }
+
+    private func askClipboard(_ what: Int32) -> String? {
+        guard let answer = clipboardReader?(what) else { return nil }
+        defer { free(answer) }
+        return String(cString: answer)
+    }
+
+    private var hasClipboardImage: Bool {
+        if let copied = sessions.values.lazy.compactMap(\.backend.pendingCopy).first { return copied.imageFile != nil }
+        return askClipboard(3) != nil
+    }
+
+    private func readClipboardImage() -> Data? {
+        if let copied = sessions.values.lazy.compactMap(\.backend.pendingCopy).first {
+            return copied.imageFile.flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }
+        }
+        guard let path = askClipboard(2) else { return nil }
+        let file = URL(fileURLWithPath: path)
+        defer { try? FileManager.default.removeItem(at: file) } // It is a copy for this.
+        return try? Data(contentsOf: file)
+    }
+
+    /// Writes an image that was copied to where `TepClipboardProvider` lets other apps read it. Only the last
+    /// one is kept, as there is one clipboard.
+    private static func fileToCopy(_ data: Data) -> String? {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-clipboard")
+        try? FileManager.default.removeItem(at: folder)
+        let kind = data.starts(with: [0x89, 0x50]) ? "png" : data.starts(with: [0xFF, 0xD8]) ? "jpg" : data.starts(with: Array("GIF8".utf8)) ? "gif" : "webp"
+        let file = folder.appendingPathComponent("\(UUID().uuidString).\(kind)")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: file)
+            return file.path
+        } catch {
+            return nil
+        }
     }
 
     private func send(_ command: (ComposeBackend) -> Void) -> Bool {

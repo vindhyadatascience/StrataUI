@@ -54,6 +54,7 @@ struct Screens: View {
         case "richText": RichTextScreen()
         case "finding": FindingScreen()
         case "keys": KeysScreen()
+        case "clipboardImages": ClipboardImagesScreen()
         case "layoutCases": LayoutCasesScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()

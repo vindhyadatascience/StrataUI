@@ -129,6 +129,7 @@ public struct UTType: Equatable, Hashable, Sendable, Codable {
     public static let image = UTType(identifier: "public.image", supertypes: ["public.content", "public.data", "public.item"])
     public static let png = UTType(identifier: "public.png", preferredFilenameExtension: "png", preferredMIMEType: "image/png", supertypes: ["public.image", "public.content", "public.data", "public.item"])
     public static let jpeg = UTType(identifier: "public.jpeg", preferredFilenameExtension: "jpg", preferredMIMEType: "image/jpeg", supertypes: ["public.image", "public.content", "public.data", "public.item"])
+    public static let webP = UTType(identifier: "org.webmproject.webp", preferredFilenameExtension: "webp", preferredMIMEType: "image/webp", supertypes: ["public.image", "public.content", "public.data", "public.item"])
     public static let gif = UTType(identifier: "com.compuserve.gif", preferredFilenameExtension: "gif", preferredMIMEType: "image/gif", supertypes: ["public.image", "public.content", "public.data", "public.item"])
     public static let heic = UTType(identifier: "public.heic", preferredFilenameExtension: "heic", preferredMIMEType: "image/heic", supertypes: ["public.image", "public.content", "public.data", "public.item"])
     public static let tiff = UTType(identifier: "public.tiff", preferredFilenameExtension: "tiff", preferredMIMEType: "image/tiff", supertypes: ["public.image", "public.content", "public.data", "public.item"])

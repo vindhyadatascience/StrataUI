@@ -89,6 +89,7 @@ public struct DocumentGroup<Document, Content: View>: Scene {
         self.init(kind: "viewer", access: .objects(nil), editor: Self.objectEditor(viewer, isEditable: false))
     }
 
+    #if compiler(>=6.4)
     /// `makeDocument` may take its time, and ask the person something. A `CancellationError` leaves the window without a document.
     @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
     nonisolated public init(
@@ -111,6 +112,7 @@ public struct DocumentGroup<Document, Content: View>: Scene {
     ) where Document: Observable & ReadableDocument, Document.Reader.Source == URL {
         self.init(kind: "viewer", access: .making(makeReadableDocument)) { document, _ in AnyView(viewer(document.wrappedValue)) }
     }
+    #endif
 
     nonisolated private init(
         kind: String, access: _DocumentAccess<Document>,

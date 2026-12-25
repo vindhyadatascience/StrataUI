@@ -594,6 +594,7 @@ struct WindowAndSplitViewShimTests {
             TepPlatformURLOpener.handler = nil
             TepWinUISessionRegistry.shared.systemClipboardText = systemClipboardText
             UIPasteboard.general.onReadString = nil
+            UIPasteboard.general.onWriteLocalString = nil
         }
         var systemText: String?
         TepWinUISessionRegistry.shared.systemClipboardText = { systemText }
@@ -653,6 +654,12 @@ struct WindowAndSplitViewShimTests {
         #expect(UIPasteboard.general.string == "newest")
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("newest") == true)
         #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON() == nil)
+
+        UIPasteboard.general.setItems([["public.plain-text": "for-here"]], options: [.localOnly: true])
+        let local = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
+        #expect(local.contains("for-here") && local.contains("\"clipboardIsLocal\":true"))
+        UIPasteboard.general.string = nil
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("\"clipboardText\":\"\"") == true)
     }
 
     @Test("A file dialog asks the WinUI host and gives its answer to the view that asked")

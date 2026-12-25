@@ -234,6 +234,11 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 `import UIKit` outright needs `TepUIKit` and a compiler flag for its target; the
 [adoption skill](../.agents/skills/tepui-adopt/SKILL.md) shows how. For the rest:
 
+`UIPasteboard` and `NSPasteboard` take texts, links and images (PNG, JPEG, GIF or WebP) to and from other programs, as
+`PasteButton`, `.copyable` and `.pasteDestination` do. On Windows other programs get the text only, so far.
+`setItems(_:options:)` lets a text expire and, on Windows, keeps a `localOnly` one out of the clipboard's history and off
+other devices.
+
 | UIKit or AppKit | Instead |
 | --- | --- |
 | `UIDocumentPickerViewController`, `NSOpenPanel`, `NSSavePanel` | `.fileImporter`, `.fileExporter` |
@@ -401,7 +406,7 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
 
 ### Documents
 
-`DocumentGroup` takes values (`FileDocument`), objects (`ReferenceFileDocument`) and the documents of the 2027 systems
+`DocumentGroup` takes values (`FileDocument`), objects (`ReferenceFileDocument`) and, with Swift 6.4 or later, the documents of the 2027 systems
 (`Document`, with a reader and a writer of its own). A few things differ:
 
 - A document is one file. A folder that looks like a file, as `.pages` does, can't be saved.

@@ -362,13 +362,13 @@ static void call_string_free(char *ptr) {
     }
 }
 
-static char *tepui_read_clipboard(int32_t only_check) {
+static char *tepui_read_clipboard(int32_t what) {
     JNIEnv *env = NULL;
     if (!g_tepui_jvm || (*g_tepui_jvm)->GetEnv(g_tepui_jvm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) {
         return NULL;
     }
     jstring text = (jstring)(*env)->CallStaticObjectMethod(
-        env, g_tepui_bridge_class, g_tepui_read_clipboard, only_check ? JNI_TRUE : JNI_FALSE);
+        env, g_tepui_bridge_class, g_tepui_read_clipboard, (jint)what);
     if ((*env)->ExceptionCheck(env)) {
         (*env)->ExceptionClear(env);
         return NULL;
@@ -387,7 +387,7 @@ static void tepui_connect_clipboard(JNIEnv *env, jclass bridge) {
         return;
     }
     if (!g_tepui_bridge_class) {
-        g_tepui_read_clipboard = (*env)->GetStaticMethodID(env, bridge, "readClipboard", "(Z)Ljava/lang/String;");
+        g_tepui_read_clipboard = (*env)->GetStaticMethodID(env, bridge, "readClipboard", "(I)Ljava/lang/String;");
         if (!g_tepui_read_clipboard) {
             (*env)->ExceptionClear(env);
             return;

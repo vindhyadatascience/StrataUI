@@ -14,6 +14,7 @@ public sealed record TepWinUIHostCommand(
     [property: JsonPropertyName("height")] double? Height = null,
     [property: JsonPropertyName("url")] string? Url = null,
     [property: JsonPropertyName("clipboardText")] string? ClipboardText = null,
+    [property: JsonPropertyName("clipboardIsLocal")] bool ClipboardIsLocal = false,
     [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null,
     [property: JsonPropertyName("window")] TepWinUIWindowState? Window = null
 );

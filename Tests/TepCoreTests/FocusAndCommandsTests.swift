@@ -79,6 +79,42 @@ struct FocusAndCommandsTests {
     }
     #endif
 
+    /// 8 by 4, red.
+    nonisolated static let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAEklEQVR4nGP4z8CAFWEXJUsCAFpeH+EeQoQoAAAAAElFTkSuQmCC")!
+
+    @Test("An image is copied and pasted, with a text or alone")
+    func images() async throws {
+        let png = Self.png
+        _Clipboard.write([[(.png, png), (.utf8PlainText, Data("a red one".utf8))]])
+        #expect(_Clipboard.system.getImage() == png && _Clipboard.system.getString() == "a red one")
+        _Clipboard.write([[(.png, png)]])
+        #expect(_Clipboard.system.getString() == nil)
+        #expect(_Clipboard.read().first?.map(\.type) == [.png])
+        // From another program.
+        _Clipboard.system.setImage(Data("GIF89a".utf8), text: "https://a.example")
+        #expect(_Clipboard.read().first?.map(\.type) == [.gif, .utf8PlainText, .url])
+        #expect(_Clipboard.mayHaveItems)
+        // What isn't an image's file isn't offered as one.
+        _Clipboard.write([[(.png, Data("no".utf8)), (.utf8PlainText, Data("words".utf8))]])
+        #expect(_Clipboard.system.getImage() == nil && _Clipboard.system.getString() == "words")
+
+        // PasteButton asks for the kinds that it takes.
+        _Clipboard.system.setString("from elsewhere")
+        let log = Log(), backend = MockBackend(autoFlush: true)
+        Reconciler(backend: backend).mount(VStack {
+            PasteButton(supportedContentTypes: [.image]) { log.lines.append("\($0.count) image") }
+            PasteButton(payloadType: URL.self) { log.lines += $0.map(\.absoluteString) }
+        })
+        let buttons = backend.findWidgets(where: { $0.descriptor.kind == .button }).map(\.handle)
+        for button in buttons { backend.tap(button) }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(log.lines.isEmpty, "neither is on the clipboard")
+        _Clipboard.write([[(.png, png), (.url, Data("https://b.example".utf8))]])
+        for button in buttons { backend.tap(button) }
+        await settle { log.lines.count > 1 }
+        #expect(log.lines.sorted() == ["1 image", "https://b.example"])
+    }
+
     @Test("Item providers are copied and pasted")
     func providers() async throws {
         let log = Log(), backend = MockBackend(autoFlush: true)

@@ -112,6 +112,33 @@ struct UIKitAppKitShimsTests {
         InMemoryClipboard.shared.setString("updated-from-tepcore")
         #expect(UIPasteboard.general.string == "updated-from-tepcore")
     }
+
+    @Test("A copied text expires, unless something else was copied since")
+    @MainActor
+    func pasteboardExpiry() async throws {
+        let board = UIPasteboard() // other tests use the shared one
+        final class System { var text: String?, locals: [String] = [] }
+        let system = System()
+        board.onReadString = { system.text }
+        board.onWriteString = { system.text = $0 }
+        board.onWriteLocalString = { system.text = $0; system.locals.append($0) }
+
+        func copy(_ text: String) {
+            board.setItems([["public.plain-text": text]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(0.1)])
+        }
+        copy("secret")
+        #expect(system.text == "secret" && system.locals == ["secret"])
+        for _ in 0..<200 where system.text != nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(system.text == nil)
+
+        copy("secret")
+        system.text = "copied elsewhere"
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(system.text == "copied elsewhere")
+
+        board.setItems([["public.plain-text": "for all"]])
+        #expect(system.text == "for all" && system.locals.count == 2)
+    }
     #endif
 
     #if !(os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit))

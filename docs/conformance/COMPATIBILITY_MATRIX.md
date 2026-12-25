@@ -15,7 +15,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 121 | 5 | 39 |
-| Linux | 101 | 40 | 24 |
+| Linux | 102 | 40 | 23 |
 | Windows | 96 | 31 | 38 |
 | Android | 146 | 12 | 7 |
 
@@ -254,7 +254,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Gauge` | ✅ works | ✅ works | untested | 🟡 shown |
 | `Link` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `MultiDatePicker` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `PasteButton` | ✅ works | untested | untested | ✅ works |
+| `PasteButton` | ✅ works | ✅ works | untested | ✅ works |
 | `RenameButton` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Drawing, Media & Animation

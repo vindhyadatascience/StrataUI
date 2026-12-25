@@ -3,7 +3,7 @@
 # (`Java_dev_tepui_android_TepJniBridge_*`).
 -keep class dev.tepui.android.TepJniBridge {
     native <methods>;
-    public static java.lang.String readClipboard(boolean);
+    public static java.lang.String readClipboard(int);
     public static byte[] drawPicture(long, double, double, double);
     public static byte[] measureText(byte[]);
 }

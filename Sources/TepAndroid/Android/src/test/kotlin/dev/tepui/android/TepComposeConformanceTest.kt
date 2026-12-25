@@ -2866,12 +2866,43 @@ class TepComposeConformanceTest {
         TepJniBridge.configureEnvironment(app)
         val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, "héllo 👋"))
-        assertEquals("", TepJniBridge.readClipboard(onlyCheck = true))
-        assertEquals("héllo 👋", TepJniBridge.readClipboard(onlyCheck = false))
+        assertEquals("", TepJniBridge.readClipboard(1))
+        assertEquals("héllo 👋", TepJniBridge.readClipboard(0))
         clipboard.setPrimaryClip(android.content.ClipData("", arrayOf("image/png"), android.content.ClipData.Item(android.net.Uri.EMPTY)))
-        assertNull(TepJniBridge.readClipboard(onlyCheck = true))
+        assertNull(TepJniBridge.readClipboard(1))
         clipboard.clearPrimaryClip()
-        assertNull(TepJniBridge.readClipboard(onlyCheck = false))
+        assertNull(TepJniBridge.readClipboard(0))
+    }
+
+    @Test
+    fun imagesAreSharedThroughTheProvider() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        TepJniBridge.configureEnvironment(app)
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        val image = java.io.File(app.cacheDir, "tmp/tepui-clipboard/a.png").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+        for (text in listOf("words", "")) {
+            TepHostCommand.CopyText(text, image.path).run(app)
+            val description = clipboard.primaryClipDescription!!
+            assertTrue(description.hasMimeType("image/png"))
+            assertEquals(text.isNotEmpty(), description.hasMimeType("text/plain"))
+            assertEquals(if (text.isEmpty()) null else text, TepJniBridge.readClipboard(0))
+            assertEquals("", TepJniBridge.readClipboard(3))
+            val copy = java.io.File(TepJniBridge.readClipboard(2)!!)
+            assertFalse(copy.path == image.path)
+            assertTrue(copy.readBytes().contentEquals(image.readBytes()))
+        }
+        // Other files of the app are not for the clipboard.
+        val secret = java.io.File(app.filesDir, "secret.png").apply { writeBytes(byteArrayOf(4)) }
+        assertNull(TepClipboardProvider.clip(app, secret.path, ""))
+        fun offered(uri: String) = clipboard.setPrimaryClip(
+            android.content.ClipData("", arrayOf("image/png"), android.content.ClipData.Item(android.net.Uri.parse(uri))),
+        )
+        offered("file://${secret.path}")
+        assertNull(TepJniBridge.readClipboard(2))
+        offered("content://nobody/1")
+        assertNull(TepJniBridge.readClipboard(2))
+        clipboard.clearPrimaryClip()
+        assertNull(TepJniBridge.readClipboard(3))
     }
 
     @Test

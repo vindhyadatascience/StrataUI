@@ -13,7 +13,8 @@ public enum ComposeMutation: Equatable, Sendable {
     case setRoot(handle: WidgetHandle?)
     case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
     case openURL(String)
-    case copyText(String)
+    /// With the file of an image, if that was copied.
+    case copyText(String, imageFile: String?)
     case shareText(String)
     /// The key press that was just sent goes no further.
     case keyHandled
@@ -208,8 +209,8 @@ public final class ComposeBackend: TepBackend {
     func finish() { pendingMutations.append(.finish) }
 
     /// Has the host put text on the system's clipboard.
-    func copyText(_ text: String) {
-        pendingMutations.append(.copyText(text))
+    func copyText(_ text: String, imageFile: String? = nil) {
+        pendingMutations.append(.copyText(text, imageFile: imageFile))
     }
 
     /// Has the host show the system's share sheet.
@@ -218,8 +219,8 @@ public final class ComposeBackend: TepBackend {
     }
 
     /// What `copyText` was given and the host doesn't have yet.
-    var pendingCopy: String? {
-        for case .copyText(let text) in pendingMutations.reversed() { return text }
+    var pendingCopy: (text: String, imageFile: String?)? {
+        for case .copyText(let text, let imageFile) in pendingMutations.reversed() { return (text, imageFile) }
         return nil
     }
 

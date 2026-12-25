@@ -10,12 +10,25 @@ import Foundation
 public protocol TepClipboard: AnyObject {
     func setString(_ value: String)
     func getString() -> String?
+    /// Puts an image (the contents of a PNG, JPEG, GIF or WebP file) on it, with a text for programs that take no images.
+    func setImage(_ data: Data, text: String?)
+    func getImage() -> Data?
+    /// Whether there is a text or an image, without reading it, as some systems tell people of each read.
+    var hasContents: Bool { get }
+}
+
+extension TepClipboard {
+    /// A clipboard for text only gets that.
+    public func setImage(_ data: Data, text: String?) { setString(text ?? "") }
+    public func getImage() -> Data? { nil }
+    public var hasContents: Bool { getString()?.isEmpty == false || getImage() != nil }
 }
 
 @MainActor
 public final class InMemoryClipboard: TepClipboard {
     public static let shared = InMemoryClipboard()
     private var content: String?
+    private var image: Data?
 
     nonisolated public init(initial: String? = nil) {
         self.content = initial
@@ -23,7 +36,15 @@ public final class InMemoryClipboard: TepClipboard {
 
     public func setString(_ value: String) {
         content = value
+        image = nil
     }
+
+    public func setImage(_ data: Data, text: String?) {
+        content = text
+        image = data
+    }
+
+    public func getImage() -> Data? { image }
 
     public func getString() -> String? {
         content
@@ -46,14 +67,35 @@ public struct PasteButton: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    private let onPaste: @MainActor ([String]) -> Void
+    private let onPaste: @MainActor (any TepClipboard) -> Void
 
     nonisolated public init(
         payloadType: String.Type,
         onPaste: @escaping @MainActor ([String]) -> Void
     ) {
         _ = payloadType
-        self.onPaste = onPaste
+        self.onPaste = { clipboard in
+            if let text = clipboard.getString() { onPaste([text]) }
+        }
+    }
+
+    @_disfavoredOverload
+    nonisolated public init<T: Transferable>(payloadType: T.Type, onPaste: @escaping @MainActor ([T]) -> Void) {
+        self.onPaste = { _ in
+            _Clipboard.paste { items in
+                let values = await _Clipboard.values(T.self, in: items)
+                if !values.isEmpty { onPaste(values) }
+            }
+        }
+    }
+
+    nonisolated public init(supportedContentTypes: [UTType], payloadAction: @escaping @MainActor ([NSItemProvider]) -> Void) {
+        self.onPaste = { _ in
+            _Clipboard.paste { items in
+                let providers = _Clipboard.providers(of: supportedContentTypes, in: items)
+                if !providers.isEmpty { payloadAction(providers) }
+            }
+        }
     }
 
     func _reconcile(
@@ -72,11 +114,7 @@ public struct PasteButton: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
-            action: {
-                if let text = clipboard.getString() {
-                    handler([text])
-                }
-            }
+            action: { handler(clipboard) }
         )
     }
 }

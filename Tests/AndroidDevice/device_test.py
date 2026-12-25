@@ -989,7 +989,11 @@ def screens():
 
     show("richText", "rich text")
     def editor():
-        return next(bounds(node) for node in nodes() if node.get("class") == "android.widget.EditText")
+        for _ in range(10):  # The editor comes after the texts.
+            for node in nodes():
+                if node.get("class") == "android.widget.EditText": return bounds(node)
+            time.sleep(0.5)
+        raise RuntimeError("no editor on the screen")
     def editor_colors():
         stands_still()
         picture = Picture({"editor": editor()})
@@ -1034,6 +1038,18 @@ def screens():
         shell("input keycombination SHIFT_LEFT B")
         expect("a key with Shift types a capital", "pressed /-down /-up B-down [Bb]-up")  # Shift can come up first.
         expect("the held modifier keys are told", "held shift none")
+
+    show("clipboardImages", "clipboard images")
+    tap("Copy image")
+    time.sleep(1)
+    tap("Look")
+    expect("an image is copied and read back", "found 8 by 4, true, no text")
+    tap("Paste")
+    expect("a paste button gives the image", "pasted image")
+    tap("Copy text")
+    time.sleep(1)
+    tap("Look")
+    expect("a text takes the image's place", "found no image, false, words")
 
     show("alignmentCases", "alignment cases")
     stands_still()
@@ -1395,8 +1411,8 @@ try:
     else:
         run()
 except Exception as error:
-    print(f"FAIL  {error}", flush=True)
-    failures.append(str(error))
+    print(f"FAIL  {type(error).__name__}: {error}", flush=True)
+    failures.append(repr(error))
 finally:
     log = adb("logcat", "-d", check=False)
     with open(os.path.join(options.out, "logcat.txt"), "w") as file:
