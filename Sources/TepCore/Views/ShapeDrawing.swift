@@ -74,6 +74,7 @@ extension CanvasDrawCommand {
         case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): color.needsPlace
         case .paint(_, let paint, _, _): paint.stops.contains(where: \.color.needsPlace)
         case .mesh(let mesh): mesh.colors.contains(where: \.needsPlace)
+        case .styledText(let text, _, _): text.runs.contains { $0.color.needsPlace || $0.background?.needsPlace == true }
         default: false
         }
     }
@@ -95,6 +96,14 @@ extension CanvasDrawCommand {
             {
                 mesh.colors = mesh.colors.map { $0.resolved(tint: tint, scheme) }
                 return .mesh(mesh)
+            }()
+        case .styledText(var text, let at, let anchor):
+            {
+                for index in text.runs.indices {
+                    text.runs[index].color = text.runs[index].color.resolved(tint: tint, scheme)
+                    text.runs[index].background = text.runs[index].background?.resolved(tint: tint, scheme)
+                }
+                return .styledText(text, at: at, anchor: anchor)
             }()
         default: self
         }

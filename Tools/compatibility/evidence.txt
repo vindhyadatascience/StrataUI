@@ -620,7 +620,8 @@ shared works Canvas + GraphicsContext + Path emit
 gtk shown drawing.canvas-bounds
 gtk works test: A canvas measures texts as it draws them
 android works device: a canvas measures a text as wide as it draws it
-gap winui texts are measured by an estimate and drawn in one style (strata-8vpa)
+winui works canvas: drawing.canvas-measure
+gap winui a text drawn in a canvas ignores .baselineOffset
 winui works drawing: peak.Figures[0].IsClosed
 winui works canvas: drawing.canvas-layers
 android works device: a canvas draws

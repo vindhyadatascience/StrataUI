@@ -162,6 +162,18 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_set_accessibility(int settings);
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void TextMeasurerDelegate(nint text);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_set_text_measurer(TextMeasurerDelegate? measurer);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_answer_text([MarshalAs(UnmanagedType.LPUTF8Str)] string layout);
+
+    // Rooted for as long as Swift may call it.
+    private static TextMeasurerDelegate? _pinnedTextMeasurer;
+
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint tepui_winui_set_color_scheme(ulong sessionId, int isDark);
 
@@ -319,6 +331,34 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         TimingTrace.Report("drain", started, drained, json?.Length ?? 0);
         if (json is not null) TimingTrace.DumpLarge(json);
         DrainHostCommands();
+    }
+
+    /// <summary>
+    /// Sets who says how a canvas's text is laid out, from and to JSON. Set it again when texts change in size.
+    /// </summary>
+    public static void SetTextMeasurer(Func<string, string?> layout)
+    {
+        TextMeasurerDelegate measurer = text =>
+        {
+            try
+            {
+                if (Marshal.PtrToStringUTF8(text) is { } json && layout(json) is { } answer) tepui_winui_answer_text(answer);
+            }
+            catch (Exception error)
+            {
+                // Nothing may be thrown into Swift, which estimates then.
+                Console.Error.WriteLine($"[TepWinUI] A canvas's text could not be measured: {error.Message}");
+            }
+        };
+        try
+        {
+            tepui_winui_set_text_measurer(measurer);
+            _pinnedTextMeasurer = measurer;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // An older app library estimates.
+        }
     }
 
     /// <summary>Tells the app what the person has set up for accessibility, also for windows that open later.</summary>

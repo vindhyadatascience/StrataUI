@@ -38,7 +38,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
-| `Canvas / GraphicsContext / Path` | Windows | texts are measured by an estimate and drawn in one style (strata-8vpa) |
+| `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.visualEffect / .scrollTransition` | Windows | .scrollTransition does nothing (strata-roi.17) |
 | `ImageRenderer` | Windows | the image is nil (strata-q94) |
