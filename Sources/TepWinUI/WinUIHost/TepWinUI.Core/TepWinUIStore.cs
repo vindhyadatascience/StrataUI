@@ -43,6 +43,7 @@ public sealed record TepWinUIWidgetNode(
     string? FluentGlyph = null,
     string? FluentIcon = null,
     bool IsOn = false,
+    bool? IsOpaque = null, // of a Canvas: a shape that is drawn as one has none
     bool HasDoubleValue = false,
     double DoubleValue = 0.0,
     double RangeLower = 0.0,
@@ -450,6 +451,7 @@ public sealed class TepWinUIStore
             FluentGlyph: GetString(el, "fluentGlyph"),
             FluentIcon: GetString(el, "fluentIcon"),
             IsOn: GetBool(el, "isOn") ?? false,
+            IsOpaque: GetBool(el, "isOn"),
             HasDoubleValue: GetBool(el, "hasDoubleValue") ?? (GetDouble(el, "doubleValue") is not null),
             DoubleValue: GetDouble(el, "doubleValue") ?? 0.0,
             RangeLower: GetDouble(el, "rangeLower") ?? 0.0,

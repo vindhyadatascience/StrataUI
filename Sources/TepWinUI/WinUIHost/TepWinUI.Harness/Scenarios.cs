@@ -175,6 +175,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_paint_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_canvas_layers_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_windowtabs_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -236,6 +238,7 @@ public static class Scenarios
         ["searchsuggestions"] = new Scenario("searchsuggestions", tepui_demo_create_winui_searchsuggestions_session, CheckSearchSuggestionsAsync),
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
+        ["canvaslayers"] = new Scenario("canvaslayers", tepui_demo_create_winui_canvas_layers_session, CheckCanvasLayersAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
         ["overlaysizes"] = new Scenario("overlaysizes", tepui_demo_create_winui_overlaysizes_session, CheckOverlaySizesAsync),
@@ -4133,6 +4136,85 @@ public static class Scenarios
                 $"layout.overlay.larger: '{id}' should be drawn whole");
         }
         ctx.Expect(IsColored(Box("wide row").Left + 3, Box("wide row").Top + 5), "layout.overlay.larger: the wide row should be drawn whole");
+    }
+
+    /// <summary>TepCanvasLayersDemoView: the numbers of the first eleven were read from Apple's canvas.</summary>
+    private static async Task CheckCanvasLayersAsync(HarnessContext ctx)
+    {
+        await Task.Delay(500);
+        Windows.Foundation.Rect Box(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+        var origin = ctx.Root.TransformToVisual(null).TransformPoint(default);
+        var scale = ctx.Root.XamlRoot.RasterizationScale;
+        var picture = WindowPicture.Of(ctx.Window);
+        void Is(string id, double x, double y, int expected, int tolerance = 6)
+        {
+            var box = Box(id);
+            var color = picture.At((origin.X + box.Left + x) * scale, (origin.Y + box.Top + y) * scale);
+            var isNear = new[] { 16, 8, 0 }.All(shift => Math.Abs((color >> shift & 255) - (expected >> shift & 255)) <= tolerance);
+            ctx.Expect(isNear, $"canvas.layers: '{id}' should be {expected:X6} at {x},{y}, not {color:X6}");
+        }
+        Is("blur", 40.5, 50, 0x2929FF);
+        Is("blur", 45.5, 50, 0x5252FF);
+        Is("blur", 60.5, 50, 0xDEDEFF);
+        Is("blur", 90, 50, 0xFFFFFF);
+        Is("shadow", 50, 50, 0x0000FF);
+        Is("shadow", 75, 75, 0xFF0000);
+        Is("shadow", 25, 25, 0xFFFFFF);
+        Is("above", 50, 50, 0xFF0000);
+        Is("above", 35, 35, 0x0000FF);
+        Is("around", 25, 25, 0xFF0000);
+        Is("around", 50, 50, 0x0000FF);
+        Is("around", 75, 75, 0xFFFFFF);
+        Is("threshold", 45, 50, 0xFF0000);
+        Is("threshold", 55, 50, 0xFFFFFF);
+        Is("contrast", 50, 50, 0x80FFFF);
+        Is("multiply", 40, 50, 0x808000);
+        Is("multiply", 60, 50, 0x8080FF);
+        Is("multiply", 10, 50, 0xFFFF00);
+        Is("layer", 40, 50, 0xFF8080);
+        Is("layer", 10, 50, 0x8080FF);
+        Is("mask", 40, 50, 0x8080FF);
+        Is("mask", 10, 50, 0xFFFFFF);
+        Is("mask", 60, 50, 0xFFFFFF);
+        Is("inverse", 50, 50, 0xFFFFFF);
+        Is("inverse", 32, 32, 0x0000FF);
+        Is("turned", 50, 50, 0x0000FF);
+        Is("turned", 50, 75, 0xFF0000);
+        Is("turned", 75, 50, 0xFFFFFF);
+        // The shadow of a shape's style reaches out of the shape's frame.
+        var shape = Box("shape");
+        Is("shape", shape.Width / 2, 20, 0x0000FF);
+        Is("shape", shape.Width / 2 + 28, 20, 0xFF0000);
+        Is("shape", shape.Width / 2 + 42, 20, 0xFFFFFF);
+        // Nothing is drawn outside of a canvas.
+        var gap = picture.At((origin.X + Box("blur").Left - 4) * scale, (origin.Y + Box("blur").Top + 50) * scale);
+        ctx.Expect(gap == picture.At((origin.X + Box("blur").Left - 9) * scale, (origin.Y + Box("blur").Top + 50) * scale),
+            $"canvas.layers: the blur should end where the canvas does ({gap:X6} beside it)");
+        // Made up of the rules for these.
+        Is("both", 10, 50, 0xFFFF00);
+        Is("both", 40, 50, 0x800000);
+        Is("both", 47.5, 50, 0x808000);
+        Is("both", 60, 50, 0x8080FF);
+        Is("both", 32, 32, 0xFFFF00);
+        Is("both", 68, 68, 0xFFFFFF);
+        Is("both", 90, 90, 0x0000FF);
+        Is("moved", 30, 30, 0x0000FF);
+        Is("moved", 50, 30, 0xFF0000);
+        Is("moved", 70, 30, 0xFFFFFF);
+        Is("moved", 30, 90, 0x0000FF);
+        Is("edge", 20, 50, 0xFF0000);
+        Is("edge", 60, 50, 0xFFFFFF);
+        Is("exclusive", 10, 50, 0x0000FF);
+        Is("exclusive", 40, 50, 0xFFFFFF);
+        Is("exclusive", 60, 50, 0xFF0000);
+        foreach (var width in new[] { 200, 60 })
+        {
+            await ctx.InvokeButtonAsync("Size");
+            await Task.Delay(500);
+            picture = WindowPicture.Of(ctx.Window);
+            Is("resized", width - 6, 20, 0x0000FF);
+        }
     }
 
     /// <summary>TepPaddedFramesDemoView: layout.frame.padding.</summary>

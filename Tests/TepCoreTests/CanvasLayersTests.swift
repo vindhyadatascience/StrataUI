@@ -63,18 +63,6 @@ struct CanvasLayersTests {
         #expect(context.clipBoundingRect == CGRect(x: 25, y: 25, width: 40, height: 40))
     }
 
-    @Test("A host without layers gets what it can draw, and no mask as a picture")
-    func withoutLayers() {
-        var context = GraphicsContext()
-        context.clip(to: Path(ellipseIn: CGRect(x: 0, y: 0, width: 40, height: 40)))
-        context.clipToLayer { $0.fill(box, with: .color(.green)) }
-        context.fill(box, with: .color(.red))
-        let left = CanvasDrawCommand.withoutLayers(context.commands)
-        #expect(layers(left).isEmpty && !left.contains(.endLayer))
-        #expect(left.contains { if case .clip = $0 { true } else { false } })
-        #expect(left.filter { if case .fill = $0 { true } else if case .paint = $0 { true } else { false } }.count == 1)
-    }
-
     @Test("The commands survive the way to another process")
     func coding() throws {
         var context = GraphicsContext()

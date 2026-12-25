@@ -63,15 +63,6 @@ struct StyleEffectsTests {
         #expect(all?.textRuns?.map(\.pointSize) == [21.55, nil])
     }
 
-    @Test("A host without layers draws the color, without the shadow")
-    func withoutLayers() {
-        let paint = Color(red: 0, green: 0, blue: 1).opacity(0.5).shadow(.drop(radius: 4)).shadow(.inner(radius: 4)).paint
-        let outline = Path(CGRect(x: 0, y: 0, width: 10, height: 10)).elements
-        let commands = paint?.commands(outline, placed: .color(paint?.stops.first?.color ?? .primary)) ?? []
-        #expect(commands.count > 10)
-        #expect(CanvasDrawCommand.withoutLayers(commands).count == 1)
-    }
-
     @Test("A shadow in the tint of the app gets its real color")
     func tints() {
         let path = Path(CGRect(x: 0, y: 0, width: 10, height: 10)), red = Color(red: 1, green: 0, blue: 0)

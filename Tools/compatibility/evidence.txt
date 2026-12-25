@@ -605,7 +605,7 @@ android works device: colors and foreground styles fill
 gtk works test: A style has shadows around it and inside, and a color a soft gradient
 android works device: a style has a shadow
 android works device: or falls inside
-gap winui the shadow of a style isn't drawn (strata-9r6d.61)
+winui works canvaslayers: var shape = Box("shape")
 shared works An app's own shape is drawn from its path
 shared works Rings, dashes and circles in wide frames keep their form
 android works device: an app's own shape is drawn
@@ -644,7 +644,7 @@ gtk works test: A canvas blurs, casts shadows, mixes colors and cuts out as Appl
 android works device: a canvas blurs
 android works device: a layer cuts out
 gap winui a text drawn in a canvas ignores .baselineOffset
-gap winui filters, blend modes and the opacity of a layer are missing in a canvas, and a path clips to its frame (strata-9r6d.61)
+winui works canvaslayers: canvas.layers: '{id}' should be
 winui works drawing: peak.Figures[0].IsClosed
 winui works canvas: drawing.canvas-layers
 android works device: a canvas draws

@@ -2046,7 +2046,7 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case Canvas canvas:
-                    RenderWinUICanvas(canvas, node.CanvasCommandsJson, node.CanvasColors);
+                    RenderWinUICanvas(canvas, node.CanvasCommandsJson, node.CanvasColors, isShape: node.IsOpaque is null);
                     break;
 
                 case Border border:
