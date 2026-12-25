@@ -1194,6 +1194,8 @@ public final class UIPasteboard {
     public var onWriteString: (@MainActor (String?) -> Void)?
     /// Optional native clipboard bridge hook invoked when `string` is read.
     public var onReadString: (@MainActor () -> String?)?
+    /// Writes a text that stays on this device and out of the clipboard's history. Without this hook it is written as any other.
+    public var onWriteLocalString: (@MainActor (String) -> Void)?
     /// Tells whether there is text without reading it, where the system tells people of each read.
     public var onCheckString: (@MainActor () -> Bool)?
     /// The same for the contents of an image file, which is written together with a text.
@@ -1203,8 +1205,41 @@ public final class UIPasteboard {
 
     private var storedURL: URL?
     private var typedValues: [String: Any] = [:]
+    private var expiry: Task<Void, Never>?
 
-    private init() {}
+    init() {}
+
+    public struct OptionsKey: RawRepresentable, Hashable, Sendable {
+        public let rawValue: String
+        nonisolated public init(rawValue: String) { self.rawValue = rawValue }
+        /// A `Date` from which on a text is no longer there, if it is still what was copied last.
+        nonisolated public static let expirationDate = OptionsKey(rawValue: "expirationDate")
+        /// `true` keeps a text from the person's other devices.
+        nonisolated public static let localOnly = OptionsKey(rawValue: "localOnly")
+    }
+
+    /// Replaces what is there with the first of these items. The options are for texts.
+    public func setItems(_ items: [[String: Any]], options: [OptionsKey: Any] = [:]) {
+        typedValues = [:]
+        guard let item = items.first, let text = item.values.lazy.compactMap({ $0 as? String }).first else {
+            string = nil
+            for (type, value) in items.first ?? [:] { setValue(value, forPasteboardType: type) }
+            return
+        }
+        if options[.localOnly] as? Bool == true, let onWriteLocalString {
+            expiry?.cancel()
+            InMemoryClipboard.shared.setString(text)
+            onWriteLocalString(text)
+        } else {
+            string = text
+        }
+        guard let date = options[.expirationDate] as? Date else { return }
+        expiry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow)))
+            guard !Task.isCancelled, let self, string == text else { return }
+            string = nil
+        }
+    }
 
     public var string: String? {
         get {
@@ -1212,12 +1247,14 @@ public final class UIPasteboard {
             return InMemoryClipboard.shared.getString()
         }
         set {
+            expiry?.cancel()
             InMemoryClipboard.shared.setString(newValue ?? "")
             onWriteString?(newValue)
         }
     }
 
     func setImage(_ data: Data, text: String?) {
+        expiry?.cancel()
         InMemoryClipboard.shared.setImage(data, text: text)
         if let onWriteImage { onWriteImage(data, text) } else { onWriteString?(text) }
     }

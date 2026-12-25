@@ -5,7 +5,10 @@ import Testing
 @Suite("Search suggestions") @MainActor
 struct SearchSuggestionsTests {
     @Observable @MainActor
-    fileprivate final class Model { var query = "" }
+    fileprivate final class Model {
+        var query = ""
+        var searched: [String] = []
+    }
 
     private struct Root: View {
         let model: Model
@@ -17,6 +20,7 @@ struct SearchSuggestionsTests {
                         Text(verbatim: "try \(fruit)").searchCompletion(fruit)
                     }
                 }
+                .onSubmit(of: .search) { model.searched.append(model.query) }
         }
     }
 
@@ -67,7 +71,7 @@ struct SearchSuggestionsTests {
         })
         backend.tap(button.handle)
         reconciler.flushIfNeeded()
-        #expect(model.query == "apricot" && texts(backend).isEmpty)
+        #expect(model.query == "apricot" && model.searched == ["apricot"] && texts(backend).isEmpty)
 
         backend.setFocused(bar, isFocused: true)
         reconciler.flushIfNeeded()
