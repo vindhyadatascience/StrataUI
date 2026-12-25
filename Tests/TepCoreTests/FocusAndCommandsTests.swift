@@ -219,6 +219,25 @@ struct FocusAndCommandsTests {
         #expect(shows("silence"))
     }
 
+    @Test("onKeyPress is told of the phases it asks for")
+    func keyPhases() throws {
+        @MainActor final class Log { var lines: [String] = [] }
+        let log = Log(), backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            Text(verbatim: "a").onKeyPress("x", phases: .up) { _ in log.lines.append("up"); return .handled }
+            Text(verbatim: "b").onKeyPress(keys: ["x"]) { log.lines.append($0.phase == .repeat ? "repeat" : "down"); return .handled }
+            Text(verbatim: "c").onKeyPress(characters: .decimalDigits, phases: .all) { log.lines.append($0.characters); return .handled }
+        })
+        let views = backend.findWidgets { $0.descriptor.properties.gestureKind == "keyPress" }
+        #expect(views.count == 3)
+        func send(_ key: KeyEquivalent, _ phase: KeyPress.Phases) -> Int {
+            views.filter { backend.sendKeyPress($0.handle, event: KeyPressEvent(key: key, phase: phase)) == .handled }.count
+        }
+        #expect(send("x", .down) == 1 && send("x", .repeat) == 1 && send("x", .up) == 1 && send("7", .up) == 1)
+        #expect(log.lines == ["down", "repeat", "up", "7"])
+        withExtendedLifetime(reconciler) {}
+    }
+
     @Test("Held modifier keys are told, and can show something else")
     func modifierKeys() {
         let log = Log(), backend = MockBackend(autoFlush: true)

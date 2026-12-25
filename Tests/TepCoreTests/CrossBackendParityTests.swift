@@ -67,6 +67,22 @@ struct CrossBackendParityTests {
         #expect(refreshed >= 0) // refreshable launches an async Task; verify dispatch completes without error
     }
 
+    @Test("Android tells what a key types, its phase, and the modifier keys that are held")
+    @MainActor
+    func androidKeyDetails() throws {
+        let backend = ComposeBackend(), reconciler = Reconciler(backend: backend)
+        var received: KeyPress?
+        reconciler.mount(Text(verbatim: "keys").onKeyPress(phases: .all) { received = $0; return .handled })
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: backend.drainEncodedBatchJSON())
+        let handle = try #require(batch.mutations.first { $0.widget?.gestureKind == "keyPress" }?.handle)
+        try backend.applyInboundEventJSON(Data(#"{"type":"keyPress","handle":\#(handle),"textValue":"a","textValues":["A"],"intValue":1,"x":4}"#.utf8))
+        #expect(received == KeyPress(key: "a", characters: "A", modifiers: .shift, phase: .up))
+        try backend.applyInboundEventJSON(Data(#"{"type":"modifierKeys","handle":0,"intValue":5}"#.utf8))
+        #expect(_HeldModifierKeys.shared.keys == [.shift, .option])
+        _HeldModifierKeys.shared.keys = []
+        withExtendedLifetime(reconciler) {}
+    }
+
     @Test("ComposeBackend dispatches .onLongPressGesture and .onKeyPress inbound JNI JSON events")
     @MainActor
     func androidInboundLongPressAndKeyPress() throws {

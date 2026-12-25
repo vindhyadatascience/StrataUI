@@ -1025,6 +1025,16 @@ def screens():
     tap("Done")
     check("the find bar closes", find("Previous", seconds=1) is None)
 
+    show("keys", "keys")
+    tap("Focus")
+    time.sleep(1)
+    shell("input keyevent KEYCODE_SLASH")
+    expect("a key goes down and comes up", "pressed /-down /-up")
+    if int(shell("getprop ro.build.version.sdk")) >= 31:  # Older Androids can't press two keys.
+        shell("input keycombination SHIFT_LEFT B")
+        expect("a key with Shift types a capital", "pressed /-down /-up B-down [Bb]-up")  # Shift can come up first.
+        expect("the held modifier keys are told", "held shift none")
+
     show("alignmentCases", "alignment cases")
     stands_still()
     picture = Picture()

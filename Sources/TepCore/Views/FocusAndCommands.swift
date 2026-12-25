@@ -483,7 +483,7 @@ extension View {
         initial: Bool = true,
         _ action: @escaping @MainActor (_ old: EventModifiers, _ new: EventModifiers) -> Void
     ) -> some View {
-        #if !os(Linux)
+        #if os(Windows)
         _hasNoEffectYet()
         #endif
         return _ModifierKeysChangedView(content: self, mask: mask, initial: initial, action: action)
@@ -491,7 +491,7 @@ extension View {
 
     /// Shows `alternate` in place of this view while exactly these modifier keys are held.
     public func modifierKeyAlternate<V: View>(_ modifiers: EventModifiers, @ViewBuilder _ alternate: () -> V) -> some View {
-        #if !os(Linux)
+        #if os(Windows)
         _hasNoEffectYet()
         #endif
         return _ModifierKeyAlternateView(content: self, keys: modifiers, alternate: alternate())

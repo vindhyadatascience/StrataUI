@@ -816,7 +816,10 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case dragEnded
         case hoverChanged
         case longPress
+        /// `textValue` is the key, `textValues` what it types, `intValue` the modifiers and `x` the `KeyPressPhases`.
         case keyPress
+        /// The modifier keys that are held now are others: `intValue`.
+        case modifierKeys
         case drag
         case magnification
         case scrollWheel
@@ -973,13 +976,17 @@ public extension ComposeBackend {
             }
         case .longPress:
             dispatchLongPress(handle: handle)
+        case .modifierKeys:
+            _HeldModifierKeys.shared.keys = EventModifiers(rawValue: event.intValue ?? 0)
         case .keyPress:
             if let keyName = event.textValue,
                let key = KeyEquivalent.fromWireName(keyName) {
                 let modifiers = EventModifiers(rawValue: event.intValue ?? 0)
                 dispatchKeyPress(
                     handle: handle,
-                    event: KeyPressEvent(key: key, characters: String(key.character), modifiers: modifiers)
+                    event: KeyPressEvent(
+                        key: key, characters: event.textValues?.first ?? String(key.character), modifiers: modifiers,
+                        phase: event.x.map { KeyPressPhases(rawValue: Int($0)) } ?? .down)
                 )
             }
         case .drag:

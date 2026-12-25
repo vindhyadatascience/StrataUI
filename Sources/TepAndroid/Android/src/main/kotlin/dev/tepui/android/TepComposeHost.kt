@@ -4400,18 +4400,21 @@ private fun TepGroupNode(
             node.gestureKind == "keyPress" -> {
                 val onKey = { keyEvent: KeyEvent ->
                     var handled = false
-                    if (keyEvent.type == KeyEventType.KeyDown) {
-                        val wireKey = mapComposeKeyToWireName(keyEvent.key)
-                        if (wireKey != null) {
-                            var mods = 0
-                            if (keyEvent.isShiftPressed) mods = mods or (1 shl 0)
-                            if (keyEvent.isCtrlPressed) mods = mods or (1 shl 1)
-                            if (keyEvent.isAltPressed) mods = mods or (1 shl 2)
-                            if (keyEvent.isMetaPressed) mods = mods or (1 shl 3)
-                            store.keyWasHandled = false
-                            bridge.onKeyPress(handle, wireKey, mods)
-                            handled = store.keyWasHandled
-                        }
+                    val native = keyEvent.nativeKeyEvent
+                    val phase = when {
+                        keyEvent.type == KeyEventType.KeyUp -> 4
+                        keyEvent.type != KeyEventType.KeyDown -> 0
+                        native.repeatCount > 0 -> 2
+                        else -> 1
+                    }
+                    // What it types without Ctrl and the like.
+                    val typed = native.getUnicodeChar(native.metaState and (android.view.KeyEvent.META_SHIFT_MASK or android.view.KeyEvent.META_CAPS_LOCK_ON))
+                        .takeIf { it > 0x20 }?.let { String(Character.toChars(it)) }
+                    val wireKey = mapComposeKeyToWireName(keyEvent.key) ?: typed
+                    if (phase != 0 && wireKey != null) {
+                        store.keyWasHandled = false
+                        bridge.onKeyPress(handle, wireKey, tepModifierKeys(native), phase, typed)
+                        handled = store.keyWasHandled
                     }
                     handled
                 }
@@ -6879,12 +6882,17 @@ object TepNativeViewRegistry {
         factories[typeName]
 }
 
+/** The held modifier keys as Swift's `EventModifiers`. */
+internal fun tepModifierKeys(event: android.view.KeyEvent): Int =
+    (if (event.isShiftPressed) 1 else 0) or (if (event.isCtrlPressed) 2 else 0) or (if (event.isAltPressed) 4 else 0) or (if (event.isMetaPressed) 8 else 0)
+
 internal fun mapComposeKeyToWireName(key: Key): String? = when (key) {
     Key.Enter, Key.NumPadEnter -> "return"
     Key.Escape -> "escape"
     Key.Tab -> "tab"
     Key.Spacebar -> "space"
-    Key.Backspace, Key.Delete -> "delete"
+    Key.Backspace -> "delete"
+    Key.Delete -> "\uF728"
     Key.DirectionUp -> "upArrow"
     Key.DirectionDown -> "downArrow"
     Key.DirectionLeft -> "leftArrow"

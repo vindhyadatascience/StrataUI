@@ -277,6 +277,7 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
     let action: @MainActor (KeyPressEvent) -> KeyPressResult
     /// Copy, cut and paste: a text field inside gets the keys first.
     var isEditCommand = false
+    var phases: KeyPressPhases = [.down, .repeat]
 
     func _reconcile(
         into node: ViewNode,
@@ -289,7 +290,8 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
         if isEditCommand { props.subtitle = "editCommand" }
         modifiers.applying(to: &props, environment: environment)
 
-        let keyAction = action
+        let phases = phases, action = action
+        let keyAction: @MainActor (KeyPressEvent) -> KeyPressResult = { phases.contains($0.phase) ? action($0) : .ignored }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
@@ -364,34 +366,36 @@ public extension View {
     }
 
     func onKeyPress(
-        keys: Set<KeyEquivalent>,
-        phases: KeyPressPhases = .down,
+        _ key: KeyEquivalent,
+        phases: KeyPressPhases,
         action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
     ) -> KeyPressModifierView<Self> {
-        _ = phases
-        return KeyPressModifierView(content: self) { event in
-            keys.contains(event.key) ? action(event) : .ignored
-        }
+        KeyPressModifierView(content: self, action: { $0.key == key ? action($0) : .ignored }, phases: phases)
+    }
+
+    func onKeyPress(
+        keys: Set<KeyEquivalent>,
+        phases: KeyPressPhases = [.down, .repeat],
+        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
+    ) -> KeyPressModifierView<Self> {
+        KeyPressModifierView(content: self, action: { keys.contains($0.key) ? action($0) : .ignored }, phases: phases)
     }
 
     func onKeyPress(
         characters: CharacterSet,
-        phases: KeyPressPhases = .down,
+        phases: KeyPressPhases = [.down, .repeat],
         action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
     ) -> KeyPressModifierView<Self> {
-        _ = phases
-        return KeyPressModifierView(content: self) { event in
-            let matches = event.characters.unicodeScalars.contains { characters.contains($0) }
-            return matches ? action(event) : .ignored
-        }
+        KeyPressModifierView(content: self, action: { event in
+            event.characters.unicodeScalars.contains { characters.contains($0) } ? action(event) : .ignored
+        }, phases: phases)
     }
 
     func onKeyPress(
         phases: KeyPressPhases,
         action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
     ) -> KeyPressModifierView<Self> {
-        _ = phases
-        return KeyPressModifierView(content: self, action: action)
+        KeyPressModifierView(content: self, action: action, phases: phases)
     }
 }
 

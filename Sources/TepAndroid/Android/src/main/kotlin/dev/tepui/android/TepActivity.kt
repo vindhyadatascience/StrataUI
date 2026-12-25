@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
 import android.view.WindowManager
@@ -120,6 +121,25 @@ abstract class TepActivity : ComponentActivity() {
         foldObserver = TepFoldObserver(this) { snapshot ->
             bridge.onFoldingFeatureChanged(snapshot.posture, snapshot.hingeStartDp, snapshot.hingeEndDp)
         }.also { it.start() }
+    }
+
+    private var heldModifiers = 0
+
+    private fun holds(modifiers: Int) {
+        if (modifiers == heldModifiers) return
+        heldModifiers = modifiers
+        session.bridge?.onModifierKeysChanged(modifiers)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        holds(tepModifierKeys(event))
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Keys that are let go in another window aren't told.
+        if (!hasFocus) holds(0)
     }
 
     override fun onDestroy() {

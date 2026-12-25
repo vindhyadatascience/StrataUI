@@ -36,7 +36,9 @@ interface TepEventBridge {
     fun onTextSelectionChanged(handle: Long, start: Int, end: Int) {}
     fun onAccessibilityAction(handle: Long, index: Int, increments: Boolean = false) {}
     fun onLongPress(handle: Long) {}
-    fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
+    /** `phase` is 1 for a key that goes down, 2 when it repeats and 4 when it is let go; `typed` is what it types. */
+    fun onKeyPress(handle: Long, key: String, modifiers: Int = 0, phase: Int = 1, typed: String? = null) {}
+    fun onModifierKeysChanged(modifiers: Int) {}
     fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
     fun onDrag(
         handle: Long,
@@ -537,14 +539,20 @@ class TepJniBridge(
         )
     }
 
-    override fun onKeyPress(handle: Long, key: String, modifiers: Int) {
+    override fun onKeyPress(handle: Long, key: String, modifiers: Int, phase: Int, typed: String?) {
         sendEvent(
             JSONObject()
                 .put("type", "keyPress")
                 .put("handle", handle)
                 .put("textValue", key)
-                .put("intValue", modifiers),
+                .put("intValue", modifiers)
+                .put("x", phase.toDouble())
+                .also { event -> typed?.let { event.put("textValues", JSONArray().put(it)) } },
         )
+    }
+
+    override fun onModifierKeysChanged(modifiers: Int) {
+        sendEvent(JSONObject().put("type", "modifierKeys").put("handle", 0L).put("intValue", modifiers))
     }
 
     override fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {

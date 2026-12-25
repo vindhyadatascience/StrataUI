@@ -4085,6 +4085,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return tepui_simulate_key_press(ptr, keyval, state) != 0
     }
 
+    /// A key goes down or up in the widget's window.
+    func emitWindowKey(_ keyval: UInt32, isDown: Bool, in handle: WidgetHandle) {
+        guard let ptr = nativePointers[handle] else { return }
+        if let root = tepui_widget_root(ptr) { Self.watchModifierKeys(in: root) }
+        tepui_simulate_window_key(ptr, keyval, keyval & 0xFF, isDown ? 1 : 0)
+    }
+
     /// Presses Return in a search field.
     func emitSearchSubmit(for handle: WidgetHandle) { tepui_entry_emit_activate(searchBarEntries[handle]) }
 
@@ -4383,7 +4390,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeKeyPress(_ handle: WidgetHandle, keyval: UInt32, state: UInt32) -> Bool {
         guard !isApplyingProperties else { return false }
-        if liveWidgets[handle]?.kind == .table {
+        // TEPUI_KEY_UP and TEPUI_KEY_REPEATS.
+        let phase: KeyPressPhases = state & 1 << 31 != 0 ? .up : state & 1 << 30 != 0 ? .repeat : .down
+        if liveWidgets[handle]?.kind == .table, phase != .up {
             if handleTableKeyPress(handle, keyval: keyval) {
                 return true
             }
@@ -4396,13 +4405,23 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case 0xFF1B: key = .escape; chars = "\u{1B}"
         case 0xFF09: key = .tab; chars = "\t"
         case 0x0020: key = .space; chars = " "
-        case 0xFF08, 0xFFFF: key = .delete; chars = "\u{7F}"
+        case 0xFF08: key = .delete; chars = "\u{7F}"
+        case 0xFFFF: key = .deleteForward; chars = ""
+        case 0xFF50: key = .home; chars = ""
+        case 0xFF57: key = .end; chars = ""
+        case 0xFF55: key = .pageUp; chars = ""
+        case 0xFF56: key = .pageDown; chars = ""
         case 0xFF52: key = KeyEquivalent("\u{F700}"); chars = ""
         case 0xFF54: key = KeyEquivalent("\u{F701}"); chars = ""
         case 0xFF51: key = KeyEquivalent("\u{F702}"); chars = ""
         case 0xFF53: key = KeyEquivalent("\u{F703}"); chars = ""
         default:
-            if let scalar = UnicodeScalar(keyval) {
+            #if os(Linux) && canImport(CGTK4Adwaita)
+            let character = tepui_key_character(keyval)
+            #else
+            let character = keyval < 0x100 ? keyval : 0
+            #endif
+            if character != 0, let scalar = UnicodeScalar(character) {
                 let ch = Character(scalar)
                 key = KeyEquivalent(ch)
                 chars = String(ch)
@@ -4410,7 +4429,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return false
             }
         }
-        let event = KeyPressEvent(key: key, characters: chars, modifiers: Self.modifiers(ofState: state))
+        let event = KeyPressEvent(key: key, characters: chars, modifiers: Self.modifiers(ofState: state), phase: phase)
         return handler(event) == .handled
     }
 

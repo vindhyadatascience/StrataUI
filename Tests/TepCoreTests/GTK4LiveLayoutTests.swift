@@ -329,5 +329,26 @@ extension GTK4LiveBackendTests {
             #expect(filled("plain") == [false, false])
         }
     }
+
+    @Test("Keys go down, repeat and come up")
+    func liveKeyPhases() async throws {
+        @MainActor final class Log { var lines: [String] = [] }
+        let log = Log(), backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Text(verbatim: "keys").onKeyPress(phases: .all) { press in
+            log.lines.append("\(press.key == .home ? "home" : press.characters) \(press.phase == .down ? "down" : press.phase == .up ? "up" : "repeats")")
+            return .handled
+        })
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 200, height: 100) {
+            guard let view = backend.liveWidgets.first(where: { $0.value.properties.gestureKind == "keyPress" })?.key else { Issue.record("no view"); return }
+            for isDown in [true, true, false] { backend.emitWindowKey(0x61, isDown: isDown, in: view) }
+            // Shift types nothing.
+            for isDown in [true, false] { backend.emitWindowKey(0xFFE1, isDown: isDown, in: view) }
+            for isDown in [true, false] { backend.emitWindowKey(0xFF50, isDown: isDown, in: view) }
+            #expect(log.lines == ["a down", "a repeats", "a up", "home down", "home up"])
+        }
+    }
 }
 #endif

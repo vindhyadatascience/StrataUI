@@ -53,6 +53,7 @@ struct Screens: View {
         case "textRenderer": TextRendererScreen()
         case "richText": RichTextScreen()
         case "finding": FindingScreen()
+        case "keys": KeysScreen()
         case "layoutCases": LayoutCasesScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()

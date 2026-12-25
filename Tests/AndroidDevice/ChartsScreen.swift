@@ -364,3 +364,24 @@ struct FindingScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
     }
 }
+
+struct KeysScreen: View {
+    @FocusState private var isFocused: Bool
+    @State private var presses: [String] = []
+    @State private var held: [String] = []
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("keys")
+            Text("pressed " + presses.joined(separator: " "))
+            Text("held " + held.joined(separator: " "))
+            Text("take keys").padding(20).focused($isFocused)
+                .onKeyPress(phases: .all) { press in
+                    presses.append("\(press.characters)-\(press.phase == .down ? "down" : press.phase == .up ? "up" : "repeats")")
+                    return .handled
+                }
+            Button("Focus") { isFocused = true }
+        }
+        .onModifierKeysChanged(initial: false) { _, new in held.append(new == .shift ? "shift" : new.isEmpty ? "none" : "other") }
+    }
+}
