@@ -164,6 +164,7 @@ final class _Finder {
             if let self, let node { selected(range, in: node, isActive: isActive) }
             link?.changed(range)
         }
+        props.showsTextRuns = true
         let own = matches.filter { $0.editor == id }
         guard !own.isEmpty else { return }
         let runs = props.textRuns ?? [TextRun(TextPiece(text: props.text ?? ""))]

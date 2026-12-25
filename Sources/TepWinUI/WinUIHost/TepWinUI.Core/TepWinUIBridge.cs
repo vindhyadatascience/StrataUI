@@ -59,6 +59,9 @@ public interface ITepWinUIEventSink
     void SendSizeChanged(ulong handle, double width, double height) { }
     void SendRowsNeeded(ulong handle, int first, int end) { }
 
+    /// <summary>What is selected in a text field, in UTF-16 units. Told after the text it is in.</summary>
+    void SendTextSelectionChanged(ulong handle, int start, int end) { }
+
     /// <summary>What a layout pass settled on, sizes and places in the window, applied before the app renders again.</summary>
     void SendLayoutChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes, IReadOnlyList<(ulong Handle, double X, double Y)> positions)
     {
@@ -560,6 +563,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         Dispatch(new { type = "sizeChanged", handle, doubleValue = width, heightValue = height });
 
     /// <summary>Rows of a lazily built list that should exist now, asked for through one of its placeholders.</summary>
+    public void SendTextSelectionChanged(ulong handle, int start, int end) =>
+        Dispatch(new { type = "textSelectionChanged", handle, intValue = start, endValue = end });
+
     public void SendRowsNeeded(ulong handle, int first, int end) =>
         Dispatch(new { type = "rowsNeeded", handle, intValue = first, endValue = end });
 

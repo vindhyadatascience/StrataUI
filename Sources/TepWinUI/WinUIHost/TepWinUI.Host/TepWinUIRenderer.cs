@@ -995,6 +995,9 @@ public sealed partial class TepWinUIRenderer
                 return row;
             }
 
+            case "textEditor" when node.ShowsTextRuns:
+                return MakeRichEditor(handle);
+
             case "textField":
             case "textEditor":
             {
@@ -1007,6 +1010,7 @@ public sealed partial class TepWinUIRenderer
                     ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
                 }
                 box.TextChanged += (_, _) => ReportText(handle, box, WithNewlines(box.Text));
+                box.SelectionChanged += (_, _) => QueueSelectionReport(handle, box);
                 box.GotFocus += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
@@ -1735,10 +1739,7 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case Button btn:
-                    if (node.Title is not null && node.SafeChildren.Count == 0)
-                    {
-                        SetButtonTitle(btn, node.Title);
-                    }
+                    if (node.SafeChildren.Count == 0) ShowButtonLabel(btn, node);
                     SetOptional(btn, Control.BackgroundProperty, node is { ButtonRole: "destructive", FluentButtonStyle: "AccentButtonStyle" }
                         ? ThemeBrush("SystemFillColorCriticalBrush") : null);
                     if (node.ButtonRole == "destructive")
@@ -1804,8 +1805,14 @@ public sealed partial class TepWinUIRenderer
 
                 case TextBox textBox:
                     ApplyTextFieldStyle(textBox, node.TextFieldStyle);
-                    if (TextToShow(textBox, WithNewlines(textBox.Text), node.Text) is { } boxText) textBox.Text = boxText;
+                    var newText = TextToShow(textBox, WithNewlines(textBox.Text), node.Text);
+                    if (newText is not null) textBox.Text = newText;
+                    ApplyTextSelection(textBox, node, hasNewText: newText is not null);
                     textBox.PlaceholderText = node.Placeholder ?? string.Empty;
+                    break;
+
+                case TepRichEditor editor:
+                    ApplyRichEditor(editor, node);
                     break;
 
                 case PasswordBox pwdBox:

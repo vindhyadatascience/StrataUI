@@ -222,8 +222,8 @@ Keep a record of purchases on your own server if people should have them on ever
 | **Metal**, **MetalKit** | [TepWebGPU](../Packages/TepWebGPU/README.md), an optional package: a renderer in Swift and WGSL for all platforms but Windows (`strata-7rca`). A view of your own can host `GtkGLArea` on Linux, a `SurfaceView` or `TextureView` on Android and a `SwapChainPanel` on Windows, with a [`TepNativeViewRepresentable`](#uikit-and-appkit). Shaders in Metal's language have to be written again |
 | **SwiftUI shaders** (`colorEffect`, `layerEffect`, `distortionEffect`) | not covered yet. `saturation`, `brightness`, `contrast`, `hueRotation`, `colorInvert`, gradients and `Canvas` need no shader |
 | **`TextRenderer`**, `Text.customAttribute` | work, also animated: the host says where the characters are, and a `Canvas` draws them. The context's filters, such as `blur`, have no effect |
-| **`TextEditor` for an `AttributedString`** | works, with selections, typing attributes and formatting definitions. Windows keeps the attributes and does not show them yet |
-| **Find and replace** (`.findNavigator`) | a bar over the text editors in the view, or under them on a phone. The app has the button or menu item that opens it: no key opens it by itself. On Windows it counts and replaces, but does not mark what it finds yet |
+| **`TextEditor` for an `AttributedString`** | works, with selections, typing attributes and formatting definitions |
+| **Find and replace** (`.findNavigator`) | a bar over the text editors in the view, or under them on a phone. The app has the button or menu item that opens it: no key opens it by itself. |
 | **QuickLook** | open the file in the system's own app |
 | **Vision**, **CoreML**, **Speech** | a service. ML Kit and LiteRT on Android; ONNX Runtime runs on all three |
 | **RealityKit**, **ARKit**, **GroupActivities** | leave out |
