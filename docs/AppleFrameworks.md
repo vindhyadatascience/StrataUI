@@ -389,19 +389,12 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
 - Tips stay on the device: `cloudKitContainer` has no effect, and App Groups throw an error.
 - An event keeps its last 1000 donations, unless you give it a `donationLimit`.
 
-### Checking text without `NSPredicate`
+### `NSPredicate(format:)`
 
-`NSPredicate(format:)` doesn't exist outside Apple platforms. Swift's own regular expressions do:
-
-<!-- sample: email -->
-```swift
-public extension String {
-    /// In place of `NSPredicate(format: "SELF MATCHES %@", ...)`.
-    var looksLikeEmail: Bool {
-        wholeMatch(of: /[A-Z0-9a-z._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,64}/) != nil
-    }
-}
-```
+Foundation has no `NSPredicate(format:)` outside Apple platforms; TepUI adds it, for files that import `SwiftUI`.
+It reads comparisons, `BEGINSWITH`, `ENDSWITH`, `CONTAINS`, `LIKE` and `MATCHES` (with `[c]` and `[d]`), `IN`, `BETWEEN`,
+`ANY`, `ALL` and `NONE`, `AND`, `OR` and `NOT`, `SELF`, key paths, `%@` and `%K`. It doesn't read arithmetic, functions,
+`SUBQUERY` or variables. As on Apple platforms, a format that it can't read ends the app.
 
 ## Smaller things that stop a build
 
