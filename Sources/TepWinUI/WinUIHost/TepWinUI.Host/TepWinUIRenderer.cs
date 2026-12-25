@@ -1012,14 +1012,8 @@ public sealed partial class TepWinUIRenderer
                 }
                 box.TextChanged += (_, _) => ReportText(handle, box, WithNewlines(box.Text));
                 box.SelectionChanged += (_, _) => QueueSelectionReport(handle, box);
-                box.GotFocus += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
-                };
-                box.LostFocus += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, false);
-                };
+                box.GotFocus += (_, _) => TellFieldFocus(handle, box, true);
+                box.LostFocus += (_, _) => TellFieldFocus(handle, box, false);
                 if (node.Kind == "textField")
                 {
                     box.KeyDown += (_, e) =>
@@ -1037,14 +1031,8 @@ public sealed partial class TepWinUIRenderer
             {
                 var pwd = new PasswordBox();
                 pwd.PasswordChanged += (_, _) => ReportText(handle, pwd, pwd.Password);
-                pwd.GotFocus += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
-                };
-                pwd.LostFocus += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendFocusChanged(handle, false);
-                };
+                pwd.GotFocus += (_, _) => TellFieldFocus(handle, pwd, true);
+                pwd.LostFocus += (_, _) => TellFieldFocus(handle, pwd, false);
                 return pwd;
             }
 

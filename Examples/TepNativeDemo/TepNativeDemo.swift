@@ -1621,6 +1621,36 @@ public func tepui_demo_create_winui_textediting_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepTextEditingDemoView() } } ?? 0
 }
 
+/// Text fields with suggestions, at the top and at the bottom of the window.
+struct TepTextSuggestionsDemoView: View {
+    @State private var fruit = ""
+    @State private var last = ""
+    @FocusState private var isUsed: Bool
+
+    private func fruits(_ start: String) -> [String] {
+        ["Apple", "Apricot", "Grape"].filter { start.isEmpty || $0.lowercased().hasPrefix(start.lowercased()) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("Fruit", text: $fruit).focused($isUsed)
+                .textInputSuggestions(fruits(fruit), id: \.self) { Text(verbatim: "Try " + $0).textInputCompletion($0) }
+                .frame(width: 300)
+            Text(verbatim: "Fruit: \(fruit), \(isUsed ? "used" : "unused")")
+            Button("Elsewhere") {}
+            Spacer()
+            TextField("Last", text: $last)
+                .textInputSuggestions(fruits(last), id: \.self) { Text(verbatim: "Last " + $0).textInputCompletion($0) }
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_textsuggestions_session")
+public func tepui_demo_create_winui_textsuggestions_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepTextSuggestionsDemoView() } } ?? 0
+}
+
 /// A menu with the keys that text fields have for themselves.
 struct TepUndoDemoApp: App {
     @State private var text = ""
