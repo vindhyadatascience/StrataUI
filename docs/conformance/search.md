@@ -12,7 +12,7 @@ Platform-neutral cases for `.searchable(text:prompt:)`, using `TepSearchDemoView
 | `search.minimized` | With `.searchToolbarBehavior(.minimize)` the field is a button until it is used. | not yet | test `GTK4LiveBarsTests` | device screen `hidingBars` |
 | `search.selection` | `searchable(text:selection:)` tells what is selected in the field. | not yet | shared test `TabSidebarTests` | device screen `hidingBars` |
 | `search.submit` | Return in the field runs `.onSubmit(of: .search)` with the text as typed so far: "Searched for gr". | harness `search` | not checked | not checked |
-| `search.suggestions` | `.searchSuggestions` are over what is found while the field has the focus, if there are any. Return, choosing one or leaving the field puts them away. | harness `searchsuggestions` | shared test `SearchSuggestionsTests` | shared test `SearchSuggestionsTests` |
+| `search.suggestions` | `.searchSuggestions` are over what is found while the field has the focus, if there are any. Return, choosing one or leaving the field puts them away. Choosing one searches for it. | harness `searchsuggestions` | shared test `SearchSuggestionsTests` | shared test `SearchSuggestionsTests` |
 
 Entry points: `tepui_demo_create_winui_search_session`, `tepui_demo_create_android_search_session`.
 

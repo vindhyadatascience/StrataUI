@@ -682,9 +682,9 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         }
         if let suggestions, shown.isShown, !suggestions.isEmpty {
             var suggestionsEnvironment = childEnv
-            suggestionsEnvironment.completeSearch = { completion in
+            suggestionsEnvironment.completeSearch = { [submit] completion in
                 binding.wrappedValue = completion
-                shown.set(false)
+                submit?() // choosing one starts the search, as Return does
             }
             let id = node.identity.appending(.slot(1))
             let list = VStack(alignment: .leading, spacing: 12) { suggestions.views }

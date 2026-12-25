@@ -277,11 +277,16 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 }
                 break;
             }
+            case "copyClipboard" when cmd.ClipboardText is "":
+                Clipboard.Clear();
+                break;
             case "copyClipboard" when cmd.ClipboardText is not null:
             {
                 var pkg = new DataPackage();
                 pkg.SetText(cmd.ClipboardText);
-                Clipboard.SetContent(pkg);
+                // A local text also goes when the app quits.
+                if (cmd.ClipboardIsLocal) Clipboard.SetContentWithOptions(pkg, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false });
+                else Clipboard.SetContent(pkg);
                 break;
             }
             case "chooseFiles" when cmd.Files is not null:

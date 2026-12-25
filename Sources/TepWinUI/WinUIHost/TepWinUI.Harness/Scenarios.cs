@@ -3499,7 +3499,7 @@ public static class Scenarios
         ctx.Expect(!VisualTreeDump.Walk(ctx.Root).OfType<Border>().Any(b => b.Background is SolidColorBrush && b.ActualHeight > 100 && b.ActualWidth > 200 && string.IsNullOrEmpty(VisualTreeDump.TextOf(b))),
             "search.suggestions: an empty panel is over what was found");
 
-        // A click on one takes the focus with it, completes the text and puts them away.
+        // A click on one takes the focus with it, searches for it and puts them away.
         await ctx.SetTextAsync(field, "gr", "search field");
         await ExpectAsync("with 'gr' in the field", "Grape");
         if (ctx.Find<Button>(b => VisualTreeDump.TextOf(b)?.Contains("Try Grape") == true) is { } grape)
@@ -3508,7 +3508,7 @@ public static class Scenarios
             await ctx.InvokeAsync(grape, "Try Grape");
         }
         await ExpectAsync("once one is chosen");
-        ctx.ExpectText("Searched for ap, field Grape");
+        ctx.ExpectText("Searched for Grape, field Grape");
     }
 
     private static async Task CheckTextEditingAsync(HarnessContext ctx)
@@ -4176,6 +4176,16 @@ public static class Scenarios
             await ctx.InvokeButtonAsync("Copy");
             await Task.Delay(200);
             ctx.Expect(await ReadClipboardAsync() == "From the app", "clipboard.copy: other programs should see the app's copy");
+
+            // clipboard.local: a text for this PC only is out of the clipboard's history, and expires.
+            await ctx.InvokeButtonAsync("Copy a secret");
+            await Task.Delay(200);
+            var secret = Clipboard.GetContent();
+            ctx.Expect(await ReadClipboardAsync() == "Secret", "clipboard.local: it can be pasted");
+            foreach (var mark in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
+                ctx.Expect(secret.AvailableFormats.Contains(mark), $"clipboard.local: it has no {mark}: {string.Join(", ", secret.AvailableFormats)}");
+            await Task.Delay(1500);
+            ctx.Expect(await ReadClipboardAsync() is null or "", "clipboard.local: it should be gone after a second");
 
             // clipboard.paste: what another program copied, not the app's own older copy.
             using (var other = Process.Start(new ProcessStartInfo("clip.exe") { RedirectStandardInput = true, UseShellExecute = false })!)

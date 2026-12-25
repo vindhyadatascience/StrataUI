@@ -29,6 +29,8 @@ public final class TepWinUISessionRegistry {
         public let height: Double?
         public let url: String?
         public let clipboardText: String?
+        /// Whether the text stays on this PC and out of the clipboard's history.
+        public let clipboardIsLocal: Bool?
         public let files: WireWindowsFileRequest?
         public let window: WireWindowState?
 
@@ -42,6 +44,7 @@ public final class TepWinUISessionRegistry {
             height: Double? = nil,
             url: String? = nil,
             clipboardText: String? = nil,
+            clipboardIsLocal: Bool? = nil,
             files: WireWindowsFileRequest? = nil,
             window: WireWindowState? = nil
         ) {
@@ -54,6 +57,7 @@ public final class TepWinUISessionRegistry {
             self.height = height
             self.url = url
             self.clipboardText = clipboardText
+            self.clipboardIsLocal = clipboardIsLocal
             self.files = files
             self.window = window
         }
@@ -153,8 +157,9 @@ public final class TepWinUISessionRegistry {
             return true
         }
         UIPasteboard.general.onWriteString = { [weak self] text in
-            if let text { self?.enqueueClipboardCopy(text) }
+            self?.enqueueClipboardCopy(text ?? "")
         }
+        UIPasteboard.general.onWriteLocalString = { [weak self] in self?.enqueueClipboardCopy($0, isLocal: true) }
         UIPasteboard.general.onReadString = { [weak self] in self?.clipboardText }
         TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
             guard let self else { return false }
@@ -214,11 +219,13 @@ public final class TepWinUISessionRegistry {
         ))
     }
 
-    public func enqueueClipboardCopy(_ text: String) {
+    /// An empty text empties the clipboard.
+    public func enqueueClipboardCopy(_ text: String, isLocal: Bool = false) {
         guard hostCommandsEnabled else { return }
         pendingWindowCommands.append(AuxiliaryWindowCommand(
             action: "copyClipboard",
-            clipboardText: text
+            clipboardText: text,
+            clipboardIsLocal: isLocal ? true : nil
         ))
     }
 
