@@ -198,12 +198,12 @@ class Picture:
         wanted = [color for _, _, color in expected]
         found = [self.at(name, across, down) for across, down, _ in expected]
         # A slow emulator has a page's texts before it draws what is in them.
-        end = time.time() + 5
+        end, first = time.time() + 5, found
         while found != wanted and time.time() < end:
             time.sleep(0.5)
             self.take()
             found = [self.at(name, across, down) for across, down, _ in expected]
-        check(what, found == wanted, found)
+        check(what, found == wanted, first if first == found else f"{first}, later {found}")
 
 
 def stands_still(seconds=10):
@@ -1149,7 +1149,11 @@ def screens():
     time.sleep(4)
     Picture(places).shows("keyframes stay at the last one", "kicks", (0.5, 0.5, "white"), (0.95, 0.5, "red"))
     touch(pulse)
-    colors = {Picture(places).at("pulses", 0.5, 0.5) for _ in range(12)}
+    colors = set()
+    for turn in range(12):
+        # A picture can take as long as going back and forth once does: not all at the same place of it.
+        time.sleep(turn % 4 * 0.45)
+        colors.add(Picture(places).at("pulses", 0.5, 0.5))
     check("repeatForever goes back and forth", colors == {"red", "white"}, colors)
 
     show("locked", "Unlock")

@@ -1220,4 +1220,17 @@ class TepStoreTest {
         assertEquals(0x42 / 255f, pair.second.green, 0.01f)
         assertEquals(0xA2 / 255f, pair.second.blue, 0.01f)
     }
+
+    @Test
+    fun aViewKeepsTheAnimationItCameWithWhenAFrameFollows() {
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{"abiVersion": 1, "animationName": "linear(10.0)", "wantsFrames": true,
+                "mutations": [{"op": "create", "handle": 7, "widget": {"kind": "group"}}]}""",
+        )
+        store.applyMutationBatchJson("""{"abiVersion": 1, "wantsFrames": true, "mutations": []}""")
+        assertEquals("linear(10.0)", store.createdWith[7L])
+        store.applyMutationBatchJson("""{"abiVersion": 1, "mutations": [{"op": "destroy", "handle": 7}]}""")
+        assertEquals(null, store.createdWith[7L])
+    }
 }
