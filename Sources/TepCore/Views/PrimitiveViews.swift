@@ -132,7 +132,7 @@ extension Text: _BuiltinView {
         drawn.isUnderlined = style.isUnderlined ?? modifiers.isUnderlined ?? environment.inheritedStyles.isUnderlined
         drawn.isStruckThrough = style.isStruckThrough ?? modifiers.isStruckThrough ?? environment.inheritedStyles.isStruckThrough
         drawn.backgroundColor = style.backgroundColor
-        drawn.baselineOffset = style.baselineOffset
+        drawn.baselineOffset = style.baselineOffset ?? modifiers.baselineOffset ?? environment.inheritedStyles.baselineOffset
         drawn.link = style.link
         if let renderer = environment.textRenderer, style.image == nil {
             let pieces = pieces.map { TextPiece(text: $0.text, style: $0.style.filled(from: style)) }

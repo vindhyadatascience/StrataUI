@@ -4,6 +4,9 @@ import Foundation
 /// a `List`, one of its `Section`s, or a `LazyVStack`, and the host supports it. Placeholders
 /// stand in for the rows before and after; the host asks for others as they scroll into view.
 ///
+/// Of a short `ForEach` in a section, the first rows are built: as many as are left of the host's limit for an update,
+/// and at least one. It is built whole when the host asks for the others.
+///
 /// A row that scrolls far out of view is unmounted. Its `@State` and `@StateObject`s wait for its
 /// return, for as long as it is in the data.
 @MainActor
@@ -17,6 +20,8 @@ enum _LazyRows {
 
     private final class Window {
         var rows = 0..<_LazyRows.initialCount
+        /// Whether it is short, and only its first rows are built so far.
+        var isShort = false
         /// The views with a state that waits, by the id of their row.
         var waiting: [AnyHashableSendable: [ViewIdentity]] = [:]
     }
@@ -25,23 +30,49 @@ enum _LazyRows {
 
     /// The rows to build now: all of them, unless this is a long lazy list.
     static func builtRows(of total: Int, in node: ViewNode, reconciler: Reconciler) -> Range<Int> {
-        guard total > threshold, reconciler.backend.buildsRowsLazily,
-              node.parent?.nearestWidgetNode?.laysOutRowsLazily == true else {
-            (node.stateBackings[stateSlot] as? Window)?.rows = 0..<initialCount
+        let known = node.stateBackings[stateSlot] as? Window
+        guard reconciler.backend.buildsRowsLazily, let container = node.parent?.nearestWidgetNode, container.laysOutRowsLazily else {
+            known?.rows = 0..<initialCount
+            known?.isShort = false
             return 0..<total
         }
-        if let window = node.stateBackings[stateSlot] as? Window { return clamped(window.rows, to: total) }
-        let window = Window()
+        if total <= threshold {
+            if let known, known.isShort, total > known.rows.count { return known.rows }
+            known?.rows = 0..<initialCount
+            known?.isShort = false
+            let isNew = known == nil && node.children.isEmpty
+            guard isNew, let limit = reconciler.backend.sectionRowsBuiltFirst, container.lastDescriptor?.kind == .section else { return 0..<total }
+            let first = max(1, limit - reconciler.sectionRowsBuilt)
+            // A placeholder for a single row isn't worth it.
+            guard total - first > 1 else {
+                reconciler.sectionRowsBuilt += total
+                return 0..<total
+            }
+            reconciler.sectionRowsBuilt += first
+            let window = Window()
+            window.isShort = true
+            window.rows = 0..<first
+            return start(window, in: node, reconciler: reconciler)
+        } else if let known {
+            known.isShort = false
+            return clamped(known.rows, to: total)
+        }
+        reconciler.sectionRowsBuilt += initialCount
+        return clamped(start(Window(), in: node, reconciler: reconciler), to: total)
+    }
+
+    private static func start(_ window: Window, in node: ViewNode, reconciler: Reconciler) -> Range<Int> {
         node.stateBackings[stateSlot] = window
         node.cleanupActions.append { [weak reconciler] in
             window.waiting.values.forEach { reconciler?.forgetStates(of: $0) }
         }
-        return clamped(window.rows, to: total)
+        return window.rows
     }
 
     /// Moves the rows to build so that `index` is in the middle.
     static func reveal(_ index: Int, in node: ViewNode) {
         guard let window = node.stateBackings[stateSlot] as? Window else { return }
+        window.isShort = false
         let count = max(window.rows.count, initialCount)
         window.rows = max(0, index - count / 2)..<(max(0, index - count / 2) + count)
     }
@@ -122,6 +153,7 @@ enum _LazyRows {
                 descriptor: WidgetDescriptor(kind: .group, properties: props),
                 rowsNeeded: { [weak node] needed in
                     guard let node, !needed.isEmpty, needed != window.rows else { return }
+                    window.isShort = false
                     window.rows = needed
                     node.markDirty()
                 }

@@ -3057,6 +3057,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public var buildsRowsLazily: Bool { isLiveDisplayActive }
+    public var sectionRowsBuiltFirst: Int? { isLiveDisplayActive ? 40 : nil }
     public var fillsWhenOpened: Bool { isLiveDisplayActive }
 
     public func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
@@ -3170,6 +3171,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     /// After a layout: remembers the rows' heights, and asks for others if the viewport needs them.
     private func requestRows(for placeholder: WidgetHandle) {
+        if let span = liveWidgets[placeholder]?.properties.lazyRows, span.isOfShortSection {
+            if tepui_is_near_view(nativePointers[placeholder]) != 0 {
+                rowsNeededHandlers[placeholder]?(0..<span.total)
+            } else if lazyGroups[span.group]?.heights == nil, let parts = lazyParts(around: placeholder),
+                      let row = parts.built.first.flatMap(slotPlace), row.height > 0 {
+                // The others are likely as high as the one that is built.
+                lazyGroups[span.group, default: LazyGroup()].heights = LazyRowHeights(total: span.total, width: 0, estimate: row.height + parts.spacing)
+                updatePlaceholderHeight(placeholder, span)
+            }
+            return
+        }
         guard let parts = lazyParts(around: placeholder), let viewport = lazyViewport(nativePointers[placeholder]),
               let first = parts.built.first.flatMap(slotPlace), let last = parts.built.last.flatMap(slotPlace) else { return }
         let span = parts.span

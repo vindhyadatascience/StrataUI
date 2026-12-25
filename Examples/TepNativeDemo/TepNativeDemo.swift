@@ -4463,6 +4463,38 @@ public func tepui_demo_create_winui_menus_when_opened_session() -> UInt64 {
     } ?? 0
 }
 
+/// Many short sections, whose far rows are made as they come near the view.
+public struct TepShortSectionsDemoView: View {
+    private static let counts = [33, 9, 2] + (0..<17).map { 1 + $0 % 6 }
+
+    public init() {}
+
+    public var body: some View {
+        List {
+            ForEach(Self.counts.indices, id: \.self) { section in
+                Section("Section \(section)") {
+                    ForEach(0..<Self.counts[section], id: \.self) { row in
+                        VStack(alignment: .leading) {
+                            Text(verbatim: "Row \(section).\(row)")
+                            // Not all as tall as the first one, by which the others are estimated.
+                            if row % 3 == 2 { Text("More about it") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_short_sections_session")
+public func tepui_demo_create_winui_short_sections_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepShortSectionsDemoView()
+        }
+    } ?? 0
+}
+
 /// Copies to and pastes from the system's clipboard.
 public struct TepClipboardDemoView: View {
     @Environment(\.clipboard) private var clipboard

@@ -460,6 +460,44 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A selection that was scrolled to stays in view as the editor gets smaller right after, as when a bar opens over it")
+    func liveSelectionInSmallerEditor() async throws {
+        final class Page: ObservableObject { @Published var height = 210.0 }
+        struct Root: View {
+            @ObservedObject var page: Page
+            var body: some View {
+                TextEditor(text: .constant(String(repeating: "hay\n", count: 61) + "needle")).frame(width: 300, height: page.height)
+            }
+        }
+        let page = Page(), backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Root(page: page))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 320, height: 260) {
+            @MainActor func turn(_ count: Int) async {
+                for _ in 0..<count {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await turn(15)
+            guard let editor = backend.liveWidgets.first(where: { $0.value.kind == .textEditor })?.key,
+                  let view = tepui_text_editor_get_view(backend.nativePointers[editor]) else { Issue.record("no editor"); return }
+            tepui_set_text_selection(view, 200, 200)
+            await turn(4)
+            page.height = 118
+            await turn(40)
+            let scroll = backend.liveTextScroll(of: editor)
+            #expect(scroll.most > 0 && scroll.cursor > 0)
+            // The line is above the lower edge.
+            var top = 0.0, bottom = 0.0
+            tepui_harness_text_visible(view, &top, &bottom)
+            #expect(scroll.cursor >= top && scroll.cursor + 10 <= bottom, "\(scroll) in \(top) to \(bottom)")
+        }
+    }
+
     @Test("Text fields are round, plain, or capsules")
     func liveFieldShapes() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

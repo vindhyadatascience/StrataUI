@@ -48,6 +48,7 @@ public final class MockBackend: DesktopBackend {
     /// Set to `true` in tests that play a host's size reports with `layOut(_:size:)`.
     public var reportsLaidOutSizes = false
     public var buildsRowsLazily = false
+    public var sectionRowsBuiltFirst: Int?
     /// Every `scrollIntoView` so far.
     public private(set) var scrolls: [(handle: WidgetHandle, anchor: UnitPoint?)] = []
 

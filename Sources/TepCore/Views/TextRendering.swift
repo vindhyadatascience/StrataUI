@@ -242,6 +242,7 @@ extension Text {
         outer.tracking = props.tracking
         outer.isUnderlined = modifiers.isUnderlined ?? environment.inheritedStyles.isUnderlined
         outer.isStruckThrough = modifiers.isStruckThrough ?? environment.inheritedStyles.isStruckThrough
+        outer.baselineOffset = modifiers.baselineOffset ?? environment.inheritedStyles.baselineOffset
         let backend = reconciler.backend
         var text = CanvasText(pieces, in: outer, size: { backend.shownSize(of: $0) })
         let unit = backend.shownSize(of: .system(size: 1))

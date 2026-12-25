@@ -122,10 +122,9 @@ extension View {
         #endif
     }
 
-    /// For all the texts in the view. The one of `Text` works.
+    /// For all the texts in the view that have none of their own.
     nonisolated public func baselineOffset(_ offset: CGFloat) -> some View {
-        if offset != 0 { _hasNoEffectYet() }
-        return self
+        ModifierView(content: self) { $0.baselineOffset = Double(offset) }
     }
 
     /// Hosts move a view with all that is in it already.
@@ -460,6 +459,29 @@ extension View {
                     }
                 }
                 #endif
+                }
+            },
+            onCompletion: onCompletion, onCancellation: onCancellation)
+    }
+}
+
+extension View {
+    /// Saves each item in a file of its own. Asks for a folder; on Android, for the place of one file after the other.
+    public func fileExporter<C: Collection, T: Transferable>(
+        isPresented: Binding<Bool>, items: C, contentTypes: [UTType] = [],
+        onCompletion: @escaping @MainActor (Result<[URL], any Error>) -> Void, onCancellation: @escaping @MainActor () -> Void = {}
+    ) -> some View where C.Element == T {
+        _filesExporter(
+            isPresented: isPresented, contentTypes: contentTypes,
+            files: items.map { item in
+                nonisolated(unsafe) let item = item
+                return { type in
+                    #if canImport(Darwin)
+                    throw CocoaError(.featureUnsupported) // Apple's own Transferable, which SwiftUI exports
+                    #else
+                    let parts = try await T._parts(of: item)
+                    return (nil, (parts.first { $0.type.conforms(to: type) } ?? parts.first)?.data)
+                    #endif
                 }
             },
             onCompletion: onCompletion, onCancellation: onCancellation)

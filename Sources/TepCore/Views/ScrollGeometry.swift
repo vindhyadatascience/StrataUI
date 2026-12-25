@@ -25,10 +25,16 @@ final class _ScrollContainer {
     private(set) var isUsed = false
     var onFirstUse: (@MainActor () -> Void)?
     var size: CGSize? {
-        didSet { if size != oldValue { source.notifyReaders() } }
+        didSet {
+            source.size = size
+            if size != oldValue { source.notifyReaders() }
+        }
     }
 
-    init(isHorizontal: Bool) { self.isHorizontal = isHorizontal }
+    init(isHorizontal: Bool) {
+        self.isHorizontal = isHorizontal
+        source.onSizeUse = { [weak self] in self?.use() }
+    }
 
     func use() {
         guard !isUsed else { return }

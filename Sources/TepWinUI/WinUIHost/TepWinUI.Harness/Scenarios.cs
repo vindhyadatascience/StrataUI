@@ -175,6 +175,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_paint_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_short_sections_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_menus_when_opened_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_lost_focus_session();
@@ -245,6 +247,7 @@ public static class Scenarios
         ["canvaslayers"] = new Scenario("canvaslayers", tepui_demo_create_winui_canvas_layers_session, CheckCanvasLayersAsync),
         ["lostfocus"] = new Scenario("lostfocus", tepui_demo_create_winui_lost_focus_session, CheckLostFocusAsync),
         ["filledmenus"] = new Scenario("filledmenus", tepui_demo_create_winui_menus_when_opened_session, CheckFilledMenusAsync),
+        ["shortsections"] = new Scenario("shortsections", tepui_demo_create_winui_short_sections_session, CheckShortSectionsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
         ["overlaysizes"] = new Scenario("overlaysizes", tepui_demo_create_winui_overlaysizes_session, CheckOverlaySizesAsync),
@@ -4383,6 +4386,53 @@ public static class Scenarios
         await Ask("Slides");
         ctx.Expect(Open().SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<Slider>().Any(), "menu.context.filled: a menu of views should show them");
         await CloseAll();
+    }
+
+    /// <summary>TepShortSectionsDemoView: list.lazy-sections.</summary>
+    private static async Task CheckShortSectionsAsync(HarnessContext ctx)
+    {
+        var counts = new[] { 33, 9, 2 }.Concat(Enumerable.Range(0, 17).Select(i => 1 + i % 6)).ToArray();
+        List<TextBlock> Rows() => ctx.All().OfType<TextBlock>().Where(t => t.Text.StartsWith("Row ")).ToList();
+        double Top(FrameworkElement e) => e.TransformToVisual(ctx.Root).TransformPoint(default).Y;
+        var scroller = ctx.All().OfType<ScrollViewer>().First(s => s.ScrollableHeight > 0);
+        // Every row that should be between the first and the last in view is there, one below the other.
+        void ExpectWhole(string when)
+        {
+            var shown = Rows().Where(t => Top(t) >= 0 && Top(t) < ctx.Root.ActualHeight).OrderBy(Top).Select(t => t.Text[4..].Split('.').Select(int.Parse).ToArray()).ToList();
+            ctx.Expect(shown.Count > 5, $"list.lazy-sections: {when} there should be rows in view, were {shown.Count}");
+            for (var i = 1; i < shown.Count; i++)
+            {
+                var (a, b) = (shown[i - 1], shown[i]);
+                var follows = a[0] == b[0] ? b[1] == a[1] + 1 : b[0] == a[0] + 1 && b[1] == 0 && a[1] == counts[a[0]] - 1;
+                if (!follows) ctx.Expect(false, $"list.lazy-sections: {when} rows are missing between {a[0]}.{a[1]} and {b[0]}.{b[1]}");
+            }
+        }
+        async Task ScrollTo(double offset)
+        {
+            scroller.ChangeView(null, offset, null, true);
+            await Task.Delay(400);
+        }
+
+        var first = Rows().Count;
+        ctx.Expect(first < counts.Sum() * 2 / 3, $"list.lazy-sections: far rows should wait, {first} of {counts.Sum()} were made");
+        Console.WriteLine($"short sections: {first} of {counts.Sum()} rows made first");
+        ExpectWhole("at first");
+        // To the end at once, and back up in steps: sections above the view are then made while others are looked at.
+        await ScrollTo(scroller.ScrollableHeight);
+        ExpectWhole("at the end");
+        while (scroller.VerticalOffset > 1)
+        {
+            var kept = Rows().Where(t => Top(t) >= 0).MinBy(Top)!;
+            var (top, step) = (Top(kept), Math.Min(250, scroller.VerticalOffset));
+            await ScrollTo(scroller.VerticalOffset - step);
+            // Rows made above it don't move what is in view.
+            if (scroller.VerticalOffset > 1) ctx.Expect(Math.Abs(Top(kept) - top - step) < 2, $"list.lazy-sections: '{kept.Text}' should move by {step:F0}, moved by {Top(kept) - top:F0}");
+            ExpectWhole($"at {scroller.VerticalOffset:F0}");
+        }
+        for (var at = 0.0; at < scroller.ScrollableHeight; at += 400) await ScrollTo(at);
+        await ScrollTo(scroller.ScrollableHeight);
+        ctx.Expect(Rows().Count == counts.Sum(), $"list.lazy-sections: all rows should be there in the end, were {Rows().Count} of {counts.Sum()}");
+        await ScrollTo(0);
     }
 
     /// <summary>TepPaddedFramesDemoView: layout.frame.padding.</summary>

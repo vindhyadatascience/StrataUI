@@ -633,6 +633,10 @@ public struct LazyRowsSpan: Hashable, Sendable {
         self.builtWidgets = builtWidgets
         self.total = total
     }
+
+    /// Whether all rows are built as soon as the host asks for any. It should as the placeholder comes near the part
+    /// that shows, not only when it is in it.
+    public var isOfShortSection: Bool { total <= _LazyRows.threshold }
 }
 
 @MainActor
@@ -649,6 +653,9 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
     /// not, a `List` or `LazyVStack` builds all its rows.
     var buildsRowsLazily: Bool { get }
+    /// For a host that also does so for short sections (`LazyRowsSpan.isOfShortSection`): how many rows of sections an
+    /// update builds before the others wait. Nil if short sections are built whole.
+    var sectionRowsBuiltFirst: Int? { get }
     /// Whether the host clips to a circle in the middle of a view that isn't square. If not, it
     /// gets the circle as a `clipPath`.
     var clipsToCircles: Bool { get }
@@ -731,6 +738,7 @@ public extension DesktopBackend {
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }
+    var sectionRowsBuiltFirst: Int? { nil }
     var clipsToCircles: Bool { true }
     var showsTransitionFrames: Bool { false }
     var reportsTouchDown: Bool { true }
