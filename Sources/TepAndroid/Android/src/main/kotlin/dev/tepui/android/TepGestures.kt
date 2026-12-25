@@ -333,8 +333,8 @@ internal fun Modifier.tepPointerTracking(handle: Long, bridge: TepEventBridge): 
     }
 
 /** For `onPressingChanged` of a long press. */
-internal fun Modifier.tepPresses(node: TepNode, bridge: TepEventBridge): Modifier =
-    if (node.tracksPresses) tepTracksPresses(node.handle, bridge) else this
+internal fun Modifier.tepPresses(node: TepWidgetNode, handle: Long, bridge: TepEventBridge): Modifier =
+    if (node.tracksPresses) tepTracksPresses(handle, bridge) else this
 
 /** Tells when a button is pressed and let go. The button still takes its clicks. */
 internal fun Modifier.tepTracksPresses(handle: Long, bridge: TepEventBridge): Modifier = pointerInput(handle) {

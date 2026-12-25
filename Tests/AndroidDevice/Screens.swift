@@ -62,6 +62,7 @@ struct Screens: View {
         case "commands": CommandsScreen()
         case "textDetails": TextDetailsScreen()
         case "forms": FormsScreen()
+        case "modifierForms": ModifierFormsScreen()
         case "smallControls": SmallControlsScreen()
         case "dialogOptions": DialogOptionsScreen()
         case "barsAndTabs": BarsAndTabsScreen()
@@ -1691,5 +1692,54 @@ private struct FormsScreen: View {
             }
             .navigationDestination(for: Int.self) { Text(verbatim: "page \($0)") }
         }
+    }
+}
+
+/// Rarer forms of the view modifiers.
+private struct ModifierFormsScreen: View {
+    struct Thing: Identifiable {
+        let id: Int
+        let name: String
+    }
+
+    @State private var item: Thing?
+    @State private var presses: [String] = []
+    @State private var query = ""
+    @State private var isSearching = false
+    @State private var tokens: [Thing] = []
+    @State private var offered = [Thing(id: 1, name: "red"), Thing(id: 2, name: "blue")]
+    @State private var name = ""
+    @FocusState private var hasFocus: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(verbatim: "search \(isSearching) '\(query)' \(tokens.map(\.name).joined())")
+            Text(verbatim: "pressed \(presses.joined(separator: " "))")
+            HStack {
+                Button("Find") { isSearching = true }
+                Button("Stop") { isSearching = false }
+                Button("Leave") { hasFocus = false }
+                Button("Ask") { item = Thing(id: 7, name: "seven") }
+            }
+            TextField("Name", text: $name).focused($hasFocus)
+            Text(verbatim: "hold me")
+                .padding()
+                .onLongPressGesture { presses.append("long") } onPressingChanged: { presses.append($0 ? "down" : "up") }
+            HStack(spacing: 0) {
+                Color(red: 1, green: 0, blue: 1).colorMultiply(Color(red: 1, green: 1, blue: 0))
+                    .accessibilityLabel("multiplied")
+                Color.clear
+                    .background(LinearGradient(
+                        colors: [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)], startPoint: .leading, endPoint: .trailing))
+                    .accessibilityLabel("gradient")
+            }
+            .frame(height: 60)
+            Text(verbatim: "page")
+                .searchable(text: $query, tokens: $tokens, suggestedTokens: $offered, isPresented: $isSearching, prompt: "Find") {
+                    Text(verbatim: "token \($0.name)")
+                }
+        }
+        .padding()
+        .alert("About", item: $item) { _ in Button("Close") {} } message: { Text(verbatim: "number \($0.name)") }
     }
 }

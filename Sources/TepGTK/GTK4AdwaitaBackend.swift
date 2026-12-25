@@ -2872,7 +2872,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func liveHasFocus(_ handle: WidgetHandle) -> Bool {
-        tepui_test_is_focus(nativePointers[handle]) != 0
+        tepui_test_is_focus(searchBarEntries[handle] ?? nativePointers[handle]) != 0
     }
 
     /// Moves the focus as Tab does.

@@ -4394,8 +4394,8 @@ private fun TepGroupNode(
             node.gestureKind == "secondaryDrag" -> modifier.tepSecondaryDrag(handle, node.doubleValue.toFloat(), bridge)
             node.gestureKind == "scrollWheel" -> modifier.tepScrollWheel(handle, bridge)
             node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge, node.gestureGoesFirst)
-            node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepPresses(node, bridge).tepFirstLongPress(handle, bridge)
-            node.gestureKind == "longPress" -> modifier.tepPresses(node, bridge).combinedClickable(
+            node.gestureKind == "longPress" && node.gestureGoesFirst -> modifier.tepPresses(node, handle, bridge).tepFirstLongPress(handle, bridge)
+            node.gestureKind == "longPress" -> modifier.tepPresses(node, handle, bridge).combinedClickable(
                 onClick = {},
                 onLongClick = { bridge.onLongPress(handle) },
             )
