@@ -7990,8 +7990,22 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func renderCairoCanvas(handle: WidgetHandle, cr: OpaquePointer) {
         guard let commands = liveWidgets[handle]?.properties.canvasCommands else { return }
         let widgetPtr = nativePointers[handle]
+        let scale = widgetPtr.map { Double(gtk_widget_get_scale_factor($0)) } ?? 1
+        var cr = cr, layers: [(below: OpaquePointer, layer: CanvasLayer)] = []
+        defer { while let (below, layer) = layers.popLast() { finish(layer, cr, on: below, widget: widgetPtr); cr = below } }
         for command in commands {
             switch command {
+            case .layer(let layer):
+                guard let inner = tepui_cairo_layer_begin(cr, scale, layer.margin) else { continue }
+                layers.append((cr, layer))
+                cr = inner
+            case .endLayer:
+                guard let (below, layer) = layers.popLast() else { continue }
+                finish(layer, cr, on: below, widget: widgetPtr)
+                cr = below
+            case .clipPath(let elements, let eoFill, let isInverse):
+                traceCairoPath(elements, cr: cr)
+                tepui_cairo_clip_path(cr, eoFill ? 1 : 0, isInverse ? 1 : 0)
             case .clip(let rect):
                 tepui_cairo_clip_rect(cr, rect.origin.x, rect.origin.y, rect.size.width, rect.size.height)
             case .fill(let elements, let color):
@@ -8105,6 +8119,54 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
         }
+    }
+
+    private func finish(_ layer: CanvasLayer, _ picture: OpaquePointer, on below: OpaquePointer, widget: UnsafeMutablePointer<GtkWidget>?) {
+        for effect in layer.effects ?? [] {
+            switch effect {
+            case .matrix(let values):
+                if values.count == 20 { tepui_cairo_layer_matrix(picture, values) }
+            case .blur(let radius):
+                tepui_cairo_layer_blur(picture, radius)
+            case .shadow(let shadow):
+                let (r, g, b, a) = resolvedCanvasRGBA(shadow.color, widget: widget)
+                tepui_cairo_layer_shadow(
+                    picture, r, g, b, a, shadow.radius, shadow.x, shadow.y, shadow.isAbove ? 1 : 0, shadow.isAlone ? 1 : 0, shadow.isInverse ? 1 : 0)
+            case .threshold(let from, let to, let color):
+                let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widget)
+                tepui_cairo_layer_threshold(picture, from, to, r, g, b, a)
+            }
+        }
+        let operation = switch layer.blendMode {
+        case "clear": CAIRO_OPERATOR_CLEAR
+        case "copy": CAIRO_OPERATOR_SOURCE
+        case "sourceIn": CAIRO_OPERATOR_IN
+        case "sourceOut": CAIRO_OPERATOR_OUT
+        case "sourceAtop": CAIRO_OPERATOR_ATOP
+        case "destinationOver": CAIRO_OPERATOR_DEST_OVER
+        case "destinationIn": CAIRO_OPERATOR_DEST_IN
+        case "destinationOut": CAIRO_OPERATOR_DEST_OUT
+        case "destinationAtop": CAIRO_OPERATOR_DEST_ATOP
+        case "xor": CAIRO_OPERATOR_XOR
+        case "plusLighter": CAIRO_OPERATOR_ADD
+        case "multiply": CAIRO_OPERATOR_MULTIPLY
+        case "screen": CAIRO_OPERATOR_SCREEN
+        case "overlay": CAIRO_OPERATOR_OVERLAY
+        case "darken", "plusDarker": CAIRO_OPERATOR_DARKEN // Cairo has no sum that gets darker
+        case "lighten": CAIRO_OPERATOR_LIGHTEN
+        case "colorDodge": CAIRO_OPERATOR_COLOR_DODGE
+        case "colorBurn": CAIRO_OPERATOR_COLOR_BURN
+        case "hardLight": CAIRO_OPERATOR_HARD_LIGHT
+        case "softLight": CAIRO_OPERATOR_SOFT_LIGHT
+        case "difference": CAIRO_OPERATOR_DIFFERENCE
+        case "exclusion": CAIRO_OPERATOR_EXCLUSION
+        case "hue": CAIRO_OPERATOR_HSL_HUE
+        case "saturation": CAIRO_OPERATOR_HSL_SATURATION
+        case "color": CAIRO_OPERATOR_HSL_COLOR
+        case "luminosity": CAIRO_OPERATOR_HSL_LUMINOSITY
+        default: CAIRO_OPERATOR_OVER
+        }
+        tepui_cairo_layer_end(below, picture, layer.opacity ?? 1, Int32(operation.rawValue))
     }
 
     private func strokeCairoPath(_ stroke: CanvasStroke, cr: OpaquePointer) {

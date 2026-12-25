@@ -188,7 +188,7 @@ struct DropInEcosystemShimsTests {
             layer.draw(resolvedTxt, at: CGPoint(x: 20, y: 20))
         }
         #expect(ctx.commands.contains {
-            if case .clip(let r) = $0 { return r.size.width == 160 && r.size.height == 160 }
+            if case .clipPath(let path, _, let isInverse) = $0 { return path == boardPath.elements && !isInverse }
             return false
         })
         #expect(ctx.commands.contains {

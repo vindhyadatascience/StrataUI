@@ -200,6 +200,98 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A canvas blurs, casts shadows, mixes colors and cuts out as Apple's does")
+    func liveCanvasLayers() async throws {
+        typealias Draw = @MainActor (inout GraphicsContext) -> Void
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        let half = Path(CGRect(x: 0, y: 0, width: 50, height: 100)), box = Path(CGRect(x: 30, y: 30, width: 40, height: 40))
+        // The numbers were read from Apple's canvas, in front of white.
+        let cases: [(name: String, draw: Draw, expected: [(Double, Double, Int)])] = [
+            ("blur", { $0.addFilter(.blur(radius: 10)); $0.fill(half, with: .color(blue)) },
+             [(40.5, 50, 0x2929FF), (45.5, 50, 0x5252FF), (60.5, 50, 0xDEDEFF), (90, 50, 0xFFFFFF)]),
+            ("shadow", { $0.addFilter(.shadow(color: red, radius: 0, x: 10, y: 10)); $0.fill(box, with: .color(blue)) },
+             [(50, 50, 0x0000FF), (75, 75, 0xFF0000), (25, 25, 0xFFFFFF)]),
+            ("above", { $0.addFilter(.shadow(color: red, radius: 0, x: 10, y: 10, options: .shadowAbove)); $0.fill(box, with: .color(blue)) },
+             [(50, 50, 0xFF0000), (35, 35, 0x0000FF)]),
+            ("around", { $0.addFilter(.shadow(color: red, radius: 0, x: 10, y: 10, options: .invertsAlpha)); $0.fill(box, with: .color(blue)) },
+             [(25, 25, 0xFF0000), (50, 50, 0x0000FF), (75, 75, 0xFFFFFF)]),
+            ("threshold", {
+                $0.addFilter(.alphaThreshold(min: 0.5, color: red))
+                $0.addFilter(.blur(radius: 10))
+                $0.fill(half, with: .color(blue))
+            }, [(45, 50, 0xFF0000), (55, 50, 0xFFFFFF)]),
+            ("contrast", {
+                $0.addFilter(.contrast(3))
+                $0.addFilter(.brightness(0.3))
+                $0.fill(box, with: .color(Color(red: 0.2, green: 0.4, blue: 0.6)))
+            }, [(50, 50, 0x80FFFF)]),
+            ("multiply", {
+                $0.fill(half, with: .color(Color(red: 1, green: 1, blue: 0)))
+                $0.blendMode = .multiply
+                $0.fill(box, with: .color(Color(red: 0.5, green: 0.5, blue: 1)))
+            }, [(40, 50, 0x808000), (60, 50, 0x8080FF), (10, 50, 0xFFFF00)]),
+            ("layer", {
+                $0.opacity = 0.5
+                $0.drawLayer { layer in
+                    layer.fill(half, with: .color(blue))
+                    layer.fill(box, with: .color(red))
+                }
+            }, [(40, 50, 0xFF8080), (10, 50, 0x8080FF)]),
+            ("mask", {
+                $0.clipToLayer(opacity: 0.5) { $0.fill(box, with: .color(red)) }
+                $0.fill(half, with: .color(blue))
+            }, [(40, 50, 0x8080FF), (10, 50, 0xFFFFFF), (60, 50, 0xFFFFFF)]),
+            ("inverse", {
+                $0.clip(to: Path(ellipseIn: CGRect(x: 30, y: 30, width: 40, height: 40)), options: .inverse)
+                $0.fill(Path(CGRect(x: 0, y: 0, width: 100, height: 100)), with: .color(blue))
+            }, [(50, 50, 0xFFFFFF), (32, 32, 0x0000FF)]),
+            ("turned", {
+                $0.translateBy(x: 50, y: 50)
+                $0.rotate(by: .degrees(90))
+                $0.addFilter(.shadow(color: red, radius: 0, x: 20, y: 0))
+                $0.fill(Path(CGRect(x: -10, y: -10, width: 20, height: 20)), with: .color(blue))
+            }, [(50, 50, 0x0000FF), (50, 75, 0xFF0000), (75, 50, 0xFFFFFF)]),
+        ]
+        struct Shown: View {
+            let cases: [(name: String, draw: Draw)]
+            var body: some View {
+                VStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { row in
+                        HStack(spacing: 0) {
+                            ForEach(cases.indices.filter { $0 / 3 == row }, id: \.self) { index in
+                                Canvas { context, _ in cases[index].draw(&context) }
+                                    .frame(width: 100, height: 100).background(Color(red: 1, green: 1, blue: 1)).named(cases[index].name)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Shown(cases: cases.map { ($0.name, $0.draw) }))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 400, height: 460) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            for (name, _, expected) in cases {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else {
+                    Issue.record("no \(name)")
+                    continue
+                }
+                for (x, y, color) in expected {
+                    let found = backend.liveColor(of: handle, x: x / 100, y: y / 100) ?? 0
+                    let isNear = [16, 8, 0].allSatisfy { shift in abs((found >> shift) & 255 - (color >> shift) & 255) <= 8 }
+                    #expect(isNear, "\(name) at \(x), \(y): \(String(found, radix: 16)), not \(String(color, radix: 16))")
+                }
+            }
+        }
+    }
+
     @Test("An editor shows the attributes of its text, also of what is typed")
     func liveRichText() async throws {
         final class Page: ObservableObject {

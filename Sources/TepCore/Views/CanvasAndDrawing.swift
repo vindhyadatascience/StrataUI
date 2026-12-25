@@ -560,6 +560,11 @@ public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case mesh(CanvasMesh)
     /// Text with more than one style or line. `anchor` is the part of it that is at the point.
     case styledText(CanvasText, at: LayoutPoint, anchor: LayoutPoint)
+    /// Nothing is drawn outside of the path, or with `isInverse` inside of it.
+    case clipPath(path: [Path.Command], eoFill: Bool, isInverse: Bool)
+    /// What follows until `endLayer` is one picture, and is put on what is below it as the layer says.
+    case layer(CanvasLayer)
+    case endLayer
 }
 
 public struct FillStyle: Equatable, Hashable, Sendable {
@@ -573,6 +578,25 @@ public struct FillStyle: Equatable, Hashable, Sendable {
 }
 
 public struct GraphicsContext: Sendable {
+    /// How new colors are mixed with those that are there.
+    public struct BlendMode: Equatable, Hashable, Sendable {
+        let name: String
+        nonisolated public static let normal = BlendMode(name: "normal"), multiply = BlendMode(name: "multiply")
+        nonisolated public static let screen = BlendMode(name: "screen"), overlay = BlendMode(name: "overlay")
+        nonisolated public static let darken = BlendMode(name: "darken"), lighten = BlendMode(name: "lighten")
+        nonisolated public static let colorDodge = BlendMode(name: "colorDodge"), colorBurn = BlendMode(name: "colorBurn")
+        nonisolated public static let softLight = BlendMode(name: "softLight"), hardLight = BlendMode(name: "hardLight")
+        nonisolated public static let difference = BlendMode(name: "difference"), exclusion = BlendMode(name: "exclusion")
+        nonisolated public static let hue = BlendMode(name: "hue"), saturation = BlendMode(name: "saturation")
+        nonisolated public static let color = BlendMode(name: "color"), luminosity = BlendMode(name: "luminosity")
+        nonisolated public static let clear = BlendMode(name: "clear"), copy = BlendMode(name: "copy")
+        nonisolated public static let sourceIn = BlendMode(name: "sourceIn"), sourceOut = BlendMode(name: "sourceOut")
+        nonisolated public static let sourceAtop = BlendMode(name: "sourceAtop"), destinationOver = BlendMode(name: "destinationOver")
+        nonisolated public static let destinationIn = BlendMode(name: "destinationIn"), destinationOut = BlendMode(name: "destinationOut")
+        nonisolated public static let destinationAtop = BlendMode(name: "destinationAtop"), xor = BlendMode(name: "xor")
+        nonisolated public static let plusDarker = BlendMode(name: "plusDarker"), plusLighter = BlendMode(name: "plusLighter")
+    }
+
     public struct ClipOptions: OptionSet, Equatable, Hashable, Sendable {
         public let rawValue: UInt32
         nonisolated public init(rawValue: UInt32 = 0) { self.rawValue = rawValue }
@@ -611,9 +635,7 @@ public struct GraphicsContext: Sendable {
     }
 
     public struct Filter: Equatable, Hashable, Sendable {
-        public let name: String
-
-        nonisolated public init(_ name: String) { self.name = name }
+        let effect: CanvasEffect
 
         nonisolated public static func shadow(
             color: Color = Color(red: 0, green: 0, blue: 0, opacity: 0.33),
@@ -623,54 +645,40 @@ public struct GraphicsContext: Sendable {
             blendMode: BlendMode = .normal,
             options: ShadowOptions = ShadowOptions()
         ) -> Filter {
-            _ = (color, radius, x, y, blendMode, options)
-            return Filter("shadow")
+            Filter(effect: .shadow(CanvasShadow(
+                color: color.value, radius: Double(radius), x: Double(x), y: Double(y), isAbove: options.contains(.shadowAbove),
+                isAlone: options.contains(.shadowOnly), isInverse: options.contains(.invertsAlpha)
+            )))
         }
 
-        nonisolated public static func blur(
-            radius: CGFloat,
-            options: BlurOptions = BlurOptions()
-        ) -> Filter {
-            _ = (radius, options)
-            return Filter("blur")
+        /// Also with `opaque` the edges become clear.
+        nonisolated public static func blur(radius: CGFloat, options: BlurOptions = BlurOptions()) -> Filter {
+            Filter(effect: .blur(radius: Double(radius)))
         }
 
-        nonisolated public static func saturation(_ amount: Double) -> Filter {
-            _ = amount
-            return Filter("saturation")
+        nonisolated private static func colors(_ kind: _ColorEffect.Kind, _ amount: Double = 1, _ factors: [Double] = []) -> Filter {
+            Filter(effect: .matrix(_ColorEffect(kind: kind, amount: amount, factors: factors).matrix))
         }
 
-        nonisolated public static func grayscale(_ amount: Double) -> Filter {
-            _ = amount
-            return Filter("grayscale")
+        nonisolated public static func saturation(_ amount: Double) -> Filter { colors(.saturation, amount) }
+        nonisolated public static func grayscale(_ amount: Double) -> Filter { colors(.saturation, 1 - min(max(amount, 0), 1)) }
+        nonisolated public static func brightness(_ amount: Double) -> Filter { colors(.brightness, amount) }
+        nonisolated public static func contrast(_ amount: Double) -> Filter { colors(.contrast, amount) }
+        nonisolated public static func colorInvert(_ amount: Double = 1) -> Filter {
+            Filter(effect: .matrix((0..<20).map { $0 % 6 == 0 && $0 < 18 ? 1 - 2 * amount : $0 == 18 ? 1 : $0 % 5 == 4 && $0 < 15 ? amount : 0 }))
         }
-
-        nonisolated public static func brightness(_ amount: Double) -> Filter {
-            _ = amount
-            return Filter("brightness")
-        }
-
-        nonisolated public static func contrast(_ amount: Double) -> Filter {
-            _ = amount
-            return Filter("contrast")
-        }
-
+        nonisolated public static func hueRotation(_ angle: Angle) -> Filter { colors(.hueRotation, angle.degrees) }
         nonisolated public static func colorMultiply(_ color: Color) -> Filter {
-            _ = color
-            return Filter("colorMultiply")
+            let color = color.resolve(in: EnvironmentValues())
+            return colors(.multiply, 1, [color.red, color.green, color.blue, color.opacity].map(Double.init))
         }
+        nonisolated public static var luminanceToAlpha: Filter { colors(.luminanceToAlpha) }
 
-        nonisolated public static var luminanceToAlpha: Filter {
-            Filter("luminanceToAlpha")
-        }
+        nonisolated public static func colorMatrix(_ matrix: ColorMatrix) -> Filter { Filter(effect: .matrix(matrix.rows)) }
 
-        nonisolated public static func alphaThreshold(
-            min: Double,
-            max: Double = 1.0,
-            color: Color = .black
-        ) -> Filter {
-            _ = (min, max, color)
-            return Filter("alphaThreshold")
+        /// What is less or more opaque than this goes away, and the rest has the color.
+        nonisolated public static func alphaThreshold(min: Double, max: Double = 1.0, color: Color = .black) -> Filter {
+            Filter(effect: .threshold(min: min, max: max, color: color.value))
         }
     }
 
@@ -738,6 +746,24 @@ public struct GraphicsContext: Sendable {
         var options = GradientOptions()
         /// The gradient of a style, placed in the frame of what it fills.
         var style: _ShapePaint?
+        var tile: Tile?
+
+        struct Tile: Equatable, Hashable, Sendable {
+            var name: String
+            var size: LayoutSize
+            var origin: CGPoint
+            var scale: Double
+        }
+
+        /// The image repeated. All of it: `sourceRect` can't choose a part yet.
+        nonisolated public static func tiledImage(
+            _ image: Image, origin: CGPoint = .zero, sourceRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), scale: CGFloat = 1
+        ) -> Shading {
+            if sourceRect != CGRect(x: 0, y: 0, width: 1, height: 1) { _hasNoEffectYet("sourceRect") }
+            var shading = Shading(color: .primary)
+            shading.tile = Tile(name: GraphicsContext._imageName(image), size: image.assetSize ?? LayoutSize(width: 16, height: 16), origin: origin, scale: Double(scale))
+            return shading
+        }
 
         nonisolated var paint: CanvasPaint {
             switch kind {
@@ -854,9 +880,9 @@ public struct GraphicsContext: Sendable {
             return states.count - 1
         }
 
-        func draw(_ command: CanvasDrawCommand, in state: Int) {
+        func draw(_ added: [CanvasDrawCommand], in state: Int) {
             apply(state)
-            commands.append(command)
+            commands += added
         }
 
         func apply(_ state: Int) {
@@ -883,19 +909,59 @@ public struct GraphicsContext: Sendable {
     var _measuring = CanvasTextMeasuring()
     public var commands: [CanvasDrawCommand] { _storage.commands + (_storage.isSaved ? [.restore] : []) }
     public var opacity: Double = 1.0
+    /// How the colors are mixed with those that are there.
+    public var blendMode = BlendMode.normal
+    private var _effects: [CanvasEffect] = []
+    /// Each cuts out what is drawn after it.
+    private var _masks: [(commands: [CanvasDrawCommand], transform: CGAffineTransform, opacity: Double, isInverse: Bool)] = []
+    /// In the coordinates of the canvas.
+    var _bounds = CGRect(x: 0, y: 0, width: 0, height: 0)
+    /// That of the canvas.
+    nonisolated(unsafe) public internal(set) var environment = EnvironmentValues()
 
     nonisolated public init() {}
 
-    public func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
-        for command in CanvasDrawCommand.painting(path.elements, with: shading.paint(for: path).opacity(opacity), eoFill: style.isEOFilled) {
-            _storage.draw(command, in: _state)
+    /// The frame of what the clips leave.
+    public var clipBoundingRect: CGRect { _bounds.applying(_transform.inverted()) }
+
+    /// Draws as one picture if the context has something that is about the whole of it.
+    private func emit(_ commands: [CanvasDrawCommand], opacity: Double = 1, isLayer: Bool = false) {
+        guard isLayer || opacity != 1 || blendMode != .normal || !_effects.isEmpty || !_masks.isEmpty else {
+            return _storage.draw(commands, in: _state)
         }
+        var all: [CanvasDrawCommand] = [.layer(CanvasLayer(opacity: opacity, blendMode: blendMode, effects: _effects))] + commands
+        for mask in _masks {
+            all.append(.layer(CanvasLayer(opacity: mask.opacity, blendMode: mask.isInverse ? .destinationOut : .destinationIn)))
+            all += [.save] + Self.commands(for: mask.transform.concatenating(_transform.inverted())) + mask.commands + [.restore, .endLayer]
+        }
+        _storage.draw(all + [.endLayer], in: _state)
+    }
+
+    /// What is drawn next is only there where the layer is, and as opaque as it.
+    public mutating func clipToLayer(
+        opacity: Double = 1, options: ClipOptions = ClipOptions(), content: (inout GraphicsContext) throws -> Void
+    ) rethrows {
+        var layer = inner()
+        try content(&layer)
+        _masks.append((layer.commands, _transform, opacity, options.contains(.inverse)))
+    }
+
+    /// One for a layer, which starts without what this one does to all it draws.
+    private func inner() -> GraphicsContext {
+        var context = GraphicsContext()
+        (context._measuring, context._transform, context._bounds, context.environment) = (_measuring, _transform, _bounds, environment)
+        return context
+    }
+
+    public func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
+        if let tile = shading.tile { return emit(tiles(tile, in: path, style), opacity: opacity) }
+        emit(CanvasDrawCommand.painting(path.elements, with: shading.paint(for: path).opacity(opacity), eoFill: style.isEOFilled))
     }
 
     func draw(_ mesh: CanvasMesh) {
         var mesh = mesh
         if opacity != 1 { for index in mesh.colors.indices { mesh.colors[index].opacity *= opacity } }
-        _storage.draw(.mesh(mesh), in: _state)
+        emit([.mesh(mesh)])
     }
 
     public func stroke(_ path: Path, with shading: Shading, lineWidth: Double = 1.0) {
@@ -904,9 +970,7 @@ public struct GraphicsContext: Sendable {
 
     public func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
         let stroke = CanvasStroke(lineWidth: style.lineWidth, dash: style.dash, ends: StrokeEnds(style))
-        for command in CanvasDrawCommand.painting(path.elements, with: shading.paint(for: path).opacity(opacity), stroke: stroke) {
-            _storage.draw(command, in: _state)
-        }
+        emit(CanvasDrawCommand.painting(path.elements, with: shading.paint(for: path).opacity(opacity), stroke: stroke))
     }
 
     public func resolve(_ image: Image) -> ResolvedImage {
@@ -923,14 +987,15 @@ public struct GraphicsContext: Sendable {
         ResolvedSymbol(id: AnyHashable(id))
     }
 
+    /// For all that is drawn next. The one added last comes first.
     public mutating func addFilter(_ filter: Filter, options: FilterOptions = FilterOptions()) {
-        _ = (filter, options)
+        _effects.insert(filter.effect.applying(_transform), at: 0)
     }
 
     public func draw(_ text: Text, at point: LayoutPoint, color: Color = .primary, fontSize: Double = 14) {
         var resolved = color.value
         resolved.opacity *= opacity
-        _storage.draw(.drawText(text: text.content, at: point, color: resolved, fontSize: fontSize), in: _state)
+        emit([.drawText(text: text.content, at: point, color: resolved, fontSize: fontSize)])
     }
 
     public func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {
@@ -944,13 +1009,13 @@ public struct GraphicsContext: Sendable {
     func draw(_ text: CanvasText, at point: CGPoint, anchor: UnitPoint) {
         let point = LayoutPoint(x: Double(point.x), y: Double(point.y))
         guard text.isPlain else {
-            return _storage.draw(.styledText(text, at: point, anchor: LayoutPoint(x: anchor.x, y: anchor.y)), in: _state)
+            return emit([.styledText(text, at: point, anchor: LayoutPoint(x: anchor.x, y: anchor.y))])
         }
         guard let run = text.runs.first else { return }
-        _storage.draw(.drawText(
+        emit([.drawText(
             text: text.string, at: point, color: run.color, fontSize: run.size,
             anchor: anchor.x == 0 && anchor.y == 0 ? nil : LayoutPoint(x: anchor.x, y: anchor.y), isBold: run.weight >= 600 ? true : nil
-        ), in: _state)
+        )])
     }
 
     /// Breaks the text into lines that fit in `rect`.
@@ -960,9 +1025,9 @@ public struct GraphicsContext: Sendable {
         let styled = CanvasText(text, color: color, opacity: opacity).fitted(in: rect.size, _measuring)
         let layout = _measuring.layout(styled)
         guard layout.lines.count <= 1, !layout.isTruncated else {
-            return _storage.draw(.styledText(
+            return emit([.styledText(
                 styled, at: LayoutPoint(x: Double(rect.minX), y: Double(rect.minY)), anchor: LayoutPoint(x: 0, y: 0)
-            ), in: _state)
+            )])
         }
         draw(text, color: color, at: rect.origin, anchor: .topLeading)
     }
@@ -975,7 +1040,7 @@ public struct GraphicsContext: Sendable {
         draw(text.text, color: text.color, in: rect)
     }
 
-    private func _imageName(_ image: Image) -> String {
+    nonisolated private static func _imageName(_ image: Image) -> String {
         switch image.source {
         case .filePath(let p): return p
         case .named(let n): return n
@@ -990,20 +1055,20 @@ public struct GraphicsContext: Sendable {
             let origin = CGPoint(x: Double(point.x) - anchor.x * size.width, y: Double(point.y) - anchor.y * size.height)
             return draw(image, in: CGRect(origin: origin, size: CGSize(width: size.width, height: size.height)))
         }
-        _storage.draw(.drawImage(
-            name: _imageName(image),
+        emit([.drawImage(
+            name: Self._imageName(image),
             at: LayoutPoint(x: Double(point.x), y: Double(point.y)),
             anchor: LayoutPoint(x: anchor.x, y: anchor.y)
-        ), in: _state)
+        )], opacity: opacity)
     }
 
     public func draw(_ image: Image, in rect: CGRect, style: FillStyle = FillStyle()) {
         _ = style
-        _storage.draw(.drawImage(
-            name: _imageName(image),
+        emit([.drawImage(
+            name: Self._imageName(image),
             at: LayoutPoint(x: Double(rect.minX), y: Double(rect.minY)),
             size: LayoutSize(width: Double(rect.width), height: Double(rect.height))
-        ), in: _state)
+        )], opacity: opacity)
     }
 
     public func draw(_ image: ResolvedImage, in rect: CGRect, style: FillStyle = FillStyle()) {
@@ -1023,7 +1088,7 @@ public struct GraphicsContext: Sendable {
     }
 
     public mutating func clip(to rect: LayoutRect) {
-        _state = _storage.add(.clip(rect: rect), to: _state)
+        clip(to: CGRect(x: rect.origin.x, y: rect.origin.y, width: rect.size.width, height: rect.size.height))
     }
 
     public mutating func clip(to rect: CGRect) {
@@ -1031,14 +1096,17 @@ public struct GraphicsContext: Sendable {
             origin: LayoutPoint(x: Double(rect.origin.x), y: Double(rect.origin.y)),
             size: LayoutSize(width: Double(rect.size.width), height: Double(rect.size.height))
         )), to: _state)
+        _bounds = _bounds.intersection(rect.applying(_transform))
+        if _bounds.isNull { _bounds = .zero }
     }
 
     public mutating func clip(to path: Path, style: FillStyle = FillStyle(), options: ClipOptions = ClipOptions()) {
-        _ = (style, options)
-        let bounds = path.boundingRect
-        if bounds.width > 0 || bounds.height > 0 {
-            clip(to: bounds)
-        }
+        let isInverse = options.contains(.inverse)
+        if !isInverse, path.elements.count == 1, case .rect(let rect)? = path.elements.first { return clip(to: rect) }
+        _state = _storage.add(.clipPath(path: path.elements, eoFill: style.isEOFilled, isInverse: isInverse), to: _state)
+        guard !isInverse else { return }
+        _bounds = _bounds.intersection(path.applying(_transform).boundingRect)
+        if _bounds.isNull { _bounds = .zero }
     }
 
     public mutating func translateBy(x: CGFloat, y: CGFloat) {
@@ -1067,32 +1135,51 @@ public struct GraphicsContext: Sendable {
         }
     }
 
-    /// Every such matrix is a turn, a scale and another turn.
     public mutating func concatenate(_ matrix: CGAffineTransform) {
-        guard matrix != .identity else { return }
+        for command in Self.commands(for: matrix) { _state = _storage.add(command, to: _state) }
+        _transform = matrix.concatenating(_transform)
+    }
+
+    /// Every such matrix is a move, a turn, a scale and another turn.
+    private static func commands(for matrix: CGAffineTransform) -> [CanvasDrawCommand] {
+        guard matrix != .identity else { return [] }
         let a = Double(matrix.a), b = Double(matrix.b), c = Double(matrix.c), d = Double(matrix.d)
         let e = (a + d) / 2, f = (a - d) / 2, g = (b + c) / 2, h = (b - c) / 2
         let sum = (e * e + h * h).squareRoot(), difference = (f * f + g * g).squareRoot()
         let one = atan2(g, f), other = atan2(h, e)
-        let before = _transform
-        if matrix.tx != 0 || matrix.ty != 0 { translateBy(x: matrix.tx, y: matrix.ty) }
-        if abs(one + other) > 1e-12 { rotate(by: Angle(radians: (other + one) / 2)) }
+        var result: [CanvasDrawCommand] = []
+        if matrix.tx != 0 || matrix.ty != 0 { result.append(.translate(x: Double(matrix.tx), y: Double(matrix.ty))) }
+        if abs(one + other) > 1e-12 { result.append(.rotate(radians: (other + one) / 2)) }
         if abs(sum + difference - 1) > 1e-12 || abs(sum - difference - 1) > 1e-12 {
-            scaleBy(x: CGFloat(sum + difference), y: CGFloat(sum - difference))
+            result.append(.scale(x: sum + difference, y: sum - difference))
         }
-        if abs(other - one) > 1e-12 { rotate(by: Angle(radians: (other - one) / 2)) }
-        _transform = matrix.concatenating(before)
+        if abs(other - one) > 1e-12 { result.append(.rotate(radians: (other - one) / 2)) }
+        return result
     }
 
-    public func drawLayer(content: (inout GraphicsContext) -> Void) {
-        _storage.draw(.save, in: _state)
-        var sub = GraphicsContext()
-        sub.opacity = opacity
-        sub._transform = _transform
-        sub._measuring = _measuring
-        content(&sub)
-        _storage.commands.append(contentsOf: sub.commands)
-        _storage.commands.append(.restore)
+    /// The image again and again, as far as the path goes.
+    private func tiles(_ tile: Shading.Tile, in path: Path, _ style: FillStyle) -> [CanvasDrawCommand] {
+        let frame = path.boundingRect, width = tile.size.width * tile.scale, height = tile.size.height * tile.scale
+        guard width > 0, height > 0, Double(frame.width) / width * Double(frame.height) / height < 20_000 else { return [] }
+        var result: [CanvasDrawCommand] = [.save, .clipPath(path: path.elements, eoFill: style.isEOFilled, isInverse: false)]
+        var y = Double(tile.origin.y) + ((Double(frame.minY - tile.origin.y)) / height).rounded(.down) * height
+        while y < Double(frame.maxY) {
+            var x = Double(tile.origin.x) + ((Double(frame.minX - tile.origin.x)) / width).rounded(.down) * width
+            while x < Double(frame.maxX) {
+                result.append(.drawImage(name: tile.name, at: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height)))
+                x += width
+            }
+            y += height
+        }
+        return result + [.restore]
+    }
+
+    public func drawLayer(content: (inout GraphicsContext) throws -> Void) rethrows {
+        var layer = inner()
+        try content(&layer)
+        // One that mixes colors does so with what is in the layer.
+        let mixes = layer.commands.contains { if case .layer(let inner) = $0 { inner.blendMode != nil } else { false } }
+        emit([.save] + layer.commands + [.restore], opacity: opacity, isLayer: mixes)
     }
 }
 
@@ -1126,7 +1213,7 @@ public struct Canvas: _BuiltinView {
         renderer: @escaping @MainActor (inout GraphicsContext, CGSize) -> Void,
         @ViewBuilder symbols: () -> Symbols
     ) {
-        _ = symbols
+        _hasNoEffectYet("symbols")
         self.opaque = opaque
         self.colorMode = colorMode
         self.rendersAsynchronously = rendersAsynchronously
@@ -1142,18 +1229,20 @@ public struct Canvas: _BuiltinView {
         guard let width = modifiers.frame?.width, let height = modifiers.frame?.height else {
             // Drawn at the size it gets.
             GeometryReader { proxy in
-                _CommandsView(commands: commands(in: proxy.size, reconciler.backend), opaque: opaque)
+                _CommandsView(commands: commands(in: proxy.size, reconciler.backend, environment), opaque: opaque)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
             ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
-        _CommandsView(commands: commands(in: CGSize(width: width, height: height), reconciler.backend), opaque: opaque)
+        _CommandsView(commands: commands(in: CGSize(width: width, height: height), reconciler.backend, environment), opaque: opaque)
             ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 
-    private func commands(in size: CGSize, _ backend: any DesktopBackend) -> [CanvasDrawCommand] {
+    private func commands(in size: CGSize, _ backend: any DesktopBackend, _ environment: EnvironmentValues) -> [CanvasDrawCommand] {
         var context = GraphicsContext()
+        context._bounds = CGRect(origin: .zero, size: size)
+        context.environment = environment
         context._measuring = CanvasTextMeasuring(backend)
         defer { context._measuring.finish() }
         renderer(&context, size)

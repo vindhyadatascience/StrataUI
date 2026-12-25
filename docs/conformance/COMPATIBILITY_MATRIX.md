@@ -40,6 +40,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `TextEditor` | Windows | an editor doesn't show attributes, nor what the find bar finds (strata-rzy9) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
+| `Canvas / GraphicsContext / Path` | Windows | filters, blend modes and the opacity of a layer are missing in a canvas, and a path clips to its frame (strata-9r6d.61) |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.visualEffect / .scrollTransition` | Windows | .scrollTransition does nothing (strata-roi.17) |
 | `ImageRenderer` | Windows | the image is nil (strata-q94) |

@@ -837,6 +837,177 @@ static inline void tepui_cairo_stroke(cairo_t *cr) {
     cairo_stroke(cr);
 }
 
+/* A layer of a canvas: a picture as large as what can be seen of `cr`, and `margin` more on each side, with the same transform. */
+static inline cairo_t *tepui_cairo_layer_begin(cairo_t *cr, double scale, double margin) {
+    double x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+    cairo_matrix_t matrix;
+    cairo_get_matrix(cr, &matrix);
+    cairo_save(cr);
+    cairo_identity_matrix(cr);
+    cairo_clip_extents(cr, &x1, &y1, &x2, &y2);
+    cairo_restore(cr);
+    x1 = floor(x1 - margin); y1 = floor(y1 - margin); x2 = ceil(x2 + margin); y2 = ceil(y2 + margin);
+    int width = (int)CLAMP((x2 - x1) * scale, 1, 8192), height = (int)CLAMP((y2 - y1) * scale, 1, 8192);
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+    cairo_surface_set_device_scale(surface, scale, scale);
+    cairo_surface_set_device_offset(surface, -x1 * scale, -y1 * scale);
+    cairo_t *layer = cairo_create(surface);
+    cairo_surface_destroy(surface);
+    cairo_set_matrix(layer, &matrix);
+    return layer;
+}
+
+/* Puts the layer on `cr`, and frees it. */
+static inline void tepui_cairo_layer_end(cairo_t *cr, cairo_t *layer, double opacity, int operation) {
+    cairo_save(cr);
+    cairo_identity_matrix(cr);
+    cairo_set_source_surface(cr, cairo_get_target(layer), 0, 0);
+    cairo_set_operator(cr, (cairo_operator_t)operation);
+    cairo_paint_with_alpha(cr, opacity);
+    cairo_restore(cr);
+    cairo_destroy(layer);
+}
+
+typedef struct { unsigned char *data; int width, height, stride; double scale; cairo_surface_t *surface; } TepUIPixels;
+
+static inline TepUIPixels tepui_cairo_layer_pixels(cairo_t *layer) {
+    TepUIPixels p = {0};
+    double y = 1;
+    p.surface = cairo_get_target(layer);
+    cairo_surface_flush(p.surface);
+    cairo_surface_get_device_scale(p.surface, &p.scale, &y);
+    p.data = cairo_image_surface_get_data(p.surface);
+    p.width = cairo_image_surface_get_width(p.surface);
+    p.height = cairo_image_surface_get_height(p.surface);
+    p.stride = cairo_image_surface_get_stride(p.surface);
+    if (!p.data) p.width = p.height = 0;
+    return p;
+}
+
+/* `values`: four rows for red, green, blue and opacity, and what is added. */
+static inline void tepui_cairo_layer_matrix(cairo_t *layer, const double *values) {
+    TepUIPixels p = tepui_cairo_layer_pixels(layer);
+    for (int y = 0; y < p.height; y++) {
+        guint32 *row = (guint32 *)(p.data + y * p.stride);
+        for (int x = 0; x < p.width; x++) {
+            double a = (row[x] >> 24) / 255.0;
+            if (a == 0) continue;
+            double in[4] = {((row[x] >> 16) & 255) / 255.0 / a, ((row[x] >> 8) & 255) / 255.0 / a, (row[x] & 255) / 255.0 / a, a}, out[4];
+            for (int i = 0; i < 4; i++) {
+                const double *m = values + i * 5;
+                out[i] = CLAMP(m[0] * in[0] + m[1] * in[1] + m[2] * in[2] + m[3] * in[3] + m[4], 0, 1);
+            }
+            row[x] = ((guint32)(out[3] * 255 + 0.5) << 24) | ((guint32)(out[0] * out[3] * 255 + 0.5) << 16)
+                | ((guint32)(out[1] * out[3] * 255 + 0.5) << 8) | (guint32)(out[2] * out[3] * 255 + 0.5);
+        }
+    }
+    cairo_surface_mark_dirty(p.surface);
+}
+
+/* The mean of `box` values around each, for `count` of them that are `step` bytes apart. */
+static inline void tepui_box_blur_line(unsigned char *values, int count, int step, int box, unsigned char *copy) {
+    int before = box / 2, sum = 0;
+    for (int i = 0; i < count; i++) copy[i] = values[i * step];
+    for (int i = 0; i < box - before && i < count; i++) sum += copy[i];
+    for (int i = 0; i < count; i++) {
+        values[i * step] = (unsigned char)((sum + box / 2) / box);
+        if (i + box - before < count) sum += copy[i + box - before];
+        if (i - before >= 0) sum -= copy[i - before];
+    }
+}
+
+/* Three means one after the other are nearly a normal distribution with this deviation, in pixels. */
+static inline void tepui_blur_bytes(unsigned char *data, int width, int height, int stride, int channels, double deviation) {
+    int box = (int)floor(deviation * 3 * sqrt(2 * G_PI) / 4 + 0.5);
+    if (box < 2 || width < 1 || height < 1) return;
+    unsigned char *copy = g_malloc((gsize)MAX(width, height));
+    for (int pass = 0; pass < 3; pass++) {
+        /* An even box is not in the middle: the last pass is one wider. */
+        int size = box % 2 == 0 && pass == 2 ? box + 1 : box;
+        int shift = box % 2 == 0 && pass == 1 ? 1 : 0;
+        for (int c = 0; c < channels; c++) {
+            for (int y = 0; y < height; y++) {
+                unsigned char *line = data + y * stride + c;
+                if (shift) tepui_box_blur_line(line + (width - 1) * channels, width, -channels, size, copy);
+                else tepui_box_blur_line(line, width, channels, size, copy);
+            }
+            for (int x = 0; x < width; x++) {
+                unsigned char *line = data + x * channels + c;
+                if (shift) tepui_box_blur_line(line + (height - 1) * stride, height, -stride, size, copy);
+                else tepui_box_blur_line(line, height, stride, size, copy);
+            }
+        }
+    }
+    g_free(copy);
+}
+
+static inline void tepui_cairo_layer_blur(cairo_t *layer, double radius) {
+    TepUIPixels p = tepui_cairo_layer_pixels(layer);
+    tepui_blur_bytes(p.data, p.width, p.height, p.stride, 4, radius * p.scale);
+    cairo_surface_mark_dirty(p.surface);
+}
+
+static inline void tepui_cairo_layer_shadow(
+    cairo_t *layer, double r, double g, double b, double a, double radius, double dx, double dy, int above, int alone, int inverse
+) {
+    TepUIPixels p = tepui_cairo_layer_pixels(layer);
+    if (p.width == 0) return;
+    unsigned char *shadow = g_malloc0((gsize)p.width * p.height);
+    for (int y = 0; y < p.height; y++) {
+        for (int x = 0; x < p.width; x++) shadow[y * p.width + x] = ((guint32 *)(p.data + y * p.stride))[x] >> 24;
+    }
+    tepui_blur_bytes(shadow, p.width, p.height, p.width, 1, radius * p.scale);
+    int ox = (int)floor(dx * p.scale + 0.5), oy = (int)floor(dy * p.scale + 0.5);
+    double color[4] = {b, g, r, 1};
+    for (int y = 0; y < p.height; y++) {
+        for (int x = 0; x < p.width; x++) {
+            unsigned char *pixel = p.data + y * p.stride + x * 4;
+            int sx = x - ox, sy = y - oy;
+            double part = sx >= 0 && sy >= 0 && sx < p.width && sy < p.height ? shadow[sy * p.width + sx] / 255.0 : 0;
+            double sa = (inverse ? 1 - part : part) * a, pa = pixel[3] / 255.0;
+            for (int c = 0; c < 4; c++) { /* blue, green, red, opacity */
+                double own = alone ? 0 : pixel[c] / 255.0, its = color[c] * sa;
+                double sum = alone ? its : above ? its + own * (1 - sa) : own + its * (1 - pa);
+                pixel[c] = (unsigned char)(CLAMP(sum, 0, 1) * 255 + 0.5);
+            }
+        }
+    }
+    g_free(shadow);
+    cairo_surface_mark_dirty(p.surface);
+}
+
+static inline void tepui_cairo_layer_threshold(cairo_t *layer, double from, double to, double r, double g, double b, double a) {
+    TepUIPixels p = tepui_cairo_layer_pixels(layer);
+    guint32 color = ((guint32)(a * 255 + 0.5) << 24) | ((guint32)(r * a * 255 + 0.5) << 16) | ((guint32)(g * a * 255 + 0.5) << 8) | (guint32)(b * a * 255 + 0.5);
+    for (int y = 0; y < p.height; y++) {
+        guint32 *row = (guint32 *)(p.data + y * p.stride);
+        for (int x = 0; x < p.width; x++) {
+            double opacity = (row[x] >> 24) / 255.0;
+            row[x] = opacity >= from && opacity <= to ? color : 0;
+        }
+    }
+    cairo_surface_mark_dirty(p.surface);
+}
+
+/* Clips to the path, or to all that is not in it. */
+static inline void tepui_cairo_clip_path(cairo_t *cr, int even_odd, int inverse) {
+    if (inverse) {
+        /* What is in the path is crossed once more by a frame around everything. */
+        double x1, y1, x2, y2;
+        cairo_path_t *path = cairo_copy_path(cr);
+        cairo_new_path(cr);
+        cairo_clip_extents(cr, &x1, &y1, &x2, &y2);
+        cairo_append_path(cr, path);
+        cairo_path_destroy(path);
+        cairo_rectangle(cr, x1 - 1, y1 - 1, x2 - x1 + 2, y2 - y1 + 2);
+        cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+    } else {
+        cairo_set_fill_rule(cr, even_odd ? CAIRO_FILL_RULE_EVEN_ODD : CAIRO_FILL_RULE_WINDING);
+    }
+    cairo_clip(cr);
+    cairo_set_fill_rule(cr, CAIRO_FILL_RULE_WINDING);
+}
+
 static inline void tepui_cairo_clip_rect(cairo_t *cr, double x, double y, double w, double h) {
     cairo_rectangle(cr, x, y, w, h);
     cairo_clip(cr);

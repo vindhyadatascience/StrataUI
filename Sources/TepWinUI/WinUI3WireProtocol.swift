@@ -488,8 +488,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.alertTitle = p.alertTitle
         self.alertMessage = p.alertMessage
         self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)
-        self.canvasCommands = p.canvasCommands
-        self.canvasColors = p.canvasCommands.map { $0.flatMap(Self.colors(of:)).map(WinUI3StyleRenderer.fluentColorSpec) }
+        let canvasCommands = p.canvasCommands.map(CanvasDrawCommand.withoutLayers)
+        self.canvasCommands = canvasCommands
+        self.canvasColors = canvasCommands.map { $0.flatMap(Self.colors(of:)).map(WinUI3StyleRenderer.fluentColorSpec) }
         self.imageDataBase64 = p.imageData?.base64EncodedString()
         self.imagePointWidth = p.imagePointWidth
         self.imagePointHeight = p.imagePointHeight

@@ -5514,7 +5514,7 @@ private fun TepConfirmationChoiceRow(
     )
 }
 
-private fun parseCanvasColor(obj: JSONObject?, colorScheme: ColorScheme): Color {
+internal fun parseCanvasColor(obj: JSONObject?, colorScheme: ColorScheme): Color {
     if (obj == null) return Color.Black
     val fallback = Color(
         red = obj.optDouble("red", obj.optDouble("r", 0.0)).toFloat().coerceIn(0f, 1f),
@@ -5631,7 +5631,7 @@ internal fun buildComposeCanvasPath(pathArr: JSONArray, scale: Float): Path {
     return path
 }
 
-private fun parseCanvasGradientStops(stopsArr: JSONArray, colorScheme: ColorScheme): Array<Pair<Float, Color>> {
+internal fun parseCanvasGradientStops(stopsArr: JSONArray, colorScheme: ColorScheme): Array<Pair<Float, Color>> {
     val list = mutableListOf<Pair<Float, Color>>()
     for (i in 0 until stopsArr.length()) {
         val s = stopsArr.optJSONObject(i) ?: continue
@@ -5670,222 +5670,15 @@ internal fun combineUtcDateWithLocalTime(utcDateMillis: Long, existingLocalMilli
     return local.timeInMillis
 }
 
-@Composable
-private fun TepCanvasNode(
-    node: TepWidgetNode,
-    colorScheme: ColorScheme,
-    modifier: Modifier = Modifier,
-) {
-    val parsedCommands = remember(node.canvasCommandsJson) {
-        node.canvasCommandsJson?.let { raw -> runCatching { JSONArray(raw) }.getOrNull() }
-    }
-    val textMeasurer = rememberTextMeasurer()
-    TepCanvasText.themeStyle = MaterialTheme.typography.bodyMedium
-    val context = LocalContext.current
-    Canvas(
-        modifier = modifier
-            .clipToBounds()
-            .defaultMinSize(minWidth = 100.dp, minHeight = 100.dp),
-    ) {
-        if (size.minDimension <= 0f) return@Canvas
-        val arr = parsedCommands ?: return@Canvas
-        val scale = density
-        fun drawAt(text: TextLayoutResult, at: JSONObject, anchor: JSONObject?) = with(TepCanvasText) {
-            drawCanvasText(
-                text, at.optDouble("x").toFloat() * scale, at.optDouble("y").toFloat() * scale,
-                anchor?.optDouble("x")?.toFloat() ?: 0f, anchor?.optDouble("y")?.toFloat() ?: 0f,
-            )
-        }
-        var saveDepth = 0
-        for (i in 0 until arr.length()) {
-            val cmd = arr.optJSONObject(i) ?: continue
-            if (cmd.optString("op") == "fillRect") {
-                val c = parseCanvasColor(cmd.optJSONObject("color"), colorScheme)
-                drawRect(
-                    color = c,
-                    topLeft = Offset(cmd.optDouble("x").toFloat() * scale, cmd.optDouble("y").toFloat() * scale),
-                    size = Size(cmd.optDouble("width").toFloat() * scale, cmd.optDouble("height").toFloat() * scale),
-                )
-                continue
-            }
-            if (cmd.has("save")) {
-                drawContext.canvas.save()
-                saveDepth += 1
-                continue
-            }
-            if (cmd.has("restore")) {
-                if (saveDepth > 0) {
-                    drawContext.canvas.restore()
-                    saveDepth -= 1
-                }
-                continue
-            }
-            val translateObj = cmd.optJSONObject("translate")
-            if (translateObj != null) {
-                drawContext.canvas.translate(
-                    translateObj.optDouble("x", 0.0).toFloat() * scale,
-                    translateObj.optDouble("y", 0.0).toFloat() * scale,
-                )
-                continue
-            }
-            val rotateObj = cmd.optJSONObject("rotate")
-            if (rotateObj != null) {
-                val deg = Math.toDegrees(rotateObj.optDouble("radians", 0.0)).toFloat()
-                drawContext.canvas.rotate(deg)
-                continue
-            }
-            val scaleObj = cmd.optJSONObject("scale")
-            if (scaleObj != null) {
-                drawContext.canvas.scale(
-                    scaleObj.optDouble("x", 1.0).toFloat(),
-                    scaleObj.optDouble("y", 1.0).toFloat(),
-                )
-                continue
-            }
-            val clipRect = cmd.optJSONObject("clip")?.optJSONObject("rect")
-            if (clipRect != null) {
-                val o = clipRect.optJSONObject("origin")
-                val s = clipRect.optJSONObject("size")
-                if (o != null && s != null) {
-                    val left = o.optDouble("x").toFloat() * scale
-                    val top = o.optDouble("y").toFloat() * scale
-                    val right = left + s.optDouble("width").toFloat() * scale
-                    val bottom = top + s.optDouble("height").toFloat() * scale
-                    drawContext.canvas.clipRect(left, top, right, bottom)
-                }
-                continue
-            }
-            val drawTextObj = cmd.optJSONObject("drawText")
-            if (drawTextObj != null) {
-                val text = drawTextObj.optString("text", "")
-                val at = drawTextObj.optJSONObject("at")
-                if (text.isNotEmpty() && at != null) {
-                    val color = parseCanvasColor(drawTextObj.optJSONObject("color"), colorScheme)
-                    val label = TepCanvasText.label(text, drawTextObj.optDouble("fontSize", 13.0).coerceAtLeast(1.0), drawTextObj.optBoolean("isBold"))
-                    label.getJSONArray("runs").getJSONObject(0).put("color", JSONObject())
-                    drawAt(TepCanvasText.layout(textMeasurer, label, scale) { color }, at, drawTextObj.optJSONObject("anchor"))
-                }
-                continue
-            }
-            val styledTextObj = cmd.optJSONObject("styledText")
-            if (styledTextObj != null) {
-                val text = styledTextObj.optJSONObject("_0")
-                val at = styledTextObj.optJSONObject("at")
-                if (text != null && at != null) {
-                    val layout = TepCanvasText.layout(textMeasurer, text, scale) { parseCanvasColor(it, colorScheme) }
-                    drawAt(layout, at, styledTextObj.optJSONObject("anchor"))
-                }
-                continue
-            }
-            val drawImageObj = cmd.optJSONObject("drawImage")
-            if (drawImageObj != null) {
-                val name = drawImageObj.optString("name", "")
-                val at = drawImageObj.optJSONObject("at")
-                if (name.isNotEmpty() && at != null) {
-                    val bmp = cachedNamedBitmap(context, name)
-                    if (bmp != null) {
-                        val size = drawImageObj.optJSONObject("size")
-                        val anchor = drawImageObj.optJSONObject("anchor")
-                        val width = (size?.optDouble("width")?.toFloat() ?: (bmp.width * bmp.pointsPerPixel)) * scale
-                        val height = (size?.optDouble("height")?.toFloat() ?: (bmp.height * bmp.pointsPerPixel)) * scale
-                        val x = at.optDouble("x").toFloat() * scale - (anchor?.optDouble("x")?.toFloat() ?: 0f) * width
-                        val y = at.optDouble("y").toFloat() * scale - (anchor?.optDouble("y")?.toFloat() ?: 0f) * height
-                        drawImage(
-                            image = bmp.asImageBitmap(),
-                            dstOffset = IntOffset(x.roundToInt(), y.roundToInt()),
-                            dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)),
-                        )
-                    }
-                }
-                continue
-            }
-            val linearGradObj = cmd.optJSONObject("fillLinearGradient")
-            if (linearGradObj != null) {
-                val pathArr = linearGradObj.optJSONArray("path")
-                val stopsArr = linearGradObj.optJSONArray("stops")
-                val start = linearGradObj.optJSONObject("start")
-                val end = linearGradObj.optJSONObject("end")
-                if (pathArr != null && stopsArr != null && start != null && end != null) {
-                    val path = buildComposeCanvasPath(pathArr, scale)
-                    val colorStops = parseCanvasGradientStops(stopsArr, colorScheme)
-                    drawPath(
-                        path = path,
-                        brush = Brush.linearGradient(
-                            colorStops = colorStops,
-                            start = Offset(start.optDouble("x").toFloat() * scale, start.optDouble("y").toFloat() * scale),
-                            end = Offset(end.optDouble("x").toFloat() * scale, end.optDouble("y").toFloat() * scale),
-                        ),
-                    )
-                }
-                continue
-            }
-            val radialGradObj = cmd.optJSONObject("fillRadialGradient")
-            if (radialGradObj != null) {
-                val pathArr = radialGradObj.optJSONArray("path")
-                val stopsArr = radialGradObj.optJSONArray("stops")
-                val center = radialGradObj.optJSONObject("center")
-                if (pathArr != null && stopsArr != null && center != null) {
-                    val path = buildComposeCanvasPath(pathArr, scale)
-                    val colorStops = parseCanvasGradientStops(stopsArr, colorScheme)
-                    val endR = (radialGradObj.optDouble("endRadius", 10.0).toFloat() * scale).coerceAtLeast(1f)
-                    drawPath(
-                        path = path,
-                        brush = Brush.radialGradient(
-                            colorStops = colorStops,
-                            center = Offset(center.optDouble("x").toFloat() * scale, center.optDouble("y").toFloat() * scale),
-                            radius = endR,
-                        ),
-                    )
-                }
-                continue
-            }
-            val mesh = cmd.optJSONObject("mesh")
-            if (mesh != null) {
-                drawMesh(mesh.optJSONObject("_0") ?: continue, scale, colorScheme)
-                continue
-            }
-            val painting = cmd.optJSONObject("paint")
-            if (painting != null) {
-                val brush = canvasBrush(painting.optJSONObject("paint") ?: continue, scale, colorScheme)
-                val path = buildComposeCanvasPath(painting.optJSONArray("path") ?: continue, scale)
-                if (painting.optBoolean("eoFill")) {
-                    path.fillType = PathFillType.EvenOdd
-                    if (Build.VERSION.SDK_INT < 31) path.addNothing()
-                }
-                val stroke = painting.optJSONObject("stroke")
-                drawPath(path = path, brush = brush, style = if (stroke != null) canvasStroke(stroke, scale) else Fill)
-                continue
-            }
-            val fillObj = cmd.optJSONObject("fill")
-            val strokeObj = cmd.optJSONObject("stroke")
-            val payload = fillObj ?: strokeObj ?: continue
-            val isStroke = strokeObj != null
-            val color = parseCanvasColor(payload.optJSONObject("color"), colorScheme)
-            val lineWidth = payload.optDouble("lineWidth", 1.0).toFloat() * scale
-            val pathArr = payload.optJSONArray("path") ?: continue
-            val path = buildComposeCanvasPath(pathArr, scale)
-            if (isStroke) {
-                drawPath(path = path, color = color, style = canvasStroke(payload, scale))
-            } else {
-                drawPath(path = path, color = color)
-            }
-        }
-        while (saveDepth > 0) {
-            drawContext.canvas.restore()
-            saveDepth -= 1
-        }
-    }
-}
-
 /** Android 9 fills a rectangle that is in another whatever the fill type, unless there is more in the path: a line without an area. */
-private fun Path.addNothing() {
+internal fun Path.addNothing() {
     val corner = getBounds().topLeft
     moveTo(corner.x, corner.y)
     lineTo(corner.x + 1f, corner.y)
     close()
 }
 
-private fun canvasStroke(stroke: JSONObject, scale: Float): Stroke {
+internal fun canvasStroke(stroke: JSONObject, scale: Float): Stroke {
     val dashArr = stroke.optJSONArray("dash")
     val ends = stroke.optJSONObject("ends")
     val dashEffect = if (dashArr != null && dashArr.length() >= 1) {
@@ -5948,7 +5741,7 @@ private fun Modifier.paintedOver(brush: Brush?): Modifier = if (brush == null) t
     }
 
 /** A `CanvasMesh` of Swift. */
-private fun DrawScope.drawMesh(mesh: JSONObject, scale: Float, colorScheme: ColorScheme) {
+internal fun DrawScope.drawMesh(mesh: JSONObject, scale: Float, colorScheme: ColorScheme) {
     val columns = mesh.optInt("columns")
     val rows = mesh.optInt("rows")
     val steps = mesh.optInt("steps").coerceAtLeast(1)
@@ -6001,7 +5794,7 @@ private fun DrawScope.drawMesh(mesh: JSONObject, scale: Float, colorScheme: Colo
 }
 
 /** A `CanvasPaint` of Swift. */
-private fun canvasBrush(paint: JSONObject, scale: Float, colorScheme: ColorScheme): Brush {
+internal fun canvasBrush(paint: JSONObject, scale: Float, colorScheme: ColorScheme): Brush {
     val stops = parseCanvasGradientStops(paint.optJSONArray("stops") ?: JSONArray(), colorScheme)
     val first = stops.firstOrNull()?.second ?: Color.Transparent
     if (stops.size < 2) return SolidColor(first)
