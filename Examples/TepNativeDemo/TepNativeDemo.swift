@@ -1727,6 +1727,8 @@ public struct TepStylesDemoView: View {
                             Text("Our site")
                         }
                     }
+                    Link("Our terms", destination: URL(string: "https://example.com/terms")!)
+                        .buttonStyle(.bordered)
                 }
                 List {
                     Text("Inbox").badge(3)

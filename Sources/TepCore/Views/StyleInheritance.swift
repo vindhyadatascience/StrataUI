@@ -47,6 +47,12 @@ struct _InheritedStyles {
     /// For scroll views.
     var contentMargins: EdgeInsets?
 
+    /// Whether the button style is more than a label: one with a bezel, or the app's own.
+    var drawsButtons: Bool {
+        customButtonStyle != nil || customPrimitiveButtonStyle.map { !($0.style is LinkButtonStyle) } == true
+            || ["bordered", "borderedProminent", "glass", "glassProminent"].contains(buttonStyleName)
+    }
+
     /// A capsule is a style of its own for the hosts.
     private func shapeField(_ properties: inout WidgetProperties) {
         if hasCapsuleFields, properties.textFieldStyleName != "plain" { properties.textFieldStyleName = "capsule" }
