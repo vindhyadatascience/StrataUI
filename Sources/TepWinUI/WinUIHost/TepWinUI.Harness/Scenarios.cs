@@ -4171,6 +4171,34 @@ public static class Scenarios
         ctx.Expect(Name(Focused()) == "Turn", $"focus.lost: the app should be able to move the focus from a disabled button, not {Name(Focused())}");
         await Task.Delay(900);
 
+        // What the app follows, and any text field, loses the focus for good.
+        TextBox Field(string name) => ctx.All().OfType<TextBox>().First(b => b.PlaceholderText == name);
+        async Task Lock(string held, Func<Control> control)
+        {
+            await Task.Delay(100);
+            ctx.Expect(control().FocusState != FocusState.Unfocused, $"focus.lost: {held} should have the focus first");
+            await ctx.InvokeButtonAsync("Lock");
+            await Task.Delay(200);
+            ctx.Expect(!control().IsEnabled && Focused() is not (TextBox or Button), $"focus.lost: {held} should give up the focus when it is disabled, {Name(Focused())} has it");
+            await ctx.InvokeButtonAsync("Lock");
+            await Task.Delay(200);
+            ctx.Expect(control().IsEnabled && Focused() is not (TextBox or Button), $"focus.lost: {held} shouldn't get the focus back, {Name(Focused())} has it");
+        }
+        for (var round = 0; round < 2; round++)
+        {
+            Field("First").Focus(FocusState.Pointer);
+            await Task.Delay(100);
+            ctx.ExpectText("First has the focus");
+            await Lock("First", () => Field("First"));
+            ctx.ExpectText("First has no focus");
+            Field("Last").Focus(FocusState.Pointer);
+            await Lock("Last", () => Field("Last"));
+            await ctx.InvokeButtonAsync("Hold");
+            ctx.ExpectText("Held has the focus");
+            await Lock("Held", () => The("Held"));
+            ctx.ExpectText("Held has no focus");
+        }
+
         for (var round = 0; round < 4; round++)
         {
             await Press("Placed", "Turn");

@@ -1689,7 +1689,7 @@ public sealed partial class TepWinUIRenderer
 
             if (element is Control control)
             {
-                control.IsEnabled = !node.IsDisabled;
+                SyncEnabled(control, node);
                 SyncFocus(control, node.IsFocused);
             }
 
@@ -2026,7 +2026,7 @@ public sealed partial class TepWinUIRenderer
                 case Grid { Children: [AutoSuggestBox search, ..] } when node.Kind == "searchBar":
                     if (TextToShow(search, search.Text, node.Text) is { } query) search.Text = query;
                     search.PlaceholderText = node.Placeholder ?? "Search";
-                    search.IsEnabled = !node.IsDisabled;
+                    SyncEnabled(search, node);
                     SyncFocus(search, node.IsFocused);
                     break;
 
