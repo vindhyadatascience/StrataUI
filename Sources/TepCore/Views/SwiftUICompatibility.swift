@@ -3584,6 +3584,9 @@ public struct AnimationTimelineSchedule: TimelineSchedule, Equatable, Sendable {
         self.paused = paused
     }
 
+    /// Whether it wants each frame of the display.
+    var followsFrames: Bool { !paused && (minimumInterval ?? 0) <= 1 / 60 }
+
     nonisolated public func entries(from startDate: Date, mode: TimelineScheduleMode) -> _EvenDates {
         _EvenDates(from: startDate, by: paused ? .greatestFiniteMagnitude : minimumInterval ?? 1 / 30, at: startDate)
     }
@@ -3699,7 +3702,11 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
         )
         reconciler.replaceChildren(of: node, with: [childNode])
 
-        guard node.activeTask == nil, (schedule as? AnimationTimelineSchedule)?.paused != true else { return }
+        if let animation = schedule as? AnimationTimelineSchedule {
+            if animation.paused { return }
+            if animation.followsFrames { return reconciler.animator.requestFrame(for: node) }
+        }
+        guard node.activeTask == nil else { return }
         node.activeTask = Task { @MainActor [weak node] in
             while !Task.isCancelled, let next = dates.next {
                 let seconds = min(max(next.timeIntervalSinceNow, 0.001), 86_400)
