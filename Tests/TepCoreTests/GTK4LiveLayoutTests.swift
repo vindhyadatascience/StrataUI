@@ -212,7 +212,7 @@ extension GTK4LiveBackendTests {
         }
         let page = Page()
         page.text.foregroundColor = Color(red: 1, green: 0, blue: 0)
-        page.text.font = .system(size: 60)
+        page.text.font = .system(size: 80)
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
@@ -351,6 +351,29 @@ extension GTK4LiveBackendTests {
             for isDown in [true, false] { backend.emitWindowKey(0xFFE1, isDown: isDown, in: view) }
             for isDown in [true, false] { backend.emitWindowKey(0xFF50, isDown: isDown, in: view) }
             #expect(log.lines == ["a down", "a repeats", "a up", "home down", "home up"])
+        }
+    }
+
+    @Test("A font of 40 units is as high in a text, a part of one, an editor and a canvas")
+    func liveFontSizes() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        var part = AttributedString("Size")
+        part.font = TepCore.Font.system(size: 40)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            Text(verbatim: "Size").font(.system(size: 40))
+            Text(part)
+            Text(verbatim: "Size").font(.system(size: 20))
+        })
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            let heights = backend.liveWidgets.filter { $0.value.kind == .text }.keys.sorted { $0.rawValue < $1.rawValue }.map { backend.liveSize(of: $0).height }
+            guard heights.count == 3 else { Issue.record("\(heights)"); return }
+            let canvas = backend.layout(CanvasText(runs: [.init(text: "Size", size: 40, weight: 400, color: Color.primary.value)]))?.height ?? 0
+            #expect(abs(heights[0] - canvas) <= 2 && abs(heights[1] - canvas) <= 2, "\(heights), \(canvas)")
+            #expect(abs(heights[2] - canvas / 2) <= 2, "\(heights), \(canvas)")
+            #expect(backend.shownSize(of: .system(size: 40)) == 40)
         }
     }
 

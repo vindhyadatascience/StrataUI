@@ -85,6 +85,10 @@ public enum GTK4StyleRenderer {
         }
     }
 
+    /// SwiftUI's sizes are in the units of its layout, 96 to an inch here, and typographic points are 72 to an inch.
+    /// GTK gets those, not pixels, as only they grow with the desktop's setting for large text.
+    static func typographicPoints(_ size: Double) -> Double { size * 0.75 }
+
     public static func cssRules(
         for properties: WidgetProperties,
         handle: WidgetHandle,
@@ -103,11 +107,7 @@ public enum GTK4StyleRenderer {
                     declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
                 }
             } else {
-                if abs(textZoomScale - 1.0) > 0.001 {
-                    declarations.append(String(format: "font-size: %.1fpt;", font.pointSize * textZoomScale))
-                } else {
-                    declarations.append(String(format: "font-size: %gpt;", font.pointSize))
-                }
+                declarations.append(String(format: "font-size: %gpt;", typographicPoints(font.pointSize * textZoomScale)))
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
             if font.design == .serif {
@@ -6620,7 +6620,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let hasColor = run.foregroundColor != nil || run.link != nil
             let (background, backgroundAlpha) = run.backgroundColor.map { pangoColor($0, role: .background, in: view) } ?? (nil, 1)
             tepui_text_view_add_style(
-                view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? (run.pointSize ?? 0) * textZoomScale : 0,
+                view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? GTK4StyleRenderer.typographicPoints((run.pointSize ?? 0) * textZoomScale) : 0,
                 run.weight.map { Int32(GTK4StyleRenderer.cssFontWeight($0)) ?? 0 } ?? Int32(own?.1 ?? 0),
                 run.isItalic.map { $0 ? 1 : 0 } ?? -1, run.isMonospaced == true ? 1 : 0, run.isUnderlined == true || run.link != nil ? 1 : 0,
                 run.isStruckThrough == true ? 1 : 0, hasColor ? color : nil, alpha, background, backgroundAlpha, run.tracking ?? 0, run.baselineOffset ?? 0)
@@ -6636,7 +6636,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if size != 100 { attributes.append("size='\(size)%'") }
                 if run.weight == nil { attributes.append("weight='\(weight)'") }
             } else if let size = run.pointSize {
-                attributes.append("size='\(points(size * textZoomScale))'")
+                attributes.append("size='\(points(GTK4StyleRenderer.typographicPoints(size * textZoomScale)))'")
             }
             if let weight = run.weight { attributes.append("weight='\(GTK4StyleRenderer.cssFontWeight(weight))'") }
             if let isItalic = run.isItalic { attributes.append("style='\(isItalic ? "italic" : "normal")'") }
