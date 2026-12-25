@@ -151,7 +151,7 @@ public struct BackgroundPreferenceValueModifierView<Content: View, Key: Preferen
             _reducePreferences(for: Key.self, in: contentNode, into: &reduced)
             let bgID = node.identity.appending(.slot(0))
             let bgNode = reconciler.reconcile(
-                view: transform(reduced),
+                view: reconciler.tracked(node) { transform(reduced) },
                 existing: node.childrenByIdentity[bgID],
                 identity: bgID,
                 environment: environment,
@@ -209,7 +209,7 @@ public struct OverlayPreferenceValueModifierView<Content: View, Key: PreferenceK
             _reducePreferences(for: Key.self, in: contentNode, into: &reduced)
             let overlayID = node.identity.appending(.slot(1))
             let overlayNode = reconciler.reconcile(
-                view: transform(reduced),
+                view: reconciler.tracked(node) { transform(reduced) },
                 existing: node.childrenByIdentity[overlayID],
                 identity: overlayID,
                 environment: environment,
