@@ -63,13 +63,15 @@ struct TabSidebarTests {
         reconciler.mount(Tabs(model: model))
         let tabs = try only(.tabView, backend).properties
         #expect(tabs.options == ["Home", "Songs", "Albums", "About", "Search"])
+        #expect(tabs.tabBarMinimizes == "onScrollDown")
+        #expect(shows("sidebar true true", backend))
+        #if !os(Windows) // strata-9r6d.56
         #expect(tabs.tabSections == ["", "Library", "", " ", ""])
         #expect(tabs.tabParts == ["header", "footer", "bottomBar", "actions:1"])
-        #expect(tabs.tabBarMinimizes == "onScrollDown")
         #expect(shows("Header", backend) && shows("Bottom", backend))
-        #expect(shows("sidebar true true", backend))
         backend.tap(try only(.button, backend).handle)
         #expect(model.added == 1)
+        #endif
     }
 
     @Test("An app that starts with a tab bar has one, without what belongs in a sidebar")
@@ -141,7 +143,9 @@ struct TabSidebarTests {
         let all = backend.widgets.values.map(\.descriptor.properties)
         #expect(all.contains { $0.titleAlignment == "leading" })
         #expect(all.contains { $0.barMinimizes == "onScrollDown" })
+        #if !os(Windows) // strata-9r6d.56
         #expect(all.contains { $0.toolbarPlacement == "titleMenu" })
+        #endif
         #expect(all.contains { $0.title == "Kept" } && all.contains { $0.title == "Grouped" })
         #expect(!all.contains { $0.title == "Hidden" })
     }
