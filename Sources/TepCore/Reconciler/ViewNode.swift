@@ -131,6 +131,8 @@ public final class ViewNode {
     var isDirty: Bool = false
     /// The reconciler's count of evaluated views when this was last one of them.
     var lastEvaluation: UInt64 = 0
+    /// The same count when this was last marked dirty.
+    var dirtySince: UInt64 = 0
 
     init(
         nodeID: UInt64,

@@ -222,6 +222,134 @@ struct UnchangedViewsTests {
         #expect(test.backend.findWidgets { $0.descriptor.properties.listRowIsSelected == true }.compactMap { $0.descriptor.properties.text } == ["row 2"])
     }
 
+    @Test("A view that changed inside one that changed is evaluated once")
+    func nestedChanges() throws {
+        struct Inner: View {
+            let model: Model
+            @State private var count = 0
+            var body: some View {
+                ran("inner")
+                return VStack {
+                    Text(verbatim: "\(model.name)\(count)")
+                    Button("both") { count += 1; model.name += "!" }
+                    Button("own") { count += 1 }
+                }
+            }
+        }
+        struct Outer: View {
+            let model: Model
+            var body: some View { ran("outer"); return VStack { Text(verbatim: model.name); Inner(model: model) } }
+        }
+        let test = mounted(Outer(model: Model()))
+        try press("both", test)
+        #expect(texts(test.backend) == ["a!", "a!1"] && bodies == ["outer": 2, "inner": 2])
+        // One that changes again later is evaluated again.
+        try press("own", test)
+        #expect(texts(test.backend) == ["a!", "a!2"] && bodies == ["outer": 2, "inner": 3])
+    }
+
+    @Test("A view that changes again after one around it evaluated it is evaluated again")
+    func laterChange() throws {
+        final class Late { var change: () -> Void = {} }
+        struct Inner: View {
+            let model: Model, late: Late
+            @State private var count = 0
+            var body: some View {
+                late.change = { count += 1 }
+                return Text(verbatim: "\(model.name)\(count)")
+            }
+        }
+        struct Outer: View {
+            let model: Model, late: Late
+            var body: some View {
+                VStack {
+                    Inner(model: model, late: late)
+                    // Changes the first view's state when that has been evaluated.
+                    Text(verbatim: "after").onChange(of: model.name) { late.change() }
+                    Button("next") { model.name += "!" }
+                }
+            }
+        }
+        let test = mounted(Outer(model: Model(), late: Late()))
+        for name in ["a!1", "a!!2"] {
+            try press("next", test)
+            #expect(texts(test.backend) == [name, "after"])
+        }
+    }
+
+    @Test("What a view changes when it appears or gets a size is shown, also inside one that changed")
+    func ownChanges() throws {
+        struct Inner: View {
+            let model: Model
+            @State private var appeared = "no"
+            @State private var width = 0
+            var body: some View {
+                VStack {
+                    Text(verbatim: "\(model.name) \(appeared) \(width)")
+                    GeometryReader { proxy in
+                        Text(verbatim: "size").onChange(of: proxy.size.width, initial: true) { width = Int(proxy.size.width) }
+                    }
+                }.onAppear { appeared = "yes"; model.name += "+" }
+            }
+        }
+        struct Outer: View {
+            let model: Model
+            @State private var isShown = false
+            var body: some View {
+                VStack {
+                    Text(verbatim: model.name)
+                    if isShown { Inner(model: model) }
+                    Button("show") { isShown = true; model.name += "!" }
+                }
+            }
+        }
+        let test = mounted(Outer(model: Model()))
+        test.backend.reportsLaidOutSizes = true
+        try press("show", test)
+        let reader = try #require(test.backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }.first)
+        test.backend.layOut(reader.handle, size: CGSize(width: 300, height: 200))
+        test.reconciler.flushIfNeeded()
+        #expect(texts(test.backend) == ["a!+", "a!+ yes 300", "size"])
+    }
+
+    private struct Longest: PreferenceKey {
+        static let defaultValue = 0
+        static func reduce(value: inout Int, nextValue: () -> Int) { value = max(value, nextValue()) }
+    }
+
+    @Test("A preference reader between two views that changed reads the new value")
+    func preferenceBetween() throws {
+        struct Inner: View {
+            let model: Model
+            var body: some View { Text(verbatim: model.name).preference(key: Longest.self, value: model.name.count) }
+        }
+        struct Reader: View {
+            let model: Model
+            @State private var longest = 0
+            var body: some View {
+                VStack {
+                    Text(verbatim: "\(longest)")
+                    Inner(model: model).onPreferenceChange(Longest.self) { longest = $0 }
+                }
+            }
+        }
+        struct Outer: View {
+            let model: Model
+            var body: some View {
+                VStack {
+                    Text(verbatim: model.name)
+                    Reader(model: model)
+                    Button("next") { model.name += "!" }
+                }
+            }
+        }
+        let test = mounted(Outer(model: Model()))
+        for (name, longest) in [("a!", "2"), ("a!!", "3")] {
+            try press("next", test)
+            #expect(texts(test.backend) == [name, longest, name])
+        }
+    }
+
     @Test("Values are compared by their fields")
     func comparisons() {
         struct Plain { var a: Int8 = 1; var b = 2.0; var c: String? = "a string that is stored elsewhere" }
