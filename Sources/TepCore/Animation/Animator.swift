@@ -91,6 +91,9 @@ final class Animator {
 
     func beginUpdate() { time = clock() }
 
+    /// Whether `node` has asked for a frame that hasn't come yet.
+    func isWaiting(_ node: ViewNode) -> Bool { waiting[node.nodeID] != nil }
+
     /// Updates `node` again at the next frame, or at the first one after `interval`.
     func requestFrame(for node: ViewNode, after interval: Double = 0) {
         // Frames come a little early or late.
