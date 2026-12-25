@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS) && canImport(UniformTypeIdentifiers)
+import UniformTypeIdentifiers
+#endif
 
 // MARK: - Packaging Options & Formats
 
@@ -76,6 +79,8 @@ public struct TepPackageOptions: Equatable, Sendable {
     public var isVersionGiven: Bool
     /// The `myapp` of links such as `myapp://…` that open the app. An Android project has it in its manifest.
     public var urlScheme: String?
+    /// The kinds of files that other apps can open with this one, such as "text/plain". An Android project has them in its manifest.
+    public var opens: [String]
     public var dryRun: Bool
 
     public init(
@@ -105,6 +110,7 @@ public struct TepPackageOptions: Equatable, Sendable {
         buildNumber: Int? = nil,
         isVersionGiven: Bool = false,
         urlScheme: String? = nil,
+        opens: [String] = [],
         dryRun: Bool = false
     ) {
         self.targetOS = targetOS
@@ -133,6 +139,7 @@ public struct TepPackageOptions: Equatable, Sendable {
         self.buildNumber = buildNumber
         self.isVersionGiven = isVersionGiven
         self.urlScheme = urlScheme
+        self.opens = opens
         self.dryRun = dryRun
     }
 }
@@ -206,6 +213,16 @@ public enum TepPackageError: Error, Equatable, CustomStringConvertible {
 // MARK: - Package Planner (macOS Universal, iOS/Simulator, Android Multi-ABI, Linux deb/AppImage)
 
 public enum TepPackagePlanner {
+    /// Apple's name for a kind of file.
+    static func appleType(_ mimeType: String) -> String {
+        let groups = ["text/*": "public.text", "image/*": "public.image", "audio/*": "public.audio", "video/*": "public.movie"]
+        if let group = groups[mimeType] { return group }
+        #if os(macOS) && canImport(UniformTypeIdentifiers)
+        if let type = UTType(mimeType: mimeType) { return type.identifier }
+        #endif
+        return mimeType
+    }
+
     public static func plan(
         options: TepPackageOptions,
         host: TepHostPlatform = .current
@@ -268,6 +285,22 @@ public enum TepPackagePlanner {
                 </dict>
             </array>
         """ } ?? ""
+        let documentsPlistEntry = options.opens.isEmpty ? "" : """
+
+            <key>CFBundleDocumentTypes</key>
+            <array>
+                <dict>
+                    <key>CFBundleTypeRole</key>
+                    <string>Editor</string>
+                    <key>LSHandlerRank</key>
+                    <string>Alternate</string>
+                    <key>LSItemContentTypes</key>
+                    <array>
+        \(options.opens.map { "                <string>\(appleType($0))</string>" }.joined(separator: "\n"))
+                    </array>
+                </dict>
+            </array>
+        """
 
         let infoPlist = """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -289,7 +322,7 @@ public enum TepPackagePlanner {
             <key>CFBundleShortVersionString</key>
             <string>\(options.version)</string>
             <key>CFBundleVersion</key>
-            <string>\(options.buildNumber ?? 1)</string>\(iconPlistEntry)\(linksPlistEntry)
+            <string>\(options.buildNumber ?? 1)</string>\(iconPlistEntry)\(linksPlistEntry)\(documentsPlistEntry)
             <key>LSMinimumSystemVersion</key>
             <string>14.0</string>
             <key>NSHighResolutionCapable</key>
@@ -582,12 +615,13 @@ public enum TepPackagePlanner {
         let iconLine = "\nIcon=\(options.format == .flatpak ? appID : pkgName)"
         let today = ISO8601DateFormatter.string(from: Date(), timeZone: TimeZone(identifier: "UTC") ?? .current, formatOptions: .withFullDate)
         let metainfo = TepLinuxStaging.metainfo(id: appID, name: options.appName, version: options.version, date: today)
-        let links = options.urlScheme.map { "\nMimeType=x-scheme-handler/\($0);" } ?? ""
+        let kinds = (options.urlScheme.map { ["x-scheme-handler/\($0)"] } ?? []) + options.opens
+        let links = kinds.isEmpty ? "" : "\nMimeType=\(kinds.joined(separator: ";"));"
         let desktopEntry = """
         [Desktop Entry]
         Type=Application
         Name=\(options.appName)
-        Exec=\(pkgName)\(links.isEmpty ? "" : " %u")\(iconLine)\(links)
+        Exec=\(pkgName)\(links.isEmpty ? "" : options.opens.isEmpty ? " %u" : " %U")\(iconLine)\(links)
         StartupWMClass=\(appID)
         Categories=Utility;
         Terminal=false

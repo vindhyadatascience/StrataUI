@@ -25,6 +25,7 @@ struct Screens: View {
         case "search": SearchScreen()
         case "files": FilesScreen()
         case "hidingBars": HidingBarsScreen()
+        case "easier": EasierScreen()
         case "rows": RowsScreen()
         case "covers": CoversScreen()
         case "backgrounds": BackgroundsScreen()
@@ -48,6 +49,7 @@ struct Screens: View {
         case "reorder": ReorderScreen()
         case "dragItems": DragItemsScreen()
         case "anchors": AnchorsScreen()
+        case "alignmentCases": AlignmentCasesScreen()
         case "layoutCases": LayoutCasesScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
@@ -1586,6 +1588,32 @@ private struct Wipe: Shape {
         set { fraction = newValue }
     }
     func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width * fraction, height: rect.height)) }
+}
+
+/// What the person has set up to use the phone more easily.
+struct EasierScreen: View {
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var sound = NSSound(named: "Tink")
+    @State private var played = "no sound yet"
+
+    var body: some View {
+        VStack {
+            Button("Play") {
+                sound?.play()
+                played = "playing"
+            }
+            Text(played)
+                .task(id: played) {
+                    while played == "playing" {
+                        try? await Task.sleep(for: .milliseconds(100))
+                        if sound?.isPlaying == false { played = "the sound is over" }
+                    }
+                }
+            Text(isCalm ? "few animations" : "all animations")
+            Text(contrast == .increased ? "more contrast" : "usual contrast")
+        }
+    }
 }
 
 /// Bars that go away while a page is scrolled, a title with a menu, and a tab for searching.

@@ -194,7 +194,7 @@ private final class GTK4WindowManners {
 }
 
 /// Observes `AdwStyleManager`'s `notify::dark` signal and forwards live GNOME / XDG Desktop
-/// Portal dark-mode changes into a `TepCore.Reconciler`.
+/// Portal dark-mode changes into a `TepCore.Reconciler`, with what is set up for accessibility.
 @MainActor
 public final class GTK4ColorSchemeObserver {
     private final class Box {
@@ -204,6 +204,7 @@ public final class GTK4ColorSchemeObserver {
 
     private nonisolated(unsafe) var handlerID: UInt = 0
     private nonisolated(unsafe) var retainedBox: Unmanaged<Box>?
+    private nonisolated(unsafe) var accessibility: UnsafeMutableRawPointer?
 
     public init(reconciler: Reconciler) {
         let initialDark = tepui_adw_style_manager_get_dark() != 0
@@ -220,9 +221,16 @@ public final class GTK4ColorSchemeObserver {
                 box.reconciler?.setColorScheme(dark ? .dark : .light)
             }
         }, retained.toOpaque()))
+        self.accessibility = tepui_accessibility_watch_new({ raw, settings in
+            guard let raw else { return }
+            let box = Unmanaged<Box>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated { box.reconciler?.setAccessibility(AccessibilitySettings(rawValue: settings)) }
+        }, retained.toOpaque())
     }
 
     public func stop() {
+        tepui_accessibility_unwatch(accessibility)
+        accessibility = nil
         if handlerID != 0 {
             tepui_adw_style_manager_disconnect(gulong(handlerID))
             handlerID = 0
@@ -234,6 +242,7 @@ public final class GTK4ColorSchemeObserver {
     }
 
     deinit {
+        tepui_accessibility_unwatch(accessibility)
         if handlerID != 0 {
             tepui_adw_style_manager_disconnect(gulong(handlerID))
             handlerID = 0
@@ -491,6 +500,7 @@ public final class GTK4AppHost {
             TepPlatformScreen.onKeepsOnChanged?(false)
             TepPlatformScreen.onKeepsOnChanged = nil
             TepPlatformURLOpener.handler = nil
+            TepPlatformSounds.perform = nil
             TepPlatformWindowManager.shared.reset()
             TepPlatformWindowBridge.shared.reset()
             tepui_detach_capture_key_controller(window)
@@ -552,6 +562,7 @@ public final class GTK4AppHost {
                 if withoutAsking { closesWithoutAsking = true }
                 tepui_window_close(window)
             }
+            TepPlatformSounds.perform = { GTK4Sounds.perform($0) }
             TepPlatformURLOpener.handler = { url in
                 url.absoluteString.withCString { cURI in
                     tepui_gtk_open_uri(window, cURI)

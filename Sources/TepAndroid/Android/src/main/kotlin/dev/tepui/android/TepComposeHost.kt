@@ -331,6 +331,7 @@ fun TepComposeHost(
     LaunchedEffect(bridge, isDark) {
         (bridge as? TepJniBridge)?.setColorScheme(isDark)
     }
+    TepAccessibilitySettings(bridge)
     DisposableEffect(bridge) {
         val jniBridge = bridge as? TepJniBridge
         jniBridge?.startAsyncWakeups()
@@ -363,7 +364,13 @@ fun TepComposeHost(
     }
     val showFiles = rememberTepFileDialogs(store, bridge)
     DisposableEffect(store, hostContext) {
-        store.onHostCommand = { if (it is TepHostCommand.RequestFiles) showFiles(it.request) else it.run(hostContext) }
+        store.onHostCommand = {
+            when (it) {
+                is TepHostCommand.RequestFiles -> showFiles(it.request)
+                is TepHostCommand.Sound -> TepSounds.perform(hostContext, it.request, bridge::onSoundFinished)
+                else -> it.run(hostContext)
+            }
+        }
         onDispose { store.onHostCommand = null }
     }
     val onKey: (KeyEvent) -> Boolean = key@{ keyEvent ->

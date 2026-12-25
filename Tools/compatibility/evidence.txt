@@ -574,9 +574,9 @@ android works test: scenesAndMediaConformanceLiveRendering
 [Image]
 shared works Image supports system symbols, named assets
 gtk works test: GTK4: an image has its own size unless
+gtk works test: GTK4: an image that is larger than its place
 winui works styles: styles.image-mode: each image should take
 android works test: aLargeImageIsDecodedOffTheMainThreadAndKeepsItsPlace
-gap gtk images over 256 points shrink when they don't fit
 [AsyncImage]
 shared works AsyncImage transitions from placeholder
 gtk shown scenes.descriptors-and-media

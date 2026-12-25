@@ -294,6 +294,31 @@ struct TepWinUIBridgeTests {
         #expect(lightJSON.contains("WinUI: light | 1"))
     }
 
+    @Test("tepui_winui_set_accessibility tells the windows there are, and later ones before their first view")
+    func accessibilitySettingsViaCAbi() throws {
+        struct Shown: View {
+            @Environment(\.accessibilityReduceMotion) private var isCalm
+            @State private var first: Bool?
+            var body: some View {
+                Text(verbatim: "calm \(isCalm), first \(first ?? false)").onAppear { first = isCalm }
+            }
+        }
+        func drained(_ session: UInt64) throws -> String {
+            let batch = try #require(tepui_winui_drain_batch(session))
+            defer { tepui_winui_string_free(batch) }
+            return String(cString: batch)
+        }
+        let early = TepWinUISessionRegistry.shared.createSession { Shown() }
+        defer { tepui_winui_set_accessibility(0) }
+        defer { tepui_winui_destroy_session(early) }
+        #expect(try drained(early).contains("calm false, first false"))
+        tepui_winui_set_accessibility(2)
+        #expect(try drained(early).contains("calm true, first false"))
+        let late = TepWinUISessionRegistry.shared.createSession { Shown() }
+        defer { tepui_winui_destroy_session(late) }
+        #expect(try drained(late).contains("calm true, first true"))
+    }
+
     @Test("tepui_winui_set_scene_phase updates @Environment(\\.scenePhase) and runs what follows from it")
     func liveWinUIScenePhaseViaCAbi() throws {
         struct PhaseView: View {

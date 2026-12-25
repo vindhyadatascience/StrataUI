@@ -30,6 +30,11 @@ char *tepui_winui_drain_batch(uint64_t session_id);
 /// Returns NULL on a decode failure or when called off the owning UI thread.
 char *tepui_winui_dispatch_event(uint64_t session_id, const char *event_json);
 
+/// Tells every session, also those created later, what the person has set up to use the PC more
+/// easily: 1 a screen reader, 2 reduced motion, 4 more contrast, 8 bold text, 16 inverted colors.
+/// Wakes the host to drain the sessions.
+void tepui_winui_set_accessibility(int32_t settings);
+
 /// Updates the session's live `@Environment(\.colorScheme)` (`is_dark != 0` for `.dark`,
 /// `0` for `.light`) and returns the minimal resulting diff batch JSON.
 /// Caller must free non-NULL return values with `tepui_winui_string_free`.

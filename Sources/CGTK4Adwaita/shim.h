@@ -2562,6 +2562,158 @@ static inline void tepui_adw_style_manager_disconnect(gulong handler_id) {
     }
 }
 
+// MARK: - Sounds
+
+/// `token`: which sound; `failed`: it couldn't be played.
+typedef void (*tepui_sound_fn)(uint64_t token, gboolean failed);
+
+typedef struct {
+    tepui_sound_fn fn;
+    uint64_t token;
+    double position;
+    gboolean failed;
+} tepui_sound_end;
+
+static inline gboolean tepui_sound_tell(gpointer data) {
+    tepui_sound_end *end = (tepui_sound_end *)data;
+    end->fn(end->token, end->failed);
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_on_sound_notify(GtkMediaStream *stream, GParamSpec *pspec, gpointer data) {
+    (void)pspec;
+    tepui_sound_end *sound = (tepui_sound_end *)data;
+    if (sound->position > 0 && gtk_media_stream_is_prepared(stream)) {
+        if (gtk_media_stream_is_seekable(stream)) gtk_media_stream_seek(stream, (gint64)(sound->position * 1e6));
+        sound->position = 0;
+    }
+    gboolean failed = gtk_media_stream_get_error(stream) != NULL;
+    if (!failed && !gtk_media_stream_get_ended(stream)) return;
+    // Not from here, as the answer may let go of the stream.
+    tepui_sound_end *end = g_new0(tepui_sound_end, 1);
+    *end = *sound;
+    end->failed = failed;
+    g_idle_add_full(G_PRIORITY_DEFAULT, tepui_sound_tell, end, g_free);
+}
+
+static inline void tepui_sound_free(gpointer data, GClosure *closure) {
+    (void)closure;
+    g_free(data);
+}
+
+/// Plays at once. Give it to `tepui_sound_stop` when it is over, too.
+static inline void *tepui_sound_play(const char *path, double volume, gboolean loops, double position, uint64_t token, tepui_sound_fn fn) {
+    GtkMediaStream *stream = gtk_media_file_new_for_filename(path);
+    tepui_sound_end *sound = g_new0(tepui_sound_end, 1);
+    sound->fn = fn;
+    sound->token = token;
+    sound->position = position;
+    g_signal_connect_data(stream, "notify", G_CALLBACK(tepui_on_sound_notify), sound, tepui_sound_free, (GConnectFlags)0);
+    gtk_media_stream_set_volume(stream, volume);
+    gtk_media_stream_set_loop(stream, loops);
+    gtk_media_stream_play(stream);
+    return stream;
+}
+
+static inline void tepui_sound_set_volume(void *stream, double volume) {
+    gtk_media_stream_set_volume(GTK_MEDIA_STREAM(stream), volume);
+}
+
+static inline void tepui_sound_stop(void *stream) {
+    g_signal_handlers_disconnect_matched(stream, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, (gpointer)tepui_on_sound_notify, NULL);
+    gtk_media_stream_pause(GTK_MEDIA_STREAM(stream));
+    g_object_unref(stream);
+}
+
+// MARK: - What the person has set up to use the computer more easily
+
+typedef void (*tepui_accessibility_fn)(void *ctx, int settings);
+
+typedef struct {
+    tepui_accessibility_fn fn;
+    void *ctx;
+    GCancellable *search;
+    GDBusProxy *status; // tells whether a screen reader is on; NULL without a session bus
+    gulong contrast, animations;
+} tepui_accessibility_watch;
+
+static inline void tepui_accessibility_tell(tepui_accessibility_watch *watch) {
+    int settings = 0;
+    GVariant *reads = watch->status ? g_dbus_proxy_get_cached_property(watch->status, "ScreenReaderEnabled") : NULL;
+    if (reads) {
+        if (g_variant_is_of_type(reads, G_VARIANT_TYPE_BOOLEAN) && g_variant_get_boolean(reads)) settings |= 1;
+        g_variant_unref(reads);
+    }
+    gboolean animates = TRUE;
+    GtkSettings *all = gtk_settings_get_default();
+    if (all) g_object_get(all, "gtk-enable-animations", &animates, NULL);
+    if (!animates) settings |= 2;
+    if (adw_style_manager_get_high_contrast(adw_style_manager_get_default())) settings |= 4;
+    watch->fn(watch->ctx, settings);
+}
+
+static inline void tepui_on_accessibility_notify(GObject *object, GParamSpec *pspec, gpointer watch) {
+    (void)object; (void)pspec;
+    tepui_accessibility_tell((tepui_accessibility_watch *)watch);
+}
+
+static inline void tepui_on_accessibility_status(GDBusProxy *proxy, GVariant *changed, GStrv gone, gpointer watch) {
+    (void)proxy; (void)changed; (void)gone;
+    tepui_accessibility_tell((tepui_accessibility_watch *)watch);
+}
+
+static inline void tepui_on_accessibility_status_found(GObject *source, GAsyncResult *result, gpointer data) {
+    (void)source;
+    GError *error = NULL;
+    GDBusProxy *proxy = g_dbus_proxy_new_for_bus_finish(result, &error);
+    if (!proxy) { // without a bus, or cancelled: then `data` is gone
+        g_clear_error(&error);
+        return;
+    }
+    tepui_accessibility_watch *watch = (tepui_accessibility_watch *)data;
+    watch->status = proxy;
+    g_signal_connect(proxy, "g-properties-changed", G_CALLBACK(tepui_on_accessibility_status), watch);
+    tepui_accessibility_tell(watch);
+}
+
+/// For tests.
+static inline void tepui_settings_set_animations(gboolean animates) {
+    g_object_set(gtk_settings_get_default(), "gtk-enable-animations", animates, NULL);
+}
+
+/// Calls `fn` now and at each change, until `tepui_accessibility_unwatch`.
+static inline void *tepui_accessibility_watch_new(tepui_accessibility_fn fn, void *ctx) {
+    GtkSettings *all = gtk_settings_get_default();
+    if (!all) return NULL;
+    tepui_accessibility_watch *watch = g_new0(tepui_accessibility_watch, 1);
+    watch->fn = fn;
+    watch->ctx = ctx;
+    watch->contrast = g_signal_connect(adw_style_manager_get_default(), "notify::high-contrast", G_CALLBACK(tepui_on_accessibility_notify), watch);
+    watch->animations = g_signal_connect(all, "notify::gtk-enable-animations", G_CALLBACK(tepui_on_accessibility_notify), watch);
+    watch->search = g_cancellable_new();
+    g_dbus_proxy_new_for_bus(
+        G_BUS_TYPE_SESSION, G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START, NULL, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Status",
+        watch->search, tepui_on_accessibility_status_found, watch
+    );
+    tepui_accessibility_tell(watch);
+    return watch;
+}
+
+static inline void tepui_accessibility_unwatch(void *data) {
+    tepui_accessibility_watch *watch = (tepui_accessibility_watch *)data;
+    if (!watch) return;
+    g_cancellable_cancel(watch->search);
+    g_object_unref(watch->search);
+    if (watch->status) {
+        g_signal_handlers_disconnect_by_data(watch->status, watch);
+        g_object_unref(watch->status);
+    }
+    g_signal_handler_disconnect(adw_style_manager_get_default(), watch->contrast);
+    GtkSettings *all = gtk_settings_get_default();
+    if (all) g_signal_handler_disconnect(all, watch->animations);
+    g_free(watch);
+}
+
 typedef void (*tepui_open_uri_fn)(void *ctx, const char *uri);
 
 typedef struct {
@@ -4378,7 +4530,7 @@ static inline gboolean tepui_picture_set_from_file_scaled(
     return is_set;
 }
 
-/// An image's own size is the least it takes up to this size. A larger one is made smaller where
+/// An image's own size is the least it takes up to this size. Of a larger one the middle is shown where
 /// it doesn't fit, so that a photo doesn't keep the window from shrinking.
 #define TEPUI_IMAGE_KEEPS_SIZE_UP_TO 256
 
@@ -4403,7 +4555,6 @@ static inline void tepui_picture_measure(
     switch (gtk_picture_get_content_fit(GTK_PICTURE(pic))) {
         case GTK_CONTENT_FIT_FILL: break;
         case GTK_CONTENT_FIT_SCALE_DOWN:
-            if (across >= 0 && across < other) size = own * across / other;
             if (MAX(width, height) <= TEPUI_IMAGE_KEEPS_SIZE_UP_TO) *minimum = (int)ceil(size);
             break;
         default:
@@ -4428,7 +4579,7 @@ static inline GtkWidget *tepui_picture_new(void) {
     return pic;
 }
 
-/// 0 contain, 1 cover, 2 fill, 3 the image's own size, or smaller where that doesn't fit.
+/// 0 contain, 1 cover, 2 fill, 3 the image's own size, see `tepui_picture_keep_size`.
 static inline void tepui_picture_set_content_fit(GtkWidget *pic, int fit_code) {
     if (!pic || !GTK_IS_PICTURE(pic)) return;
     GtkContentFit fit = GTK_CONTENT_FIT_CONTAIN;
@@ -4571,6 +4722,63 @@ static inline gboolean tepui_picture_set_resized(
     gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(image));
     g_object_unref(image);
     return TRUE;
+}
+
+/// Draws an image in its own size around the middle of the place it is given, which can be smaller.
+typedef struct { GObject parent; GdkPaintable *image; } TepuiWholeImage;
+
+static inline void tepui_whole_image_snapshot(GdkPaintable *paintable, GdkSnapshot *snapshot, double width, double height) {
+    GdkPaintable *image = ((TepuiWholeImage *)paintable)->image;
+    double own_width = gdk_paintable_get_intrinsic_width(image), own_height = gdk_paintable_get_intrinsic_height(image);
+    gtk_snapshot_save(GTK_SNAPSHOT(snapshot));
+    gtk_snapshot_translate(GTK_SNAPSHOT(snapshot), &GRAPHENE_POINT_INIT((float)round((width - own_width) / 2), (float)round((height - own_height) / 2)));
+    gdk_paintable_snapshot(image, snapshot, own_width, own_height);
+    gtk_snapshot_restore(GTK_SNAPSHOT(snapshot));
+}
+
+static inline int tepui_whole_image_width(GdkPaintable *paintable) {
+    return gdk_paintable_get_intrinsic_width(((TepuiWholeImage *)paintable)->image);
+}
+
+static inline int tepui_whole_image_height(GdkPaintable *paintable) {
+    return gdk_paintable_get_intrinsic_height(((TepuiWholeImage *)paintable)->image);
+}
+
+static inline void tepui_whole_image_interface_init(gpointer interface, gpointer data) {
+    (void)data;
+    GdkPaintableInterface *paintable = (GdkPaintableInterface *)interface;
+    paintable->snapshot = tepui_whole_image_snapshot;
+    paintable->get_intrinsic_width = tepui_whole_image_width;
+    paintable->get_intrinsic_height = tepui_whole_image_height;
+}
+
+static inline void tepui_whole_image_finalize(GObject *object) {
+    g_clear_object(&((TepuiWholeImage *)object)->image);
+    ((GObjectClass *)g_type_class_peek(G_TYPE_OBJECT))->finalize(object);
+}
+
+static inline void tepui_whole_image_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    G_OBJECT_CLASS(klass)->finalize = tepui_whole_image_finalize;
+}
+
+/// GtkPicture makes an image smaller where it doesn't fit. After this it keeps its size, if it is to have its own.
+static inline void tepui_picture_keep_size(GtkWidget *pic) {
+    if (!pic || !GTK_IS_PICTURE(pic) || gtk_picture_get_content_fit(GTK_PICTURE(pic)) != GTK_CONTENT_FIT_SCALE_DOWN) return;
+    GdkPaintable *shown = gtk_picture_get_paintable(GTK_PICTURE(pic));
+    GType type = g_type_from_name("TepuiWholeImage");
+    if (!shown || (type && G_TYPE_CHECK_INSTANCE_TYPE(shown, type))) return;
+    if (!type) {
+        type = g_type_register_static_simple(
+            G_TYPE_OBJECT, "TepuiWholeImage", sizeof(GObjectClass), tepui_whole_image_class_init, sizeof(TepuiWholeImage), NULL, (GTypeFlags)0
+        );
+        const GInterfaceInfo info = { tepui_whole_image_interface_init, NULL, NULL };
+        g_type_add_interface_static(type, GDK_TYPE_PAINTABLE, &info);
+    }
+    TepuiWholeImage *whole = (TepuiWholeImage *)g_object_new(type, NULL);
+    whole->image = (GdkPaintable *)g_object_ref(shown);
+    gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(whole));
+    g_object_unref(whole);
 }
 
 static inline int tepui_picture_get_content_fit(GtkWidget *pic) {

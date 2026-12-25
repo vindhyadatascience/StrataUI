@@ -351,6 +351,43 @@ struct TepCLITests {
         }
     }
 
+    @Test("--opens declares the files that open in the app")
+    func openedFilesAreDeclared() throws {
+        func file(_ suffix: String, in files: [TepPackageFileWrite]) throws -> String {
+            try #require(files.first { $0.path.hasSuffix(suffix) }).contents
+        }
+        let kinds = ["text/plain", "image/png"]
+        let android = TepAndroidProject.files(
+            name: "App", product: "AppBridge", bundleID: "com.example.app", root: "/tmp", tepuiPath: nil, opens: kinds
+        )
+        let manifest = try file("AndroidManifest.xml", in: android)
+        #expect(manifest.contains("android:scheme=\"content\"") && manifest.contains("android:mimeType=\"image/png\""))
+        #expect(!manifest.contains("BROWSABLE"))
+
+        let options = TepPackageOptions(targetOS: .linux, arch: .arm64, format: .deb, urlScheme: "myapp", opens: kinds)
+        let linux = try TepPackagePlanner.plan(options: options, host: TepHostPlatform(os: .linux, arch: .arm64))
+        let entry = try file(".desktop", in: linux.generatedFiles)
+        #expect(entry.contains("\nMimeType=x-scheme-handler/myapp;text/plain;image/png;\n") && entry.contains(" %U\n"))
+
+        let mac = try TepPackagePlanner.plan(
+            options: TepPackageOptions(targetOS: .macos, opens: ["text/plain", "image/*"]), host: TepHostPlatform(os: .macos, arch: .arm64)
+        )
+        let plist = try file("Info.plist", in: mac.generatedFiles)
+        #expect(plist.contains("CFBundleDocumentTypes") && plist.contains("<string>public.image</string>"))
+        #if os(macOS) && canImport(UniformTypeIdentifiers)
+        #expect(plist.contains("<string>public.plain-text</string>"))
+        #endif
+        let read = try PropertyListSerialization.propertyList(from: Data(plist.utf8), format: nil) as? [String: Any]
+        #expect((read?["CFBundleDocumentTypes"] as? [Any])?.count == 1)
+
+        for (target, wrong, reason) in [("linux", "image/*", "name each kind"), ("macos", "txt", "MIME types"), ("macos", "", "MIME types")] {
+            var errors: [String] = []
+            let cli = TepCLI(host: TepHostPlatform(os: .macos, arch: .arm64), writeOut: { _ in }, writeErr: { errors.append($0) })
+            #expect(cli.run(arguments: ["package", "--target", target, "--dry-run", "--opens", wrong]) == 2)
+            #expect(errors.first?.contains(reason) == true, "\(errors)")
+        }
+    }
+
     @Test("Windows Swift SE-0387 v4 SDK generator writes valid dual-arch artifactbundle (x86_64 + arm64)")
     func windowsSwiftSDKBundleGeneration() throws {
         let tempDir = FileManager.default.temporaryDirectory

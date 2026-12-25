@@ -257,7 +257,7 @@ private struct LegibilityWeightKey: EnvironmentKey {
 }
 
 public extension EnvironmentValues {
-    /// Nil unless the app sets it: hosts make text bolder themselves if the person wants that.
+    /// Whether the person wants bold text. Hosts make it bolder themselves. Nil if not.
     var legibilityWeight: LegibilityWeight? {
         get { self[LegibilityWeightKey.self] }
         set { self[LegibilityWeightKey.self] = newValue }

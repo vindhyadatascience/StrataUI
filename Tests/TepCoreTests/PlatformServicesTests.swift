@@ -113,7 +113,9 @@ struct PlatformServicesTests {
     @Test("A sound is a file of the app, one of the system's, or nothing")
     func sounds() throws {
         let play = TepPlatformSounds.play, stop = TepPlatformSounds.stop
-        defer { (TepPlatformSounds.play, TepPlatformSounds.stop) = (play, stop) }
+        let perform = TepPlatformSounds.perform
+        TepPlatformSounds.perform = nil
+        defer { (TepPlatformSounds.play, TepPlatformSounds.stop, TepPlatformSounds.perform) = (play, stop, perform) }
         final class Log { var played: [TepSound] = [], stopped: [TepSound] = [] }
         let log = Log()
         TepPlatformSounds.play = nil

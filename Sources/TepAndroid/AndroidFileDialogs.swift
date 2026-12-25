@@ -37,6 +37,8 @@ public struct WireChosenFile: Codable, Equatable, Sendable {
 final class AndroidFileDialogs: FileDialogHandler {
     private weak var backend: ComposeBackend?
     private var lastID: UInt64 = 0
+    /// The `id` of files that nobody asked for: another app opened them with this one.
+    private static let fromOtherApps: UInt64 = 0
     private var waiting: [UInt64: @MainActor (Result<[URL], any Error>) -> Void] = [:]
     /// Where the copies belong, by path.
     private var origins: [String: String] = [:]
@@ -92,6 +94,13 @@ final class AndroidFileDialogs: FileDialogHandler {
     }
 
     func answer(_ id: UInt64, files: [WireChosenFile]?, error: String?) {
+        if id == Self.fromOtherApps {
+            for file in files ?? [] {
+                origins[file.path] = file.uri
+                TepPlatformIncomingURLCenter.shared.deliver(URL(fileURLWithPath: file.path))
+            }
+            return
+        }
         guard let completion = waiting.removeValue(forKey: id) else { return }
         if let error {
             completion(.failure(Self.failure(error)))

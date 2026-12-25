@@ -81,12 +81,3 @@ public struct CoreLocationProvider: LocationProviding {
 }
 #endif
 // [end]
-
-// [guide: email]
-public extension String {
-    /// In place of `NSPredicate(format: "SELF MATCHES %@", ...)`.
-    var looksLikeEmail: Bool {
-        wholeMatch(of: /[A-Z0-9a-z._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,64}/) != nil
-    }
-}
-// [end]

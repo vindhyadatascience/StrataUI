@@ -50,13 +50,14 @@ public struct DocumentGroup<Document, Content: View>: Scene {
     public let id: String
     public let title: String
     private let isEditable: Bool
+    private let canCreate: Bool
     private let makeRoot: @MainActor () -> AnyView
 
     nonisolated public init(
         newDocument: @autoclosure @escaping @Sendable () -> Document,
         @ViewBuilder editor: @escaping @MainActor (FileDocumentConfiguration<Document>) -> Content
     ) where Document: FileDocument {
-        self.init(kind: "group", new: newDocument, access: .values, editor: Self.valueEditor(editor, isEditable: true))
+        self.init(kind: "group", access: .values(newDocument), editor: Self.valueEditor(editor, isEditable: true))
     }
 
     @_disfavoredOverload
@@ -64,38 +65,62 @@ public struct DocumentGroup<Document, Content: View>: Scene {
         newDocument: @escaping @Sendable () -> Document,
         @ViewBuilder editor: @escaping @MainActor (FileDocumentConfiguration<Document>) -> Content
     ) where Document: FileDocument {
-        self.init(kind: "group", new: newDocument, access: .values, editor: Self.valueEditor(editor, isEditable: true))
+        self.init(kind: "group", access: .values(newDocument), editor: Self.valueEditor(editor, isEditable: true))
     }
 
     nonisolated public init(
         viewing documentType: Document.Type,
         @ViewBuilder viewer: @escaping @MainActor (FileDocumentConfiguration<Document>) -> Content
     ) where Document: FileDocument {
-        self.init(kind: "viewer", new: nil, access: .values, editor: Self.valueEditor(viewer, isEditable: false))
+        self.init(kind: "viewer", access: .values(nil), editor: Self.valueEditor(viewer, isEditable: false))
     }
 
     nonisolated public init(
         newDocument: @escaping @Sendable () -> Document,
         @ViewBuilder editor: @escaping @MainActor (ReferenceFileDocumentConfiguration<Document>) -> Content
     ) where Document: ReferenceFileDocument {
-        self.init(kind: "group", new: newDocument, access: .objects, editor: Self.objectEditor(editor, isEditable: true))
+        self.init(kind: "group", access: .objects(newDocument), editor: Self.objectEditor(editor, isEditable: true))
     }
 
     nonisolated public init(
         viewing documentType: Document.Type,
         @ViewBuilder viewer: @escaping @MainActor (ReferenceFileDocumentConfiguration<Document>) -> Content
     ) where Document: ReferenceFileDocument {
-        self.init(kind: "viewer", new: nil, access: .objects, editor: Self.objectEditor(viewer, isEditable: false))
+        self.init(kind: "viewer", access: .objects(nil), editor: Self.objectEditor(viewer, isEditable: false))
+    }
+
+    /// `makeDocument` may take its time, and ask the person something. A `CancellationError` leaves the window without a document.
+    @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
+    nonisolated public init(
+        allowCreating: Bool = true, @ViewBuilder editor: @escaping @MainActor (_ document: Document) -> Content,
+        makeDocument: @escaping @MainActor (
+            _ configuration: URLDocumentConfiguration, _ context: DocumentCreationContext
+        ) async throws -> Document
+    ) where Document: Observable & TepCore.Document, Document.Reader.Source == URL, Document.Writer.Destination == URL {
+        self.init(kind: "group", access: .editing(allowCreating: allowCreating, makeDocument)) { document, _ in
+            AnyView(editor(document.wrappedValue))
+        }
+    }
+
+    @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
+    nonisolated public init(
+        @ViewBuilder viewer: @escaping @MainActor (_ document: Document) -> Content,
+        makeReadableDocument: @escaping @MainActor (
+            _ configuration: URLDocumentConfiguration, _ context: DocumentCreationContext
+        ) async throws -> Document
+    ) where Document: Observable & ReadableDocument, Document.Reader.Source == URL {
+        self.init(kind: "viewer", access: .making(makeReadableDocument)) { document, _ in AnyView(viewer(document.wrappedValue)) }
     }
 
     nonisolated private init(
-        kind: String, new: (@Sendable () -> Document)?, access: _DocumentAccess<Document>,
+        kind: String, access: _DocumentAccess<Document>,
         editor: @escaping @MainActor (Binding<Document>, URL?) -> AnyView
     ) {
         id = "document-\(kind)-\(String(describing: Document.self))"
         title = String(describing: Document.self)
-        isEditable = new != nil
-        makeRoot = { AnyView(_DocumentGroupHostView(new: new, access: access, editor: editor)) }
+        isEditable = kind == "group"
+        canCreate = access.make != nil
+        makeRoot = { [isEditable] in AnyView(_DocumentGroupHostView(isEditable: isEditable, access: access, editor: editor)) }
     }
 
     nonisolated private static func valueEditor(
@@ -128,19 +153,17 @@ extension DocumentGroup: _SceneContentProvider, _PrimaryWindowScene, _SceneTitle
     func _collectScenes(into collected: inout _CollectedScenes) {
         collected.offer(rank: 2, title: title) { makeRoot() }
         var items: [_DocumentMenuItems.Item] = [("Open...", "o", .command, { $0.onOpen?() })]
-        if isEditable {
-            items.insert(("New", "n", .command, { $0.onNew?() }), at: 0)
-            items.append(("Save", "s", .command, { $0.onSave?() }))
-            items.append(("Save As...", "s", [.command, .shift], { $0.onSaveAs?() }))
+        if canCreate { items.insert(("New", "n", .command, { $0.onNew?() }), at: 0) }
+        collected.primaryCommandMenus.append(_DocumentMenuItems(items: items).asDescriptor(.newItem))
+        guard isEditable else { return }
+        collected.primaryCommandMenus.append(_DocumentMenuItems(items: [
+            ("Save", "s", .command, { $0.onSave?() }), ("Save As...", "s", [.command, .shift], { $0.onSaveAs?() }),
+        ]).asDescriptor(.saveItem))
+        let undo = [("Undo", EventModifiers.command), ("Redo", [.command, .shift])].map {
+            MenuCommandItem(title: $0.0, shortcut: KeyboardShortcutDescriptor(key: "z", modifiers: $0.1))
         }
         collected.primaryCommandMenus.append(CommandMenuDescriptor(
-            title: CommandGroupPlacement.newItem.menuTitle,
-            items: items.map {
-                MenuCommandItem(title: $0.title, shortcut: KeyboardShortcutDescriptor(key: String($0.key), modifiers: $0.modifiers))
-            },
-            placement: .saveItem,
-            content: AnyView(_DocumentMenuItems(items: items))
-        ))
+            title: CommandGroupPlacement.undoRedo.menuTitle, items: undo, placement: .undoRedo, content: AnyView(_UndoMenuItems()), isStandard: true))
     }
 }
 
@@ -149,6 +172,15 @@ private struct _DocumentMenuItems: View {
     typealias Item = (title: String, key: Character, modifiers: EventModifiers, run: @MainActor (TepDocumentCommandBridge) -> Void)
     let items: [Item]
     @Environment(\.hostWindow) private var hostWindow
+
+    func asDescriptor(_ placement: CommandGroupPlacement) -> CommandMenuDescriptor {
+        CommandMenuDescriptor(
+            title: placement.menuTitle,
+            items: items.map {
+                MenuCommandItem(title: $0.title, shortcut: KeyboardShortcutDescriptor(key: String($0.key), modifiers: $0.modifiers))
+            },
+            placement: placement, content: AnyView(self), isStandard: true)
+    }
 
     var body: some View {
         let commands = (hostWindow ?? .shared).documentCommands
@@ -161,6 +193,22 @@ private struct _DocumentMenuItems: View {
     }
 }
 
+private struct _UndoMenuItems: View {
+    @Environment(\.hostWindow) private var hostWindow
+
+    var body: some View {
+        let undo = (hostWindow ?? .shared).documentCommands.undo
+        VStack {
+            Button(undo.undoTitle) { undo.manager.undo() }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!undo.canUndo)
+            Button(undo.redoTitle) { undo.manager.redo() }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!undo.canRedo)
+        }
+    }
+}
+
 /// Connects a menu's commands to the document in its window.
 @MainActor
 final class TepDocumentCommandBridge {
@@ -169,30 +217,64 @@ final class TepDocumentCommandBridge {
     var onOpen: (@MainActor () -> Void)?
     var onSave: (@MainActor () -> Void)?
     var onSaveAs: (@MainActor () -> Void)?
+    let undo = _DocumentUndo()
 
-    func reset() { (onNew, onOpen, onSave, onSaveAs) = (nil, nil, nil, nil) }
+    func reset() {
+        (onNew, onOpen, onSave, onSaveAs) = (nil, nil, nil, nil)
+        undo.manager.removeAllActions()
+    }
 }
 
-/// How a kind of document is read and written.
+/// How a kind of document is made, read and written. Each answers when it is done, which may be at once.
 struct _DocumentAccess<Document>: Sendable {
-    let readable: @Sendable () -> [UTType]
-    let writable: @Sendable () -> [UTType]
-    let read: @MainActor @Sendable (FileDocumentReadConfiguration) throws -> Document
-    let write: @MainActor @Sendable (Document, FileDocumentWriteConfiguration) throws -> FileWrapper
+    typealias Done<Value> = @MainActor (Result<Value, any Error>) -> Void
+
+    var readable: @Sendable () -> [UTType]
+    var writable: @Sendable () -> [UTType]
+    var read: @MainActor @Sendable (URL, UTType, @escaping Done<(Document, URLDocumentConfiguration)>) -> Void
+    var write: @MainActor @Sendable (Document, UTType, FileWrapper?, @escaping Done<Data>) -> Void
+    /// Nil if the app makes no new ones.
+    var make: (@MainActor @Sendable (DocumentCreationSource?, @escaping Done<(Document, URLDocumentConfiguration)>) -> Void)?
+
+    fileprivate static func atOnce(
+        _ readable: @escaping @Sendable () -> [UTType], _ writable: @escaping @Sendable () -> [UTType],
+        _ new: (@Sendable () -> Document)?,
+        read: @escaping @MainActor @Sendable (FileDocumentReadConfiguration) throws -> Document,
+        write: @escaping @MainActor @Sendable (Document, FileDocumentWriteConfiguration) throws -> FileWrapper
+    ) -> Self {
+        var access = Self(readable: readable, writable: writable, read: { url, type, done in
+            done(Result { () throws -> (Document, URLDocumentConfiguration) in
+                let file = FileWrapper(regularFileWithContents: try Data(contentsOf: url))
+                file.preferredFilename = url.lastPathComponent
+                let document = try read(FileDocumentReadConfiguration(contentType: type, file: file))
+                return (document, URLDocumentConfiguration(fileURL: url))
+            })
+        }, write: { document, type, existing, done in
+            done(Result { () throws -> Data in
+                let file = try write(document, FileDocumentWriteConfiguration(contentType: type, existingFile: existing))
+                guard let data = file.regularFileContents else { throw CocoaError(.fileWriteUnknown) }
+                return data
+            })
+        }, make: nil)
+        if let new {
+            access.make = { source, done in done(.success((new(), URLDocumentConfiguration(creationSource: source)))) }
+        }
+        return access
+    }
 }
 
 extension _DocumentAccess where Document: FileDocument {
-    static var values: Self {
-        Self(readable: { Document.readableContentTypes }, writable: { Document.writableContentTypes },
-             read: { try Document(configuration: $0) }, write: { try $0.fileWrapper(configuration: $1) })
+    static func values(_ new: (@Sendable () -> Document)?) -> Self {
+        atOnce({ Document.readableContentTypes }, { Document.writableContentTypes }, new,
+               read: { try Document(configuration: $0) }, write: { try $0.fileWrapper(configuration: $1) })
     }
 }
 
 extension _DocumentAccess where Document: ReferenceFileDocument {
-    static var objects: Self {
-        Self(readable: { Document.readableContentTypes }, writable: { Document.writableContentTypes },
-             read: { try Document(configuration: $0) },
-             write: { try $0.fileWrapper(snapshot: $0.snapshot(contentType: $1.contentType), configuration: $1) })
+    static func objects(_ new: (@Sendable () -> Document)?) -> Self {
+        atOnce({ Document.readableContentTypes }, { Document.writableContentTypes }, new,
+               read: { try Document(configuration: $0) },
+               write: { try $0.fileWrapper(snapshot: $0.snapshot(contentType: $1.contentType), configuration: $1) })
     }
 }
 
@@ -209,17 +291,24 @@ private struct _ObjectDocumentView<Document: ReferenceFileDocument, Content: Vie
 }
 
 private struct _DocumentGroupHostView<Document>: View {
+    typealias Placed = (document: Document, place: URLDocumentConfiguration)
+
     /// What the window shows. Kept in one object, so that dialogs that answer later see it as it is then.
     @MainActor
     final class Session {
         var document: Document?
-        var fileURL: URL?
+        var place = URLDocumentConfiguration()
+        var fileURL: URL? { place.fileURL }
         /// What saving would have written when the document was new, opened or last saved.
         var savedData: Data?
+        /// What waits for `savedData`, while it is being written.
+        var waiting: [@MainActor () -> Void]?
         /// Goes up with each document, so that the editor starts over.
         var number = 0
         /// What to do once unsaved changes are saved or given up.
         var next: (@MainActor () -> Void)?
+        /// The first document is asked for once: making it can take a while, or be cancelled.
+        var hasAsked = false
     }
 
     @State private var session = Session()
@@ -229,16 +318,23 @@ private struct _DocumentGroupHostView<Document>: View {
     @Environment(\.fileDialogHandler) private var dialogs
     @Environment(\.hostWindow) private var hostWindow
     @Environment(\.openDocumentWindow) private var openDocumentWindow
-    /// The file to start with, instead of a new document.
-    var opened: (document: Document, url: URL)?
-    let new: (@Sendable () -> Document)?
+    /// The document to start with, instead of a new one.
+    var opened: Placed?
+    /// Where the wish for the first new document comes from.
+    var source: DocumentCreationSource?
+    let isEditable: Bool
     let access: _DocumentAccess<Document>
     let editor: @MainActor (Binding<Document>, URL?) -> AnyView
 
     @ViewBuilder private var window: some View {
         if let document = session.document {
-            editor(Binding(get: { session.document ?? document }, set: { session.document = $0; version += 1 }), session.fileURL)
+            _UndoSettling(
+                undo: undo,
+                content: editor(Binding(get: { session.document ?? document }, set: { session.document = $0; version += 1 }), session.fileURL)
+            )
                 .id(session.number)
+                .environment(\.undoManager, isEditable ? undo.manager : nil)
+                .environment(\.documentConfiguration, DocumentConfiguration(isEditable: isEditable, fileURL: session.fileURL))
         } else {
             ContentUnavailableView {
                 Label("No Document", systemImage: "doc")
@@ -250,11 +346,17 @@ private struct _DocumentGroupHostView<Document>: View {
 
     private func prepare() {
         _ = version
-        guard session.document == nil else { return }
+        guard session.document == nil, !session.hasAsked else { return }
         if let opened {
-            start(opened.document, at: opened.url)
-        } else if let new {
-            start(new(), at: nil)
+            start(opened)
+        } else if access.make != nil {
+            session.hasAsked = true
+            var isNow = true
+            make(source) {
+                start($0)
+                if !isNow { version += 1 }
+            }
+            isNow = false
         }
     }
 
@@ -262,6 +364,7 @@ private struct _DocumentGroupHostView<Document>: View {
         let _ = prepare()
         window
             .onAppear { connect() }
+            .onDisappear { TepPlatformIncomingURLCenter.shared.removeDocumentWindow(ObjectIdentifier(session)) }
             .alert("Do you want to save the changes to this document?", isPresented: $asksToSave) {
                 Button("Save") { save(then: session.next ?? {}) }
                 Button("Don't Save", role: .destructive) { session.next?() }
@@ -279,9 +382,9 @@ private struct _DocumentGroupHostView<Document>: View {
     private func connect() {
         let window = hostWindow ?? .shared
         let commands = window.documentCommands
-        if let new {
-            commands.onNew = { if !showInOwnWindow(nil) { afterSaving { startOver(with: new()) } } }
-            window.onStartOver = { startOver(with: new()) }
+        if access.make != nil {
+            commands.onNew = { create(from: nil) }
+            window.onStartOver = { make(nil) { startOver(with: $0) } }
         } else {
             commands.onNew = nil
             window.onStartOver = { startOver(with: nil) }
@@ -290,26 +393,63 @@ private struct _DocumentGroupHostView<Document>: View {
         commands.onSave = { save() }
         commands.onSaveAs = { save(elsewhere: true) }
         window.onCloses = { proceed in
-            guard hasUnsavedChanges else { return true }
-            afterSaving(proceed)
-            return false
+            var canClose = false, isNow = true
+            afterSaving { if isNow { canClose = true } else { proceed() } }
+            isNow = false
+            return canClose
         }
+        TepPlatformIncomingURLCenter.shared.setDocumentWindow(_DocumentWindow(
+            id: ObjectIdentifier(session),
+            reads: { type in access.readable().contains { type.conforms(to: $0) } },
+            open: { url in if hasOwnWindows { show(url) } else { afterSaving { show(url) } } },
+            create: { document, source in
+                guard let document else {
+                    guard access.make != nil else { return false }
+                    create(from: source)
+                    return true
+                }
+                guard isEditable, let document = document as? Document else { return false }
+                let placed = (document, URLDocumentConfiguration())
+                if !showInOwnWindow(placed) { afterSaving { startOver(with: placed) } }
+                return true
+            }
+        ))
     }
+
+    private var undo: _DocumentUndo { (hostWindow ?? .shared).documentCommands.undo }
 
     private var hasOwnWindows: Bool { hostWindow != nil && openDocumentWindow != nil }
 
-    /// Shows a file, or else a new document, in another window, if there can be more than one.
-    private func showInOwnWindow(_ opened: (document: Document, url: URL)?) -> Bool {
+    /// Shows a document, or else a new one, in another window, if there can be more than one.
+    private func showInOwnWindow(_ opened: Placed?, source: DocumentCreationSource? = nil) -> Bool {
         guard hasOwnWindows, let openDocumentWindow else { return false }
-        return openDocumentWindow(AnyView(_DocumentGroupHostView(opened: opened, new: new, access: access, editor: editor)))
+        return openDocumentWindow(AnyView(_DocumentGroupHostView(
+            opened: opened, source: source, isEditable: isEditable, access: access, editor: editor
+        )))
     }
 
-    private func startOver(with document: Document?) {
-        if let document {
-            start(document, at: nil)
+    private func create(from source: DocumentCreationSource?) {
+        if showInOwnWindow(nil, source: source) { return }
+        afterSaving { make(source) { startOver(with: $0) } }
+    }
+
+    private func make(_ source: DocumentCreationSource?, _ use: @escaping @MainActor (Placed) -> Void) {
+        access.make?(source) { result in
+            do {
+                use(try result.get())
+            } catch is CancellationError {
+            } catch {
+                fail(error)
+            }
+        }
+    }
+
+    private func startOver(with new: Placed?) {
+        if let new {
+            start(new)
         } else {
             session.document = nil
-            session.fileURL = nil
+            session.place = URLDocumentConfiguration()
         }
         version += 1
     }
@@ -320,27 +460,47 @@ private struct _DocumentGroupHostView<Document>: View {
         hostWindow.title = session.fileURL?.lastPathComponent ?? "Untitled"
     }
 
-    private var hasUnsavedChanges: Bool {
-        guard new != nil, let document = session.document else { return false }
-        return (try? data(of: document, as: contentType(for: session.fileURL), existing: nil)) != session.savedData
-    }
-
     private var hasFailed: Binding<Bool> {
         Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
     }
 
-    private func start(_ document: Document, at url: URL?) {
-        session.document = document
-        session.fileURL = url
+    private func start(_ new: Placed) {
+        session.document = new.document
+        session.place = new.place
         session.number += 1
-        session.savedData = new == nil ? nil : try? data(of: document, as: contentType(for: url), existing: nil)
+        session.savedData = nil
+        undo.manager.removeAllActions()
+        if isEditable {
+            let number = session.number
+            let earlier = session.waiting ?? []
+            session.waiting = earlier
+            access.write(new.document, contentType(for: new.place.fileURL), nil) {
+                guard number == session.number else { return }
+                session.savedData = try? $0.get()
+                let waiting = session.waiting ?? []
+                session.waiting = nil
+                waiting.forEach { $0() }
+            }
+        }
         tellWindow()
     }
 
+    /// Whether the document has changes that aren't saved.
+    private func checkChanges(_ then: @escaping @MainActor (Bool) -> Void) {
+        guard isEditable, let document = session.document else { return then(false) }
+        guard session.waiting == nil else {
+            session.waiting?.append { checkChanges(then) }
+            return
+        }
+        access.write(document, contentType(for: session.fileURL), nil) { then((try? $0.get()) != session.savedData) }
+    }
+
     private func afterSaving(_ next: @escaping @MainActor () -> Void) {
-        guard hasUnsavedChanges else { return next() }
-        session.next = next
-        asksToSave = true
+        checkChanges { hasChanges in
+            guard hasChanges else { return next() }
+            session.next = next
+            asksToSave = true
+        }
     }
 
     private func open() {
@@ -348,19 +508,29 @@ private struct _DocumentGroupHostView<Document>: View {
         dialogs.present(FileDialogRequest(mode: .open, allowedContentTypes: access.readable())) { result in
             do {
                 guard let url = try result.get().first else { return }
-                if let window = TepHostWindow.open.first(where: { $0.documentURL == url.standardizedFileURL }) {
-                    return window.present()
+                show(url)
+            } catch {
+                fail(error)
+            }
+        }
+    }
+
+    private func show(_ url: URL) {
+        if let window = TepHostWindow.open.first(where: { $0.documentURL == url.standardizedFileURL }) {
+            return window.present()
+        }
+        let contentType: UTType? = UTType(filenameExtension: url.pathExtension)
+        access.read(url, contentType ?? access.readable().first ?? .data) { result in
+            do {
+                let opened = try result.get()
+                checkChanges { hasChanges in
+                    // A new document that nothing was done with gives way to the file.
+                    let isUntouched = session.document == nil || (session.fileURL == nil && isEditable && !hasChanges)
+                    if !isUntouched, showInOwnWindow(opened) { return }
+                    start(opened)
+                    version += 1
                 }
-                let file = FileWrapper(regularFileWithContents: try Data(contentsOf: url))
-                file.preferredFilename = url.lastPathComponent
-                let contentType: UTType? = UTType(filenameExtension: url.pathExtension)
-                let type = contentType ?? access.readable().first ?? .data
-                let document = try access.read(FileDocumentReadConfiguration(contentType: type, file: file))
-                // A new document that nothing was done with gives way to the file.
-                let isUntouched = session.document == nil || (session.fileURL == nil && new != nil && !hasUnsavedChanges)
-                if !isUntouched, showInOwnWindow((document, url)) { return }
-                start(document, at: url)
-                version += 1
+            } catch is CancellationError {
             } catch {
                 fail(error)
             }
@@ -368,43 +538,48 @@ private struct _DocumentGroupHostView<Document>: View {
     }
 
     private func save(elsewhere: Bool = false, then next: @escaping @MainActor () -> Void = {}) {
-        guard new != nil, let document = session.document else { return }
+        guard isEditable, let document = session.document else { return }
         guard let dialogs else { return fail(FileDialogError.noHandlerConfigured) }
-        do {
-            if !elsewhere, let url = session.fileURL, access.writable().contains(where: { contentType(for: url).conforms(to: $0) }) {
-                let existing = (try? Data(contentsOf: url)).map { FileWrapper(regularFileWithContents: $0) }
-                let data = try self.data(of: document, as: contentType(for: url), existing: existing)
-                let saved = try? self.data(of: document, as: contentType(for: url), existing: nil)
-                dialogs.write(data, to: url) { result in
-                    do {
-                        try result.get()
-                        session.savedData = saved
+        if !elsewhere, let url = session.fileURL, access.writable().contains(where: { contentType(for: url).conforms(to: $0) }) {
+            let type = contentType(for: url)
+            let existing = (try? Data(contentsOf: url)).map { FileWrapper(regularFileWithContents: $0) }
+            access.write(document, type, existing) { written in
+                access.write(document, type, nil) { saved in
+                    guard let data = get(written) else { return }
+                    dialogs.write(data, to: url) { result in
+                        guard get(result) != nil else { return }
+                        session.savedData = try? saved.get()
+                        session.place.move(to: url)
                         next()
-                    } catch {
-                        fail(error)
                     }
                 }
-                return
             }
-            let type = access.writable().first ?? .data
-            let data = try self.data(of: document, as: type, existing: nil)
+            return
+        }
+        let type = access.writable().first ?? .data
+        access.write(document, type, nil) { written in
+            guard let data = get(written) else { return }
             let request = FileDialogRequest(
                 mode: .save, allowedContentTypes: access.writable(),
                 defaultFilename: _suggestedFilename(session.fileURL?.deletingPathExtension().lastPathComponent, for: type))
             dialogs.save(data, request) { result in
-                switch result {
-                case .success(let url):
-                    session.fileURL = url
-                    session.savedData = data
-                    tellWindow()
-                    version += 1
-                    next()
-                case .failure(let error):
-                    fail(error)
-                }
+                guard let url = get(result) else { return }
+                session.place.move(to: url)
+                session.savedData = data
+                tellWindow()
+                version += 1
+                next()
             }
-        } catch {
+        }
+    }
+
+    /// The value, or nil after telling the person what went wrong.
+    private func get<Value>(_ result: Result<Value, any Error>) -> Value? {
+        switch result {
+        case .success(let value): return value
+        case .failure(let error):
             fail(error)
+            return nil
         }
     }
 
@@ -416,15 +591,19 @@ private struct _DocumentGroupHostView<Document>: View {
         return writable.first ?? .data
     }
 
-    private func data(of document: Document, as type: UTType, existing: FileWrapper?) throws -> Data {
-        let file = try access.write(document, FileDocumentWriteConfiguration(contentType: type, existingFile: existing))
-        guard let data = file.regularFileContents else { throw CocoaError(.fileWriteUnknown) }
-        return data
-    }
-
     private func fail(_ error: any Error) {
         guard !error.isFileDialogCancellation else { return }
         failure = (error as? FileDialogError) == .noHandlerConfigured
             ? "This device has no way to choose a file." : error.localizedDescription
     }
+}
+
+/// A window of a `DocumentGroup`, for what comes from elsewhere in the app or from another one.
+@MainActor
+struct _DocumentWindow {
+    let id: ObjectIdentifier
+    let reads: (UTType) -> Bool
+    let open: (URL) -> Void
+    /// A document that the app made, or nil for the group to make one. The answer is whether it can.
+    let create: (Any?, DocumentCreationSource?) -> Bool
 }

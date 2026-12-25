@@ -52,12 +52,5 @@ struct GuideSampleTests {
         for _ in 0..<200 where found == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(found == Coordinate(latitude: 5.1, longitude: -60.8))
     }
-
-    @Test("The email check accepts and refuses what the predicate did")
-    func emailCheck() {
-        #expect("ada@example.com".looksLikeEmail)
-        #expect(!"ada@example".looksLikeEmail)
-        #expect(!"see ada@example.com".looksLikeEmail)
-    }
     #endif
 }

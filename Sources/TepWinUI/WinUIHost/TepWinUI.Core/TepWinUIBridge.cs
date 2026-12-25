@@ -160,6 +160,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     );
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_set_accessibility(int settings);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint tepui_winui_set_color_scheme(ulong sessionId, int isDark);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
@@ -316,6 +319,19 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         TimingTrace.Report("drain", started, drained, json?.Length ?? 0);
         if (json is not null) TimingTrace.DumpLarge(json);
         DrainHostCommands();
+    }
+
+    /// <summary>Tells the app what the person has set up for accessibility, also for windows that open later.</summary>
+    public static void SetAccessibility(TepAccessibilitySettings settings)
+    {
+        try
+        {
+            tepui_winui_set_accessibility((int)settings);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // An older app library: its views keep the defaults.
+        }
     }
 
     /// <summary>

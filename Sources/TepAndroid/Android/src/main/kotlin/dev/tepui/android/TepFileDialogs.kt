@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
+import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -128,6 +129,22 @@ private fun inBackground(bridge: TepEventBridge, request: TepFileRequest, work: 
                 { bridge.onFilesChosen(request.id, emptyList(), it.localizedMessage ?: it.toString()) },
             )
         }
+    }
+}
+
+/** Gives the app a copy of a file that another app opens with it, without being asked: the `id` is 0. */
+internal fun openFromOtherApp(context: Context, uri: Uri, bridge: TepEventBridge) {
+    // Another app must not get this one to open its own private files.
+    val provider = uri.authority?.let { context.packageManager.resolveContentProvider(it, 0) }
+    if (provider?.packageName == context.packageName) {
+        Log.w("TepUI", "Not opened, as it is a file of this app: $uri")
+        return
+    }
+    thread(name = "TepUI files") {
+        runCatching { open(context, uri) }.fold(
+            { file -> Handler(Looper.getMainLooper()).post { bridge.onFilesChosen(0, listOf(file)) } },
+            { Log.w("TepUI", "A file from another app can't be opened: $uri", it) },
+        )
     }
 }
 

@@ -57,74 +57,38 @@ public func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows
 }
 
 /// Pure-Swift `UndoManager` compatibility class for non-Apple hosts (Android, Linux, Windows).
-open class UndoManager: @unchecked Sendable {
-    private struct Action {
-        var name: String
-        var perform: () -> Void
+/// Off Apple platforms no other program takes part, so what is asked for is done at once.
+public final class NSFileCoordinator {
+    public struct ReadingOptions: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let withoutChanges = ReadingOptions(rawValue: 1)
+        public static let resolvesSymbolicLink = ReadingOptions(rawValue: 2)
+        public static let immediatelyAvailableMetadataOnly = ReadingOptions(rawValue: 4)
+        public static let forUploading = ReadingOptions(rawValue: 8)
     }
 
-    private var undoStack: [Action] = []
-    private var redoStack: [Action] = []
-    private var pendingActionName: String = ""
-    public var isUndoing: Bool = false
-    public var isRedoing: Bool = false
-    public var levelsOfUndo: Int = 0
-    public var groupsByEvent: Bool = true
-
-    nonisolated public init() {}
-
-    public var canUndo: Bool { !undoStack.isEmpty }
-    public var canRedo: Bool { !redoStack.isEmpty }
-    public var undoActionName: String { undoStack.last?.name ?? "" }
-    public var redoActionName: String { redoStack.last?.name ?? "" }
-
-    public func setActionName(_ actionName: String) {
-        pendingActionName = actionName
-        if !undoStack.isEmpty {
-            undoStack[undoStack.count - 1].name = actionName
-        }
+    public struct WritingOptions: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let forDeleting = WritingOptions(rawValue: 1)
+        public static let forMoving = WritingOptions(rawValue: 2)
+        public static let forMerging = WritingOptions(rawValue: 4)
+        public static let forReplacing = WritingOptions(rawValue: 8)
+        public static let contentIndependentMetadataOnly = WritingOptions(rawValue: 16)
     }
 
-    public func registerUndo<TargetType: AnyObject>(
-        withTarget target: TargetType,
-        handler: @escaping (TargetType) -> Void
-    ) {
-        let action = Action(name: pendingActionName) { [weak target] in
-            if let target { handler(target) }
-        }
-        if isUndoing {
-            redoStack.append(action)
-        } else {
-            if !isRedoing { redoStack.removeAll() }
-            undoStack.append(action)
-            if levelsOfUndo > 0 && undoStack.count > levelsOfUndo {
-                undoStack.removeFirst(undoStack.count - levelsOfUndo)
-            }
-        }
-    }
+    public init(filePresenter: Any? = nil) {}
 
-    public func undo() {
-        guard let action = undoStack.popLast() else { return }
-        isUndoing = true
-        defer { isUndoing = false }
-        action.perform()
-    }
+    /// `error` stays as it is.
+    public func coordinate(
+        readingItemAt url: URL, options: ReadingOptions = [], error: UnsafeMutablePointer<NSError?>?, byAccessor reader: (URL) -> Void
+    ) { reader(url) }
 
-    public func redo() {
-        guard let action = redoStack.popLast() else { return }
-        isRedoing = true
-        defer { isRedoing = false }
-        action.perform()
-    }
+    public func coordinate(
+        writingItemAt url: URL, options: WritingOptions = [], error: UnsafeMutablePointer<NSError?>?, byAccessor writer: (URL) -> Void
+    ) { writer(url) }
 
-    public func removeAllActions() {
-        undoStack.removeAll()
-        redoStack.removeAll()
-    }
-
-    public func removeAllActions(withTarget target: Any) {
-        _ = target
-        removeAllActions()
-    }
+    public func cancel() {}
 }
 #endif

@@ -143,6 +143,7 @@ public final class TepAndroidSessionRegistry {
         TepPlatformHaptics.handler = { [weak self] event in
             _ = self?.send { $0.vibrate(WireWidgetPayload.feedbackName(event)) }
         }
+        TepPlatformSounds.perform = { [weak self] request in self?.send { $0.sound(request) } ?? false }
         if TepPlatformScreen.onKeepsOnChanged == nil {
             TepPlatformScreen.onKeepsOnChanged = { [weak self] keepsOn in
                 guard let self else { return }
@@ -283,6 +284,14 @@ public final class TepAndroidSessionRegistry {
             return nil
         }
         return json
+    }
+
+    public func setAccessibilityJSON(sessionID: UInt64, _ settings: AccessibilitySettings) -> String? {
+        guard let session = sessions[sessionID] else { return nil }
+        TepUIThread.drainMainQueue()
+        session.reconciler.setAccessibility(settings)
+        guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     public func setSizeClassesJSON(
@@ -452,6 +461,15 @@ public func tepui_android_set_viewport_size(
 @_cdecl("tepui_android_load_defaults")
 public func tepui_android_load_defaults() {
     _ = TepUIThread.withUIThread { SavedDefaults.shared.install() }
+}
+
+/// `settings`: the numbers of `AccessibilitySettings`, added up.
+@_cdecl("tepui_android_set_accessibility")
+public func tepui_android_set_accessibility(_ sessionID: UInt64, _ settings: Int32) -> UnsafeMutablePointer<CChar>? {
+    let diff: String? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.setAccessibilityJSON(sessionID: sessionID, AccessibilitySettings(rawValue: settings))
+    } ?? nil
+    return diff.map(allocateCString)
 }
 
 /// `phase`: 0 for background, 1 for inactive, 2 for active.

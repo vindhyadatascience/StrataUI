@@ -10,6 +10,8 @@ public struct TepInitOptions: Equatable, Sendable {
     public let force: Bool
     /// The `myapp` of links such as `myapp://…` that open the app.
     public let urlScheme: String?
+    /// The kinds of files that other apps can open with this one, such as "text/plain".
+    public let opens: [String]
 
     public init(
         appName: String,
@@ -17,7 +19,8 @@ public struct TepInitOptions: Equatable, Sendable {
         bundleID: String? = nil,
         tepuiLocalPath: String? = nil,
         force: Bool = false,
-        urlScheme: String? = nil
+        urlScheme: String? = nil,
+        opens: [String] = []
     ) {
         let sanitized = Self.sanitizeIdentifier(appName)
         self.appName = sanitized
@@ -26,6 +29,7 @@ public struct TepInitOptions: Equatable, Sendable {
         self.tepuiLocalPath = tepuiLocalPath
         self.force = force
         self.urlScheme = urlScheme
+        self.opens = opens
     }
 
     public static func sanitizeIdentifier(_ raw: String) -> String {
@@ -333,7 +337,7 @@ public enum TepScaffolder {
             TepPackageFileWrite(path: "\(root)/.gitignore", contents: ".DS_Store\n.build/\ndist/\n"),
         ] + TepAndroidProject.files(
             name: name, product: "\(name)Bridge", bundleID: options.bundleID, root: root, tepuiPath: options.tepuiLocalPath,
-            urlScheme: options.urlScheme
+            urlScheme: options.urlScheme, opens: options.opens
         )
     }
 

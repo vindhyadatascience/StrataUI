@@ -2623,6 +2623,88 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aSoundPlaysAsOftenAsAskedAndTellsOfItsEnd() {
+        val file = java.io.File.createTempFile("tone", ".wav")
+        org.robolectric.shadows.ShadowMediaPlayer.addMediaInfo(
+            org.robolectric.shadows.util.DataSource.toDataSource(file.path), org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(100, 0),
+        )
+        val ends = mutableListOf<Pair<Long, Boolean>>()
+        val bridge = object : TepEventBridge by RecordingBridge() {
+            override fun onSoundFinished(id: Long, isWhole: Boolean) { ends += id to isWhole }
+        }
+        val store = TepStore()
+        composeRule.setContent { TepComposeHost(store, bridge) }
+        fun ask(id: Int, action: String, path: String, loops: Int = 0) = composeRule.runOnIdle {
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ { "op": "sound", "sound":
+                    { "id": $id, "action": "$action", "path": "$path", "volume": 0.5, "loops": $loops, "position": 0 } } ] }""",
+            )
+        }
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        ask(1, "play", file.path, loops = 2)
+        looper.idleFor(java.time.Duration.ofMillis(250))
+        assertEquals(emptyList<Pair<Long, Boolean>>(), ends)
+        looper.idleFor(java.time.Duration.ofMillis(500))
+        assertEquals(listOf(1L to true), ends)
+
+        ask(2, "play", file.path)
+        ask(2, "stop", file.path)
+        ask(3, "play", "/no/such/file")
+        looper.idleFor(java.time.Duration.ofMillis(500))
+        assertEquals(listOf(1L to true, 3L to false), ends)
+    }
+
+    @Test
+    fun aFileThatAnotherAppOpensIsCopiedForTheApp() {
+        val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
+        fun provide(authority: String, owner: String) = org.robolectric.Shadows.shadowOf(activity.packageManager).addOrUpdateProvider(
+            android.content.pm.ProviderInfo().apply { this.authority = authority; packageName = owner; name = "$owner.Files" },
+        )
+        provide("org.mail.files", "org.mail")
+        provide("own.files", activity.packageName)
+        val mail = android.net.Uri.parse("content://org.mail.files/1")
+        val own = android.net.Uri.parse("content://own.files/secret")
+        for (uri in listOf(mail, own)) {
+            org.robolectric.Shadows.shadowOf(activity.contentResolver).registerInputStream(uri, "Dear Ada".byteInputStream())
+        }
+        val received = java.util.concurrent.CopyOnWriteArrayList<Pair<Long, TepChosenFile>>()
+        val bridge = object : TepEventBridge by RecordingBridge() {
+            override fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String?) { files.forEach { received += id to it } }
+        }
+        composeRule.runOnIdle {
+            openFromOtherApp(activity, own, bridge)
+            openFromOtherApp(activity, mail, bridge)
+        }
+        composeRule.waitUntil(10_000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            received.isNotEmpty()
+        }
+        val (id, file) = received.single()
+        assertEquals(0L, id)
+        assertEquals(mail.toString(), file.uri)
+        assertEquals("Dear Ada", java.io.File(file.path).readText())
+    }
+
+    @Test
+    fun theAppHearsWhatIsSetUpForAccessibility() {
+        val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
+        val manager = activity.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
+        val told = mutableListOf<Int>()
+        val bridge = object : TepEventBridge by RecordingBridge() {
+            override fun setAccessibility(settings: Int) { told += settings }
+        }
+        composeRule.setContent { TepAccessibilitySettings(bridge) }
+        composeRule.runOnIdle { org.robolectric.Shadows.shadowOf(manager).setTouchExplorationEnabled(true) }
+        composeRule.runOnIdle {
+            android.provider.Settings.Global.putFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        }
+        composeRule.runOnIdle {
+            android.provider.Settings.Secure.putInt(activity.contentResolver, "high_text_contrast_enabled", 1)
+        }
+        composeRule.runOnIdle { assertEquals(listOf(0, 1, 3, 7), told) }
+    }
+
+    @Test
     fun theScreenReadersFocusMovesAndIsReported() {
         val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
         val manager = activity.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager

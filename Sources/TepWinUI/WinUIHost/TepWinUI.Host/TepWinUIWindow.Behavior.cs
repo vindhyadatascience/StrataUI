@@ -92,7 +92,7 @@ public sealed partial class TepWinUIWindow
     // Rooted for as long as the window calls it.
     private SubclassProc? _resizeProc;
 
-    /// <summary>Tells the app when the person starts and stops resizing the window.</summary>
+    /// <summary>Tells the app when the person starts and stops resizing the window, and when Windows' settings change.</summary>
     private void WatchResizing()
     {
         var isResizing = false;
@@ -104,6 +104,8 @@ public sealed partial class TepWinUIWindow
                 isResizing = says;
                 _nativeBridge?.SetResizing(says);
             }
+            // After this message, which can come while the app is being asked something.
+            if (message == WM_SETTINGCHANGE) DispatcherQueue.TryEnqueue(TepWinUIApplication.SyncAccessibility);
             return DefSubclassProc(hwnd, message, wParam, lParam);
         };
         var handle = Handle;
@@ -182,7 +184,7 @@ public sealed partial class TepWinUIWindow
         AppWindow.Move(new Windows.Graphics.PointInt32(x, y));
     }
 
-    private const uint WM_SYSCOMMAND = 0x0112, WM_SIZING = 0x0214, WM_EXITSIZEMOVE = 0x0232;
+    private const uint WM_SETTINGCHANGE = 0x001A, WM_SYSCOMMAND = 0x0112, WM_SIZING = 0x0214, WM_EXITSIZEMOVE = 0x0232;
     private const uint SC_CLOSE = 0xF060, MF_GRAYED = 1;
     private const nint SC_MOVE = 0xF010, HTCAPTION = 2;
     private const int GWLP_HWNDPARENT = -8;

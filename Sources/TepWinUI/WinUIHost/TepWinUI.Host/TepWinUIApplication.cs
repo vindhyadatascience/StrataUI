@@ -95,6 +95,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         TepWinUINativeBridge.Preload(NativeLibraryName);
         ApplyAppAccent(Resources);
         ConnectLinks();
+        SyncAccessibility();
         OnTepLaunched(args);
     }
 
@@ -110,6 +111,11 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         {
             return; // keep the Windows accent
         }
+        ApplyAccent(resources, light, dark);
+    }
+
+    internal static void ApplyAccent(ResourceDictionary resources, Windows.UI.Color light, Windows.UI.Color dark)
+    {
         resources["SystemAccentColor"] = light;
         resources["SystemAccentColorDark1"] = light;
         resources["SystemAccentColorDark2"] = Mix(light, Microsoft.UI.Colors.Black, 0.15);
@@ -117,6 +123,36 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         resources["SystemAccentColorLight1"] = Mix(dark, Microsoft.UI.Colors.Black, 0.10);
         resources["SystemAccentColorLight2"] = dark;
         resources["SystemAccentColorLight3"] = Mix(dark, Microsoft.UI.Colors.White, 0.25);
+        ApplyTextOnAccent(resources, "Light", light);
+        ApplyTextOnAccent(resources, "Default", dark); // WinUI's name for the dark theme
+    }
+
+    /// <summary>
+    /// The labels of prominent buttons, check marks and the knobs of switches: white, as on Apple platforms,
+    /// unless the accent is too pale for it. Windows has them black in the dark theme, where it
+    /// expects a pale accent. The controls' own brushes are these same objects.
+    /// </summary>
+    private static void ApplyTextOnAccent(ResourceDictionary resources, string theme, Windows.UI.Color accent)
+    {
+        var text = ContrastWithWhite(accent) >= 3 ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+        void Paint(ResourceDictionary dictionary)
+        {
+            foreach (var merged in dictionary.MergedDictionaries) Paint(merged);
+            if (!dictionary.ThemeDictionaries.TryGetValue(theme, out var found) || found is not ResourceDictionary brushes) return;
+            foreach (var (key, alpha) in new[] { ("TextOnAccentFillColorPrimaryBrush", (byte)0xFF), ("TextOnAccentFillColorSecondaryBrush", (byte)0xB3) })
+            {
+                if (brushes.TryGetValue(key, out var value) && value is Microsoft.UI.Xaml.Media.SolidColorBrush brush)
+                    brush.Color = Windows.UI.Color.FromArgb(alpha, text.R, text.G, text.B);
+            }
+        }
+        Paint(resources);
+    }
+
+    /// <summary>From 1 (white itself) to 21 (black), as WCAG has it.</summary>
+    private static double ContrastWithWhite(Windows.UI.Color color)
+    {
+        static double Linear(byte channel) => channel / 255.0 is var c && c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        return 1.05 / (0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B) + 0.05);
     }
 
     private static Windows.UI.Color Mix(Windows.UI.Color color, Windows.UI.Color toward, double amount)

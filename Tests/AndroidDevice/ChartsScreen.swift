@@ -260,3 +260,27 @@ struct AnchorsScreen: View {
         }
     }
 }
+
+private enum Mark: AlignmentID { static func defaultValue(in context: ViewDimensions) -> CGFloat { context.width * 0.75 } }
+private enum Middle: AlignmentID { static func defaultValue(in context: ViewDimensions) -> CGFloat { context.height * 0.5 } }
+private extension HorizontalAlignment { static let mark = HorizontalAlignment(Mark.self) }
+private extension Alignment { static let marks = Alignment(horizontal: .mark, vertical: VerticalAlignment(Middle.self)) }
+
+struct AlignmentCasesScreen: View {
+    private let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+    var body: some View {
+        VStack(spacing: 40) {
+            Text("alignment cases")
+            red.frame(width: 40, height: 40).frame(width: 200, height: 60, alignment: .marks).background(blue.accessibilityLabel("frame"))
+            red.frame(width: 100, height: 60).accessibilityLabel("overlay").overlay(alignment: .marks) { green.frame(width: 20, height: 20) }
+            red.frame(width: 40, height: 40).background(alignment: .marks) { green.frame(width: 80, height: 20) }
+                .frame(width: 160, height: 60).background(blue.accessibilityLabel("behind"))
+            AnyLayout(VStackLayout(alignment: .mark, spacing: 0)).callAsFunction {
+                red.frame(width: 40, height: 30)
+                green.frame(width: 80, height: 30)
+            }
+            .background(blue.accessibilityLabel("layout"))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
+    }
+}

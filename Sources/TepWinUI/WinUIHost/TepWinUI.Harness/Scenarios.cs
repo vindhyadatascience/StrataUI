@@ -871,6 +871,25 @@ public static class Scenarios
         var resources = Application.Current.Resources;
         Brush Theme(string key) => (Brush)resources[key];
 
+        // theme.text-on-accent: white on an app's accent, in both themes, unless the accent is too pale.
+        // Each theme goes by its own accent. Only the shown one's: a lookup in the other ends in this one's brushes.
+        var (strong, pale) = (Windows.UI.Color.FromArgb(255, 0x7A, 0x3F, 0xC8), Windows.UI.Color.FromArgb(255, 0xFF, 0xE0, 0x66));
+        foreach (var isStrong in new[] { true, false })
+        {
+            var own = new ResourceDictionary();
+            own.MergedDictionaries.Add(new XamlControlsResources());
+            TepWinUIApplication.ApplyAccent(own, light: isStrong != dark ? strong : pale, dark: isStrong == dark ? strong : pale);
+            var text = isStrong ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+            foreach (var key in new[] { "AccentButtonForeground", "ToggleSwitchKnobFillOn", "CheckBoxCheckGlyphForegroundChecked" })
+            {
+                var brush = AllDictionaries(own)
+                    .Select(d => d.ThemeDictionaries.TryGetValue(dark ? "Default" : "Light", out var t) && ((ResourceDictionary)t).TryGetValue(key, out var b) ? b as Brush : null)
+                    .FirstOrDefault(b => b is not null);
+                ctx.Expect(ColorOf(brush) == text, $"theme.text-on-accent: {key} on a {(isStrong ? "strong" : "pale")} accent should be {text}, not {ColorOf(brush)}");
+            }
+        }
+        static IEnumerable<ResourceDictionary> AllDictionaries(ResourceDictionary d) => d.MergedDictionaries.SelectMany(AllDictionaries).Prepend(d);
+
         // theme.secondary-text: .secondary/.tertiary text use the theme's text brushes.
         var secondary = ctx.TextBlockWith("Secondary text");
         var tertiary = ctx.TextBlockWith("Tertiary text");
@@ -1213,6 +1232,29 @@ public static class Scenarios
         static Microsoft.UI.Xaml.Automation.Peers.AutomationPeer? Peer(UIElement? e) =>
             e is null ? null : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(e);
         static bool Exposed(UIElement? e) => Peer(e) is { } p && (p.IsControlElement() || p.IsContentElement());
+
+        // a11y.settings: the app hears what is set up, at the start (here from the PC) and when Windows says that it changed.
+        var system = TepWinUIApplication.ReadSystemAccessibility();
+        var calm = system.HasFlag(TepAccessibilitySettings.ReduceMotion);
+        string Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Set up:", StringComparison.Ordinal))?.Text ?? "";
+        string Says(TepAccessibilitySettings s) =>
+            $"Set up: {s.HasFlag(TepAccessibilitySettings.ScreenReader)} {s.HasFlag(TepAccessibilitySettings.ReduceMotion)} {s.HasFlag(TepAccessibilitySettings.IncreaseContrast)}, at first {calm}".ToLowerInvariant();
+        ctx.Expect(Shown().ToLowerInvariant() == Says(system), $"a11y.settings: the app should say '{Says(system)}' ('{Shown()}')");
+        try
+        {
+            foreach (var settings in new[] { TepAccessibilitySettings.ScreenReader | TepAccessibilitySettings.ReduceMotion, TepAccessibilitySettings.IncreaseContrast, TepAccessibilitySettings.None })
+            {
+                TepWinUIApplication.ReadAccessibility = () => settings;
+                NativeInput.SendMessageW(WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window), 0x001A, 0, 0); // WM_SETTINGCHANGE, to this window only
+                await Task.Delay(300);
+                ctx.Expect(Shown().ToLowerInvariant() == Says(settings), $"a11y.settings: after a change the app should say '{Says(settings)}' ('{Shown()}')");
+            }
+        }
+        finally
+        {
+            TepWinUIApplication.ReadAccessibility = TepWinUIApplication.ReadSystemAccessibility;
+            TepWinUIApplication.SyncAccessibility();
+        }
 
         // a11y.value: the value is exposed with the element and follows state.
         ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "50 percent",
@@ -2531,6 +2573,22 @@ public static class Scenarios
         var save = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Save draft");
         ctx.Expect(save is { BorderThickness.Left: > 0 } && ctx.BoundsOf(save).Width < 200 && Math.Abs(ctx.BoundsOf(save).Left - edges.Left - 16) <= 1,
             "containers.form: a button should stay a bordered button at the leading edge");
+        // containers.form.labeled-fields: under one another they have one width, at the end of their
+        // rows, whatever their labels. In a narrow window they give way to the labels.
+        Windows.Foundation.Rect Field(string prompt) => ctx.Find<TextBox>(b => b.PlaceholderText == prompt) is { } box ? ctx.BoundsOf(box) : default;
+        var (city, country) = (Field("The city"), Field("The country"));
+        ctx.Expect(Math.Abs(city.Width - 240) <= 1 && Math.Abs(country.Width - 240) <= 1 && Math.Abs(edges.Right - city.Right - 16) <= 1 && Math.Abs(edges.Right - country.Right - 16) <= 1,
+            $"containers.form.labeled-fields: both should be 240 wide and end 16 from the edge (from {city.Left:F0} and {country.Left:F0} to {city.Right:F0} and {country.Right:F0} in {edges.Right:F0})");
+        var labelWidth = ctx.BoundsOfText("Country of residence")?.Width;
+        var size = ctx.Window!.AppWindow.Size;
+        ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(320 * scroller.XamlRoot.RasterizationScale), size.Height));
+        await Task.Delay(600);
+        await ctx.CaptureAsync("narrow");
+        var (narrow, label) = (Field("The country"), ctx.BoundsOfText("Country of residence") ?? default);
+        ctx.Expect(Math.Abs(label.Width - (labelWidth ?? 0)) <= 1 && narrow.Left >= label.Right && narrow.Width is > 40 and < 200 && Math.Abs(ctx.BoundsOf(scroller).Right - narrow.Right - 16) <= 1,
+            $"containers.form.labeled-fields: a narrow window should keep the label whole ({label.Width:F0} of {labelWidth:F0}) and the field in the row ({narrow.Left:F0} to {narrow.Right:F0})");
+        ctx.Window.AppWindow.Resize(size);
+        await Task.Delay(600);
         // containers.section-footer: a footer is a small, secondary note, level with the rows.
         var note = ctx.TextBlockWith("Drafts stay on this device.");
         var owner = ctx.TextBlockWith("Owner");

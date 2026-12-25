@@ -37,7 +37,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ShareLink` | Linux | does nothing (strata-as2) |
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
-| `Image` | Linux | images over 256 points shrink when they don't fit |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.visualEffect / .scrollTransition` | Windows | .scrollTransition does nothing (strata-roi.17) |
@@ -260,7 +259,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `Image` | ✅ works | ✅ works (gap) | ✅ works | ✅ works |
+| `Image` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `AsyncImage` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
 | `Color` | untested | ✅ works | ✅ works | ✅ works |
 | `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works | ✅ works |

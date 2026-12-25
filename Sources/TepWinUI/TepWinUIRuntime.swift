@@ -110,6 +110,7 @@ public final class TepWinUISessionRegistry {
     private var windowStates: [UInt64: WireWindowState] = [:]
     /// Whether the main window that closed took the app with it.
     private var hasEnded = false
+    private var accessibility: AccessibilitySettings = []
     /// Whether the app has been told that it quits.
     private var isTerminating = false
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
@@ -273,6 +274,7 @@ public final class TepWinUISessionRegistry {
         env.scenePhase = .inactive
         let backend = WinUI3Backend()
         let reconciler = Reconciler(backend: backend, environment: env)
+        reconciler.setAccessibility(accessibility)
         reconciler.mount(rootView())
         sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, fileDialogs: fileDialogs, hostWindow: hostWindow)
         return id
@@ -411,6 +413,13 @@ public final class TepWinUISessionRegistry {
         wakeHosts()
     }
 
+    /// What the person has set up, for the windows there are and those to come. The host drains each one's changes.
+    func setAccessibility(_ settings: AccessibilitySettings) {
+        accessibility = settings
+        for session in sessions.values { session.reconciler.setAccessibility(settings) }
+        wakeHosts()
+    }
+
     public func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         TepUIThread.drainMainQueue()
@@ -532,6 +541,11 @@ public func tepui_winui_dispatch_event(
         )
     } ?? nil
     return diff.map(allocateWinUICString)
+}
+
+@_cdecl("tepui_winui_set_accessibility")
+public func tepui_winui_set_accessibility(_ settings: Int32) {
+    _ = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.setAccessibility(AccessibilitySettings(rawValue: settings)) }
 }
 
 @_cdecl("tepui_winui_set_color_scheme")

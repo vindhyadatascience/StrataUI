@@ -961,6 +961,14 @@ def screens():
     expect("a drop session tells where the pointer is in the view", "over inside")
     expect("a drag session ends when all is handed over", "drag dataTransferCompleted")
 
+    show("alignmentCases", "alignment cases")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("an app's alignment places a view in a frame", "frame", (0.55, 0.1, "blue"), (0.65, 0.5, "red"), (0.75, 0.5, "red"), (0.85, 0.5, "blue"))
+    picture.shows("an app's alignment places an overlay", "overlay", (0.5, 0.5, "red"), (0.7, 0.5, "green"), (0.9, 0.5, "red"))
+    picture.shows("an app's alignment places a background", "behind", (0.1, 0.5, "blue"), (0.25, 0.5, "green"), (0.5, 0.5, "red"), (0.66, 0.5, "green"), (0.75, 0.5, "blue"))
+    picture.shows("an app's alignment lines up a layout", "layout", (0.2, 0.25, "blue"), (0.5, 0.25, "red"), (0.95, 0.25, "blue"), (0.1, 0.75, "green"))
+
     show("layoutCases", "layout cases")
     expect("a view larger than its room is measured whole", "measured 80 by 10")
     time.sleep(1)
@@ -1133,7 +1141,9 @@ def screens():
     check("and the page stays", bounds(find("drag here"))[1] == top, top)
     before = bounds(find("below 0"))[1]
     shell(f"input swipe {x} {y} {x} {y - 300} 300")
-    after = bounds(find("below 0"))[1]
+    until = time.time() + 5
+    while (after := bounds(find("below 0"))[1]) >= before - 150 and time.time() < until:
+        time.sleep(0.3)
     check("a quick drag scrolls the page", after < before - 150, (before, after))
 
     show("pinned", "To 200")
@@ -1196,6 +1206,23 @@ def screens():
     tap("Other")
     expect("another tab shows", "other page")
     check("with the same accessory", find("now playing") is not None)
+
+    show("easier", ".* animations")
+    tap("Play")
+    expect("a sound plays, and the app hears of its end", "the sound is over")
+    scale, contrast = (shell(f"settings get {name}").strip() for name in ("global animator_duration_scale", "secure high_text_contrast_enabled"))
+    def put(name, value):
+        shell(f"settings delete {name}" if value == "null" else f"settings put {name} {value}")
+    try:
+        put("global animator_duration_scale", "0")
+        expect("the app hears when animations are turned off", "few animations")
+        put("secure high_text_contrast_enabled", "1")
+        expect("and of more contrast", "more contrast")
+        put("global animator_duration_scale", "1")
+        expect("and when animations are on again", "all animations")
+    finally:
+        put("global animator_duration_scale", scale)
+        put("secure high_text_contrast_enabled", contrast)
 
     show("hidingBars", "Renamed 0")
     check("a tab that belongs in a sidebar isn't in a tab bar", find("Sidebar", seconds=1) is None)

@@ -134,11 +134,13 @@ abstract class TepActivity : ComponentActivity() {
 
     private fun openLink(intent: Intent) {
         val link = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW } ?: return
-        if (link.scheme == "content" || link.scheme == "file") {
-            Log.w("TepUI", "Opening files from other apps isn't supported yet: $link")
-            return
+        val bridge = session.bridge ?: return
+        when (link.scheme) {
+            "content" -> openFromOtherApp(applicationContext, link, bridge)
+            // Android stopped other apps from sending these in version 7: one could name the app's own files.
+            "file" -> Log.w("TepUI", "Not opened, as it is no content link: $link")
+            else -> bridge.deliverOpenUrl(link.toString())
         }
-        session.bridge?.deliverOpenUrl(link.toString())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

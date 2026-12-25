@@ -104,6 +104,30 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("The app hears when animations are turned off, until its window is closed")
+    func liveAccessibilitySettings() async {
+        struct Calm: View {
+            @Environment(\.accessibilityReduceMotion) var isCalm
+            var body: some View { Text(isCalm ? "calm" : "lively") }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        tepui_settings_set_animations(1) // the harness turns them off
+        reconciler.mount(Calm())
+        let observer = GTK4ColorSchemeObserver(reconciler: reconciler)
+        func text() -> String? { backend.liveWidgets.values.compactMap(\.properties.text).first }
+        #expect(text() == "lively")
+        tepui_settings_set_animations(0)
+        #expect(text() == "calm")
+        await settle(reconciler)
+        observer.stop()
+        tepui_settings_set_animations(1)
+        #expect(text() == "calm")
+        reconciler.setAccessibility([])
+        reconciler.unmount()
+    }
+
     @Test("A page of a navigation has all the room, and what doesn't fill it is in the middle")
     func liveNavigationPageRoom() async {
         for isColor in [true, false] {

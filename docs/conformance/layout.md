@@ -59,10 +59,13 @@ Also implied by the cases above, and checked on WinUI:
 | `geometry.position.guide` (an `AlignmentID` guide in a stack, a Layout stack, an overlay, a background or a frame) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
 | `geometry.position.scroll` (a position follows the scroll view around it) | pass (`TepWinUI.Harness --scenario positions`) | not checked | not checked | not checked | not checked |
 | `layout.aspect-ratio.*` | pass (`TepWinUI.Harness --scenario aspectratio`) | pass (`GTK4LiveBackendTests`, `aspectRatios`) | pass (device, screen `ratios`) | not checked | not checked |
-| `layout.overlay.*` | pass (`TepWinUI.Harness --scenario overlaysizes`) | not checked | not checked | not checked | not checked |
-| `layout.frame.padding` | pass (`TepWinUI.Harness --scenario paddedframes`) | not checked | not checked | not checked | not checked |
-| `layout.frame.stack` | pass (`TepWinUI.Harness --scenario stackframes`) | not checked | not checked | not checked | not checked |
-| `layout.fixed-size.stack` | pass (`TepWinUI.Harness --scenario fixedsize`) | not checked | not checked | not checked | not checked |
+| `layout.overlay.*` | pass (`TepWinUI.Harness --scenario overlaysizes`) | pass (`GTK4LiveBackendTests`, `liveLayoutCases`) | pass (device, screen `layoutCases`) | not checked | not checked |
+| `layout.frame.padding` | pass (`TepWinUI.Harness --scenario paddedframes`) | pass (`GTK4LiveBackendTests`, `liveLayoutCases`) | pass (device, screen `layoutCases`) | not checked | not checked |
+| `layout.frame.stack` | pass (`TepWinUI.Harness --scenario stackframes`) | pass (`GTK4LiveBackendTests`, `liveLayoutCases`) | pass (device, screen `layoutCases`) | not checked | not checked |
+| `layout.fixed-size.stack` | pass (`TepWinUI.Harness --scenario fixedsize`) | pass (`GTK4LiveBackendTests`, `liveLayoutCases`) | pass (device, screen `layoutCases`) | not checked | not checked |
+
+For the overlay cases, Linux and Android check only the center alignment of a larger overlay, not a
+meter in a view that gets smaller, nor the size of a background behind a text.
 
 WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). GTK4 results come
 from `GTK4Harness --scenario spacer` and `--scenario layout` under `G_DEBUG=fatal-criticals xvfb-run`

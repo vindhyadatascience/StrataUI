@@ -20,6 +20,7 @@ sealed interface TepHostCommand {
     data class OpenWindow(val sceneId: String, val payload: String? = null) : TepHostCommand
     data class SetFullscreen(val enabled: Boolean) : TepHostCommand
     data class Vibrate(val kind: String) : TepHostCommand
+    data class Sound(val request: TepSoundRequest) : TepHostCommand
     data object Finish : TepHostCommand
 }
 
@@ -53,7 +54,7 @@ internal fun TepHostCommand.run(context: Context) {
             if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
         }
-        is TepHostCommand.RequestFiles -> Unit // TepFileDialogs does this.
+        is TepHostCommand.RequestFiles, is TepHostCommand.Sound -> Unit // The host does these, as they have an answer.
         is TepHostCommand.OpenWindow -> {
             val activity = context.findActivity()
             val targetClass = (activity as? TepActivity)?.secondaryWindowActivityClass ?: activity?.javaClass

@@ -55,11 +55,14 @@ interface TepEventBridge {
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
     fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String? = null) {}
+    fun onSoundFinished(id: Long, isWhole: Boolean) {}
     /** Sends a message from a view of [TepNativeViewRegistry] to `nativeViewSent` of the Swift view. */
     fun sendToSwift(handle: Long, message: String) = onTextChanged(handle, message)
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 
+    /** What the person has set up to use the device more easily: the numbers of Swift's `AccessibilitySettings`, added up. */
+    fun setAccessibility(settings: Int) {}
     /** Whether the window is in front, for `scenePhase`. */
     fun setScenePhase(phase: TepScenePhase) {}
     /** Updates `@Environment(\.foldingFeature)` when a foldable display changes posture. */
@@ -318,6 +321,7 @@ class TepJniBridge(
     external fun nativeSetSizeClass(sessionId: Long, horizontalRegular: Boolean, verticalRegular: Boolean): String?
     external fun nativeSetViewportSize(sessionId: Long, width: Double, height: Double): String?
     external fun nativeDeliverOpenUrl(sessionId: Long, url: String): String?
+    external fun nativeSetAccessibility(sessionId: Long, settings: Int): String?
     external fun nativeSetScenePhase(sessionId: Long, phase: Int): String?
     external fun nativeDestroySession(sessionId: Long)
     external fun nativeSetWakeupCallback(callback: Runnable?)
@@ -363,6 +367,11 @@ class TepJniBridge(
     override fun setViewportSize(widthDp: Double, heightDp: Double) {
         if (isDestroyed) return
         nativeSetViewportSize(sessionId, widthDp, heightDp)?.let(store::applyMutationBatchJson)
+    }
+
+    override fun setAccessibility(settings: Int) {
+        if (isDestroyed) return
+        nativeSetAccessibility(sessionId, settings)?.let(store::applyMutationBatchJson)
     }
 
     override fun setScenePhase(phase: TepScenePhase) {
@@ -506,6 +515,10 @@ class TepJniBridge(
             event.put("files", JSONArray(files.map { JSONObject().put("path", it.path).put("uri", it.uri) }))
         }
         sendEvent(event)
+    }
+
+    override fun onSoundFinished(id: Long, isWhole: Boolean) {
+        sendEvent(JSONObject().put("type", "soundFinished").put("handle", id).put("boolValue", isWhole))
     }
 
     override fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {

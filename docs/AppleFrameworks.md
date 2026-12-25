@@ -267,9 +267,13 @@ Windows.
 has such effects and the person hasn't turned touch feedback off.
 
 **Sounds.** `NSSound(named:)` plays a sound file of the app or, for the Mac's own names such as "Tink", the nearest sound
-of Windows; `NSSound(contentsOf:byReference:)` plays a file. Windows plays WAV files, one at a time, and `play()` returns
-false for others, as it does on Linux and Android, which play none yet. `canImport(AppKit)` stays false, so an app asks
-`#if canImport(AppKit) || os(Windows)`.
+of the system: Android has only the one that the person chose for notifications, and Linux those of the freedesktop sound
+theme, if it is installed. `NSSound(contentsOf:byReference:)` plays a file. `play()` returns false where there is nothing to
+play.
+
+`AVAudioPlayer` comes with `TepAVKit`. It plays, pauses, repeats, and tells its delegate of the end; it has no `duration` and
+no levels. On Linux the kinds of files depend on the GStreamer plug-ins of the computer. Windows plays WAV files, one at a
+time, without volume, repeats or an end that the delegate hears of (`strata-0vmi`).
 
 **Pictures of views.** `ImageRenderer` draws on Linux and Android; on Windows its images are nil. On Android it needs a
 window of the app, and what loads later, such as `AsyncImage`, isn't in the picture. `render` draws pixels.
@@ -389,19 +393,26 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
 - Tips stay on the device: `cloudKitContainer` has no effect, and App Groups throw an error.
 - An event keeps its last 1000 donations, unless you give it a `donationLimit`.
 
-### Checking text without `NSPredicate`
+### Documents
 
-`NSPredicate(format:)` doesn't exist outside Apple platforms. Swift's own regular expressions do:
+`DocumentGroup` takes values (`FileDocument`), objects (`ReferenceFileDocument`) and the documents of the 2027 systems
+(`Document`, with a reader and a writer of its own). A few things differ:
 
-<!-- sample: email -->
-```swift
-public extension String {
-    /// In place of `NSPredicate(format: "SELF MATCHES %@", ...)`.
-    var looksLikeEmail: Bool {
-        wholeMatch(of: /[A-Z0-9a-z._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,64}/) != nil
-    }
-}
-```
+- A document is one file. A folder that looks like a file, as `.pages` does, can't be saved.
+- Nothing is saved by itself. The menu has Save, and the app asks before changes are lost. It finds them by comparing what
+  the document would write, so no undo actions are needed for that.
+- Your own reader and writer get a file, and `previous` is always nil: each time the whole document is written.
+- `\.undoManager` in an editor belongs to its document, with Undo and Redo in the Edit menu. In other windows it is nil
+  unless the app sets one.
+- `DocumentGroupLaunchScene` has no effect. The app starts with a new document, or with a button to open one.
+  `DocumentLaunchView` shows its page.
+
+### `NSPredicate(format:)`
+
+Foundation has no `NSPredicate(format:)` outside Apple platforms; TepUI adds it, for files that import `SwiftUI`.
+It reads comparisons, `BEGINSWITH`, `ENDSWITH`, `CONTAINS`, `LIKE` and `MATCHES` (with `[c]` and `[d]`), `IN`, `BETWEEN`,
+`ANY`, `ALL` and `NONE`, `AND`, `OR` and `NOT`, `SELF`, key paths, `%@` and `%K`. It doesn't read arithmetic, functions,
+`SUBQUERY` or variables. As on Apple platforms, a format that it can't read ends the app.
 
 ## Smaller things that stop a build
 
