@@ -172,7 +172,7 @@ public struct TepAndroidProject: Equatable, Sendable {
     /// The project's files, for an app that loads `product`.
     static func files(
         name: String, product: String, bundleID: String, root: String, tepuiPath: String?, hasIcon: Bool = false,
-        urlScheme: String? = nil
+        urlScheme: String? = nil, opens: [String] = []
     ) -> [TepPackageFileWrite] {
         let id = applicationID(from: bundleID)
         let local = tepuiPath.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
@@ -277,6 +277,15 @@ public struct TepAndroidProject: Equatable, Sendable {
                         <data android:scheme="\($0)" />
                     </intent-filter>
         """ } ?? ""
+        let documents = opens.isEmpty ? "" : """
+
+                    <intent-filter>
+                        <action android:name="android.intent.action.VIEW" />
+                        <category android:name="android.intent.category.DEFAULT" />
+                        <data android:scheme="content" />
+        \(opens.map { "                <data android:mimeType=\"\($0)\" />" }.joined(separator: "\n"))
+                    </intent-filter>
+        """
         let manifest = """
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET" />
@@ -292,7 +301,7 @@ public struct TepAndroidProject: Equatable, Sendable {
                     <intent-filter>
                         <action android:name="android.intent.action.MAIN" />
                         <category android:name="android.intent.category.LAUNCHER" />
-                    </intent-filter>\(links)
+                    </intent-filter>\(links)\(documents)
                 </activity>
             </application>
         </manifest>
@@ -426,7 +435,8 @@ public struct TepAndroidProject: Equatable, Sendable {
 
     /// Adds an `Android` folder to an existing package and returns the files written.
     static func add(
-        toPackageAt path: String, product: String?, name: String?, bundleID: String?, icon: String?, urlScheme: String? = nil, force: Bool,
+        toPackageAt path: String, product: String?, name: String?, bundleID: String?, icon: String?, urlScheme: String? = nil,
+        opens: [String] = [], force: Bool,
         runner: any TepCommandRunner
     ) throws -> [String] {
         let fm = FileManager.default
@@ -443,7 +453,7 @@ public struct TepAndroidProject: Equatable, Sendable {
         let id = bundleID ?? "dev.tepui.\(TepInitOptions.sanitizeIdentifier(name).lowercased())"
         let files = files(
             name: name, product: product, bundleID: id, root: path, tepuiPath: package.tepuiPath, hasIcon: icon != nil,
-            urlScheme: urlScheme
+            urlScheme: urlScheme, opens: opens
         )
         for file in files {
             let url = URL(fileURLWithPath: file.path)

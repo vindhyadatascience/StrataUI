@@ -216,7 +216,17 @@ in a package's manifest, or from your installer, which writes `Software\Classes\
 ### Files that the app opens
 
 `.onOpenURL` also receives files that another app opens with yours, and a `DocumentGroup` shows them. The system has to know
-which kinds of files those are. On Android, add this to the activity:
+which kinds of files those are, by their MIME types:
+
+```bash
+tepui init MyApp --opens text/plain,image/png                   # writes them to the Android manifest
+tepui add android --opens text/plain,image/png                  # the same, for an existing package
+tepui package --target macos --opens text/plain,image/png       # Info.plist
+tepui package --target linux --opens text/plain,image/png       # the .desktop file
+```
+
+`image/*` stands for every image, except on Linux. `tepui package --target windows` doesn't do this yet. In an Android
+project that you already have, add this to the activity:
 
 ```xml
 <intent-filter>
@@ -226,7 +236,7 @@ which kinds of files those are. On Android, add this to the activity:
 </intent-filter>
 ```
 
-The app gets a copy in its cache, which stays for a day. When a `DocumentGroup` saves it, the changes go back to the other
+On Android the app gets a copy in its cache, which stays for a day. When a `DocumentGroup` saves it, the changes go back to the other
 app's file, if that app allows it. Files that belong to your own app aren't opened this way.
 
 ## 5. Release Verification Checklist
