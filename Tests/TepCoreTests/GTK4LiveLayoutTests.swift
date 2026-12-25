@@ -574,6 +574,129 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("Arrow keys go from a field into its suggestions and back")
+    func liveSuggestionKeys() async throws {
+        @MainActor final class Told { var focus: [Bool] = [] }
+        struct Page: View {
+            let told: Told
+            @State private var text = ""
+            @FocusState private var isUsed: Bool
+            var body: some View {
+                VStack {
+                    Button("Use") { isUsed = true }
+                    TextField("fruit", text: $text).focused($isUsed).onChange(of: isUsed) { told.focus.append(isUsed) }
+                        .textInputSuggestions(["apple", "apricot", "pear"].filter { text.isEmpty || $0.hasPrefix(text) && $0 != text }, id: \.self) {
+                            Text(verbatim: "try " + $0).textInputCompletion($0)
+                        }
+                    Text(verbatim: "fruit \(text)")
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true), told = Told()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page(told: told))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            @MainActor func one(_ matches: (WidgetDescriptor) -> Bool) -> WidgetHandle? { backend.liveWidgets.first { matches($0.value) }?.key }
+            guard let field = one({ $0.kind == .textField }), let popover = one({ $0.kind == .popover }), let use = one({ $0.properties.title == "Use" })
+            else { Issue.record("incomplete"); return }
+            @MainActor func wait(_ milliseconds: Int, until isSo: () -> Bool = { false }) async {
+                for _ in 0..<(milliseconds / 10) where !isSo() {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            /// The suggestion with the focus, or "field".
+            @MainActor func focused() -> String {
+                if backend.liveHasFocus(field) { return "field" }
+                let buttons = backend.liveWidgets.filter { $0.value.kind == .button && backend.liveHasFocus($0.key) }
+                return buttons.first.map { button in
+                    ["apple", "apricot", "pear"].first { name in one { $0.properties.text == "try " + name }.map { backend.isLive($0, in: button.key) } == true } ?? "a button"
+                } ?? "nothing"
+            }
+            @MainActor func isOpen() -> Bool { backend.livePopoverIsVisible(for: popover) == true }
+            @MainActor func press(_ key: Int32, _ expected: String, line: Int = #line) async {
+                #expect(backend.pressLiveSuggestionKey(key, for: popover), "line \(line)")
+                await wait(500) // longer than they stay without the focus
+                #expect(focused() == expected, "line \(line)")
+            }
+            backend.emitNativeClick(for: use)
+            await wait(3000, until: isOpen)
+            await wait(100)
+            await press(GDK_KEY_Down, "apple")
+            await press(GDK_KEY_Down, "apricot")
+            #expect(isOpen())
+            await press(GDK_KEY_Up, "apple")
+            await press(GDK_KEY_Up, "field")
+            await press(GDK_KEY_Down, "apple")
+            #expect(told.focus == [true], "for the app the field has it all the time")
+            // Choosing one leaves the person in the field, without suggestions.
+            if let button = backend.liveWidgets.first(where: { $0.value.kind == .button && backend.liveHasFocus($0.key) })?.key { backend.emitNativeClick(for: button) }
+            await wait(600)
+            let filled = one { $0.properties.text == "fruit apple" } != nil
+            #expect(filled && focused() == "field" && !isOpen(), "\(filled) \(focused()) \(isOpen()) \(told.focus)")
+            #expect(backend.liveTextSelection(of: field) == 5..<5, "the person types on after it")
+            backend.emitNativeTextEdit(for: field, text: "ap")
+            await wait(3000, until: isOpen)
+            await press(GDK_KEY_Down, "apple")
+            await press(GDK_KEY_Escape, "field")
+            #expect(!isOpen())
+            backend.emitNativeTextEdit(for: field, text: "a")
+            await wait(3000, until: isOpen)
+            await press(GDK_KEY_Escape, "field")
+            #expect(!isOpen())
+            #expect(told.focus == [true])
+            // From the suggestions to something else: then the field has lost it.
+            backend.emitNativeTextEdit(for: field, text: "ap")
+            await wait(3000, until: isOpen)
+            await press(GDK_KEY_Down, "apple")
+            backend.focusLive(use)
+            await wait(700)
+            #expect(told.focus == [true, false] && !isOpen())
+        }
+    }
+
+    @Test("A button in a popover does its work and leaves it open")
+    func liveButtonsInPopovers() async throws {
+        struct Page: View {
+            @State private var isShown = true
+            @State private var count = 0
+            var body: some View {
+                Text(verbatim: "count \(count)").popover(isPresented: $isShown) {
+                    VStack {
+                        Button("More") { count += 1 }
+                        Button("Done") { isShown = false }
+                    }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page())
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            @MainActor func one(_ matches: (WidgetDescriptor) -> Bool) -> WidgetHandle? { backend.liveWidgets.first { matches($0.value) }?.key }
+            @MainActor func click(_ title: String) async {
+                guard let button = one({ $0.properties.title == title }) else { Issue.record("no \(title)"); return }
+                backend.emitNativeClick(for: button)
+                for _ in 0..<20 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            guard let popover = one({ $0.kind == .popover }) else { Issue.record("no popover"); return }
+            await click("More")
+            await click("More")
+            #expect(one { $0.properties.text == "count 2" } != nil && backend.livePopoverIsVisible(for: popover) == true)
+            await click("Done")
+            #expect(backend.livePopoverIsVisible(for: popover) != true)
+        }
+    }
+
     @Test("Images are copied to other programs and pasted from them")
     func liveClipboardImages() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

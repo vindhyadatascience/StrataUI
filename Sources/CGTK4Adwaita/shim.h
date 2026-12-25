@@ -366,8 +366,13 @@ static inline gboolean tepui_toggle_button_get_active(GtkWidget *w) {
     return gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(w));
 }
 
+/// The cursor stays where it is, or at the end if it was there. GTK would put it at the start, and the person types on there.
 static inline void tepui_entry_set_text(GtkWidget *w, const char *text) {
-    gtk_editable_set_text(GTK_EDITABLE(w), text ? text : "");
+    GtkEditable *field = GTK_EDITABLE(w);
+    int at = gtk_editable_get_position(field);
+    gboolean isAtEnd = at >= (int)g_utf8_strlen(gtk_editable_get_text(field), -1);
+    gtk_editable_set_text(field, text ? text : "");
+    gtk_editable_set_position(field, isAtEnd ? -1 : MIN(at, (int)g_utf8_strlen(gtk_editable_get_text(field), -1)));
 }
 
 static inline const char *tepui_entry_get_text(GtkWidget *w) {
@@ -653,10 +658,11 @@ static inline GtkWidget *tepui_menu_button_new(const char *label) {
     return btn;
 }
 
+/// Closes the menu that the button is in. A popover with views stays until the app or the person closes it.
 static inline void tepui_popdown_enclosing_popover(GtkWidget *w) {
     if (!w) return;
     GtkWidget *pop = gtk_widget_get_ancestor(w, GTK_TYPE_POPOVER);
-    if (pop && GTK_IS_POPOVER(pop)) {
+    if (pop && GTK_IS_POPOVER(pop) && !g_object_get_data(G_OBJECT(pop), "tepui-stays")) {
         gtk_popover_popdown(GTK_POPOVER(pop));
     }
 }
@@ -4076,15 +4082,131 @@ static inline GtkWidget *tepui_popover_new_for_parent(GtkWidget *parent) {
     return pop;
 }
 
+static inline gboolean tepui_widget_has_focus_within(GtkWidget *w);
+
+/// Whether the focus goes between a field and its suggestions, which the app isn't told of: for it, the field keeps the focus.
+static inline gboolean tepui_focus_is_quiet(GtkWidget *w) {
+    for (; w; w = gtk_widget_get_parent(w)) if (g_object_get_data(G_OBJECT(w), "tepui-focus-quiet")) return TRUE;
+    return FALSE;
+}
+
+static inline gboolean tepui_popover_has_focus(GtkWidget *pop) {
+    GtkRoot *root = pop ? gtk_widget_get_root(pop) : NULL;
+    GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
+    return focus && gtk_widget_is_ancestor(focus, pop);
+}
+
+/// If the focus is in the suggestions, or was in one that is gone, the field gets it back, with its cursor where it was.
+static inline void tepui_suggestions_return_focus(GtkWidget *pop) {
+    if (!pop || !g_object_get_data(G_OBJECT(pop), "tepui-entered")) return;
+    GtkRoot *root = gtk_widget_get_root(pop);
+    if (!root || (gtk_root_get_focus(root) && !tepui_popover_has_focus(pop))) return;
+    GtkWidget *field = (GtkWidget *)g_object_get_data(G_OBJECT(pop), "tepui-field"), *parent = gtk_widget_get_parent(pop);
+    if (!field || !parent || !gtk_widget_get_root(field)) return;
+    g_object_set_data(G_OBJECT(parent), "tepui-focus-quiet", GINT_TO_POINTER(1));
+    if (GTK_IS_TEXT(field)) gtk_text_grab_focus_without_selecting(GTK_TEXT(field));
+    else gtk_widget_grab_focus(field);
+    g_object_set_data(G_OBJECT(parent), "tepui-focus-quiet", NULL);
+    g_object_set_data(G_OBJECT(pop), "tepui-entered", NULL);
+}
+
+/// In the field: Down goes into the suggestions, and Escape puts them away.
+static inline gboolean tepui_on_suggesting_key(GtkEventControllerKey *ctrl, guint keyval, guint keycode, GdkModifierType state, gpointer user_data) {
+    (void)ctrl; (void)keycode;
+    GtkWidget *pop = GTK_WIDGET(user_data), *parent = gtk_widget_get_parent(pop);
+    if (!parent || !gtk_widget_get_visible(pop) || tepui_popover_has_focus(pop)) return FALSE;
+    if (state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK)) return FALSE;
+    if (keyval == GDK_KEY_Escape) {
+        gtk_popover_popdown(GTK_POPOVER(pop));
+        return TRUE;
+    }
+    GtkWidget *field = gtk_root_get_focus(gtk_widget_get_root(pop));
+    if ((keyval != GDK_KEY_Down && keyval != GDK_KEY_KP_Down) || !field) return FALSE;
+    g_object_set_data_full(G_OBJECT(pop), "tepui-field", g_object_ref(field), g_object_unref);
+    g_object_set_data(G_OBJECT(parent), "tepui-focus-quiet", GINT_TO_POINTER(1));
+    gboolean moved = gtk_widget_child_focus(pop, GTK_DIR_TAB_FORWARD);
+    g_object_set_data(G_OBJECT(parent), "tepui-focus-quiet", NULL);
+    g_object_set_data(G_OBJECT(pop), "tepui-entered", GINT_TO_POINTER(moved));
+    return moved;
+}
+
+/// In the suggestions: Up from the first one goes back to the field.
+static inline gboolean tepui_on_suggestion_key(GtkEventControllerKey *ctrl, guint keyval, guint keycode, GdkModifierType state, gpointer user_data) {
+    (void)ctrl; (void)keycode;
+    GtkWidget *pop = GTK_WIDGET(user_data), *body = gtk_popover_get_child(GTK_POPOVER(pop));
+    if (!body || (state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK))) return FALSE;
+    switch (keyval) {
+    case GDK_KEY_Escape:
+        tepui_suggestions_return_focus(pop);
+        gtk_popover_popdown(GTK_POPOVER(pop));
+        return TRUE;
+    case GDK_KEY_Down: case GDK_KEY_KP_Down:
+        gtk_widget_child_focus(body, GTK_DIR_DOWN);
+        return TRUE;
+    case GDK_KEY_Up: case GDK_KEY_KP_Up:
+        if (!gtk_widget_child_focus(body, GTK_DIR_UP)) tepui_suggestions_return_focus(pop);
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+/// If the focus went from the suggestions to something else than the field, the field has now lost it for the app too.
+static inline gboolean tepui_suggestions_left_idle(gpointer user_data) {
+    GtkWidget *pop = GTK_WIDGET(user_data);
+    // Back in the field, or still in them: another one has it.
+    if (!g_object_get_data(G_OBJECT(pop), "tepui-entered") || tepui_popover_has_focus(pop)) return G_SOURCE_REMOVE;
+    g_object_set_data(G_OBJECT(pop), "tepui-entered", NULL);
+    for (GtkWidget *w = (GtkWidget *)g_object_get_data(G_OBJECT(pop), "tepui-field"); w; w = gtk_widget_get_parent(w)) {
+        GObject *own = (GObject *)g_object_get_data(G_OBJECT(w), "tepui-focus-ctrl");
+        tepui_bool_closure *c = own ? (tepui_bool_closure *)g_object_get_data(own, "tepui-closure") : NULL;
+        if (!c) continue;
+        if (!tepui_widget_has_focus_within(w) && c->fn) c->fn(c->ctx, FALSE);
+        break;
+    }
+    return G_SOURCE_REMOVE;
+}
+
+/// Not at once: an update that takes the chosen one away gives the focus back when it closes the suggestions.
+static inline void tepui_on_suggestions_left(GtkEventControllerFocus *ctrl, gpointer user_data) {
+    (void)ctrl;
+    if (tepui_focus_is_quiet(gtk_widget_get_parent(GTK_WIDGET(user_data)))) return;
+    g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, tepui_suggestions_left_idle, g_object_ref(user_data), g_object_unref);
+}
+
+/// Until the field has its width: a page that comes with its suggestions open has none yet.
+static inline gboolean tepui_suggestions_take_width(GtkWidget *pop, GdkFrameClock *clock, gpointer user_data) {
+    (void)clock; (void)user_data;
+    GtkWidget *parent = gtk_widget_get_parent(pop);
+    int width = parent ? gtk_widget_get_width(parent) : 0;
+    if (parent && width <= 0) return G_SOURCE_CONTINUE;
+    if (width > 0) gtk_widget_set_size_request(pop, width, -1);
+    return G_SOURCE_REMOVE;
+}
+
 /// For suggestions of the text field in the popover's parent: right under it, as wide, and the field keeps the focus.
 static inline void tepui_popover_suggest(GtkWidget *pop) {
     if (!pop) return;
+    if (!g_object_get_data(G_OBJECT(pop), "tepui-suggestion-keys") && gtk_widget_get_parent(pop)) {
+        // After the field and its input method, which may use these keys itself; before what the popover does with them.
+        GtkEventController *outer = gtk_event_controller_key_new(), *inner = gtk_event_controller_key_new(), *focus = gtk_event_controller_focus_new();
+        gtk_event_controller_set_propagation_phase(inner, GTK_PHASE_CAPTURE);
+        g_signal_connect_object(outer, "key-pressed", G_CALLBACK(tepui_on_suggesting_key), pop, (GConnectFlags)0);
+        g_signal_connect(inner, "key-pressed", G_CALLBACK(tepui_on_suggestion_key), pop);
+        g_signal_connect(focus, "leave", G_CALLBACK(tepui_on_suggestions_left), pop);
+        gtk_widget_add_controller(gtk_widget_get_parent(pop), outer);
+        gtk_widget_add_controller(pop, inner);
+        gtk_widget_add_controller(pop, focus);
+        g_object_set_data(G_OBJECT(pop), "tepui-suggestion-keys", inner);
+        g_object_set_data(G_OBJECT(pop), "tepui-suggesting-keys", outer);
+    }
     gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);
     gtk_popover_set_has_arrow(GTK_POPOVER(pop), FALSE);
     gtk_popover_set_position(GTK_POPOVER(pop), GTK_POS_BOTTOM);
-    GtkWidget *parent = gtk_widget_get_parent(pop);
-    if (parent) gtk_widget_set_size_request(pop, gtk_widget_get_width(parent), -1);
+    if (tepui_suggestions_take_width(pop, NULL, NULL) == G_SOURCE_CONTINUE) gtk_widget_add_tick_callback(pop, tepui_suggestions_take_width, NULL, NULL);
 }
+
+static inline void tepui_popover_stays(GtkWidget *pop) { g_object_set_data(G_OBJECT(pop), "tepui-stays", GINT_TO_POINTER(1)); }
 
 static inline void tepui_popover_set_child(GtkWidget *pop, GtkWidget *child) {
     if (!pop) return;
@@ -4132,8 +4254,19 @@ static inline void tepui_popover_simulate_close(GtkWidget *pop) {
     }
 }
 
+/// For tests: a key goes down in the field or its suggestions, whichever has the focus.
+static inline gboolean tepui_test_suggestion_key(GtkWidget *pop, guint keyval) {
+    gboolean handled = FALSE;
+    GObject *ctrl = pop ? (GObject *)g_object_get_data(G_OBJECT(pop), tepui_popover_has_focus(pop) ? "tepui-suggestion-keys" : "tepui-suggesting-keys") : NULL;
+    if (ctrl) g_signal_emit_by_name(ctrl, "key-pressed", keyval, (guint)0, (GdkModifierType)0, &handled);
+    return handled;
+}
+
 static inline void tepui_popover_unparent(GtkWidget *pop) {
     if (!pop) return;
+    GtkEventController *keys = (GtkEventController *)g_object_get_data(G_OBJECT(pop), "tepui-suggesting-keys");
+    if (keys && gtk_widget_get_parent(pop)) gtk_widget_remove_controller(gtk_widget_get_parent(pop), keys);
+    g_object_set_data(G_OBJECT(pop), "tepui-suggesting-keys", NULL);
     gtk_popover_set_child(GTK_POPOVER(pop), NULL);
     if (gtk_widget_get_parent(pop) != NULL) {
         gtk_widget_unparent(pop);
@@ -5794,6 +5927,7 @@ static inline void tepui_attach_hover_controller(GtkWidget *w, tepui_bool_fn fn,
 }
 
 static inline void tepui_on_focus_enter(GtkEventControllerFocus *ctrl, gpointer user_data) {
+    if (tepui_focus_is_quiet(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl)))) return;
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
     if (c && c->fn) {
         g_object_ref(ctrl);
@@ -5803,6 +5937,7 @@ static inline void tepui_on_focus_enter(GtkEventControllerFocus *ctrl, gpointer 
 }
 
 static inline void tepui_on_focus_leave(GtkEventControllerFocus *ctrl, gpointer user_data) {
+    if (tepui_focus_is_quiet(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl)))) return;
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
     if (c && c->fn) {
         g_object_ref(ctrl);

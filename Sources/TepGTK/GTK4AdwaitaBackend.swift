@@ -2897,6 +2897,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let entry = searchBarEntries[handle] { gtk_widget_grab_focus(entry) }
     }
 
+    func focusLive(_ handle: WidgetHandle) { nativePointers[handle].map { _ = gtk_widget_grab_focus($0) } }
+
+    func isLive(_ handle: WidgetHandle, in other: WidgetHandle) -> Bool {
+        guard let inner = nativePointers[handle], let outer = nativePointers[other] else { return false }
+        return inner == outer || gtk_widget_is_ancestor(inner, outer) != 0
+    }
+
     public func focusLiveText(_ handle: WidgetHandle, at position: Int) {
         if let widget = nativePointers[handle] { tepui_test_focus_text(widget, Int32(position)) }
     }
@@ -3841,6 +3848,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// Returns whether a `.popover` or `.contextMenu`'s `GtkPopover` is currently visible.
+    /// A key goes down in a field with suggestions or in them, whichever has the focus.
+    func pressLiveSuggestionKey(_ keyval: Int32, for handle: WidgetHandle) -> Bool {
+        tepui_test_suggestion_key(presentedPopovers[handle], guint(keyval)) != 0
+    }
+
     public func livePopoverIsVisible(for handle: WidgetHandle) -> Bool? {
         guard let pop = presentedPopovers[handle] else { return nil }
         return tepui_popover_is_open(pop) != 0
@@ -4169,12 +4181,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeClick(_ handle: WidgetHandle) {
         guard !isApplyingProperties else { return }
+        // Closing what the button is in can take the button away, and its action with it.
+        let action = actions[handle]
         #if os(Linux) && canImport(CGTK4Adwaita)
         if let ptr = nativePointers[handle] {
             tepui_popdown_enclosing_popover(ptr)
         }
         #endif
-        actions[handle]?()
+        action?()
     }
 
     private func handleNativeBoolChange(_ handle: WidgetHandle, isOn: Bool) {
@@ -6619,6 +6633,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }, rawCtx)
                     presentedPopoverClosedSignals[handle] = closedSig
                 }
+                tepui_popover_stays(created)
                 presentedPopovers[handle] = created
                 pop = created
             } else {
@@ -6632,6 +6647,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_popover_popup(pop)
             } else {
                 programmaticallyClosingPresentations.insert(handle)
+                tepui_suggestions_return_focus(pop)
                 tepui_popover_popdown(pop)
                 tepui_popover_set_child(pop, nil)
                 programmaticallyClosingPresentations.remove(handle)
