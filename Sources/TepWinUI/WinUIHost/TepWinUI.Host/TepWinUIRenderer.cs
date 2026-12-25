@@ -999,6 +999,7 @@ public sealed partial class TepWinUIRenderer
             case "textEditor":
             {
                 var box = new TextBox();
+                RedoWithShift(box);
                 if (node.Kind == "textEditor")
                 {
                     box.AcceptsReturn = true;
@@ -1058,6 +1059,7 @@ public sealed partial class TepWinUIRenderer
             case "stepper":
             {
                 var num = new NumberBox { SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
+                RedoWithShift(num);
                 num.ValueChanged += (_, e) =>
                 {
                     if (!_isApplyingProperties && !double.IsNaN(e.NewValue))
@@ -1110,6 +1112,7 @@ public sealed partial class TepWinUIRenderer
                 // .searchable wraps the view it modifies: the search box above, that view below.
                 // Level with a page's title and a list's rows, which it filters.
                 var search = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find), Margin = new Thickness(16, 0, 16, 0) };
+                RedoWithShift(search);
                 search.TextChanged += (_, e) =>
                 {
                     if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ReportText(handle, search, search.Text);

@@ -3457,7 +3457,7 @@ public static class Scenarios
         ctx.Expect(left.SelectedIndex == 1, "scenes.window-tabs: a closed window's strip should be left alone");
     }
 
-    /// <summary>commands.undo-keys: Ctrl+Z undoes the typing in a focused text field, and is the menu's anywhere else.</summary>
+    /// <summary>commands.undo-keys: Ctrl+Z and Ctrl+Shift+Z undo and redo the typing in a focused text field, and are the menu's anywhere else.</summary>
     private static async Task CheckUndoKeysAsync(HarnessContext ctx)
     {
         var field = ctx.Find<TextBox>(_ => true);
@@ -3476,11 +3476,17 @@ public static class Scenarios
         await ctx.PressKeyAsync(Windows.System.VirtualKey.Z, withControl: true);
         await Task.Delay(200);
         ctx.Expect(Shown() == "Text: , undone 0", $"commands.undo-keys: Ctrl+Z in the field should undo the typing and nothing else ({Shown()})");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Z, withControl: true, withShift: true);
+        await Task.Delay(200);
+        ctx.Expect(Shown() == "Text: ab, undone 0", $"commands.undo-keys: Ctrl+Shift+Z in the field should bring the typing back and do nothing else ({Shown()})");
         elsewhere.Focus(FocusState.Keyboard);
         await Task.Delay(200);
         await ctx.PressKeyAsync(Windows.System.VirtualKey.Z, withControl: true);
         await Task.Delay(200);
-        ctx.Expect(Shown() == "Text: , undone 1", $"commands.undo-keys: Ctrl+Z elsewhere should be the menu's ({Shown()})");
+        ctx.Expect(Shown() == "Text: ab, undone 1", $"commands.undo-keys: Ctrl+Z elsewhere should be the menu's ({Shown()})");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Z, withControl: true, withShift: true);
+        await Task.Delay(200);
+        ctx.Expect(Shown() == "Text: ab, undone 11", $"commands.undo-keys: Ctrl+Shift+Z elsewhere should be the menu's ({Shown()})");
     }
 
     private static async Task CheckCanvasAsync(HarnessContext ctx)
