@@ -1842,6 +1842,11 @@ public static class Scenarios
                 && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(link) == "Our site",
             $"styles.link-label: the link should show and be named 'Our site' (named '{(link is null ? "no link" : Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(link))}')");
 
+        // styles.link-bordered: a link in a bordered style is a push button, as high as the others.
+        var bordered = ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Our terms" || b.Content is "Our terms" || VisualTreeDump.TextOf(b) == "Our terms");
+        ctx.Expect(bordered is { ActualHeight: > 31 and < 33, BorderThickness.Left: > 0, Padding.Left: > 0 },
+            $"styles.link-bordered: the link should be a push button (was {bordered?.ActualHeight:F1} high, border {bordered?.BorderThickness.Left}, padding {bordered?.Padding.Left})");
+
         // styles.minimum-scale: a line gets smaller to fit its frame, no smaller than its limit, and one that fits stays.
         (double Scale, double Width, bool Cut) Line(string text) => ctx.TextBlockWith(text) is { } line
             ? (line.TransformToVisual(ctx.Root).TransformBounds(new Windows.Foundation.Rect(0, 0, 100, 1)).Width / 100, ctx.BoundsOf(line).Width, line.IsTextTrimmed)

@@ -326,6 +326,15 @@ public struct Link<LabelView: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if environment.inheritedStyles.drawsButtons {
+            // As in SwiftUI, it is a button like the others in the style.
+            var modifiers = modifiers
+            modifiers.accessibilityTraits = (modifiers.accessibilityTraits ?? [])
+                .union(AccessibilityTraits.isLink.subtracting(modifiers.removedAccessibilityTraits))
+            Button(title: customLabel == nil ? title : nil, systemImage: nil, role: nil, action: { [destination] in environment.openURL(destination) }, customLabel: customLabel)
+                ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
         var props = WidgetProperties()
         if customLabel == nil {
             props.title = title

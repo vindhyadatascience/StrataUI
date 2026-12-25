@@ -22,6 +22,74 @@ struct LinksAndWireTests {
         #expect(opened == [URL(string: "app://item/1")!])
     }
 
+    @Test("A link is a button in a button style with a bezel or of the app's own, and stays a link in the others")
+    func buttonStyles() throws {
+        struct Boxed: ButtonStyle {
+            func makeBody(configuration: Configuration) -> some View { configuration.label.padding(4) }
+        }
+        struct Doubled: PrimitiveButtonStyle {
+            func makeBody(configuration: Configuration) -> some View { Button("Twice") { configuration.trigger(); configuration.trigger() } }
+        }
+        final class Opened { var urls: [URL] = [] }
+        /// The kind and style of the link's widget, the texts, and how often a tap opened the URL.
+        func shown(_ view: some View) throws -> (kind: WidgetKind, style: String?, texts: [String], opened: Int) {
+            let opened = Opened(), backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            defer { reconciler.unmount() }
+            reconciler.mount(view.environment(\.openURL, OpenURLAction { opened.urls.append($0); return .handled }))
+            let link = try #require(backend.findWidgets { $0.descriptor.kind == .link || $0.descriptor.kind == .button }.first)
+            backend.tap(link.handle)
+            #expect(Set(opened.urls.map(\.absoluteString)).isSubset(of: ["https://a.example"]))
+            let texts = [link.descriptor.properties.title].compactMap { $0 } + backend.findWidgets { $0.descriptor.kind == .text }.compactMap(\.descriptor.properties.text)
+            return (link.descriptor.kind, link.descriptor.properties.buttonStyleName, texts, opened.urls.count)
+        }
+        let url = URL(string: "https://a.example")!
+        let link = Link("Item", destination: url)
+
+        for isAround in [false, true] {
+            func styled(_ style: some PrimitiveButtonStyle) throws -> (kind: WidgetKind, style: String?, texts: [String], opened: Int) {
+                try isAround ? shown(VStack { link }.buttonStyle(style)) : shown(link.buttonStyle(style))
+            }
+            #expect(try styled(.bordered) == (.button, "bordered", ["Item"], 1))
+            #expect(try styled(.borderedProminent) == (.button, "borderedProminent", ["Item"], 1))
+            #expect(try styled(.glass(.regular)) == (.button, "glass", ["Item"], 1))
+            let doubled = try styled(Doubled())
+            #expect(doubled.kind == .button && doubled.texts == ["Twice"] && doubled.opened == 2)
+            for bare in [try styled(.automatic), try styled(.plain), try styled(.borderless), try styled(.link)] {
+                #expect(bare.kind == .link && bare.texts == ["Item"] && bare.opened == 1)
+            }
+        }
+        #expect(try shown(link.buttonStyle(Boxed())) == (.button, "plain", ["Item"], 1))
+        let custom = Link(destination: url) { HStack { Text(verbatim: "Our"); Text(verbatim: "site") } }
+        #expect(try shown(custom.buttonStyle(.bordered)) == (.button, "bordered", ["Our", "site"], 1))
+        #expect(try shown(link.buttonStyle(.bordered).disabled(true)).opened == 0)
+    }
+
+    @Test("A link that gets a bezel and loses it again leaves nothing behind")
+    func changingButtonStyle() throws {
+        struct Page: View {
+            @State private var isBordered = false
+            var body: some View {
+                let link = Link(destination: URL(string: "https://a.example")!) { Text(verbatim: "Our site") }
+                Toggle("Bordered", isOn: $isBordered)
+                HStack { link }.buttonStyle(isBordered ? ButtonStyleDescriptor.bordered : .automatic)
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack { Page() })
+        let toggle = try #require(backend.findFirst(kind: .toggle)).handle, atFirst = backend.widgets.count
+        for isBordered in [false, true, false] {
+            backend.setToggle(toggle, isOn: isBordered)
+            let (links, buttons, labels) = (backend.findWidgets { $0.descriptor.kind == .link }, backend.findWidgets { $0.descriptor.kind == .button }, backend.findWidgets { $0.descriptor.properties.text == "Our site" })
+            #expect(links.count == (isBordered ? 0 : 1) && buttons.count == (isBordered ? 1 : 0) && labels.count == 1)
+            #expect((links + buttons).first?.children == labels.map(\.handle) && backend.widgets.count == atFirst)
+            let row = try #require(backend.findFirst(kind: .hStack))
+            #expect(row.children == (links + buttons).map(\.handle))
+        }
+    }
+
     @Test("openURL reports what became of the URL")
     func results() {
         let previous = TepPlatformURLOpener.handler
