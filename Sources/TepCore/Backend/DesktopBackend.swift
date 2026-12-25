@@ -672,6 +672,8 @@ public protocol DesktopBackend: AnyObject {
     /// opens. Until then such a widget has `properties.fillsWhenOpened` and no second child, and right after it the
     /// children are there. If not, the content is made at once.
     var fillsWhenOpened: Bool { get }
+    /// Whether the host writes the title of a `progress` widget beside it. If not, a text of its own does.
+    var showsProgressTitles: Bool { get }
     /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
     /// can't place all their children together in a larger room.
     var boxesFramedStacks: Bool { get }
@@ -742,6 +744,7 @@ public extension DesktopBackend {
     var reportsTouchDown: Bool { true }
     var opensRowsOnTap: Bool { false }
     var fillsWhenOpened: Bool { false }
+    var showsProgressTitles: Bool { true }
     var boxesFramedStacks: Bool { false }
     var boxesFixedRatios: Bool { false }
     func layout(_ text: CanvasText) -> CanvasTextLayout? { nil }
