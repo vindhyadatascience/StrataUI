@@ -180,15 +180,14 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
         modifiers: ModifierContext
     ) {
         // One of the rows that can be selected together: the host's list handles its clicks.
-        if let index = environment.listTagIndex?(AnyHashable(tagValue)) {
+        if let index = environment.listOfTags?.index(of: AnyHashable(tagValue)) {
             var rowModifiers = modifiers
             rowModifiers.listRowIndex = index
-            rowModifiers.listRowIsSelected = environment.listIsSelected?(AnyHashable(tagValue)) ?? false
+            rowModifiers.listRowIsSelected = environment.listSelection?.isSelected(AnyHashable(tagValue)) ?? false
             var rowEnvironment = environment
-            rowEnvironment.listTagIndex = nil
-            rowEnvironment.listRowIndex = nil
-            rowEnvironment.listSelectValue = nil
-            rowEnvironment.listIsSelected = nil
+            rowEnvironment.listOfTags = nil
+            rowEnvironment.listOfRows = nil
+            rowEnvironment.listSelection = nil
             let childID = node.identity.appending(.slot(0))
             let childNode: ViewNode
             if let menu = environment.rowMenu?(AnyHashable(tagValue)) {
@@ -215,20 +214,19 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
         // A tagged row of a List(selection:) selects its tag when clicked and shows whether it is
         // selected, as in SwiftUI: it becomes a selectable row (the same widget as a
         // NavigationLink(value:) row), so hosts draw and handle both alike.
-        if let select = environment.listSelectValue, let isSelected = environment.listIsSelected {
+        if let list = environment.listSelection {
             var props = WidgetProperties()
             modifiers.applying(to: &props, environment: environment)
             nonisolated(unsafe) let value = AnyHashable(tagValue) // only used on the main actor
-            props.isSelected = isSelected(value)
-            let action: (@MainActor () -> Void)? = (props.isDisabled ?? false) ? nil : { @MainActor in _ = select(value) }
+            props.isSelected = list.isSelected(value)
+            let action: (@MainActor () -> Void)? = (props.isDisabled ?? false) ? nil : { @MainActor in _ = list.select(value) }
             _ = reconciler.upsertWidget(
                 on: node,
                 descriptor: WidgetDescriptor(kind: .navigationLink, properties: props),
                 action: action
             )
             var rowEnvironment = environment
-            rowEnvironment.listSelectValue = nil
-            rowEnvironment.listIsSelected = nil
+            rowEnvironment.listSelection = nil
             let childID = node.identity.appending(.slot(0))
             let childNode = reconciler.reconcile(
                 view: content,

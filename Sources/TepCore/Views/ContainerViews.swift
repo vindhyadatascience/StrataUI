@@ -447,32 +447,33 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 column?.select(binding.wrappedValue.count, isNew: last == nil) { binding.wrappedValue = [] }
             }
         }
-        let rows = node.stateBackings[103] as? _SelectableRows ?? _SelectableRows()
+        // The rows keep the list they were made with while nothing changes for them.
+        let rows = node.stateBackings[103] as? _ListSelection ?? _ListSelection(of: SelectionValue.self)
         node.stateBackings[103] = rows
         if case .none = selectionMode {
-            rowEnvironment.listRowIndex = nil
+            rowEnvironment.listSelection = nil
         } else {
-            rowEnvironment.listRowIndex = { $0.base is SelectionValue ? rows.index(of: $0) : nil }
+            rowEnvironment.listSelection = rows
         }
-        rowEnvironment.sectionRowIndex = rowEnvironment.listRowIndex
-        rowEnvironment.listTagIndex = nil
+        rowEnvironment.listOfRows = rowEnvironment.listSelection
+        rowEnvironment.listOfSectionRows = rowEnvironment.listSelection
+        rowEnvironment.listOfTags = nil
         #if !os(Windows) // there a tagged row is a link, which selects only itself
-        if case .multiple = selectionMode { rowEnvironment.listTagIndex = rowEnvironment.listRowIndex }
+        if case .multiple = selectionMode { rowEnvironment.listOfTags = rows }
         #endif
+        // What is read of a scroll view around the list isn't about scroll views in the rows.
+        if !rowEnvironment.scrollGeometrySinks.isEmpty { rowEnvironment.scrollGeometrySinks = [] }
         switch selectionMode {
         case .none:
             entries = []
             selectionHandler = nil
-            rowEnvironment.listSelectValue = nil
-            rowEnvironment.listIsSelected = nil
         case .single(let binding):
-            rowEnvironment.listSelectValue = { value in
+            rows.update(select: { value in
                 guard let selected = value.base as? SelectionValue else { return false }
                 binding.wrappedValue = selected
                 column?.advance() // also when it was selected already
                 return true
-            }
-            rowEnvironment.listIsSelected = { value in binding.wrappedValue.map(AnyHashable.init) == value }
+            }, isSelected: { $0 == selected })
             entries = _extractEntries(from: content)
             if let selected = binding.wrappedValue {
                 let boxed = AnyHashable(selected)
@@ -484,14 +485,12 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 column?.advance()
             }
         case .multiple(let binding):
-            rowEnvironment.listSelectValue = { value in
+            let all = binding.wrappedValue
+            rows.update(select: { value in
                 guard let selected = value.base as? SelectionValue else { return false }
                 binding.wrappedValue = [selected]
                 return true
-            }
-            rowEnvironment.listIsSelected = { value in
-                (value.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
-            }
+            }, isSelected: { value in (value.base as? SelectionValue).map(all.contains) ?? false })
             entries = _extractEntries(from: content)
             props.selectedIndices = entries.indices.filter { index in
                 (entries[index].tag?.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
@@ -523,7 +522,6 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             }
             rowEnvironment.rowMenu = { menu.row($0, selection: selection, isEditing: isEditing) }
         }
-        rowEnvironment.listEvaluation = rowEnvironment.listRowIndex == nil ? 0 : reconciler.evaluationCount
 
         _ = reconciler.upsertWidget(
             on: node,
@@ -545,15 +543,55 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
     }
 }
 
-/// The rows of a `List(selection:)` that said which value they stand for. They are numbered from
-/// `first`, apart from the positions that hosts with a list of their own report.
+/// A `List(selection:)`, for its rows. It is one object while the list is there, so a row isn't
+/// evaluated again only because the list was: just those that asked what is selected, when the
+/// answer is another one.
 @MainActor
-private final class _SelectableRows {
-    static let first = 1_000_000
-    private(set) var values: [AnyHashable] = []
+final class _ListSelection {
+    private let canSelect: (AnyHashable) -> Bool
+    private var selectValue: @MainActor (AnyHashable) -> Bool = { _ in false }
+    private var holds: (AnyHashable) -> Bool = { _ in false }
+    /// The views that asked, and what they were told.
+    private var askers: [UInt64: (node: () -> ViewNode?, answers: [AnyHashable: Bool])] = [:]
+
+    init<Value: Hashable>(of type: Value.Type) { canSelect = { $0.base is Value } }
+
+    /// Selects a value. False if it isn't of the type that this list selects.
+    func select(_ value: AnyHashable) -> Bool { selectValue(value) }
+
+    func isSelected(_ value: AnyHashable) -> Bool {
+        let answer = holds(value)
+        if let node = Reconciler.bindingReader {
+            askers[node.nodeID, default: ({ [weak node] in node }, [:])].answers[value] = answer
+        }
+        return answer
+    }
+
+    /// Before the rows are evaluated with the list.
+    func update(select: @escaping @MainActor (AnyHashable) -> Bool, isSelected: @escaping (AnyHashable) -> Bool) {
+        selectValue = select
+        holds = isSelected
+        for (id, asker) in askers {
+            guard let node = asker.node(), node.reconciler?.isMounted(node) == true else {
+                askers[id] = nil
+                continue
+            }
+            if asker.answers.contains(where: { isSelected($0.key) != $0.value }) {
+                askers[id] = nil // it asks again
+                node.markDirty()
+            }
+        }
+    }
+
+    // The rows that said which value they stand for. They are numbered from `first`, apart from
+    // the positions that hosts with a list of their own report.
+    private static let first = 1_000_000
+    private var values: [AnyHashable] = []
     private var indexes: [AnyHashable: Int] = [:]
 
-    func index(of value: AnyHashable) -> Int {
+    /// The number of a row, if its value can be selected.
+    func index(of value: AnyHashable) -> Int? {
+        guard canSelect(value) else { return nil }
         if let index = indexes[value] { return index }
         let index = Self.first + values.count
         values.append(value)
@@ -682,7 +720,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var environment = environment
-        environment.listRowIndex = environment.sectionRowIndex
+        environment.listOfRows = environment.listOfSectionRows
         let isExpanded = isExpandedBinding?.wrappedValue ?? true
         if environment.isFormRow {
             let id = node.identity.appending(.slot(3))

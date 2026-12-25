@@ -2213,15 +2213,31 @@ private struct IsSearchingEnvironmentKey: EnvironmentKey {
 
 public struct DismissSearchAction: Sendable {
     private let action: @MainActor @Sendable () -> Void
+    private var search: _DismissibleSearch?
 
     nonisolated public init(_ action: @escaping @MainActor @Sendable () -> Void = {}) {
         self.action = action
+    }
+
+    init(_ search: _DismissibleSearch) {
+        self.search = search
+        action = { search.dismiss() }
     }
 
     @MainActor
     public func callAsFunction() {
         action()
     }
+}
+
+extension DismissSearchAction: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { search != nil && search === other.search }
+}
+
+/// What a `.searchable` lets the views in it do. One object while it is there.
+@MainActor
+final class _DismissibleSearch {
+    var dismiss: @MainActor () -> Void = {}
 }
 
 private struct DismissSearchEnvironmentKey: EnvironmentKey {
