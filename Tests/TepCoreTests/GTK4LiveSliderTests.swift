@@ -37,6 +37,14 @@ extension GTK4LiveBackendTests {
         let reconciler = Reconciler(backend: backend), levels = Levels()
         reconciler.mount(SlidersView(levels: levels))
         defer { reconciler.unmount() }
+        /// Gives a busy machine time.
+        @MainActor func wait(_ isDone: () -> Bool) async {
+            for _ in 0..<300 where !isDone() {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
         @MainActor func run(_ arguments: String) async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: mouse)
@@ -51,9 +59,13 @@ extension GTK4LiveBackendTests {
             }
         }
         await backend.withLiveTestWindow(width: 300, height: 140) {
-            await run("mousemove 14 20 mousedown 1 sleep 0.05 mousemove 40 20 sleep 0.05 mousemove 90 20 sleep 0.05")
+            // The window has to know of the pointer before the button is pressed.
+            await run("mousemove 14 20")
+            await run("mousedown 1 sleep 0.05 mousemove 40 20 sleep 0.05 mousemove 90 20 sleep 0.05")
+            await wait { levels.stepped == 0.25 }
             #expect(levels.stepped == 0.25 && levels.events == [true], "\(levels.stepped) \(levels.events)")
             await run("mousemove 215 20 sleep 0.05 mouseup 1")
+            await wait { levels.events.count == 2 }
             #expect(levels.stepped == 0.75 && levels.events == [true, false], "\(levels.stepped) \(levels.events)")
 
             let sliders = backend.liveWidgets.filter { $0.value.kind == .slider }.map(\.key).sorted { $0.rawValue < $1.rawValue }

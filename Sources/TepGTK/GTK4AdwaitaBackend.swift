@@ -2851,6 +2851,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func withLiveTestWindow(width: Int32, height: Int32, _ body: () async -> Void) async {
         guard isLiveDisplayActive, let root = currentRoot, let ptr = nativePointers[root],
               let window = tepui_test_window_present(ptr, width, height) else { return }
+        // On a busy machine the mouse would else come before the window is on the screen.
+        for _ in 0..<500 where tepui_test_frame_count(ptr) < 2 {
+            GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+            gtk_widget_queue_draw(ptr)
+            try? await Task.sleep(for: .milliseconds(5))
+        }
         await body()
         tepui_test_window_close(window)
     }
