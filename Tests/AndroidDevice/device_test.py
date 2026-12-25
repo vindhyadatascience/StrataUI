@@ -182,6 +182,17 @@ class Picture:
         check(what, found == [color for _, _, color in expected], found)
 
 
+def stands_still(seconds=10):
+    """Waits until two pictures of the screen are the same: a page can still be coming in when its texts are there."""
+    end, last = time.time() + seconds, None
+    while time.time() < end:
+        now = adb("exec-out", "screencap", binary=True)
+        if now == last: break
+        last = now
+        time.sleep(0.3)
+    latest.clear()
+
+
 def window_dp():
     """The width and height of the screen in dp."""
     size = [int(n) for n in re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1]]
@@ -712,6 +723,7 @@ def screens():
     check("and the suggestions go away", find("try apple", seconds=1) is None)
 
     show("rows", "line 3")
+    stands_still()
     picture = Picture({node.get("text"): bounds(node) for node in nodes()})
     # Beside the texts.
     cells, lines = ([picture.color(f"{what} {row}", 1.2, 0.5) for row in range(4)] for what in ("cell", "line"))
@@ -727,6 +739,7 @@ def screens():
         picture.shows("a view is behind each row, from edge to edge", f"row of {text}", (0.01, 0.5, "red"), (0.99, 0.5, "blue"))
 
     show("backgrounds", "in front")
+    stands_still()
     picture = Picture({node.get("text"): bounds(node) for node in nodes()})
     left, top, right, bottom = picture.places.get("in front", [0, 0, 0, 0])
     picture.places["line of in front"] = [0, top, picture.width, bottom]
@@ -962,7 +975,7 @@ def screens():
     expect("a drag session ends when all is handed over", "drag dataTransferCompleted")
 
     show("textRenderer", "text renderer")
-    time.sleep(1)
+    stands_still()
     picture = Picture()
     picture.shows(
         "a TextRenderer draws characters where the text is", "characters",
@@ -976,7 +989,7 @@ def screens():
 
     show("richText", "rich text")
     def editor_colors():
-        time.sleep(1)
+        stands_still()
         picture = Picture()
         row = [picture.at("editor", (x + 0.5) / 150, 0.45) for x in range(150)]
         return [color for color in ("red", "green") if color in row]
@@ -991,7 +1004,7 @@ def screens():
     expect("typed text has the attributes of what is before it", "parts 1 3")
 
     show("alignmentCases", "alignment cases")
-    time.sleep(1)
+    stands_still()
     picture = Picture()
     picture.shows("an app's alignment places a view in a frame", "frame", (0.55, 0.1, "blue"), (0.65, 0.5, "red"), (0.75, 0.5, "red"), (0.85, 0.5, "blue"))
     picture.shows("an app's alignment places an overlay", "overlay", (0.5, 0.5, "red"), (0.7, 0.5, "green"), (0.9, 0.5, "red"))
