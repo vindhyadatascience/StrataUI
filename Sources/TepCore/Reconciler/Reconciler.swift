@@ -1173,6 +1173,8 @@ public struct ModifierContext {
         var alternatesRows: Bool?
         public var tabViewStyleName: String?
         public var pageDots: String?
+        var barMinimizes: String?
+        var titleAlignment: String?
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?
@@ -1323,6 +1325,8 @@ public struct ModifierContext {
             if let listStyleName { properties.listStyleName = listStyleName }
             if let alternatesRows { properties.alternatesRows = alternatesRows }
             if let pageDots { properties.pageDots = pageDots }
+            if let barMinimizes { properties.barMinimizes = barMinimizes }
+            if let titleAlignment { properties.titleAlignment = titleAlignment }
             if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
             if let searchText { properties.searchText = searchText }
             if let searchPrompt { properties.searchPrompt = searchPrompt }

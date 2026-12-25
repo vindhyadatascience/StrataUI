@@ -52,7 +52,7 @@ public extension CommandMenu {
     }
 }
 
-public extension ContentUnavailableView {
+public extension ContentUnavailableView where Label == TepCore.Label<Text, Image>, Description == Text?, Actions == EmptyView {
     nonisolated init(
         _ titleKey: LocalizedStringKey,
         systemImage: String,
@@ -299,7 +299,7 @@ public extension Tab {
         value: Value,
         role: TabRole? = nil,
         @ViewBuilder content: () -> Content
-    ) where LabelView == EmptyView {
+    ) where LabelView == DefaultTabLabel {
         self.init(titleKey.stringValue, systemImage: systemImage, value: value, role: role, content: content)
     }
 
@@ -308,7 +308,7 @@ public extension Tab {
         systemImage: String,
         role: TabRole? = nil,
         @ViewBuilder content: () -> Content
-    ) where Value == Never, LabelView == EmptyView {
+    ) where Value == Never, LabelView == DefaultTabLabel {
         self.init(titleKey.stringValue, systemImage: systemImage, role: role, content: content)
     }
 
@@ -318,7 +318,7 @@ public extension Tab {
         value: Value,
         role: TabRole? = nil,
         @ViewBuilder content: () -> Content
-    ) where LabelView == EmptyView {
+    ) where LabelView == DefaultTabLabel {
         self.init(titleKey.stringValue, image: image, value: value, role: role, content: content)
     }
 
@@ -327,7 +327,7 @@ public extension Tab {
         image: String,
         role: TabRole? = nil,
         @ViewBuilder content: () -> Content
-    ) where Value == Never, LabelView == EmptyView {
+    ) where Value == Never, LabelView == DefaultTabLabel {
         self.init(titleKey.stringValue, image: image, role: role, content: content)
     }
 
@@ -335,15 +335,6 @@ public extension Tab {
         _ titleKey: LocalizedStringKey
     ) -> Tab<Value, Content, LabelView> {
         badge(titleKey.stringValue)
-    }
-}
-
-public extension TabSection {
-    nonisolated init(
-        _ titleKey: LocalizedStringKey,
-        @ViewBuilder content: () -> Content
-    ) where Header == EmptyView, Footer == EmptyView {
-        self.init(titleKey.stringValue, content: content)
     }
 }
 

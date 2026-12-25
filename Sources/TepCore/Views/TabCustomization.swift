@@ -84,6 +84,7 @@ public struct TabViewCustomization: Equatable, Sendable, Codable {
 struct _TabTraits: Sendable {
     var customizationID: String?
     var isHidden = false
+    var placement = TabPlacement.automatic
     var defaults: [AdaptableTabBarPlacement: Visibility] = [:]
 
     mutating func setDefault(_ visibility: Visibility, for placements: [AdaptableTabBarPlacement]) {
@@ -99,19 +100,26 @@ struct _TabTraits: Sendable {
             default: break
             }
         }
-        return (defaults[placement] ?? defaults[.automatic]) != .hidden
+        if let own = defaults[placement] ?? defaults[.automatic] { return own != .hidden }
+        return placement == .sidebar || self.placement != .sidebarOnly
     }
 
     /// Those of a tab, inside a section with these.
     func applied(to tab: _TabTraits) -> _TabTraits {
         var result = tab
         result.isHidden = isHidden || tab.isHidden
+        if tab.placement == .automatic { result.placement = placement }
         result.defaults = defaults.merging(tab.defaults) { $1 }
         return result
     }
 }
 
 public extension Tab {
+    /// A tab that is `.sidebarOnly` isn't in a tab bar. Tab bars show all others, so none needs to be pinned.
+    nonisolated func tabPlacement(_ placement: TabPlacement) -> Self {
+        with { $0.placement = placement }
+    }
+
     nonisolated func customizationID(_ id: String) -> Self {
         with { $0.customizationID = id }
     }
@@ -138,6 +146,18 @@ public extension Tab {
 }
 
 public extension TabSection {
+    /// Buttons beside the title of the section in a sidebar.
+    nonisolated func sectionActions<Actions: View>(@ViewBuilder content: () -> Actions) -> Self {
+        var copy = self
+        copy.actions = AnyView(content())
+        return copy
+    }
+
+    /// Tabs that are `.sidebarOnly` aren't in a tab bar. Tab bars show all others, so none needs to be pinned.
+    nonisolated func tabPlacement(_ placement: TabPlacement) -> Self {
+        with { $0.placement = placement }
+    }
+
     nonisolated func customizationID(_ id: String) -> Self {
         with { $0.customizationID = id }
     }

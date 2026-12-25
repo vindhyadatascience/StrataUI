@@ -352,6 +352,22 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// Whether a dot for each page shows, where `tabViewStyleName` is "page": "never", "always" or
         /// "background", on a background of their own.
         public var pageDots: String?
+        /// Above which tabs a sidebar has which title: one for each tab, empty where there is none.
+        /// A blank one ends a section without starting another.
+        public var tabSections: [String]?
+        /// What a sidebar of tabs shows besides them. The children after the page are these, in this
+        /// order: "header", "footer", "bottomBar", and "actions:N" beside the title above tab N.
+        public var tabParts: [String]?
+        /// A tab view that can have a sidebar should have it.
+        public var prefersTabSidebar: Bool?
+        /// When a phone's tab bar goes away: "onScrollDown" or "onScrollUp".
+        public var tabBarMinimizes: String?
+        /// When a phone's navigation bar goes away: "onScrollDown" or "onScrollUp".
+        public var barMinimizes: String?
+        /// Where the title of the page is in its bar: "leading" or "center".
+        public var titleAlignment: String?
+        /// A search field that is a button until it is used.
+        public var isSearchMinimized: Bool?
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?

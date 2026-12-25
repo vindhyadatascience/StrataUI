@@ -18,6 +18,12 @@ struct _SearchScopes {
 
 private struct _SearchScopesKey: EnvironmentKey { static var defaultValue: _SearchScopes? { nil } }
 private struct _TabAccessoryKey: EnvironmentKey { static var defaultValue: AnyView? { nil } }
+private struct _TabBarPlacementKey: EnvironmentKey { static var defaultValue: TabBarPlacement? { nil } }
+private struct _TabSidebarKey: EnvironmentKey { static var defaultValue: Bool { false } }
+private struct _TabDetailsKey: EnvironmentKey { static var defaultValue: _TabDetails { _TabDetails() } }
+private struct _SearchSelectionKey: EnvironmentKey { static var defaultValue: Binding<TextSelection?>? { nil } }
+private struct _SearchBehaviorKey: EnvironmentKey { static var defaultValue: SearchToolbarBehavior { .automatic } }
+private struct _SearchActivationKey: EnvironmentKey { static var defaultValue: Int? { nil } }
 private struct _TitleAlignmentKey: EnvironmentKey { static var defaultValue: ToolbarTitleAlignment { .automatic } }
 private struct _LinkIndicatorKey: EnvironmentKey { static var defaultValue: Visibility { .automatic } }
 
@@ -47,6 +53,38 @@ extension EnvironmentValues {
 
     public var searchSuggestionsPlacement: SearchSuggestionsPlacement { .content }
     public var isTabBarShowingSections: Bool { false }
+
+    /// Where the tab view around this view shows its tabs, or nil outside of one.
+    public internal(set) var tabBarPlacement: TabBarPlacement? {
+        get { self[_TabBarPlacementKey.self] }
+        set { self[_TabBarPlacementKey.self] = newValue }
+    }
+
+    public internal(set) var isTabViewSidebarAvailable: Bool {
+        get { self[_TabSidebarKey.self] }
+        set { self[_TabSidebarKey.self] = newValue }
+    }
+
+    var tabDetails: _TabDetails {
+        get { self[_TabDetailsKey.self] }
+        set { self[_TabDetailsKey.self] = newValue }
+    }
+
+    var searchSelection: Binding<TextSelection?>? {
+        get { self[_SearchSelectionKey.self] }
+        set { self[_SearchSelectionKey.self] = newValue }
+    }
+
+    var searchToolbarBehavior: SearchToolbarBehavior {
+        get { self[_SearchBehaviorKey.self] }
+        set { self[_SearchBehaviorKey.self] = newValue }
+    }
+
+    /// In a search tab: another number each time it is chosen, if its field should be used then.
+    var searchActivation: Int? {
+        get { self[_SearchActivationKey.self] }
+        set { self[_SearchActivationKey.self] = newValue }
+    }
 }
 
 public enum TabViewBottomAccessoryPlacement: Hashable, Sendable { case inline, expanded }
@@ -64,16 +102,20 @@ extension View {
         return transformEnvironment(\.searchScopes) { $0 = _SearchScopes(picker: picker, activation: activation) }
     }
 
-    /// Search fields don't tell what is selected in them.
+    /// What is selected in the field of a `.searchable` inside.
     public func searchSelection(_ selection: Binding<TextSelection?>) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return environment(\.searchSelection, selection)
     }
 
-    /// The field is always shown in full.
+    /// Whether the field of a `.searchable` inside is a button until it is used.
     public func searchToolbarBehavior(_ behavior: SearchToolbarBehavior) -> some View {
+        #if os(Windows)
         if behavior == .minimize { _hasNoEffectYet() }
-        return self
+        #endif
+        return environment(\.searchToolbarBehavior, behavior)
     }
 }
 
@@ -117,41 +159,140 @@ extension View {
         return transformEnvironment(\.tabAccessory) { $0 = accessory }
     }
 
-    public func tabViewSidebarHeader<Content: View>(@ViewBuilder content: () -> Content) -> some View { _withoutEffectYet() }
-    public func tabViewSidebarFooter<Content: View>(@ViewBuilder content: () -> Content) -> some View { _withoutEffectYet() }
-    public func tabViewSidebarBottomBar<Content: View>(@ViewBuilder content: () -> Content) -> some View { _withoutEffectYet() }
+    /// Above the tabs, where they are in a sidebar.
+    public func tabViewSidebarHeader<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        _sidebarPart("header", AnyView(content()))
+    }
 
+    /// Below the tabs, where they are in a sidebar.
+    public func tabViewSidebarFooter<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        _sidebarPart("footer", AnyView(content()))
+    }
+
+    /// At the lower end of a sidebar of tabs.
+    public func tabViewSidebarBottomBar<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        _sidebarPart("bottomBar", AnyView(content()))
+    }
+
+    /// Items at the top of a sidebar of tabs, above its header.
     public func contentToolbar<Content: View>(for placement: ContentToolbarPlacement, @ViewBuilder content: () -> Content) -> some View {
-        _withoutEffectYet()
+        _sidebarPart("toolbar", AnyView(HStack(spacing: 8) { content() }))
     }
 
+    /// Whether choosing a tab with the role `.search` moves the focus to the search field in it.
     public func tabViewSearchActivation(_ activation: TabSearchActivation) -> some View {
-        activation == .automatic ? self : _withoutEffectYet()
+        transformEnvironment(\.tabDetails) { $0.searchActivation = activation }
     }
 
-    /// Bars stay where they are, which is what `.automatic` and `.never` ask for.
+    /// Only the tab bar of a phone goes away, as on an iPhone.
     public func tabBarMinimizeBehavior(_ behavior: TabBarMinimizeBehavior) -> some View {
-        behavior == .automatic || behavior == .never ? self : _withoutEffectYet()
+        transformEnvironment(\.tabDetails) { $0.minimizes = behavior.edge }
     }
 
+    /// Whether a tab view that can have a sidebar starts with it. People can't change it, so it also stays so.
     public func defaultAdaptableTabBarPlacement(_ defaultPlacement: AdaptableTabBarPlacement = .automatic) -> some View {
-        defaultPlacement == .automatic ? self : _withoutEffectYet()
+        transformEnvironment(\.tabDetails) { $0.defaultPlacement = defaultPlacement }
     }
 
     public func defaultTabBarPlacement(_ defaultPlacement: AdaptableTabBarPlacement) -> some View {
-        defaultPlacement == .automatic ? self : _withoutEffectYet()
+        defaultAdaptableTabBarPlacement(defaultPlacement)
     }
 
-    private func _withoutEffectYet() -> Self {
+    private func _sidebarPart(_ name: String, _ part: AnyView) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.tabDetails) { $0.parts[name] = part }
     }
+}
+
+/// What the modifiers around a tab view say about it.
+struct _TabDetails {
+    var parts: [String: AnyView] = [:]
+    var defaultPlacement = AdaptableTabBarPlacement.automatic
+    var minimizes: String?
+    var searchActivation = TabSearchActivation.automatic
+}
+
+/// What a sidebar shows besides its tabs, and in `properties` the titles above them.
+@MainActor
+func _sidebarParts(
+    of entries: [_SelectionEntry], _ details: _TabDetails, properties: inout WidgetProperties
+) -> [(name: String, view: AnyView)] {
+    #if os(Windows)
+    return []
+    #else
+    var parts = ["toolbar", "header", "footer", "bottomBar"].compactMap { name in details.parts[name].map { (name: name, view: $0) } }
+    var titles: [String] = [], last: _TabSectionPart?
+    for (index, entry) in entries.enumerated() {
+        guard entry.section !== last else { titles.append(""); continue }
+        last = entry.section
+        titles.append(entry.section.map { $0.title.isEmpty ? " " : $0.title } ?? " ")
+        if let actions = entry.section?.actions {
+            parts.append((name: "actions:\(index)", view: AnyView(HStack(spacing: 4) { actions }.buttonStyle(.borderless))))
+        }
+    }
+    if titles.contains(where: { !$0.isEmpty }) { properties.tabSections = titles }
+    return parts
+    #endif
+}
+
+/// Phones have their tabs below, and desktops above or beside the pages.
+func _tabBarPlacement(isTabBar: Bool) -> TabBarPlacement {
+    #if os(Android)
+    return isTabBar ? .bottomBar : .sidebar
+    #else
+    return isTabBar ? .topBar : .sidebar
+    #endif
+}
+
+/// How often the search tab of a tab view was chosen.
+final class _SearchTabVisits {
+    private var shown: Int?
+    private var visits = 0
+
+    func show(tab: Int, activates: Bool) -> Int? {
+        if shown != tab { visits += 1 }
+        shown = tab
+        return activates ? visits : nil
+    }
+}
+
+/// Whether a search field should have the focus because its tab was chosen.
+final class _SearchActivation {
+    private var last: Int?
+    private var isWanted = false
+
+    func wantsFocus(for activation: Int?) -> Bool {
+        if activation != last {
+            last = activation
+            isWanted = activation != nil
+        }
+        return isWanted
+    }
+
+    /// Whether this changes anything.
+    func end() -> Bool {
+        defer { isWanted = false }
+        return isWanted
+    }
+}
+
+/// The title and symbol of a `Tab` made from them.
+public struct DefaultTabLabel: View {
+    nonisolated init() {}
+    public var body: some View { EmptyView() }
 }
 
 /// What a tab view is made of: tabs, and types that group them.
 @MainActor @preconcurrency
 public protocol TabContent<TabValue>: View {
     associatedtype TabValue: Hashable
+}
+
+/// A type of the app's own has the tabs that are in its body.
+extension TabContent where Body: TabContent {
+    public typealias TabValue = Body.TabValue
 }
 
 extension Tab: TabContent { public typealias TabValue = Value }
@@ -189,6 +330,7 @@ public struct SearchToolbarBehavior: Hashable, Sendable {
 
 public struct TabBarMinimizeBehavior: Hashable, Sendable {
     private let name: String
+    var edge: String? { name.hasPrefix("onScroll") ? name : nil }
     nonisolated public static let automatic = TabBarMinimizeBehavior(name: "automatic")
     nonisolated public static let onScrollDown = TabBarMinimizeBehavior(name: "onScrollDown")
     nonisolated public static let onScrollUp = TabBarMinimizeBehavior(name: "onScrollUp")
@@ -231,6 +373,21 @@ public struct ContentToolbarPlacement: Hashable, Sendable {
 
 // MARK: Toolbars
 
+/// A group of items and what they are called where there is no room for them. Bars always show the items.
+public struct LabeledToolbarItemGroupContent<Content: View, Label: View>: View {
+    let content: Content
+    public var body: some View { content }
+}
+
+extension ToolbarItemGroup {
+    public init<C: View, L: View>(
+        placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> C, @ViewBuilder label: () -> L
+    ) where Content == LabeledToolbarItemGroupContent<C, L> {
+        let items = content()
+        self.init(placement: placement) { LabeledToolbarItemGroupContent<C, L>(content: items) }
+    }
+}
+
 /// Items that are used less, in a menu at the end of the toolbar.
 public struct ToolbarOverflowMenu<Content: View>: ToolbarContent {
     let content: Content
@@ -243,16 +400,24 @@ public struct ToolbarOverflowMenu<Content: View>: ToolbarContent {
     }
 }
 
-/// What can be done with what the title names. Hosts show it as a menu beside the title.
+/// What can be done with what the title names: a menu that the title opens, with an arrow after it.
 public struct ToolbarTitleMenu<Content: View>: ToolbarContent {
     let content: Content
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     public var body: some View {
-        ToolbarItem(placement: .navigation) {
+        ToolbarItem(placement: Self.placement) {
             Menu { content } label: { Image(systemName: "chevron.down").accessibilityLabel("Title menu") }.menuIndicator(.hidden)
         }
     }
+}
+
+extension ToolbarTitleMenu {
+    #if os(Windows)
+    private static var placement: ToolbarItemPlacement { .navigation } // beside the title there
+    #else
+    private static var placement: ToolbarItemPlacement { ._titleMenu }
+    #endif
 }
 
 /// Hosts place these themselves: the button for the sidebar, the title and the search field.
@@ -294,10 +459,13 @@ extension View {
 
     public func statusBar(hidden: Bool) -> some View { statusBarHidden(hidden) }
 
-    /// Titles are where the platform puts them.
+    /// Where the title of this page is in its bar.
     public func toolbarTitleAlignment(_ alignment: ToolbarTitleAlignment) -> some View {
+        #if os(Windows)
         if alignment != .automatic { _hasNoEffectYet() }
-        return environment(\.toolbarTitleAlignment, alignment)
+        #endif
+        return ModifierView(content: self) { $0.titleAlignment = alignment == .automatic ? nil : alignment.name }
+            .environment(\.toolbarTitleAlignment, alignment)
     }
 
     /// Links in lists of other platforms have no arrow to hide.
@@ -308,17 +476,22 @@ extension View {
     /// Only a Mac shows the icon of a file beside the title, and only Apple's title bars share it.
     public func navigationDocument(_ url: URL) -> some View { self }
     public func navigationDocument<D: Transferable>(_ document: D) -> some View { self }
+    public func navigationDocument<D: Transferable, I1, I2>(_ document: D, preview: SharePreview<I1, I2>) -> some View { self }
 
     public func toolbarContainerBehavior(_ behavior: ToolbarContainerBehavior) -> some View { self }
     public func toolbarVerticalBehavior(_ behavior: ToolbarVerticalBehavior) -> some View { self }
     public func toolbarVerticalCompressionBehavior(_ behavior: ToolbarVerticalCompressionBehavior) -> some View { self }
 
+    /// Only the navigation bar of a phone goes away, as on an iPhone. For its tab bar there is `tabBarMinimizeBehavior`.
     public func toolbarMinimizationBehavior(_ behavior: ToolbarMinimizationBehavior, for bars: ToolbarPlacement...) -> some View {
-        if behavior == .onScrollDown || behavior == .onScrollUp { _hasNoEffectYet() }
-        return self
+        let isForTitle = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
+        #if os(Android)
+        if !isForTitle, behavior.edge != nil { _hasNoEffectYet() }
+        #endif
+        return ModifierView(content: self) { if isForTitle { $0.barMinimizes = behavior.edge } }
     }
 
-    /// Bars that aren't made smaller need nothing to bring them back, nor room when they are.
+    /// Bars come back when content is scrolled the other way, and content gets their room.
     public func toolbarMinimizationRestoration(_ restoration: ToolbarMinimizationRestoration, for bars: ToolbarPlacement...) -> some View { self }
     public func toolbarMinimizationSafeAreaAdjustment(
         _ adjustment: ToolbarMinimizationSafeAreaAdjustment, for bars: ToolbarPlacement...
@@ -341,6 +514,15 @@ extension Group: CustomizableToolbarContent {}
 
 extension CustomizableToolbarContent {
     public func customizationBehavior(_ behavior: ToolbarCustomizationBehavior) -> Self { self }
+
+    /// An item that is hidden until a person adds it isn't shown, unless it should always be available.
+    public func defaultCustomization(
+        _ defaultVisibility: Visibility = .automatic, options: ToolbarCustomizationOptions = []
+    ) -> some CustomizableToolbarContent {
+        OptionalView(defaultVisibility != .hidden || options.contains(.alwaysAvailable) ? self : nil)
+    }
+
+    public func defaultCustomization() -> some CustomizableToolbarContent { self }
 }
 
 extension ToolbarContent {
@@ -386,6 +568,7 @@ public struct ToolbarItemAxisBehavior: Hashable, Sendable {
 
 public struct ToolbarMinimizationBehavior: Hashable, Sendable {
     private let name: String
+    var edge: String? { name.hasPrefix("onScroll") ? name : nil }
     nonisolated public static let automatic = ToolbarMinimizationBehavior(name: "automatic")
     nonisolated public static let onScrollDown = ToolbarMinimizationBehavior(name: "onScrollDown")
     nonisolated public static let onScrollUp = ToolbarMinimizationBehavior(name: "onScrollUp")
@@ -406,7 +589,7 @@ public struct ToolbarMinimizationSafeAreaAdjustment: Hashable, Sendable {
 }
 
 public struct ToolbarTitleAlignment: Hashable, Sendable {
-    private let name: String
+    let name: String
     nonisolated public static let automatic = ToolbarTitleAlignment(name: "automatic")
     nonisolated public static let leading = ToolbarTitleAlignment(name: "leading")
     nonisolated public static let center = ToolbarTitleAlignment(name: "center")

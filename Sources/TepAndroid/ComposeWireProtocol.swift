@@ -151,6 +151,13 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let listStyle: String?
     public let tabViewStyle: String?
     public let pageDots: String?
+    public let tabSections: [String]?
+    public let tabParts: [String]?
+    public let prefersTabSidebar: Bool?
+    public let tabBarMinimizes: String?
+    public let barMinimizes: String?
+    public let titleAlignment: String?
+    public let isSearchMinimized: Bool?
     public let gestureKind: String?
     public let gestureGoesFirst: Bool?
     public let foregroundPaint: ForegroundPaint?
@@ -414,6 +421,13 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.listStyle = p.listStyleName
         self.tabViewStyle = p.tabViewStyleName
         self.pageDots = p.pageDots
+        self.tabSections = p.tabSections
+        self.tabParts = p.tabParts
+        self.prefersTabSidebar = p.prefersTabSidebar
+        self.tabBarMinimizes = p.tabBarMinimizes
+        self.barMinimizes = p.barMinimizes
+        self.titleAlignment = p.titleAlignment
+        self.isSearchMinimized = p.isSearchMinimized
         self.gestureKind = p.gestureKind
         self.gestureGoesFirst = p.gestureGoesFirst
         self.foregroundPaint = p.foregroundPaint
