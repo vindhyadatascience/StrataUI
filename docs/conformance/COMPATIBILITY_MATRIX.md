@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 122 | 5 | 38 |
 | Linux | 102 | 40 | 23 |
-| Windows | 97 | 31 | 37 |
+| Windows | 98 | 31 | 36 |
 | Android | 146 | 12 | 7 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -138,7 +138,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `@EnvironmentObject` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@AppStorage` | ✅ works | untested | 🟡 shown | ✅ works |
 | `@SceneStorage` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
-| `@FocusState` | ✅ works | ✅ works | untested | ✅ works |
+| `@FocusState` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@FocusedValue` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
 | `@FocusedBinding` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
 | `@Namespace` | untested | 🟡 shown | 🟡 shown | ✅ works |
