@@ -1160,10 +1160,10 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveLabelText(for: popoverLabel) == "Popover: closed")
 
         // 6. contextMenu: menu items are in GtkPopover (not inline) and open on secondary click
+        #expect(backend.livePopoverHasChild(for: contextHost) == nil, "the menu is made before it is opened")
+        backend.emitNativeContextMenuOpen(for: contextHost)
         #expect(backend.livePresentationTypeName(for: contextHost) == "GtkPopover")
         #expect(backend.livePopoverHasChild(for: contextHost) == true)
-        #expect(backend.livePopoverIsVisible(for: contextHost) == false)
-        backend.emitNativeContextMenuOpen(for: contextHost)
         #expect(backend.livePopoverIsVisible(for: contextHost) == true)
     }
 
@@ -4723,6 +4723,56 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("The buttons of a menu and of swipe actions are made when they show, and act")
+    func filledWhenOpened() async throws {
+        struct Rows: View {
+            @State private var action = "none"
+            var body: some View {
+                VStack {
+                    Text(verbatim: "did \(action)")
+                    Text(verbatim: "row")
+                        .swipeActions { Button("Toss") { action = "toss" } }
+                        .contextMenu { Button("Copy") { action = "copy" }; Button("Paste") { action = "paste" } }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Rows())
+        func button(_ title: String) -> WidgetHandle? { backend.liveWidgets.first { $0.value.kind == .button && $0.value.properties.title == title }?.key }
+        func did(_ action: String) -> Bool { backend.liveWidgets.contains { $0.value.properties.text == "did \(action)" } }
+        @MainActor func settle() async {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        #expect(button("Copy") == nil && button("Toss") == nil)
+        let menu = try #require(backend.liveWidgets.first { $0.value.kind == .contextMenu }?.key)
+        let swipe = try #require(backend.liveWidgets.first { $0.value.kind == .swipeActions }?.key)
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            await settle()
+            for _ in 0..<2 { // the second time it is there already
+                backend.emitNativeContextMenuOpen(for: menu)
+                #expect(backend.livePopoverIsVisible(for: menu) == true && backend.livePopoverHasChild(for: menu) == true)
+                await settle()
+                if let copy = button("Copy") { backend.emitNativeClick(for: copy) }
+                await settle()
+                #expect(did("copy") && button("Paste") != nil)
+                #expect(backend.livePopoverIsVisible(for: menu) == false)
+            }
+            backend.emitNativePointerEnter(for: swipe)
+            await settle()
+            let toss = button("Toss")
+            #expect(toss.map { backend.isMappedLive($0) } == true, "the actions don't show")
+            if let toss { backend.emitNativeClick(for: toss) }
+            await settle()
+            #expect(did("toss"))
+        }
+        reconciler.unmount()
+    }
+
     @Test("A row with a selection menu opens it, is selected by its place, and acts on a double click")
     func selectionMenu() async throws {
         let backend = GTK4AdwaitaBackend()
@@ -6744,6 +6794,59 @@ struct GTK4LiveBackendTests {
             #expect(try look(inner, (5, 5), (12, 12)) == [[0, 0, 0], [255, 0, 255]])
         }
         try check()
+    }
+
+    @Test("A canvas draws views as symbols, at the sizes and places of Apple's")
+    func liveCanvasSymbols() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0)
+        var sizes: [String: CGSize] = [:]
+        let canvas = Canvas { context, _ in
+            for id in ["color", "text", "box", "long", "circle", "padded", "none"] { sizes[id] = context.resolveSymbol(id: id)?.size }
+            guard let box = context.resolveSymbol(id: "box"), let moved = context.resolveSymbol(id: "moved") else { return }
+            context.draw(box, at: CGPoint(x: 100, y: 50))
+            context.draw(box, at: .zero, anchor: .topLeading)
+            context.draw(moved, at: CGPoint(x: 40, y: 80))
+            var half = context
+            half.opacity = 0.5
+            half.draw(box, in: CGRect(x: 150, y: 0, width: 40, height: 40))
+            half.opacity = 1
+            half.translateBy(x: 150, y: 50)
+            half.scaleBy(x: 2, y: 4)
+            half.draw(box, at: .zero, anchor: .topLeading)
+        } symbols: {
+            red.tag("color")
+            Text(verbatim: "Hello").tag("text")
+            red.frame(width: 20, height: 10).tag("box")
+            Text(verbatim: String(repeating: "long text ", count: 20)).tag("long")
+            Circle().tag("circle")
+            red.frame(width: 20, height: 10).tag("padded").padding(10)
+            green.frame(width: 10, height: 10).offset(x: 10).tag("moved")
+        }.frame(width: 200, height: 100)
+        func check() throws {
+            let image = try #require(ImageRenderer(content: canvas).cgImage)
+            #expect(sizes["color"] == CGSize(width: 200, height: 100), "\(sizes)")
+            #expect(sizes["box"] == CGSize(width: 20, height: 10) && sizes["padded"] == CGSize(width: 40, height: 30), "\(sizes)")
+            #expect(sizes["circle"]?.height == 100, "\(sizes)")
+            #expect(sizes["none"] == nil && (sizes["text"]?.width ?? 0) > 20 && (sizes["text"]?.width ?? 0) < 60, "\(sizes)")
+            #expect((sizes["long"]?.width ?? 0) <= 200 && (sizes["long"]?.height ?? 0) > 40, "\(sizes)")
+            func look(_ x: Int, _ y: Int) -> [Int] { let at = (y * image.width + x) * 4; return image.rgbaData[at..<(at + 4)].map(Int.init) }
+            for (x, y) in [(100, 50), (91, 46), (108, 53), (1, 1), (18, 8), (151, 52), (188, 88)] { #expect(look(x, y) == [255, 0, 0, 255], "\(x), \(y): \(look(x, y))") }
+            for (x, y) in [(88, 46), (112, 50), (22, 5), (43, 80), (148, 60), (192, 60), (170, 92)] { #expect(look(x, y)[3] == 0, "\(x), \(y): \(look(x, y))") }
+            for (x, y) in [(47, 78), (53, 82)] { #expect(look(x, y) == [0, 255, 0, 255], "what is drawn beside the view's place: \(look(x, y))") }
+            let half = look(170, 20)
+            #expect(half[0] == 255 && abs(half[3] - 128) <= 2, "\(half)")
+        }
+        try check() // without a window
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(canvas)
+        var failure: (any Error)?
+        await backend.withLiveTestWindow(width: 200, height: 100) {
+            do { try check() } catch { failure = error }
+        }
+        reconciler.unmount()
+        if let failure { throw failure }
     }
 
     @Test("ImageRenderer draws the view, at its size and scale")

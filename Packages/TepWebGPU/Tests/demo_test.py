@@ -16,9 +16,9 @@ APP = "com.example.gpu_demo"
 failures = 0
 
 
-def adb(*command, binary=False):
+def adb(*command, binary=False, timeout=120):
     full = [ADB] + (["-s", options.serial] if options.serial else []) + list(command)
-    result = subprocess.run(full, stdout=subprocess.PIPE, stderr=subprocess.STDOUT if not binary else subprocess.PIPE, timeout=120).stdout
+    result = subprocess.run(full, stdout=subprocess.PIPE, stderr=subprocess.STDOUT if not binary else subprocess.PIPE, timeout=timeout).stdout
     return result if binary else result.decode(errors="replace").replace("\r", "")
 
 
@@ -82,7 +82,7 @@ def start():
     adb("shell", f"am start -n {APP}/.MainActivity")
 
 
-installed = adb("install", "-r", options.apk)
+installed = adb("install", "-r", options.apk, timeout=360)
 if "Success" not in installed:
     sys.exit("The phone doesn't install it. Is there one with another signature? " + installed)
 adb("shell", f"am force-stop {APP}")

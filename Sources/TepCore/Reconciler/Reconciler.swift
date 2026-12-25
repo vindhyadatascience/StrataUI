@@ -466,15 +466,21 @@ public final class Reconciler {
     /// The builtin view node being reconciled, which `Binding` reads are tracked for.
     static weak var bindingReader: ViewNode?
 
+    /// The view that is evaluated now, which has to know when what it reads changes. What a probe reads
+    /// decides about the view that is measuring.
+    static weak var reader: ViewNode?
+
     /// Runs `read` (a row builder, a sheet's content, a binding's getter) so that a change to any
     /// `@Observable` property it reads updates `node`. Such closures run after the `body` that
     /// made them, so tracking `body` alone misses their reads.
     func tracked<T>(_ node: ViewNode, _ read: @MainActor () -> T) -> T {
-        let outer = Self.bindingReader
+        let outer = Self.bindingReader, outerReader = Self.reader
         Self.bindingReader = nil
+        if !isMeasurementProbe { Self.reader = node }
         let outerWasRead = beginReadingWindowSize()
         defer {
             Self.bindingReader = outer
+            Self.reader = outerReader
             endReadingWindowSize(node, outerWasRead)
         }
         let nodeID = node.nodeID
@@ -494,9 +500,10 @@ public final class Reconciler {
     private func reconcileBuiltin(
         _ view: any _BuiltinView, into node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext
     ) {
-        let outer = Self.bindingReader
+        let outer = Self.bindingReader, outerReader = Self.reader
         Self.bindingReader = node
-        defer { Self.bindingReader = outer }
+        if !isMeasurementProbe { Self.reader = node }
+        defer { (Self.bindingReader, Self.reader) = (outer, outerReader) }
         if environment.isFormRow, let row = view as? any (_FormRow & View) {
             row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
             return

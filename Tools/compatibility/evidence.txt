@@ -453,6 +453,7 @@ android works test: presentationConformancePhone360dp
 shared works Interactive .sheet(item:), .alert actions
 gtk works test: Live GTK4 modal presentations
 android works device: a context menu opens and acts
+winui works filledmenus: menu.context.filled: the menu should open with its item
 [Menu]
 gtk shown test: Live GTK4 fidelity: Image(data:)
 winui shown layout: Menu should render as a DropDownButton
@@ -645,6 +646,10 @@ gtk works test: A canvas blurs, casts shadows, mixes colors and cuts out as Appl
 android works device: a canvas blurs
 android works device: a layer cuts out
 gap winui a text drawn in a canvas ignores .baselineOffset
+shared works A symbol is found by its tag, and drawn where the app puts it
+gtk works test: A canvas draws views as symbols, at the sizes and places of Apple's
+android works device: a canvas draws a view
+gap winui the symbols of a canvas are nil (strata-q94)
 winui works canvaslayers: canvas.layers: '{id}' should be
 winui works drawing: peak.Figures[0].IsClosed
 winui works canvas: drawing.canvas-layers

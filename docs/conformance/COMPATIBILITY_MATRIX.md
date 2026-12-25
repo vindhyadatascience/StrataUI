@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 122 | 5 | 38 |
 | Linux | 102 | 40 | 23 |
-| Windows | 98 | 31 | 36 |
+| Windows | 99 | 31 | 35 |
 | Android | 146 | 12 | 7 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -40,6 +40,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `TextEditor` | Windows | an editor doesn't show attributes, nor what the find bar finds (strata-rzy9) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
+| `Canvas / GraphicsContext / Path` | Windows | the symbols of a canvas are nil (strata-q94) |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
 | `.visualEffect / .scrollTransition` | Windows | .scrollTransition does nothing (strata-roi.17) |
 | `ImageRenderer` | Windows | the image is nil (strata-q94) |
@@ -228,7 +229,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.contextMenu` | ✅ works | ✅ works | untested | ✅ works |
+| `.contextMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Menu` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ShareLink` | 🟡 shown | untested (gap) | untested (gap) | ✅ works |

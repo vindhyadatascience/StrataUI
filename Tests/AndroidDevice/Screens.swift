@@ -64,6 +64,7 @@ struct Screens: View {
         case "forms": FormsScreen()
         case "modifierForms": ModifierFormsScreen()
         case "canvasLayers": CanvasLayersScreen()
+        case "canvasSymbols": CanvasSymbolsScreen()
         case "limits": LimitsScreen()
         case "frames": FramesScreen()
         case "links": LinksScreen()
@@ -534,6 +535,7 @@ private struct ListsScreen: View {
                 Text("Hold me").contextMenu {
                     Button("Copy it") { action = "copied" }
                 }
+                Text("Swipe me").swipeActions { Button("Toss", role: .destructive) { action = "tossed" } }
                 Text("Press long").onLongPressGesture { action = "pressed" }
                 Text("With badge").badge(7)
             }

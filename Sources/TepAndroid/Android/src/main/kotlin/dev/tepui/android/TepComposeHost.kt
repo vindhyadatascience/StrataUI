@@ -80,6 +80,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
@@ -177,6 +179,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
@@ -3047,13 +3050,17 @@ internal fun TepRenderNode(
             val baseChild = node.children.getOrNull(0)
             val popoverChild = node.children.getOrNull(1)
             val isWideWindow = LocalTepWindowWidthDp.current >= 600.dp
-            Box(modifier = baseModifier) {
+            val suggests = node.isPresented && node.textFieldStyle == "suggestions"
+            val marked = remember(handle, suggests) { mutableStateOf<Long?>(null) }
+            Box(modifier = if (suggests) baseModifier.tepSuggestionKeys(handle, store, bridge, marked) else baseModifier) {
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
                 if (node.isPresented && popoverChild != null) {
-                    if (node.textFieldStyle == "suggestions") {
-                        TepSuggestions { TepRenderNode(popoverChild, store, bridge) }
+                    if (suggests) {
+                        TepSuggestions {
+                            CompositionLocalProvider(LocalTepMarkedSuggestion provides marked.value) { TepRenderNode(popoverChild, store, bridge) }
+                        }
                     } else if (isWideWindow) {
                         DropdownMenu(
                             expanded = true,
@@ -3387,7 +3394,8 @@ private fun TepButtonOrNavLinkNode(
 ) {
     TepButtonContent(
         handle, node, store, bridge, colorScheme,
-        if (node.tracksPresses && node.buttonStyle != "plain" && !node.isDisabled) modifier.tepTracksPresses(handle, bridge) else modifier,
+        (if (node.tracksPresses && node.buttonStyle != "plain" && !node.isDisabled) modifier.tepTracksPresses(handle, bridge) else modifier)
+            .tepMarkedSuggestion(handle),
     )
 }
 
@@ -4540,9 +4548,11 @@ private fun rememberSyncedTextFieldValue(
         mutableStateOf(TextFieldValue(text = externalText, selection = TextRange(externalText.length)))
     }
     if (state.value.text != externalText) {
-        val selStart = state.value.selection.start.coerceIn(0, externalText.length)
-        val selEnd = state.value.selection.end.coerceIn(0, externalText.length)
-        state.value = state.value.copy(text = externalText, selection = TextRange(selStart, selEnd))
+        // At the end it stays there, so that the person types on after what the app has filled in.
+        fun moved(place: Int) = if (place >= state.value.text.length) externalText.length else place.coerceIn(0, externalText.length)
+        val last = state.value.selection
+        state.value = state.value.copy(text = externalText, selection = if (last.collapsed) TextRange(moved(last.end)) else
+            TextRange(last.start.coerceIn(0, externalText.length), last.end.coerceIn(0, externalText.length)))
     }
     // Only a selection that the app changed: what the person selects is here before the app knows it.
     val applied = remember(handle) { mutableStateOf<List<Int>?>(null) }
@@ -6081,25 +6091,40 @@ private fun TepSwipeActionsNode(
     val isLeading = node.subtitle == "leading"
     val hoverSource = remember { MutableInteractionSource() }
     val isHovered by hoverSource.collectIsHoveredAsState()
+    val hasActions = actionsChild != null || node.fillsWhenOpened
+    val waiting by rememberUpdatedState(node.takeIf { it.fillsWhenOpened }?.handle)
+    LaunchedEffect(isHovered) { if (isHovered) waiting?.let { bridge.onBoolChanged(it, true) } }
     val actionButtons = remember(actionsChild, store.nodes.size) {
         actionsChild?.let { collectActionButtonHandles(it, store) }.orEmpty()
     }
+    // The state keeps the first closure that it gets, from before the buttons were there.
+    val buttons by rememberUpdatedState(actionButtons)
+    // It can ask more than once about the same swipe.
+    val hasActed = remember { booleanArrayOf(false) }
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             val triggered = (isLeading && value == SwipeToDismissBoxValue.StartToEnd) ||
                 (!isLeading && value == SwipeToDismissBoxValue.EndToStart)
             if (triggered) {
-                actionButtons.firstOrNull()?.let { bridge.onClick(it) }
+                if (!hasActed[0]) buttons.firstOrNull()?.let { hasActed[0] = true; bridge.onClick(it) }
             }
             false
         },
     )
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = isLeading && actionsChild != null,
-        enableDismissFromEndToStart = !isLeading && actionsChild != null,
+        enableDismissFromStartToEnd = isLeading && hasActions,
+        enableDismissFromEndToStart = !isLeading && hasActions,
         modifier = modifier
             .fillMaxWidth()
+            .pointerInput(Unit) {
+                // Before the row moves.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    hasActed[0] = false
+                    waiting?.let { bridge.onBoolChanged(it, true) }
+                }
+            }
             .hoverable(hoverSource),
         backgroundContent = {
             val primaryBtn = actionButtons.firstOrNull()?.let { store.nodes[it] }
@@ -7131,20 +7156,23 @@ private fun TepContextMenu(node: TepWidgetNode, store: TepStore, bridge: TepEven
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     val density = LocalDensity.current
     val menuItems = node.children.drop(1)
-    val hasMenu = menuItems.isNotEmpty() && !node.isDisabled
+    val hasMenu = (menuItems.isNotEmpty() || node.fillsWhenOpened) && !node.isDisabled
+    val open = { offset: DpOffset ->
+        if (node.fillsWhenOpened) bridge.onBoolChanged(node.handle, true)
+        menuOffset = offset
+        expanded = true
+    }
+    // Their pointers are followed from before the content is there.
+    val opens by rememberUpdatedState(open)
     Box(
         modifier = modifier
             .pointerSecondaryClick(enabled = hasMenu) { pos ->
-                menuOffset = with(density) { DpOffset(pos.x.toDp(), pos.y.toDp()) }
-                expanded = true
+                opens(with(density) { DpOffset(pos.x.toDp(), pos.y.toDp()) })
             }
-            .opensMenu(enabled = hasMenu) {
-                menuOffset = DpOffset.Zero
-                expanded = true
-            },
+            .opensMenu(enabled = hasMenu) { opens(DpOffset.Zero) },
     ) {
         content()
-        DropdownMenu(expanded = expanded && hasMenu, onDismissRequest = { expanded = false }, offset = menuOffset) {
+        DropdownMenu(expanded = expanded && hasMenu && menuItems.isNotEmpty(), onDismissRequest = { expanded = false }, offset = menuOffset) {
             TepMenuItems(itemHandles = menuItems, store = store, bridge = bridge, onDismiss = { expanded = false })
         }
     }

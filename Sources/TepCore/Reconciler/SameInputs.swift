@@ -289,9 +289,9 @@ extension ObservedObject: _ComparedInput {
     func isSameInput(as other: Self) -> Bool { wrappedValue === other.wrappedValue }
 }
 
-// What a binding reads can have changed, and doesn't tell the view that has it.
+// Who has read it is told of a change where it is from. Without knowing that, what it reads can have changed.
 extension Binding: _ComparedInput {
-    func isSameInput(as other: Self) -> Bool { false }
+    func isSameInput(as other: Self) -> Bool { origin != nil && origin == other.origin }
 }
 extension EquatableView: _ComparedInput {
     func isSameInput(as other: Self) -> Bool { content == other.content }

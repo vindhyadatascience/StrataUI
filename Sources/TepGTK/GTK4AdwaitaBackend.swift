@@ -1961,6 +1961,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let actionsWidget = childPtrs.count > 1 ? childPtrs[1] : nil
             let isLeading = descriptor.properties.subtitle == "leading"
             tepui_swipe_actions_configure(parentPtr, base, actionsWidget, isLeading ? 1 : 0)
+            syncOpening(of: parent, parentPtr)
         case .inspector:
             let base = childPtrs.count > 0 ? childPtrs[0] : nil
             let panel = childPtrs.count > 1 ? childPtrs[1] : nil
@@ -2897,6 +2898,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let entry = searchBarEntries[handle] { gtk_widget_grab_focus(entry) }
     }
 
+    func focusLive(_ handle: WidgetHandle) { nativePointers[handle].map { _ = gtk_widget_grab_focus($0) } }
+
+    func isLive(_ handle: WidgetHandle, in other: WidgetHandle) -> Bool {
+        guard let inner = nativePointers[handle], let outer = nativePointers[other] else { return false }
+        return inner == outer || gtk_widget_is_ancestor(inner, outer) != 0
+    }
+
     public func focusLiveText(_ handle: WidgetHandle, at position: Int) {
         if let widget = nativePointers[handle] { tepui_test_focus_text(widget, Int32(position)) }
     }
@@ -2955,6 +2963,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let ptr = nativePointers[handle] else { return nil }
         let color = tepui_harness_color_at(ptr, x, y)
         return color < 0 ? nil : Int(color)
+    }
+
+    /// How far a text editor is scrolled, how far it can be, and where its cursor's line is in its text.
+    func liveTextScroll(of handle: WidgetHandle) -> (value: Double, most: Double, cursor: Double) {
+        var place = (value: 0.0, most: 0.0, cursor: 0.0)
+        tepui_harness_text_scroll(textWidget(of: handle), &place.value, &place.most, &place.cursor)
+        return place
     }
 
     func setLivePressed(_ handle: WidgetHandle, _ isPressed: Bool) {
@@ -3038,6 +3053,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public var buildsRowsLazily: Bool { isLiveDisplayActive }
+    public var fillsWhenOpened: Bool { isLiveDisplayActive }
 
     public func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
         rowsNeededHandlers[handle] = handler
@@ -3834,6 +3850,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// Returns whether a `.popover` or `.contextMenu`'s `GtkPopover` is currently visible.
+    /// A key goes down in a field with suggestions or in them, whichever has the focus.
+    func pressLiveSuggestionKey(_ keyval: Int32, for handle: WidgetHandle) -> Bool {
+        tepui_test_suggestion_key(presentedPopovers[handle], guint(keyval)) != 0
+    }
+
     public func livePopoverIsVisible(for handle: WidgetHandle) -> Bool? {
         guard let pop = presentedPopovers[handle] else { return nil }
         return tepui_popover_is_open(pop) != 0
@@ -3856,6 +3877,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let ptr = nativePointers[handle] else { return }
         tepui_simulate_context_menu_open(ptr)
     }
+
+    /// The pointer comes over a row with swipe actions.
+    func emitNativePointerEnter(for handle: WidgetHandle) { tepui_test_swipe_enter(nativePointers[handle]) }
+
+    func isMappedLive(_ handle: WidgetHandle) -> Bool { nativePointers[handle].map { gtk_widget_get_mapped($0) != 0 } ?? false }
 
     // MARK: - Layout, Grid, Table, Accessibility, Controls & Motion Inspection Helpers
 
@@ -4162,12 +4188,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeClick(_ handle: WidgetHandle) {
         guard !isApplyingProperties else { return }
+        // Closing what the button is in can take the button away, and its action with it.
+        let action = actions[handle]
         #if os(Linux) && canImport(CGTK4Adwaita)
         if let ptr = nativePointers[handle] {
             tepui_popdown_enclosing_popover(ptr)
         }
         #endif
-        actions[handle]?()
+        action?()
     }
 
     private func handleNativeBoolChange(_ handle: WidgetHandle, isOn: Bool) {
@@ -6461,6 +6489,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// Asks for the content of a menu or of swipe actions when they open, if it isn't there yet.
+    private func syncOpening(of handle: WidgetHandle, _ widget: UnsafeMutablePointer<GtkWidget>) {
+        guard let descriptor = liveWidgets[handle] else { return }
+        let connect = descriptor.kind == .contextMenu ? tepui_context_menu_set_opens : tepui_swipe_actions_set_opens
+        guard descriptor.properties.fillsWhenOpened == true, let ctx = callbackContexts[handle] else { return connect(widget, nil, nil) }
+        connect(widget, { raw in
+            guard let raw else { return }
+            let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated { box.backend?.handleNativeBoolChange(box.handle, isOn: true) }
+        }, Unmanaged.passUnretained(ctx).toOpaque())
+    }
+
     private func syncPresentation(for handle: WidgetHandle) {
         guard let descriptor = liveWidgets[handle],
               let hostPtr = nativePointers[handle] else {
@@ -6612,6 +6652,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }, rawCtx)
                     presentedPopoverClosedSignals[handle] = closedSig
                 }
+                tepui_popover_stays(created)
                 presentedPopovers[handle] = created
                 pop = created
             } else {
@@ -6625,12 +6666,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_popover_popup(pop)
             } else {
                 programmaticallyClosingPresentations.insert(handle)
+                tepui_suggestions_return_focus(pop)
                 tepui_popover_popdown(pop)
                 tepui_popover_set_child(pop, nil)
                 programmaticallyClosingPresentations.remove(handle)
             }
 
         case .contextMenu:
+            syncOpening(of: handle, hostPtr)
+            if descriptor.properties.fillsWhenOpened == true {
+                return tepui_attach_context_menu_gesture(hostPtr, presentedPopovers[handle])
+            }
             let pop: UnsafeMutablePointer<GtkWidget>
             if let existing = presentedPopovers[handle] {
                 pop = existing

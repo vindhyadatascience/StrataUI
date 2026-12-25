@@ -726,6 +726,7 @@ public struct GraphicsContext: Sendable {
     public struct ResolvedSymbol: @unchecked Sendable {
         public let id: AnyHashable
         public var size: CGSize
+        var picture: _CanvasPictures.Picture?
 
         nonisolated public init(id: AnyHashable, size: CGSize = CGSize(width: 24, height: 24)) {
             self.id = id
@@ -907,6 +908,7 @@ public struct GraphicsContext: Sendable {
     private var _state = 0
     private var _transform = CGAffineTransform.identity
     var _measuring = CanvasTextMeasuring()
+    var _pictures: _CanvasPictures.Drawing?
     public var commands: [CanvasDrawCommand] { _storage.commands + (_storage.isSaved ? [.restore] : []) }
     public var opacity: Double = 1.0
     /// How the colors are mixed with those that are there.
@@ -950,6 +952,7 @@ public struct GraphicsContext: Sendable {
     private func inner() -> GraphicsContext {
         var context = GraphicsContext()
         (context._measuring, context._transform, context._bounds, context.environment) = (_measuring, _transform, _bounds, environment)
+        context._pictures = _pictures
         return context
     }
 
@@ -991,7 +994,10 @@ public struct GraphicsContext: Sendable {
     }
 
     public func resolveSymbol<ID: Hashable>(id: ID) -> ResolvedSymbol? {
-        ResolvedSymbol(id: AnyHashable(id))
+        guard let picture = _pictures?.symbol(AnyHashable(id), scale: 1) else { return nil }
+        var symbol = ResolvedSymbol(id: AnyHashable(id), size: picture.size)
+        symbol.picture = picture
+        return symbol
     }
 
     /// For all that is drawn next. The one added last comes first.
@@ -1047,6 +1053,11 @@ public struct GraphicsContext: Sendable {
         draw(text.text, color: text.color, in: rect)
     }
 
+    private func _imageName(_ image: Image) -> String {
+        if case .data = image.source, let data = image.rawData { return _pictures?.file(of: data) ?? "" }
+        return Self._imageName(image)
+    }
+
     nonisolated private static func _imageName(_ image: Image) -> String {
         switch image.source {
         case .filePath(let p): return p
@@ -1063,7 +1074,7 @@ public struct GraphicsContext: Sendable {
             return draw(image, in: CGRect(origin: origin, size: CGSize(width: size.width, height: size.height)))
         }
         emit([.drawImage(
-            name: Self._imageName(image),
+            name: _imageName(image),
             at: LayoutPoint(x: Double(point.x), y: Double(point.y)),
             anchor: LayoutPoint(x: anchor.x, y: anchor.y)
         )], opacity: opacity)
@@ -1072,7 +1083,7 @@ public struct GraphicsContext: Sendable {
     public func draw(_ image: Image, in rect: CGRect, style: FillStyle = FillStyle()) {
         _ = style
         emit([.drawImage(
-            name: Self._imageName(image),
+            name: _imageName(image),
             at: LayoutPoint(x: Double(rect.minX), y: Double(rect.minY)),
             size: LayoutSize(width: Double(rect.width), height: Double(rect.height))
         )], opacity: opacity)
@@ -1087,11 +1098,24 @@ public struct GraphicsContext: Sendable {
     }
 
     public func draw(_ symbol: ResolvedSymbol, at point: CGPoint, anchor: UnitPoint = .center) {
-        _ = (symbol, point, anchor)
+        let size = symbol.size
+        draw(symbol, in: CGRect(
+            x: point.x - CGFloat(anchor.x) * size.width, y: point.y - CGFloat(anchor.y) * size.height, width: size.width, height: size.height
+        ))
     }
 
     public func draw(_ symbol: ResolvedSymbol, in rect: CGRect) {
-        _ = (symbol, rect)
+        guard var picture = symbol.picture, picture.size.width > 0, picture.size.height > 0 else { return }
+        // As sharp as it is shown.
+        let across = (_transform.a * _transform.a + _transform.b * _transform.b).squareRoot() * rect.width / picture.size.width
+        let down = (_transform.c * _transform.c + _transform.d * _transform.d).squareRoot() * rect.height / picture.size.height
+        if max(across, down) > 1, let sharper = _pictures?.symbol(symbol.id, scale: Double(max(across, down))) { picture = sharper }
+        let x = rect.width / picture.size.width, y = rect.height / picture.size.height
+        emit([.drawImage(
+            name: picture.file,
+            at: LayoutPoint(x: Double(rect.minX + picture.frame.minX * x), y: Double(rect.minY + picture.frame.minY * y)),
+            size: LayoutSize(width: Double(picture.frame.width * x), height: Double(picture.frame.height * y))
+        )], opacity: opacity)
     }
 
     public mutating func clip(to rect: LayoutRect) {
@@ -1200,6 +1224,7 @@ public struct Canvas: _BuiltinView {
     public let colorMode: ColorRenderingMode
     public let rendersAsynchronously: Bool
     private let renderer: @MainActor (inout GraphicsContext, CGSize) -> Void
+    nonisolated(unsafe) private var symbols: (any View)?
 
     nonisolated public init(
         opaque: Bool = false,
@@ -1220,11 +1245,8 @@ public struct Canvas: _BuiltinView {
         renderer: @escaping @MainActor (inout GraphicsContext, CGSize) -> Void,
         @ViewBuilder symbols: () -> Symbols
     ) {
-        _hasNoEffectYet("symbols")
-        self.opaque = opaque
-        self.colorMode = colorMode
-        self.rendersAsynchronously = rendersAsynchronously
-        self.renderer = renderer
+        self.init(opaque: opaque, colorMode: colorMode, rendersAsynchronously: rendersAsynchronously, renderer: renderer)
+        self.symbols = symbols()
     }
 
     func _reconcile(
@@ -1233,26 +1255,35 @@ public struct Canvas: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let pictures = node.stateBackings[_CanvasPictures.slot] as? _CanvasPictures ?? _CanvasPictures()
+        node.stateBackings[_CanvasPictures.slot] = pictures
         guard let width = modifiers.frame?.width, let height = modifiers.frame?.height else {
             // Drawn at the size it gets.
             GeometryReader { proxy in
-                _CommandsView(commands: commands(in: proxy.size, reconciler.backend, environment), opaque: opaque)
+                _CommandsView(commands: commands(in: proxy.size, reconciler.backend, environment, pictures), opaque: opaque)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
             ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
         // What the app reads while it draws draws it again.
-        let drawn = reconciler.tracked(node) { commands(in: CGSize(width: width, height: height), reconciler.backend, environment) }
+        let drawn = reconciler.tracked(node) { commands(in: CGSize(width: width, height: height), reconciler.backend, environment, pictures) }
         _CommandsView(commands: drawn, opaque: opaque)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 
-    private func commands(in size: CGSize, _ backend: any DesktopBackend, _ environment: EnvironmentValues) -> [CanvasDrawCommand] {
+    private func commands(
+        in size: CGSize, _ backend: any DesktopBackend, _ environment: EnvironmentValues, _ pictures: _CanvasPictures
+    ) -> [CanvasDrawCommand] {
         var context = GraphicsContext()
         context._bounds = CGRect(origin: .zero, size: size)
         context.environment = environment
         context._measuring = CanvasTextMeasuring(backend)
-        defer { context._measuring.finish() }
+        let drawing = pictures.start(symbols, in: size, environment)
+        context._pictures = drawing
+        defer {
+            context._measuring.finish()
+            drawing.finish()
+        }
         renderer(&context, size)
         return context.commands
     }

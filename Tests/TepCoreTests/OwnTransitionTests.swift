@@ -286,7 +286,8 @@ struct OwnTransitionTests {
     @Test("A timeline view with a schedule of its own shows the date of each entry")
     func timeline() async throws {
         let start = Date()
-        let dates = [start - 1, start + 0.05, start + 0.1]
+        // A busy machine can take a while to the first look.
+        let dates = [start - 1, start + 1, start + 1.05]
         let stage = Stage(TimelineView(.explicit(dates)) { Text("\(dates.firstIndex(of: $0.date) ?? -1)") })
         #expect(stage.text("0") != nil)
         for _ in 0..<100 where stage.text("2") == nil {

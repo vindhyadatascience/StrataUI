@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 // MARK: - ColorScheme & Size Classes
 
@@ -374,6 +375,10 @@ protocol LastingState: AnyObject {
 final class StateBacking<Value>: LastingState {
     var value: Value
     var onDidSet: (@MainActor () -> Void)?
+    /// The views that read this through a binding. Those between them and the one it belongs to can be left alone.
+    private var readers: [UInt64: WeakNode] = [:]
+
+    private struct WeakNode { weak var node: ViewNode? }
 
     init(initialValue: Value) {
         self.value = initialValue
@@ -382,6 +387,14 @@ final class StateBacking<Value>: LastingState {
     func set(_ newValue: Value) {
         value = newValue
         onDidSet?()
+        for (id, reader) in readers {
+            if let node = reader.node { node.markDirty() } else { readers[id] = nil }
+        }
+    }
+
+    func readThroughBinding() -> Value {
+        if let node = Reconciler.reader { readers[node.nodeID] = WeakNode(node: node) }
+        return value
     }
 
     func attach(to node: ViewNode) {
@@ -419,7 +432,8 @@ public struct State<Value>: StatePropertyInstallable {
     public var projectedValue: Binding<Value> {
         let loc = location
         return Binding(
-            get: { loc.backing.value },
+            origin: _BindingOrigin(source: loc.backing),
+            get: { loc.backing.readThroughBinding() },
             set: { loc.backing.set($0) }
         )
     }
@@ -437,17 +451,35 @@ public struct State<Value>: StatePropertyInstallable {
 
 // MARK: - @Binding
 
+/// Where the value of a binding is: in an object that tells the views which read it of its changes.
+struct _BindingOrigin: Equatable {
+    let source: AnyObject
+    /// The way from there: key paths and places in collections.
+    var path: [AnyHashable] = []
+
+    static func == (a: Self, b: Self) -> Bool { a.source === b.source && a.path == b.path }
+
+    func appending(_ step: AnyHashable) -> Self { Self(source: source, path: path + [step]) }
+}
+
 @dynamicMemberLookup
 @propertyWrapper
 @MainActor @preconcurrency
 public struct Binding<Value> {
     private let getter: @MainActor () -> Value
     private let setter: @MainActor (Value) -> Void
+    /// Nil if it isn't known, as for one with an app's own closures.
+    let origin: _BindingOrigin?
 
     public init(
         get: @escaping @MainActor () -> Value,
         set: @escaping @MainActor (Value) -> Void
     ) {
+        self.init(origin: nil, get: get, set: set)
+    }
+
+    init(origin: _BindingOrigin?, get: @escaping @MainActor () -> Value, set: @escaping @MainActor (Value) -> Void) {
+        self.origin = origin
         self.getter = get
         self.setter = set
     }
@@ -476,6 +508,7 @@ public struct Binding<Value> {
         let getParent = getter
         let setParent = setter
         return Binding<Subject>(
+            origin: origin?.appending(keyPath),
             get: { getParent()[keyPath: keyPath] },
             set: { newValue in
                 var copy = getParent()
@@ -511,6 +544,8 @@ public struct Bindable<Value> {
     ) -> Binding<Subject> where Value: AnyObject {
         let object = wrappedValue
         return Binding(
+            // Others don't say when they change.
+            origin: object is any Observation.Observable ? _BindingOrigin(source: object, path: [keyPath]) : nil,
             get: { object[keyPath: keyPath] },
             set: { object[keyPath: keyPath] = $0 }
         )
@@ -589,7 +624,7 @@ extension Binding: @MainActor Collection where Value: MutableCollection {
 
     public subscript(position: Value.Index) -> Binding<Value.Element> {
         let whole = self
-        return Binding<Value.Element>(get: { whole.wrappedValue[position] }, set: { whole.wrappedValue[position] = $0 })
+        return Binding<Value.Element>(origin: (position as? any Hashable).flatMap { origin?.appending(AnyHashable($0)) }, get: { whole.wrappedValue[position] }, set: { whole.wrappedValue[position] = $0 })
     }
 }
 

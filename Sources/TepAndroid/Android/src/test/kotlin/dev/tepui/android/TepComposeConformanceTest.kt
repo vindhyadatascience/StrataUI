@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.DpRect
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.text.TextLayoutResult
@@ -109,7 +110,11 @@ class TepComposeConformanceTest {
 
         override fun onBoolChanged(handle: Long, value: Boolean) {
             boolChanges += handle to value
+            onBool?.invoke(handle, value)
         }
+
+        /** What the app does at once. */
+        var onBool: ((Long, Boolean) -> Unit)? = null
 
         override fun onTextChanged(handle: Long, value: String) {
             textChanges += handle to value
@@ -2409,6 +2414,66 @@ class TepComposeConformanceTest {
         assertEquals(listOf(4L, 5L), bridge.clicks)
     }
 
+    /** Two rows in a list; the content of each comes when it is asked for, as from the app. */
+    private fun showFilledWhenOpened(): RecordingBridge {
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "contextMenu", "fillsWhenOpened": true } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Held" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "swipeActions", "subtitle": "trailing", "fillsWhenOpened": true } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Swiped" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 4] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        bridge.onBool = { handle, _ ->
+            val (kind, title, base, button) = if (handle == 2L) listOf("contextMenu", "Copy", 3, 6) else listOf("swipeActions", "Toss", 5, 7)
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [
+                    { "op": "create", "handle": $button, "widget": { "kind": "button", "title": "$title" } },
+                    { "op": "update", "handle": $handle, "widget": { "kind": "$kind", "subtitle": "trailing" } },
+                    { "op": "setChildren", "handle": $handle, "children": [$base, $button] }
+                ] }""",
+            )
+        }
+        return bridge
+    }
+
+    @Test
+    fun aMenuIsFilledWhenItOpens() {
+        val bridge = showFilledWhenOpened()
+        assertEquals(emptyList<Pair<Long, Boolean>>(), bridge.boolChanges)
+        composeRule.onNodeWithText("Held").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Copy").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Held").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Copy").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(6L, 6L), bridge.clicks)
+        assertEquals("asked for only once", listOf(2L to true), bridge.boolChanges)
+    }
+
+    @Test
+    fun swipeActionsAreFilledWhenTheRowIsTouched() {
+        val bridge = showFilledWhenOpened()
+        val row = composeRule.onNodeWithText("Swiped")
+        row.performTouchInput { down(center) }
+        composeRule.waitForIdle() // the app answers between two movements
+        row.performTouchInput {
+            repeat(10) { moveBy(Offset(-width.toFloat(), 0f)) }
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(4L to true), bridge.boolChanges)
+        assertEquals(listOf(7L), bridge.clicks)
+        row.performTouchInput { swipe(center, center - Offset(2000f, 0f), durationMillis = 300) }
+        composeRule.waitForIdle()
+        assertEquals("a quick swipe acts once too", listOf(7L, 7L), bridge.clicks)
+    }
+
     @Test
     fun negativeSpacingMakesViewsOverlap() {
         show(
@@ -3478,5 +3543,65 @@ class TepComposeConformanceTest {
             "Expected add tab button to forward handle 1 click, got ${bridge.clicks}",
             bridge.clicks.contains(1L),
         )
+    }
+
+    @Test
+    fun arrowKeysMarkSuggestionsWhileTheFieldKeepsTheFocus() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        val page = """{ "abiVersion": 1, "mutations": [
+            { "op": "create", "handle": 1, "widget": { "kind": "popover", "isPresented": true, "textFieldStyle": "suggestions" } },
+            { "op": "create", "handle": 2, "widget": { "kind": "textField", "placeholder": "Fruit", "accessibilityIdentifier": "field" } },
+            { "op": "create", "handle": 3, "widget": { "kind": "vStack" } },
+            { "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Apple", "buttonStyle": "plain", "accessibilityIdentifier": "apple" } },
+            { "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Pear", "buttonStyle": "plain", "accessibilityIdentifier": "pear" } },
+            { "op": "setChildren", "handle": 3, "children": [4, 5] },
+            { "op": "setChildren", "handle": 1, "children": [2, 3] },
+            { "op": "setRoot", "handle": 1 } ] }"""
+        store.applyMutationBatchJson(page)
+        composeRule.setContent { TepComposeHost(store, bridge) }
+        val field = composeRule.onNodeWithTag("field")
+        fun press(key: Key) {
+            field.performKeyInput { pressKey(key) }
+            composeRule.waitForIdle()
+        }
+        fun marked() = listOf("apple", "pear").filter { name ->
+            composeRule.onNodeWithTag(name).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected) == true
+        }
+        field.performClick()
+        assertEquals(emptyList<String>(), marked())
+        press(Key.DirectionDown)
+        assertEquals(listOf("apple"), marked())
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        assertEquals(listOf("pear"), marked())
+        press(Key.DirectionUp)
+        assertEquals(listOf("apple"), marked())
+        press(Key.DirectionUp)
+        assertEquals(emptyList<String>(), marked())
+        press(Key.Enter)
+        assertEquals("Return without a mark is the field's own", emptyList<Long>(), bridge.clicks.filter { it != 2L })
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.Enter)
+        assertEquals(listOf(5L), bridge.clicks.filter { it != 2L })
+        press(Key.Escape)
+        assertEquals(listOf(5L, 1L), bridge.clicks.filter { it != 2L })
+        assertEquals("The field has the focus all the time", listOf(2L to true), bridge.focusChanges)
+        // What the app fills in goes on where the person types.
+        for ((text, typed) in listOf("app" to "apps", "apple" to "apples")) {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [
+                { "op": "update", "handle": 2, "widget": { "kind": "textField", "placeholder": "Fruit", "text": "$text", "accessibilityIdentifier": "field" } } ] }""")
+            composeRule.waitForIdle()
+            field.performTextInput("s")
+            composeRule.waitForIdle()
+            assertEquals(2L to typed, bridge.textChanges.last())
+        }
+        // In a field of several lines Down moves the cursor.
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [
+            { "op": "update", "handle": 2, "widget": { "kind": "textField", "placeholder": "Fruit", "isMultiline": true, "accessibilityIdentifier": "field" } } ] }""")
+        composeRule.waitForIdle()
+        press(Key.DirectionDown)
+        assertEquals(emptyList<String>(), marked())
     }
 }

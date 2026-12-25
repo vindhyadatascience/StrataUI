@@ -311,6 +311,7 @@ public final class ComposeBackend: TepBackend {
     public var reportsPositions: Bool { true }
     public var showsTransitionFrames: Bool { true }
     public var opensRowsOnTap: Bool { true }
+    public var fillsWhenOpened: Bool { true }
     public var boxesFramedStacks: Bool { true }
     public internal(set) var eventLocation: CGPoint?
 

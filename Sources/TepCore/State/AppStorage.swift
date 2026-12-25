@@ -391,6 +391,16 @@ private final class AppStorageLocation<Value> {
         readFromStore(resolvedStore, key) ?? defaultValue
     }
 
+    /// Whether this is for the same value. `usesOwnStore`: one that the property was given, not the environment's.
+    @MainActor
+    func isSame(as other: AppStorageLocation, usesOwnStore: Bool) -> Bool {
+        key == other.key && defaults === other.defaults && (!usesOwnStore || _store === other._store)
+            && SameInputs.areSame(defaultValue, other.defaultValue)
+    }
+
+    @MainActor
+    func uses(_ store: any PreferencesStore) -> Bool { _store === store }
+
     @MainActor
     func setValue(_ newValue: Value) {
         let activeStore = resolvedStore
@@ -837,6 +847,22 @@ extension AppStorage: StatePropertyInstallable, EnvironmentPropertyInstallable {
             location.setStore(values.preferencesStore)
         }
     }
+
+    @MainActor
+    func follow(_ values: EnvironmentValues) -> Bool {
+        hasExplicitStore || location.defaults != nil || location.uses(values.preferencesStore)
+    }
+}
+
+// The view's node is told of changes in the store.
+extension AppStorage: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool {
+        hasExplicitStore == other.hasExplicitStore && location.isSame(as: other.location, usesOwnStore: hasExplicitStore)
+    }
+}
+
+extension SceneStorage: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool { location.isSame(as: other.location, usesOwnStore: false) }
 }
 
 // MARK: - @SceneStorage (Per-Window / Per-Scene State Persistence)
@@ -1052,4 +1078,7 @@ extension SceneStorage: StatePropertyInstallable, EnvironmentPropertyInstallable
     func installEnvironment(_ values: EnvironmentValues) {
         location.setStore(values.sceneStorageStore)
     }
+
+    @MainActor
+    func follow(_ values: EnvironmentValues) -> Bool { location.uses(values.sceneStorageStore) }
 }

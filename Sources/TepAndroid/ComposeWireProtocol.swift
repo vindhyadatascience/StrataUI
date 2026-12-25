@@ -159,6 +159,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let titleAlignment: String?
     public let isSearchMinimized: Bool?
     public let gestureKind: String?
+    /// Of a menu or swipe actions: tell of opening it (`boolChanged`), and its content comes.
+    public let fillsWhenOpened: Bool?
     public let gestureGoesFirst: Bool?
     public let foregroundPaint: ForegroundPaint?
     public let nativeViewType: String?
@@ -429,6 +431,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.titleAlignment = p.titleAlignment
         self.isSearchMinimized = p.isSearchMinimized
         self.gestureKind = p.gestureKind
+        self.fillsWhenOpened = p.fillsWhenOpened
         self.gestureGoesFirst = p.gestureGoesFirst
         self.foregroundPaint = p.foregroundPaint
         self.nativeViewType = p.nativeViewType
