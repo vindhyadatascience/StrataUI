@@ -2623,6 +2623,38 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aSoundPlaysAsOftenAsAskedAndTellsOfItsEnd() {
+        val file = java.io.File.createTempFile("tone", ".wav")
+        org.robolectric.shadows.ShadowMediaPlayer.addMediaInfo(
+            org.robolectric.shadows.util.DataSource.toDataSource(file.path), org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(100, 0),
+        )
+        val ends = mutableListOf<Pair<Long, Boolean>>()
+        val bridge = object : TepEventBridge by RecordingBridge() {
+            override fun onSoundFinished(id: Long, isWhole: Boolean) { ends += id to isWhole }
+        }
+        val store = TepStore()
+        composeRule.setContent { TepComposeHost(store, bridge) }
+        fun ask(id: Int, action: String, path: String, loops: Int = 0) = composeRule.runOnIdle {
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ { "op": "sound", "sound":
+                    { "id": $id, "action": "$action", "path": "$path", "volume": 0.5, "loops": $loops, "position": 0 } } ] }""",
+            )
+        }
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        ask(1, "play", file.path, loops = 2)
+        looper.idleFor(java.time.Duration.ofMillis(250))
+        assertEquals(emptyList<Pair<Long, Boolean>>(), ends)
+        looper.idleFor(java.time.Duration.ofMillis(500))
+        assertEquals(listOf(1L to true), ends)
+
+        ask(2, "play", file.path)
+        ask(2, "stop", file.path)
+        ask(3, "play", "/no/such/file")
+        looper.idleFor(java.time.Duration.ofMillis(500))
+        assertEquals(listOf(1L to true, 3L to false), ends)
+    }
+
+    @Test
     fun aFileThatAnotherAppOpensIsCopiedForTheApp() {
         val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
         fun provide(authority: String, owner: String) = org.robolectric.Shadows.shadowOf(activity.packageManager).addOrUpdateProvider(

@@ -7,4 +7,6 @@ import TepCore
 public typealias AVPlayerItem = TepAVPlayerItem
 public typealias AVPlayer = TepAVPlayer
 public typealias VideoPlayer = TepVideoPlayer
+public typealias AVAudioPlayer = TepAudioPlayer
+public typealias AVAudioPlayerDelegate = TepAudioPlayerDelegate
 #endif

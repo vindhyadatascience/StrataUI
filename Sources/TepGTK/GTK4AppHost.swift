@@ -500,6 +500,7 @@ public final class GTK4AppHost {
             TepPlatformScreen.onKeepsOnChanged?(false)
             TepPlatformScreen.onKeepsOnChanged = nil
             TepPlatformURLOpener.handler = nil
+            TepPlatformSounds.perform = nil
             TepPlatformWindowManager.shared.reset()
             TepPlatformWindowBridge.shared.reset()
             tepui_detach_capture_key_controller(window)
@@ -561,6 +562,7 @@ public final class GTK4AppHost {
                 if withoutAsking { closesWithoutAsking = true }
                 tepui_window_close(window)
             }
+            TepPlatformSounds.perform = { GTK4Sounds.perform($0) }
             TepPlatformURLOpener.handler = { url in
                 url.absoluteString.withCString { cURI in
                     tepui_gtk_open_uri(window, cURI)

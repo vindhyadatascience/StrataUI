@@ -267,9 +267,13 @@ Windows.
 has such effects and the person hasn't turned touch feedback off.
 
 **Sounds.** `NSSound(named:)` plays a sound file of the app or, for the Mac's own names such as "Tink", the nearest sound
-of Windows; `NSSound(contentsOf:byReference:)` plays a file. Windows plays WAV files, one at a time, and `play()` returns
-false for others, as it does on Linux and Android, which play none yet. `canImport(AppKit)` stays false, so an app asks
-`#if canImport(AppKit) || os(Windows)`.
+of the system: Android has only the one that the person chose for notifications, and Linux those of the freedesktop sound
+theme, if it is installed. `NSSound(contentsOf:byReference:)` plays a file. `play()` returns false where there is nothing to
+play.
+
+`AVAudioPlayer` comes with `TepAVKit`. It plays, pauses, repeats, and tells its delegate of the end; it has no `duration` and
+no levels. On Linux the kinds of files depend on the GStreamer plug-ins of the computer. Windows plays WAV files, one at a
+time, without volume, repeats or an end that the delegate hears of (`strata-0vmi`).
 
 **Pictures of views.** `ImageRenderer` draws on Linux and Android; on Windows its images are nil. On Android it needs a
 window of the app, and what loads later, such as `AsyncImage`, isn't in the picture. `render` draws pixels.

@@ -1593,9 +1593,22 @@ private struct Wipe: Shape {
 struct EasierScreen: View {
     @Environment(\.accessibilityReduceMotion) private var isCalm
     @Environment(\.colorSchemeContrast) private var contrast
+    @State private var sound = NSSound(named: "Tink")
+    @State private var played = "no sound yet"
 
     var body: some View {
         VStack {
+            Button("Play") {
+                sound?.play()
+                played = "playing"
+            }
+            Text(played)
+                .task(id: played) {
+                    while played == "playing" {
+                        try? await Task.sleep(for: .milliseconds(100))
+                        if sound?.isPlaying == false { played = "the sound is over" }
+                    }
+                }
             Text(isCalm ? "few animations" : "all animations")
             Text(contrast == .increased ? "more contrast" : "usual contrast")
         }

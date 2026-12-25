@@ -687,6 +687,7 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     public var boolValue: Bool?
     /// For `requestFiles`.
     public var files: WireFileRequest?
+    public var sound: WireSound?
 
     public init(mutation: ComposeMutation) {
         switch mutation {
@@ -757,6 +758,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.text = sceneID
             self.payload = payload
+        case .sound(let request):
+            self.op = "sound"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.sound = WireSound(request)
         case .haptic(let kind):
             self.op = "haptic"
             self.handle = nil
@@ -821,6 +828,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         /// The answer to the `requestFiles` whose id is in `handle`: `files`, an error in
         /// `textValue`, or neither when the person cancelled.
         case filesChosen
+        /// The sound whose id is in `handle` is over; `boolValue`: it could be played.
+        case soundFinished
         /// Foldable display hinge update (`textValue` = posture, `startX` = hingeStartDp, `x` = hingeEndDp).
         case foldingFeature
     }
@@ -921,6 +930,8 @@ public extension ComposeBackend {
         switch event.type {
         case .filesChosen:
             fileDialogs?.answer(event.handle, files: event.files, error: event.textValue)
+        case .soundFinished:
+            TepPlatformSounds.finished(event.handle, isWhole: event.boolValue ?? true)
         case .click:
             dispatchClick(handle: handle)
         case .boolChanged:

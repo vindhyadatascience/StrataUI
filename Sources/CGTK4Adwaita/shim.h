@@ -2562,6 +2562,69 @@ static inline void tepui_adw_style_manager_disconnect(gulong handler_id) {
     }
 }
 
+// MARK: - Sounds
+
+/// `token`: which sound; `failed`: it couldn't be played.
+typedef void (*tepui_sound_fn)(uint64_t token, gboolean failed);
+
+typedef struct {
+    tepui_sound_fn fn;
+    uint64_t token;
+    double position;
+    gboolean failed;
+} tepui_sound_end;
+
+static inline gboolean tepui_sound_tell(gpointer data) {
+    tepui_sound_end *end = (tepui_sound_end *)data;
+    end->fn(end->token, end->failed);
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_on_sound_notify(GtkMediaStream *stream, GParamSpec *pspec, gpointer data) {
+    (void)pspec;
+    tepui_sound_end *sound = (tepui_sound_end *)data;
+    if (sound->position > 0 && gtk_media_stream_is_prepared(stream)) {
+        if (gtk_media_stream_is_seekable(stream)) gtk_media_stream_seek(stream, (gint64)(sound->position * 1e6));
+        sound->position = 0;
+    }
+    gboolean failed = gtk_media_stream_get_error(stream) != NULL;
+    if (!failed && !gtk_media_stream_get_ended(stream)) return;
+    // Not from here, as the answer may let go of the stream.
+    tepui_sound_end *end = g_new0(tepui_sound_end, 1);
+    *end = *sound;
+    end->failed = failed;
+    g_idle_add_full(G_PRIORITY_DEFAULT, tepui_sound_tell, end, g_free);
+}
+
+static inline void tepui_sound_free(gpointer data, GClosure *closure) {
+    (void)closure;
+    g_free(data);
+}
+
+/// Plays at once. Give it to `tepui_sound_stop` when it is over, too.
+static inline void *tepui_sound_play(const char *path, double volume, gboolean loops, double position, uint64_t token, tepui_sound_fn fn) {
+    GtkMediaStream *stream = gtk_media_file_new_for_filename(path);
+    tepui_sound_end *sound = g_new0(tepui_sound_end, 1);
+    sound->fn = fn;
+    sound->token = token;
+    sound->position = position;
+    g_signal_connect_data(stream, "notify", G_CALLBACK(tepui_on_sound_notify), sound, tepui_sound_free, (GConnectFlags)0);
+    gtk_media_stream_set_volume(stream, volume);
+    gtk_media_stream_set_loop(stream, loops);
+    gtk_media_stream_play(stream);
+    return stream;
+}
+
+static inline void tepui_sound_set_volume(void *stream, double volume) {
+    gtk_media_stream_set_volume(GTK_MEDIA_STREAM(stream), volume);
+}
+
+static inline void tepui_sound_stop(void *stream) {
+    g_signal_handlers_disconnect_matched(stream, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, (gpointer)tepui_on_sound_notify, NULL);
+    gtk_media_stream_pause(GTK_MEDIA_STREAM(stream));
+    g_object_unref(stream);
+}
+
 // MARK: - What the person has set up to use the computer more easily
 
 typedef void (*tepui_accessibility_fn)(void *ctx, int settings);

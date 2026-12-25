@@ -1200,6 +1200,8 @@ def screens():
     check("with the same accessory", find("now playing") is not None)
 
     show("easier", ".* animations")
+    tap("Play")
+    expect("a sound plays, and the app hears of its end", "the sound is over")
     scale, contrast = (shell(f"settings get {name}").strip() for name in ("global animator_duration_scale", "secure high_text_contrast_enabled"))
     def put(name, value):
         shell(f"settings delete {name}" if value == "null" else f"settings put {name} {value}")

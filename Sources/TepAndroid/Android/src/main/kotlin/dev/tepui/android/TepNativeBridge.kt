@@ -55,6 +55,7 @@ interface TepEventBridge {
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
     fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String? = null) {}
+    fun onSoundFinished(id: Long, isWhole: Boolean) {}
     /** Sends a message from a view of [TepNativeViewRegistry] to `nativeViewSent` of the Swift view. */
     fun sendToSwift(handle: Long, message: String) = onTextChanged(handle, message)
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
@@ -514,6 +515,10 @@ class TepJniBridge(
             event.put("files", JSONArray(files.map { JSONObject().put("path", it.path).put("uri", it.uri) }))
         }
         sendEvent(event)
+    }
+
+    override fun onSoundFinished(id: Long, isWhole: Boolean) {
+        sendEvent(JSONObject().put("type", "soundFinished").put("handle", id).put("boolValue", isWhole))
     }
 
     override fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {

@@ -497,6 +497,7 @@ class TepStore {
                 )
                 "keepScreenOn" -> keepsScreenOn = item.optBoolean("boolValue", false)
                 "haptic" -> send(TepHostCommand.Vibrate(item.getString("text")))
+                "sound" -> send(TepHostCommand.Sound(TepSoundRequest(item.getJSONObject("sound"))))
                 "finish" -> send(TepHostCommand.Finish)
                 "setFullscreen" -> send(TepHostCommand.SetFullscreen(item.optBoolean("boolValue", false)))
                 "setRoot" -> {

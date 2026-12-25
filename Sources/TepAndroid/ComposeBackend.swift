@@ -25,6 +25,7 @@ public enum ComposeMutation: Equatable, Sendable {
     case setFullscreen(Bool)
     case keepScreenOn(Bool)
     case haptic(String)
+    case sound(TepSoundRequest)
     case finish
 }
 
@@ -199,6 +200,8 @@ public final class ComposeBackend: TepBackend {
 
     /// Has the host vibrate, as for `sensoryFeedback`.
     func vibrate(_ kind: String) { pendingMutations.append(.haptic(kind)) }
+
+    func sound(_ request: TepSoundRequest) { pendingMutations.append(.sound(request)) }
 
     /// Has the host close the app's window.
     func finish() { pendingMutations.append(.finish) }
