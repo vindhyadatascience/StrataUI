@@ -135,6 +135,76 @@ struct SeveralViewsTests {
         #expect(count(One().padding(1)) == 1 && count(Text("a").modifier(Padded())) == 1 && count(AnyView(Text("a"))) == 1)
     }
 
+    private struct Total: PreferenceKey {
+        static let defaultValue = 0
+        static func reduce(value: inout Int, nextValue: () -> Int) { value += nextValue() }
+    }
+    private struct Place: PreferenceKey {
+        static let defaultValue: Anchor<CGRect>? = nil
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+    }
+    private struct Telling: View {
+        var body: some View {
+            Text("a").preference(key: Total.self, value: 1)
+            Text("b").preference(key: Total.self, value: 2)
+        }
+    }
+
+    @Test("The rest of the modifiers leave several views several too, as measured on macOS")
+    func modifiedByTheRest() {
+        @FocusState var one: Bool
+        @FocusState var many: Int?
+        @Namespace var space
+        let view = Several()
+        let counts: [(String, Int)] = [
+            ("focused", count(view.focused($one))), ("focused equals", count(view.focused($many, equals: 1))),
+            ("focusable", count(view.focusable())), ("help", count(view.help("x"))),
+            ("draggable", count(view.draggable("x"))), ("draggable with a preview", count(view.draggable("x") { Text("p") })),
+            ("onDrag", count(view.onDrag { NSItemProvider() })),
+            ("onPreferenceChange", count(view.onPreferenceChange(Total.self) { _ in })),
+            ("transformPreference", count(view.transformPreference(Total.self) { $0 += 1 })),
+            ("anchorPreference", count(view.anchorPreference(key: Place.self, value: .bounds) { $0 })),
+            ("backgroundPreferenceValue", count(view.backgroundPreferenceValue(Total.self) { _ in Color.red })),
+            ("overlayPreferenceValue", count(view.overlayPreferenceValue(Total.self) { _ in Color.red })),
+            ("safeAreaInset", count(view.safeAreaInset(edge: .bottom) { Text("x") })), ("safeAreaPadding", count(view.safeAreaPadding(3))),
+            ("safeAreaBar", count(view.safeAreaBar(edge: .bottom) { Text("x") })),
+            ("refreshable", count(view.refreshable {})), ("swipeActions", count(view.swipeActions { Button("x") {} })),
+            ("onSubmit", count(view.onSubmit {})),
+            ("alignmentGuide", count(view.alignmentGuide(.leading) { _ in 0 })),
+            ("matchedGeometryEffect", count(view.matchedGeometryEffect(id: 1, in: space))),
+            ("mask", count(view.mask { Color.red })), ("contentShape", count(view.contentShape(Rectangle()))),
+            ("visualEffect", count(view.visualEffect { content, _ in content.opacity(0.5) })),
+            ("scrollTransition", count(view.scrollTransition { content, _ in content.opacity(0.5) })),
+            ("navigationTitle", count(view.navigationTitle("x"))), ("layoutPriority", count(view.layoutPriority(1))), ("zIndex", count(view.zIndex(1))),
+            ("accessibilityElement", count(view.accessibilityElement())), ("accessibilityAction", count(view.accessibilityAction {})),
+            ("sensoryFeedback", count(view.sensoryFeedback(.success, trigger: 1))), ("badge", count(view.badge(1))),
+            ("onExitCommand", count(view.onExitCommand {})), ("keyboardShortcut", count(view.keyboardShortcut("x"))),
+            ("dropDestination", count(view.dropDestination(for: String.self) { _, _ in true })),
+            ("popover", count(view.popover(isPresented: .constant(false)) { Text("p") })),
+            ("effects", count(view.blur(radius: 1).rotationEffect(.degrees(3)).scaleEffect(1.1).shadow(radius: 1))),
+            ("groups", count(view.contentTransition(.opacity).geometryGroup().compositingGroup().drawingGroup())),
+        ]
+        let wrong = counts.filter { $0.1 != 2 }.map(\.0)
+        #expect(wrong == [], "\(wrong)")
+        #expect(count(view.inspector(isPresented: .constant(false)) { Text("i") }) == 1)
+        #expect(count(view.onScrollVisibilityChange { _ in }) == 1)
+    }
+
+    @Test("What reads a preference around several views gets the value of each")
+    func preferenceOfEach() {
+        final class Told { var values: [Int] = [] }
+        let told = Told()
+        let (backend, reconciler) = mount(Row {
+            Telling().overlayPreferenceValue(Total.self) { Text("over \($0)") }.onPreferenceChange(Total.self) { value in
+                MainActor.assumeIsolated { told.values.append(value) }
+            }
+        })
+        withExtendedLifetime(reconciler) {
+            #expect(Set(texts(backend)) == ["a", "b", "over 1", "over 2"])
+            #expect(told.values.sorted() == [1, 2])
+        }
+    }
+
     @Test("Each of them has the modifier")
     func each() {
         let (backend, reconciler) = mount(Row { Several().padding(4).disabled(true) })

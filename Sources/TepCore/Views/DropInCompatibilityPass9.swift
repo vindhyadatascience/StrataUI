@@ -1999,11 +1999,7 @@ public extension View {
         _hasNoEffectYet()
         return self
         #else
-        let layer = ZStack(alignment: alignment, content: mask).foregroundStyle(Color.black)
-        return ZStack(alignment: .center, sizedBy: "first", isMask: true) {
-            self
-            layer.allowsHitTesting(false).accessibilityHidden(true)
-        }
+        return _MaskView(content: self, alignment: alignment, mask: mask())
         #endif
     }
 
