@@ -1716,6 +1716,44 @@ static inline void tepui_list_box_reach_unbuilt_rows(GtkWidget *box) {
     g_signal_connect(box, "move-cursor", G_CALLBACK(tepui_on_list_box_move_cursor), NULL);
 }
 
+typedef struct {
+    GtkWidget *window; // NULL once it is gone
+    guint tick;
+    void (*show)(void *);
+    void *context;
+} tepui_frames;
+
+static inline gboolean tepui_on_frame_tick(GtkWidget *w, GdkFrameClock *clock, gpointer data) {
+    (void)w;
+    (void)clock;
+    tepui_frames *frames = (tepui_frames *)data;
+    frames->show(frames->context);
+    return G_SOURCE_CONTINUE;
+}
+
+/// Calls `show` before each frame of the widget's window, until `tepui_frames_stop`. NULL if that isn't on the screen.
+static inline tepui_frames *tepui_frames_start(GtkWidget *w, void (*show)(void *), void *context) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    if (!root || !gtk_widget_get_mapped(GTK_WIDGET(root))) return NULL;
+    tepui_frames *frames = g_new0(tepui_frames, 1);
+    frames->window = GTK_WIDGET(root);
+    frames->show = show;
+    frames->context = context;
+    g_object_add_weak_pointer(G_OBJECT(root), (gpointer *)&frames->window);
+    frames->tick = gtk_widget_add_tick_callback(frames->window, tepui_on_frame_tick, frames, NULL);
+    return frames;
+}
+
+/// Also from within a frame.
+static inline void tepui_frames_stop(tepui_frames *frames) {
+    if (!frames) return;
+    if (frames->window) {
+        g_object_remove_weak_pointer(G_OBJECT(frames->window), (gpointer *)&frames->window);
+        gtk_widget_remove_tick_callback(frames->window, frames->tick);
+    }
+    g_free(frames);
+}
+
 static inline GtkWidget *tepui_list_box_unwrap(GtkWidget *w);
 
 /// Which row of a list has the focus: its place among the rows, and whether it is one that isn't built.
