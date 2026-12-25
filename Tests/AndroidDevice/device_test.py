@@ -310,6 +310,9 @@ def run():
         failures.append("saved file")
     tap("Import")
     tap(os.path.basename(SAVED))
+    # The dialog can still be listing what is there, and then loses the touch.
+    if find("file from the app", seconds=8) is None and find(os.path.basename(SAVED), seconds=1) is not None:
+        tap(os.path.basename(SAVED))
     expect("fileImporter reads what the person chose", "file from the app")
     shell(f"rm -f {SAVED}")
 
@@ -1434,6 +1437,21 @@ def screens():
         line = find(rf"{name}: .*")
         found = re.findall(r"-?\d+", line.get("text") if line is not None else "")
         check(f"limits: {name}", len(found) == 2 and abs(int(found[0]) - left) <= 1 and abs(int(found[1]) - width) <= 1, found)
+
+    show("lostFocus", "lost focus")
+    tap("held field")
+    expect("a field that is tapped has the focus", "told: held true")
+    tap("Lock")
+    expect("a field that is disabled loses the focus", "told: held true, held false")
+    tap("Lock")
+    time.sleep(1)
+    expect("and doesn't get it back", "told: held true, held false")
+    tap("Forget")
+    tap("held field")
+    expect("it can have it again", "told: held true")
+    tap("Remove")
+    time.sleep(1)
+    expect("a field that goes away loses the focus, and no other gets it", "told: held true, held false")
 
     show("frames", "frames")
     tap("Move")

@@ -4723,6 +4723,62 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A field that is disabled or taken out loses the focus for good, and no other gets it")
+    func disabledFocus() async throws {
+        final class Seen { var states: [Bool] = [] }
+        struct Page: View {
+            let seen: Seen
+            @FocusState private var hasFocus: Bool
+            @State private var isLocked = false
+            @State private var isGone = false
+            var body: some View {
+                VStack {
+                    TextField("other", text: .constant(""))
+                    if !isGone { TextField("held", text: .constant("")).focused($hasFocus).disabled(isLocked) }
+                    TextField("last", text: .constant(""))
+                    Button("Lock") { isLocked.toggle() }
+                    Button("Remove") { isGone.toggle() }
+                }.onChange(of: hasFocus) { seen.states.append(hasFocus) }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let seen = Seen(), reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page(seen: seen))
+        func widget(_ name: String) -> WidgetHandle? {
+            backend.liveWidgets.first { $0.value.properties.placeholder == name || $0.value.properties.title == name }?.key
+        }
+        func focused() -> [String] { ["other", "held", "last"].filter { widget($0).map(backend.liveHasFocus) ?? false } }
+        @MainActor func settle() async {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            await settle()
+            for _ in 0..<2 {
+                seen.states = []
+                widget("held").map(backend.focusLive)
+                await settle()
+                #expect(focused() == ["held"] && seen.states == [true], "\(focused()) \(seen.states)")
+                widget("Lock").map(backend.emitNativeClick)
+                await settle()
+                #expect(focused() == [] && seen.states == [true, false], "disabled: \(focused()) \(seen.states)")
+                widget("Lock").map(backend.emitNativeClick)
+                await settle()
+                #expect(focused() == [] && seen.states == [true, false], "enabled again: \(focused()) \(seen.states)")
+            }
+            seen.states = []
+            widget("held").map(backend.focusLive)
+            await settle()
+            widget("Remove").map(backend.emitNativeClick)
+            await settle()
+            #expect(focused() == [] && seen.states == [true, false], "gone: \(focused()) \(seen.states)")
+        }
+        reconciler.unmount()
+    }
+
     @Test("The buttons of a menu and of swipe actions are made when they show, and act")
     func filledWhenOpened() async throws {
         struct Rows: View {

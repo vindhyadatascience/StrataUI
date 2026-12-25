@@ -79,6 +79,20 @@ public struct FocusState<Value: Hashable>: StatePropertyInstallable {
 
 private struct _FocusPair { let own, outer: Bool }
 
+/// What a `focused` view last knew, for when it goes away.
+@MainActor
+private final class _HeldFocus {
+    var isHeld = false
+    var changed: (@MainActor (Bool) -> Void)?
+
+    /// A view that goes away with the focus loses it, also when another with the same state takes its place.
+    func leave() {
+        guard isHeld else { return }
+        isHeld = false
+        changed?(false)
+    }
+}
+
 public struct FocusedModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -104,9 +118,21 @@ public struct FocusedModifierView<Content: View>: _BuiltinView {
             node.stateBackings[1] = StateBacking(initialValue: pair)
             changed = { [onFocusChange] in onFocusChange($0); tellOuter($0) }
         }
+        let held: _HeldFocus
+        if let known = node.stateBackings[2] as? StateBacking<_HeldFocus> { held = known.value } else {
+            held = _HeldFocus()
+            node.stateBackings[2] = StateBacking(initialValue: held)
+            node.cleanupActions.append { held.leave() }
+        }
+        held.isHeld = isFocused
+        held.changed = changed
+        let tell: @MainActor (Bool) -> Void = { [weak held] in
+            held?.isHeld = $0
+            changed($0)
+        }
         nextModifiers.isFocused = isFocused
-        nextModifiers.focusChanged = changed
-        node.focusHandler = changed
+        nextModifiers.focusChanged = tell
+        node.focusHandler = tell
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
