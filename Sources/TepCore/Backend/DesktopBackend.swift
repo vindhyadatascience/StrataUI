@@ -224,6 +224,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var foregroundColor: ColorValue?
         /// What a text or a symbol is painted with in place of `foregroundColor`, which is then its first color.
         public var foregroundPaint: ForegroundPaint?
+        /// Of the style, for a text or a symbol, which show it as their shadow. Hosts never see it.
+        var foregroundShadow: ShadowStyle?
         public var backgroundColor: ColorValue?
         public var tintColor: ColorValue?
         public var borderColor: ColorValue?

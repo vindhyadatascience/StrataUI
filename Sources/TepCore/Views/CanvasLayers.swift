@@ -28,12 +28,15 @@ public struct CanvasLayer: Equatable, Hashable, Sendable, Codable {
 }
 
 extension CanvasDrawCommand {
-    /// For a host without layers and clips of any shape: a path clips to its frame, and what would only cut out isn't drawn.
+    /// For a host without layers and clips of any shape: a path clips to its frame, and what would only cut out or be a
+    /// shadow isn't drawn.
     public static func withoutLayers(_ commands: [CanvasDrawCommand]) -> [CanvasDrawCommand] {
         var result: [CanvasDrawCommand] = [], isCutting: [Bool] = []
         for command in commands {
             switch command {
-            case .layer(let layer): isCutting.append(["destinationIn", "destinationOut"].contains(layer.blendMode ?? "") || isCutting.last == true)
+            case .layer(let layer): 
+                let isShadow = layer.effects?.contains { if case .shadow(let shadow) = $0 { shadow.isAlone } else { false } } == true
+                isCutting.append(isShadow || ["destinationIn", "destinationOut"].contains(layer.blendMode ?? "") || isCutting.last == true)
             case .endLayer: _ = isCutting.popLast()
             case _ where isCutting.last == true: break
             case .clipPath(let path, _, let isInverse):
@@ -56,6 +59,26 @@ public enum CanvasEffect: Equatable, Hashable, Sendable, Codable {
     case blur(radius: Double)
     case shadow(CanvasShadow)
     case threshold(min: Double, max: Double, color: ColorValue)
+
+    nonisolated var color: ColorValue? {
+        get {
+            switch self {
+            case .shadow(let shadow): shadow.color
+            case .threshold(_, _, let color): color
+            default: nil
+            }
+        }
+        set {
+            guard let newValue else { return }
+            switch self {
+            case .shadow(var shadow):
+                shadow.color = newValue
+                self = .shadow(shadow)
+            case .threshold(let min, let max, _): self = .threshold(min: min, max: max, color: newValue)
+            default: break
+            }
+        }
+    }
 
     /// A shadow turns with what it is the shadow of.
     nonisolated func applying(_ transform: CGAffineTransform) -> CanvasEffect {

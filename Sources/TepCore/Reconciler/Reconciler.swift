@@ -834,6 +834,15 @@ public final class Reconciler {
                 return run
             }
         }
+        if let shadow = descriptor.properties.foregroundShadow {
+            descriptor.properties.foregroundShadow = nil
+            if descriptor.properties.shadowRadius == nil, descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
+                descriptor.properties.shadowColor = shadow.color.resolved(tint: tint, scheme)
+                descriptor.properties.shadowRadius = shadow.radius
+                descriptor.properties.shadowX = shadow.x
+                descriptor.properties.shadowY = shadow.y
+            }
+        }
         if var painted = descriptor.properties.foregroundPaint {
             if descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
                 for index in painted.paint.stops.indices { painted.paint.stops[index].color = painted.paint.stops[index].color.resolved(tint: tint, scheme) }
@@ -1307,7 +1316,9 @@ public struct ModifierContext {
             if let resolvedFG {
                 properties.foregroundColor = applyActiveTint(resolvedFG)
             }
-            properties.foregroundPaint = ForegroundPaint(foregroundColor == nil ? environment.foregroundPaint : foregroundPaint)
+            let paint = foregroundColor == nil ? environment.foregroundPaint : foregroundPaint
+            properties.foregroundPaint = ForegroundPaint(paint)
+            properties.foregroundShadow = paint?.shadows.first { $0.kind == .drop }
             if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
             if let resolvedTint { properties.tintColor = resolvedTint }
             if let borderColor { properties.borderColor = applyActiveTint(borderColor) }

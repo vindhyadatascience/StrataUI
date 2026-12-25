@@ -2946,6 +2946,14 @@ public struct AnyShapeStyle: ShapeStyle, Sendable {
         self.resolvedColorValue = style.resolvedColorValue
         self.paint = (style as? any _PaintingStyle)?.paint
     }
+
+    nonisolated init<S: ShapeStyle>(_ style: S, shadow: ShadowStyle) {
+        self.viewStyle = nil
+        self.resolvedColorValue = style.resolvedColorValue
+        var paint = style.gradientPaint ?? _ShapePaint(color: style.resolvedColorValue ?? .primary)
+        paint.shadows.append(shadow)
+        self.paint = paint
+    }
 }
 
 public struct SymbolVariants: Equatable, Hashable, Sendable {

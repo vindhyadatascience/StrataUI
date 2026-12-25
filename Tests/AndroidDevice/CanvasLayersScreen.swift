@@ -10,6 +10,14 @@ struct CanvasLayersScreen: View {
         Canvas { context, _ in draw(&context) }.frame(width: 100, height: 100).background(Color(red: 1, green: 1, blue: 1)).named(name)
     }
 
+    private func styled(_ name: String, _ style: some ShapeStyle) -> some View {
+        ZStack {
+            Color(red: 1, green: 1, blue: 1)
+            Rectangle().fill(style).frame(width: 40, height: 40)
+        }
+        .frame(width: 100, height: 100).named(name)
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             Text(verbatim: "canvas layers")
@@ -57,6 +65,12 @@ struct CanvasLayersScreen: View {
             HStack(spacing: 8) {
                 Circle().subtracting(Circle().scale(0.5)).fill(blue).frame(width: 100, height: 100).background(Color(red: 1, green: 1, blue: 1)).named("ring")
                 Rectangle().fill(blue.secondary).frame(width: 100, height: 100).background(Color(red: 1, green: 1, blue: 1)).named("secondary")
+                Rectangle().fill(Color(red: 0, green: 0, blue: 0).gradient).frame(width: 100, height: 100).named("gradient")
+            }
+            HStack(spacing: 8) {
+                styled("drop", blue.shadow(.drop(color: red, radius: 0, x: 10, y: 10)))
+                styled("clear drop", blue.opacity(0.5).shadow(.drop(color: red, radius: 0, x: 10, y: 10)))
+                styled("inner", blue.shadow(.inner(color: red, radius: 0, x: 10, y: 10)))
             }
         }
     }

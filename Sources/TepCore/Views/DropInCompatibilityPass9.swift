@@ -257,14 +257,6 @@ public struct ShadowStyle: Equatable, Hashable, Sendable {
     }
 }
 
-public extension ShapeStyle {
-    /// Applies a drop or inner shadow style to a `ShapeStyle`, returning a `ShapeStyle`.
-    nonisolated func shadow(_ style: ShadowStyle) -> AnyShapeStyle {
-        _ = style
-        return AnyShapeStyle(self)
-    }
-}
-
 // MARK: - SwiftUI iOS 18 Custom Container Views (Subview, SubviewsCollection, SectionCollection)
 
 public struct ContainerValueModifierView<Content: View>: _BuiltinView {
@@ -1393,7 +1385,7 @@ public extension Font {
     nonisolated func lowercaseSmallCaps() -> Font { self }
     nonisolated func uppercaseSmallCaps() -> Font { self }
     nonisolated func width(_ width: Font.Width) -> Font {
-        _ = width
+        if width != .standard { _hasNoEffectYet() }
         return self
     }
 }

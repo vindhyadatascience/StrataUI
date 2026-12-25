@@ -1425,6 +1425,12 @@ def screens():
         "turned", (0.5, 0.5, (0, 0, 255)), (0.5, 0.75, (255, 0, 0)), (0.75, 0.5, (255, 255, 255))))
     check("a shape without another", *all_about("ring", (0.5, 0.5, (255, 255, 255)), (0.1, 0.5, (0, 0, 255))))
     check("the second level of a color", *all_about("secondary", (0.5, 0.5, (128, 128, 255))))
+    check("a color's gradient is lighter at the top", *all_about(
+        "gradient", (0.5, 0.05, (47, 47, 47)), (0.5, 0.35, (26, 26, 26)), (0.5, 0.9, (0, 0, 0))))
+    check("a style has a shadow", *all_about("drop", (0.5, 0.5, (0, 0, 255)), (0.75, 0.75, (255, 0, 0)), (0.25, 0.25, (255, 255, 255))))
+    check("which isn't seen through what it is of", *all_about("clear drop", (0.5, 0.5, (128, 128, 255)), (0.75, 0.75, (255, 128, 128))))
+    check("or falls inside", *all_about(
+        "inner", (0.35, 0.5, (255, 0, 0)), (0.5, 0.35, (255, 0, 0)), (0.6, 0.6, (0, 0, 255)), (0.75, 0.75, (255, 255, 255))))
 
     show("modifierForms", "search false .*")
     picture = Picture()

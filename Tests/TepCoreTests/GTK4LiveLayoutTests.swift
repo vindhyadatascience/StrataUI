@@ -292,6 +292,63 @@ extension GTK4LiveBackendTests {
         }
     }
 
+    @Test("A style has shadows around it and inside, and a color a soft gradient")
+    func liveStyleEffects() async throws {
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1), black = Color(red: 0, green: 0, blue: 0)
+        let cases: [(name: String, style: AnyShapeStyle, side: CGFloat, expected: [(Double, Double, Int)])] = [
+            ("drop", blue.shadow(.drop(color: red, radius: 0, x: 10, y: 10)), 40, [(50, 50, 0x0000FF), (75, 75, 0xFF0000), (25, 25, 0xFFFFFF)]),
+            ("clear", blue.opacity(0.5).shadow(.drop(color: red, radius: 0, x: 10, y: 10)), 40, [(50, 50, 0x8080FF), (75, 75, 0xFF8080)]),
+            ("soft", blue.shadow(.drop(color: black, radius: 10)), 40, [(50, 50, 0x0000FF), (72.5, 50, 0x9F9F9F), (80.5, 50, 0xDCDCDC)]),
+            ("inner", blue.shadow(.inner(color: red, radius: 0, x: 10, y: 10)), 40,
+             [(35, 50, 0xFF0000), (50, 35, 0xFF0000), (60, 60, 0x0000FF), (75, 75, 0xFFFFFF)]),
+            ("two", AnyShapeStyle(blue.shadow(.drop(color: red, radius: 0, x: 10)).shadow(.drop(color: black, radius: 0, y: 10))), 40,
+             [(50, 50, 0x0000FF), (75, 50, 0xFF0000), (50, 75, 0x000000), (75, 75, 0xFFFFFF)]),
+            ("gradient", AnyShapeStyle(black.gradient), 100, [(50, 0.5, 0x333333), (50, 40, 0x161616), (50, 80, 0x000000)]),
+            ("light", AnyShapeStyle(Color(red: 0.8, green: 0.8, blue: 0.8).gradient), 100, [(50, 10, 0xCCCCCC), (50, 98, 0xB7B7B7)]),
+        ]
+        struct Shown: View {
+            let cases: [(name: String, style: AnyShapeStyle, side: CGFloat)]
+            var body: some View {
+                VStack(spacing: 0) {
+                    ForEach(0..<3, id: \.self) { row in
+                        HStack(spacing: 0) {
+                            ForEach(cases.indices.filter { $0 / 3 == row }, id: \.self) { index in
+                                ZStack {
+                                    Color(red: 1, green: 1, blue: 1)
+                                    Rectangle().fill(cases[index].style).frame(width: cases[index].side, height: cases[index].side)
+                                }
+                                .frame(width: 100, height: 100).named(cases[index].name)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Shown(cases: cases.map { ($0.name, $0.style, $0.side) }))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 400, height: 360) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            for (name, _, _, expected) in cases {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else {
+                    Issue.record("no \(name)")
+                    continue
+                }
+                for (x, y, color) in expected {
+                    let found = backend.liveColor(of: handle, x: x / 100, y: y / 100) ?? 0
+                    let isNear = [16, 8, 0].allSatisfy { shift in abs((found >> shift) & 255 - (color >> shift) & 255) <= 8 }
+                    #expect(isNear, "\(name) at \(x), \(y): \(String(found, radix: 16)), not \(String(color, radix: 16))")
+                }
+            }
+        }
+    }
+
     @Test("An editor shows the attributes of its text, also of what is typed")
     func liveRichText() async throws {
         final class Page: ObservableObject {

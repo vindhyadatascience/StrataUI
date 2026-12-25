@@ -955,14 +955,14 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             let box = path.boundingRect
             let linear = gradientStops.map { _ShapePaint(kind: .linear, stops: $0, start: gradientStart ?? .top, end: gradientEnd ?? .bottom) }
             if let fill = paint ?? linear {
-                commands += CanvasDrawCommand.painting(path.elements, with: fill.placed(in: box), eoFill: eoFill)
+                commands += fill.commands(path.elements, placed: fill.placed(in: box), eoFill: eoFill)
             } else if fillColor.opacity > 0, fillColor != .clear {
                 commands += CanvasDrawCommand.painting(path.elements, with: .color(fillColor), eoFill: eoFill)
             }
             if let strokeColor, let strokeWidth {
-                commands += CanvasDrawCommand.painting(
-                    path.elements, with: strokePaint?.placed(in: box) ?? .color(strokeColor),
-                    stroke: CanvasStroke(lineWidth: strokeWidth, dash: dash, ends: ends)
+                let paint = strokePaint ?? _ShapePaint(color: strokeColor)
+                commands += paint.commands(
+                    path.elements, placed: paint.placed(in: box), stroke: CanvasStroke(lineWidth: strokeWidth, dash: dash, ends: ends)
                 )
             }
             props.shapeKind = path.shapeKind

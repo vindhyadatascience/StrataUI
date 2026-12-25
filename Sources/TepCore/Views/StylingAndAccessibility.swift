@@ -200,10 +200,12 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             var commands: [CanvasDrawCommand] = []
             let box = path.boundingRect
             if fillColor != nil || fillPaint != nil {
-                commands += CanvasDrawCommand.painting(path.elements, with: fillPaint?.placed(in: box) ?? .color(fillColor ?? .primary))
+                let paint = fillPaint ?? _ShapePaint(color: fillColor ?? .primary)
+                commands += paint.commands(path.elements, placed: paint.placed(in: box))
             }
-            commands += CanvasDrawCommand.painting(
-                path.elements, with: strokePaint?.placed(in: box) ?? .color(strokeColor),
+            let paint = strokePaint ?? _ShapePaint(color: strokeColor)
+            commands += paint.commands(
+                path.elements, placed: paint.placed(in: box),
                 stroke: CanvasStroke(lineWidth: lineWidth, dash: dash, ends: ends)
             )
             props.canvasCommands = commands
