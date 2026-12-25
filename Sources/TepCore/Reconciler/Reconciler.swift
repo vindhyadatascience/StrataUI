@@ -772,7 +772,11 @@ public final class Reconciler {
         if descriptor.kind == .list || descriptor.kind == .section, let spacing = node.environment.listRowSpacing {
             descriptor.properties.listRowSpacing = Double(max(0, spacing))
         }
-        if descriptor.kind == .menu, node.environment.menuIndicatorVisibility == .hidden { descriptor.properties.menuIndicatorHidden = true }
+        if descriptor.kind == .menu {
+            // The plain style is only the label, as in SwiftUI.
+            let visibility = node.environment.menuIndicatorVisibility
+            if visibility == .hidden || (visibility == .automatic && descriptor.properties.buttonStyleName == "plain") { descriptor.properties.menuIndicatorHidden = true }
+        }
         if descriptor.kind == .list { descriptor.properties.minListRowHeight = node.environment.minListRowHeight }
         if descriptor.kind == .list || descriptor.kind == .table {
             let style = node.environment.rowStyle
