@@ -1433,6 +1433,17 @@ def screens():
     line = find(r"frames shown: \d+")
     # The core alone would show ten in a second.
     check("a movement follows the display's frames", line is not None and int(line.get("text").split()[-1]) > 15, line.get("text") if line is not None else "")
+    # A timeline is a clock, which also goes on where the system's animations are off.
+    if is_emulator():
+        scale = shell("settings get global animator_duration_scale").strip()
+        shell("settings put global animator_duration_scale 0")
+        time.sleep(1)
+    tap("Tick")
+    ticks = find(r"ticks: \d+", seconds=30)
+    count = int(ticks.get("text").split()[-1]) if ticks is not None else 0
+    check("a timeline runs with the system's animations off", count >= 10, f"{count} in 2 s")
+    if is_emulator():
+        shell(f"settings put global animator_duration_scale {scale}")
 
     show("links", "links")
     check("what is told of a view in a frame is the view's size", find("the view is 120 wide") is not None)

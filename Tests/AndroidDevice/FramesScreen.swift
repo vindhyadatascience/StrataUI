@@ -5,6 +5,8 @@ import SwiftUI
 struct FramesScreen: View {
     private final class Seen { var places: Set<Double> = [] }
 
+    private final class Ticks { var count = 0 }
+
     private struct Watch: ViewModifier, Animatable {
         var place: Double
         let seen: Seen
@@ -18,6 +20,14 @@ struct FramesScreen: View {
     @State private var isAway = false
     @State private var said = "still"
     @State private var seen = Seen()
+    @State private var isPaused = true
+    @State private var ticks = Ticks()
+    @State private var ticked = "no ticks"
+
+    private func tick() -> Text {
+        ticks.count += 1
+        return Text("clock")
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -27,6 +37,17 @@ struct FramesScreen: View {
                 withAnimation(.linear(duration: 1)) { isAway.toggle() } completion: { said = "frames shown: \(seen.places.count)" }
             }
             Text(said)
+            TimelineView(.animation(paused: isPaused)) { _ in tick() }
+            Button("Tick") {
+                ticks.count = 0
+                isPaused = false
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    isPaused = true
+                    ticked = "ticks: \(ticks.count)"
+                }
+            }
+            Text(ticked)
         }
     }
 }

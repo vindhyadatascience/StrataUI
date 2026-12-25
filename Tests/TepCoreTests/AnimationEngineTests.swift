@@ -554,17 +554,25 @@ struct AnimationEngineTests {
         backend.hasDisplay = true
         let reconciler = Reconciler(backend: backend)
         reconciler.animator.patience = .seconds(600)
+        var time = 0.0
+        reconciler.animator.clock = { time }
         reconciler.mount(VStack { Probe(count: count, interval: interval) })
         // It is a clock, which goes on without animations too.
         reconciler.changeEnvironment { $0.accessibilityReduceMotion = true }
         func tap(_ index: Int) { backend.tap(backend.findWidgets { $0.descriptor.kind == .button }[index].handle) }
-        func showFrames(_ number: Int) -> Int {
+        func showFrames(_ number: Int, each step: Double = 1.0 / 60) -> Int {
             let before = count.shown
-            for _ in 0..<number { backend.frame?() }
+            for _ in 0..<number {
+                time += step
+                backend.frame?()
+            }
             return count.shown - before
         }
         #expect(showFrames(5) == 5)
+        // A faster display shows it no more often than it asks for.
+        #expect(showFrames(10, each: 1.0 / 120) == (interval == nil ? 10 : 5))
         // The display has none, as for a window that is minimized.
+        time += 1
         let before = count.shown
         reconciler.animator.lookForFrames()
         reconciler.animator.lookForFrames()

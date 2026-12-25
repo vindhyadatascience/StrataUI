@@ -3704,7 +3704,7 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
 
         if let animation = schedule as? AnimationTimelineSchedule {
             if animation.paused { return }
-            if animation.followsFrames { return reconciler.animator.requestFrame(for: node) }
+            if animation.followsFrames { return reconciler.animator.requestFrame(for: node, after: animation.minimumInterval ?? 0) }
         }
         guard node.activeTask == nil else { return }
         node.activeTask = Task { @MainActor [weak node] in

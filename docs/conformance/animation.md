@@ -44,7 +44,7 @@ value to the new one a frame at a time, and hosts only show the frames.
   count weeks and days instead; attributes that an app's own format gives to parts of its text are left out; a title given
   as a string, as in `Button("\(date, style: .timer)")`, doesn't count on, but a `Text` in a button's label does.
 - **`TimelineView`** follows any `TimelineSchedule`, also an app's own. With `.animation` it is shown in each
-  frame, as animations are, unless a `minimumInterval` above 1/60 of a second asks for fewer.
+  frame, as animations are, or in fewer of them if it has a `minimumInterval`.
 - **By the host:** views that slide because others changed. These have an ease-in-out curve and the
   animation's own duration, without its delay, speed or repeats.
 - **Not animated:** font sizes, text contents, changes between a system color such as `.primary` and
