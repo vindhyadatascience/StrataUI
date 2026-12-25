@@ -185,7 +185,7 @@ public final class NSColor: Equatable, Hashable, Sendable {
     nonisolated public static let labelColor = NSColor(colorValue: .primary)
     nonisolated public static let secondaryLabelColor = NSColor(colorValue: .secondary)
     nonisolated public static let tertiaryLabelColor = NSColor(colorValue: .tertiary)
-    nonisolated public static let quaternaryLabelColor = NSColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.45))
+    nonisolated public static let quaternaryLabelColor = NSColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.10))
     nonisolated public static let textColor = NSColor(colorValue: .primary)
     nonisolated public static let placeholderTextColor = NSColor(colorValue: .tertiary)
     nonisolated public static let selectedTextColor = NSColor(colorValue: .primary)

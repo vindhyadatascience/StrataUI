@@ -68,12 +68,19 @@ public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable 
     public static let tertiary = HierarchicalShapeStyle(level: 3)
     public static let quaternary = HierarchicalShapeStyle(level: 4)
 
+    /// What SwiftUI draws: 10 % of the label color on a desktop, 18 % on a phone.
+    #if os(Android)
+    static let quaternaryOpacity = 0.18
+    #else
+    static let quaternaryOpacity = 0.10
+    #endif
+
     public var resolvedColorValue: ColorValue? {
         switch level {
         case 1: return .primary
         case 2: return .secondary
         case 3: return .tertiary
-        default: return ColorValue(semantic: .tertiary, opacity: 0.28)
+        default: return ColorValue(semantic: .tertiary, opacity: Self.quaternaryOpacity)
         }
     }
 }
