@@ -106,7 +106,7 @@ public enum GTK4StyleRenderer {
                 if abs(textZoomScale - 1.0) > 0.001 {
                     declarations.append(String(format: "font-size: %.1fpt;", font.pointSize * textZoomScale))
                 } else {
-                    declarations.append("font-size: \(Int(font.pointSize))pt;")
+                    declarations.append(String(format: "font-size: %gpt;", font.pointSize))
                 }
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
@@ -970,7 +970,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let b = isDark && lum < 0.24 ? base.blue + (1.0 - base.blue) * 0.24 : base.blue
         let hex = String(format: "#%02X%02X%02X", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
         let adjLum = relativeLuminance(r, g, b)
-        let fgHex = adjLum > 0.22 ? "#1A0A14" : "#FFFFFF"
+        // White needs a contrast of 3.
+        let fgHex = adjLum > 0.3 ? "#1A0A14" : "#FFFFFF"
         return """
         @define-color accent_bg_color \(hex);
         @define-color accent_color \(hex);
@@ -1114,6 +1115,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var pickerLabels: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var pickerControls: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var textEditorViews: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    /// Those whose text has styles.
+    private var styledEditors: Set<WidgetHandle> = []
     private var toggleSwitches: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var toggleLabels: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var stepperSpins: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -3923,6 +3926,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// For tests: puts text where the cursor of an editor is, as typing does.
+    func liveTypeText(_ text: String, into handle: WidgetHandle) {
+        guard let view = textEditorViews[handle] else { return }
+        tepui_text_view_type(view, text)
+    }
+
     public func liveTextEditorText(for handle: WidgetHandle) -> String? {
         guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .textEditor else { return nil }
         let tv = textEditorViews[handle] ?? tepui_text_editor_get_view(ptr) ?? ptr
@@ -6519,7 +6528,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     // MARK: - Live Linux GTK4 + libadwaita C Interop
 
     #if os(Linux) && canImport(CGTK4Adwaita)
-    private static func escapedForMarkup(_ text: String) -> String {
+    nonisolated static func escapedForMarkup(_ text: String) -> String {
         var escaped = ""
         for character in text {
             switch character {
@@ -6559,21 +6568,44 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return (String(format: "#%02x%02x%02x", parts[0], parts[1], parts[2]), alpha)
     }
 
+    /// In percent of the usual size, as in libadwaita's classes for them.
+    private static func sizeAndWeight(of style: Font.TextStyle) -> (Int, Int) {
+        switch style {
+        case .largeTitle: (181, 800)
+        case .title: (136, 800)
+        case .title2: (136, 700)
+        case .title3: (118, 700)
+        case .headline: (100, 700)
+        case .body, .callout, .subheadline: (100, 400)
+        case .footnote, .caption, .caption2: (82, 400)
+        }
+    }
+
+    /// The styles of a text that is edited.
+    private func style(_ view: UnsafeMutablePointer<GtkWidget>, with runs: [TextRun]) {
+        var start: Int32 = 0
+        for run in runs {
+            // GTK counts in code points here.
+            let end = start + Int32(run.text.unicodeScalars.count)
+            defer { start = end }
+            let own = run.textStyle.map(Self.sizeAndWeight(of:))
+            let (color, alpha) = pangoColor(run.foregroundColor ?? (run.link == nil ? Color.primary.value : Color.accentColor.value), role: .foreground, in: view)
+            let hasColor = run.foregroundColor != nil || run.link != nil
+            let (background, backgroundAlpha) = run.backgroundColor.map { pangoColor($0, role: .background, in: view) } ?? (nil, 1)
+            tepui_text_view_add_style(
+                view, start, end, Double(own?.0 ?? 0) / 100, own == nil ? (run.pointSize ?? 0) * textZoomScale : 0,
+                run.weight.map { Int32(GTK4StyleRenderer.cssFontWeight($0)) ?? 0 } ?? Int32(own?.1 ?? 0),
+                run.isItalic.map { $0 ? 1 : 0 } ?? -1, run.isMonospaced == true ? 1 : 0, run.isUnderlined == true || run.link != nil ? 1 : 0,
+                run.isStruckThrough == true ? 1 : 0, hasColor ? color : nil, alpha, background, backgroundAlpha, run.tracking ?? 0, run.baselineOffset ?? 0)
+        }
+    }
+
     private func pangoMarkup(for runs: [TextRun], in widget: UnsafeMutablePointer<GtkWidget>) -> String {
         runs.map { run in
             var attributes: [String] = []
             func points(_ value: Double) -> Int { Int((value * 1024).rounded()) }
             if let style = run.textStyle {
-                // As in libadwaita's classes for them.
-                let (size, weight) = switch style {
-                case .largeTitle: (181, 800)
-                case .title: (136, 800)
-                case .title2: (136, 700)
-                case .title3: (118, 700)
-                case .headline: (100, 700)
-                case .body, .callout, .subheadline: (100, 400)
-                case .footnote, .caption, .caption2: (82, 400)
-                }
+                let (size, weight) = Self.sizeAndWeight(of: style)
                 if size != 100 { attributes.append("size='\(size)%'") }
                 if run.weight == nil { attributes.append("weight='\(weight)'") }
             } else if let size = run.pointSize {
@@ -6978,6 +7010,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }()
             if current != desired {
                 tepui_text_view_set_text(tv, desired)
+            }
+            if let runs = props.textRuns {
+                tepui_text_view_clear_styles(tv)
+                style(tv, with: runs)
+                styledEditors.insert(handle)
+            } else if styledEditors.remove(handle) != nil {
+                tepui_text_view_clear_styles(tv)
             }
         case .searchBar:
             ensureSearchBarStructure(for: handle, outerBox: ptr)
@@ -7883,7 +7922,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         )
     }
 
-    private func resolvedCanvasRGBA(_ color: ColorValue, widget: UnsafeMutablePointer<GtkWidget>?) -> (Double, Double, Double, Double) {
+    func resolvedCanvasRGBA(_ color: ColorValue, widget: UnsafeMutablePointer<GtkWidget>?) -> (Double, Double, Double, Double) {
         let isDark = tepui_is_dark_mode() != 0
         switch color.semantic {
         case .primary:
@@ -7959,19 +7998,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     mixes.map { Int32($0.from) }, mixes.map(\.part), colors.flatMap { [$0.0, $0.1, $0.2, $0.3] }
                 )
             case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold):
-                let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
-                tepui_cairo_set_rgba(cr, r, g, b, a)
-                tepui_cairo_draw_pango_text_anchored(
-                    widgetPtr,
-                    cr,
-                    text,
-                    pt.x,
-                    pt.y,
-                    fontSize,
-                    anchor?.x ?? 0.0,
-                    anchor?.y ?? 0.0,
-                    (isBold ?? false) ? 1 : 0
-                )
+                let label = CanvasText(runs: [.init(text: text, size: fontSize, weight: isBold == true ? 600 : 400, color: color)])
+                draw(label, at: pt, anchor: anchor ?? LayoutPoint(x: 0, y: 0), cr: cr, widget: widgetPtr)
+            case .styledText(let text, let pt, let anchor):
+                draw(text, at: pt, anchor: anchor, cr: cr, widget: widgetPtr)
             case .save:
                 tepui_cairo_save_state(cr)
             case .restore:

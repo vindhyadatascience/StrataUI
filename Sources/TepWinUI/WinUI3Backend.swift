@@ -122,6 +122,8 @@ public final class WinUI3Backend: TepBackend {
 
     public init() {}
 
+    public func layout(_ text: CanvasText) -> CanvasTextLayout? { TepWinUISessionRegistry.shared.canvasTexts.layout(text) }
+
     public func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle {
         let handle = WidgetHandle(rawValue: nextID)
         nextID += 1

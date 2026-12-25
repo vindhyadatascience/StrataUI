@@ -10,6 +10,7 @@ CommandGroup(after: .newItem) { … }; CommandGroup(after: .sidebar) { Toggle �
 | `commands.invoke` | Choosing an item runs its `Button` action. This covers custom menus, groups and a nested `Menu`, which becomes a submenu. | harness `commands` | verified on device (`Tools` → `More` → `Deep Tool`) | harness `commands` (`Deep Tool` invoked) |
 | `commands.toggle` | A `Toggle` is a checkable item bound to its state. | harness `commands` (`ToggleMenuFlyoutItem`) | verified on device (`View` → `✓ Show Sidebar`) | harness `commands` (`Show Sidebar` toggle) |
 | `commands.shortcut` | `.keyboardShortcut` is the item's shortcut and appears in the menu (⌘ maps to Ctrl). | harness `commands` (`KeyboardAccelerator`) | verified on device (`Ctrl+Shift+R` hint) | harness `commands` (`GtkShortcutController` `<Control><Shift>r`) |
+| `commands.undo-keys` | In a focused text field Ctrl+Z (⌘Z) undoes the typing. Anywhere else it is the menu's. | harness `undokeys` | not checked | not checked |
 
 Entry points: `tepui_demo_create_winui_commands_session`, `tepui_demo_create_android_commands_session`.
 

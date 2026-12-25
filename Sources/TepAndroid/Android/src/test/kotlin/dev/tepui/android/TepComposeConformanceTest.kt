@@ -2837,6 +2837,30 @@ class TepComposeConformanceTest {
     private val pages = TepStore()
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun textsOfCanvasesAreMeasured() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        TepJniBridge.configureEnvironment(app)
+        fun measured(text: String) = org.json.JSONObject(String(TepJniBridge.measureText(text.toByteArray())!!))
+        val runs = """"runs": [{ "text": "one two ", "size": 20, "weight": 400 }, { "text": "thré 👋", "size": 30, "weight": 700, "isItalic": true }]"""
+        val wide = measured("{ $runs }")
+        val line = wide.getJSONArray("lines").getJSONObject(0)
+        assertEquals(1, wide.getJSONArray("lines").length())
+        assertEquals(15, line.getInt("end"))
+        val edges = line.getJSONArray("edges")
+        assertEquals(16, edges.length())
+        assertEquals(wide.getDouble("width"), edges.getDouble(15), 1.0)
+        assertTrue(edges.getDouble(3) < edges.getDouble(8))
+        assertEquals(wide.getDouble("height"), line.getDouble("ascent") + line.getDouble("descent"), 1.0)
+        val narrow = measured("""{ $runs, "width": ${wide.getDouble("width") * 0.6}, "alignment": 2 }""")
+        assertTrue(narrow.getJSONArray("lines").length() >= 2)
+        assertFalse(narrow.getBoolean("isTruncated"))
+        val cut = measured("""{ $runs, "width": ${wide.getDouble("width") * 0.6}, "lineLimit": 1 }""")
+        assertEquals(1, cut.getJSONArray("lines").length())
+        assertTrue(cut.getBoolean("isTruncated"))
+    }
+
+    @Test
     fun textFromOtherAppsCanBeRead() {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         TepJniBridge.configureEnvironment(app)

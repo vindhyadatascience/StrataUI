@@ -26,12 +26,17 @@ public extension PreviewTrait where T == Preview.ViewTraits {
     static var landscapeRight: Self { Self("landscapeRight") }
 }
 
+/// The preview that a `PreviewModifier` is for.
+public struct PreviewModifierContent: View {
+    public var body: some View { EmptyView() }
+}
+
 /// Sets up what several previews share. Type-checked only, like the previews themselves.
 @MainActor @preconcurrency
 public protocol PreviewModifier {
     associatedtype Context = Void
     associatedtype Body: View
-    typealias Content = AnyView
+    typealias Content = PreviewModifierContent
 
     static func makeSharedContext() async throws -> Context
     @ViewBuilder func body(content: Content, context: Context) -> Body

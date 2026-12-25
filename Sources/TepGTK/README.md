@@ -35,7 +35,7 @@ When `GTK4AdwaitaBackend()` initializes on Linux:
   - `Picker(.segmented)` → `AdwToggleGroup` (or linked `GtkToggleButton` box on libadwaita 1.5); `DatePicker` → `GtkMenuButton` popover with `GtkCalendar` + time spin buttons; `SecureField` → `GtkPasswordEntry` with peek icon; `TextEditor` → framed `GtkScrolledWindow` + `GtkTextView`
   - `.sheet` / `.alert` / `.confirmationDialog` → `AdwDialog` (with managed header bar) / `AdwAlertDialog`
   - `Image(systemName:)` → `GtkImage` via `SemanticSymbol` with an Adwaita icon-theme verification & fallback table
-- **Dark-Mode PangoCairo Canvas:** `Canvas` and `TepCharts` render via Cairo + PangoCairo (`tepui_cairo_draw_pango_text`), resolving semantic colors dynamically against `AdwStyleManager` dark mode and supporting dashed strokes and directional arcs.
+- **Dark-Mode PangoCairo Canvas:** `Canvas` and `TepCharts` render via Cairo + PangoCairo (`tepui_cairo_draw_canvas_text`), resolving semantic colors dynamically against `AdwStyleManager` dark mode and supporting dashed strokes and directional arcs.
 
 ## Running Tests & Live Conformance Harness
 

@@ -20,6 +20,8 @@ struct TextStyle: Hashable, Sendable {
     /// Shown in place of the text.
     var image: ImageSource?
     var imageSize: LayoutSize?
+    /// For a `TextRenderer`.
+    var marks: TextMarks?
 
     /// This style, and `outer` where it says nothing.
     func filled(from outer: TextStyle) -> TextStyle {
@@ -42,6 +44,7 @@ struct TextStyle: Hashable, Sendable {
         style.tracking = style.tracking ?? outer.tracking
         style.baselineOffset = style.baselineOffset ?? outer.baselineOffset
         style.link = style.link ?? outer.link
+        if let marks = outer.marks { style.marks = style.marks?.filled(from: marks) ?? marks }
         return style
     }
 

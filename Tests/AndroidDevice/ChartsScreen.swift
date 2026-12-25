@@ -284,3 +284,68 @@ struct AlignmentCasesScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
     }
 }
+
+/// Draws each character by itself, those that are marked half as strong, over a line under the text.
+private struct EachCharacter: TextRenderer {
+    struct Faint: TextAttribute {}
+    func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+        for line in layout {
+            for run in line {
+                for slice in run {
+                    var one = ctx
+                    if run[Faint.self] != nil { one.opacity = 0.5 }
+                    one.draw(slice)
+                }
+            }
+        }
+    }
+}
+
+struct TextRendererScreen: View {
+    private let red = Color(red: 1, green: 0, blue: 0), green = Color(red: 0, green: 1, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+    var body: some View {
+        VStack(spacing: 30) {
+            Text("text renderer")
+            (Text(verbatim: "██").foregroundColor(red) + Text(verbatim: "██").foregroundColor(green)).font(.system(size: 40))
+                .textRenderer(EachCharacter()).accessibilityLabel("characters").background(blue)
+            (Text(verbatim: "██").foregroundColor(red) + Text(verbatim: "██").foregroundColor(red).customAttribute(EachCharacter.Faint()))
+                .font(.system(size: 40)).textRenderer(EachCharacter()).background(Color.white.accessibilityLabel("faint"))
+            Canvas { context, size in
+                let text = context.resolve(Text(verbatim: "███").font(.system(size: 30)).foregroundColor(red))
+                let measured = text.measure(in: size)
+                context.fill(Path(CGRect(x: 0, y: 0, width: measured.width, height: size.height)), with: .color(green))
+                context.draw(text, at: CGPoint(x: 0, y: size.height / 2), anchor: .leading)
+            }
+            .frame(width: 200, height: 100).background(blue.accessibilityLabel("measured"))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
+    }
+}
+
+struct RichTextScreen: View {
+    @State private var text: AttributedString = {
+        var text = AttributedString("██")
+        text.foregroundColor = Color(red: 1, green: 0, blue: 0)
+        text.font = .system(size: 60)
+        return text
+    }()
+    @State private var selection = AttributedTextSelection()
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("rich text")
+            Text("parts " + text.runs.map { String(text[$0.range].characters.count) }.joined(separator: " "))
+            Button("Green next") {
+                selection = AttributedTextSelection(insertionPoint: text.endIndex)
+                text.transformAttributes(in: &selection) { $0.foregroundColor = Color(red: 0, green: 1, blue: 0) }
+            }
+            Button("Green last") {
+                var last = AttributedTextSelection(range: text.characters.index(before: text.endIndex)..<text.endIndex)
+                text.transformAttributes(in: &last) { $0.foregroundColor = Color(red: 0, green: 1, blue: 0) }
+            }
+            TextEditor(text: $text, selection: $selection).textEditorStyle(.plain).frame(width: 300, height: 120)
+                .background(Color.white.accessibilityLabel("editor"))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
+    }
+}

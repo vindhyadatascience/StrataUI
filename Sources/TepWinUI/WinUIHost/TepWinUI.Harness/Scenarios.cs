@@ -132,6 +132,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_canvas_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_undo_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -221,6 +224,7 @@ public static class Scenarios
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
+        ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
@@ -3453,6 +3457,32 @@ public static class Scenarios
         ctx.Expect(left.SelectedIndex == 1, "scenes.window-tabs: a closed window's strip should be left alone");
     }
 
+    /// <summary>commands.undo-keys: Ctrl+Z undoes the typing in a focused text field, and is the menu's anywhere else.</summary>
+    private static async Task CheckUndoKeysAsync(HarnessContext ctx)
+    {
+        var field = ctx.Find<TextBox>(_ => true);
+        var elsewhere = ctx.Find<Button>(b => VisualTreeDump.TextOf(b)?.Contains("Elsewhere") == true || ctx.BoundsOf(b).Width > 0 && b.Content is "Elsewhere");
+        if (field is null || elsewhere is null)
+        {
+            ctx.Expect(false, $"commands.undo-keys: no field ({field is not null}) or button ({elsewhere is not null})");
+            return;
+        }
+        string Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Text: ", StringComparison.Ordinal))?.Text ?? "";
+        field.Focus(FocusState.Keyboard);
+        await Task.Delay(200);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.A);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.B);
+        ctx.Expect(Shown() == "Text: ab, undone 0", $"commands.undo-keys: 'ab' should be typed ({Shown()})");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Z, withControl: true);
+        await Task.Delay(200);
+        ctx.Expect(Shown() == "Text: , undone 0", $"commands.undo-keys: Ctrl+Z in the field should undo the typing and nothing else ({Shown()})");
+        elsewhere.Focus(FocusState.Keyboard);
+        await Task.Delay(200);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Z, withControl: true);
+        await Task.Delay(200);
+        ctx.Expect(Shown() == "Text: , undone 1", $"commands.undo-keys: Ctrl+Z elsewhere should be the menu's ({Shown()})");
+    }
+
     private static async Task CheckCanvasAsync(HarnessContext ctx)
     {
         var canvas = ctx.TepElements().OfType<Canvas>().FirstOrDefault(c => c.ActualWidth == 120 && c.ActualHeight == 80);
@@ -3492,6 +3522,43 @@ public static class Scenarios
         var corner = text?.TransformToVisual(canvas).TransformPoint(new Windows.Foundation.Point(text.ActualWidth, text.ActualHeight));
         ctx.Expect(corner is { } c && Math.Abs(c.X - 120) <= 1 && Math.Abs(c.Y - 70) <= 1, $"drawing.canvas-text: its corner should be at 120,70, not {corner}");
         ctx.Expect(text is { FontWeight.Weight: >= 600, Foreground: SolidColorBrush { Color: { R: 255, G: 0, B: 0 } } }, "drawing.canvas-text: it should be bold and red");
+
+        // drawing.canvas-measure: a text is as large as the app was told while it drew.
+        var fitted = ctx.Find<TextBlock>(t => TextOf(t) == "Will all of it fit");
+        var said = ctx.Find<TextBlock>(t => t.Text.Split(' ') is { Length: 2 } two && two.All(part => double.TryParse(part, System.Globalization.CultureInfo.InvariantCulture, out _)))?.Text
+            .Split(' ').Select(part => double.Parse(part, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var measured = fitted is null ? null : TepCanvasText.LayoutOf(fitted);
+        ctx.Expect(said is not null && measured is { Lines.Count: 2 } && Math.Abs(measured.Width - said[0]) < 0.6 && Math.Abs(measured.Height - said[1]) < 0.6,
+            $"drawing.canvas-measure: two lines of {(said is null ? "nothing" : string.Join("x", said))}, not {measured?.Lines.Count} of {measured?.Width:0.##}x{measured?.Height:0.##}");
+
+        // drawing.canvas-styles: a text with several styles, its corner at the anchor.
+        var styled = ctx.Find<TextBlock>(t => TextOf(t) == "a Big");
+        var big = styled?.Inlines.OfType<Microsoft.UI.Xaml.Documents.Run>().Last();
+        ctx.Expect(big is { FontSize: 24, FontStyle: Windows.UI.Text.FontStyle.Italic, TextDecorations: Windows.UI.Text.TextDecorations.Underline, Foreground: SolidColorBrush { Color: { R: 255, G: 0, B: 0 } } },
+            $"drawing.canvas-styles: 'Big' should be large, italic, underlined and red ({big?.FontSize} {big?.FontStyle} {big?.TextDecorations})");
+        var end = styled?.TransformToVisual((UIElement)styled.Parent).TransformPoint(new Windows.Foundation.Point(styled.ActualWidth, styled.ActualHeight));
+        ctx.Expect(end is { } e && Math.Abs(e.X - 200) <= 1 && Math.Abs(e.Y - 80) <= 1, $"drawing.canvas-styles: its corner should be at 200,80, not {end}");
+
+        // text.renderer: each letter as far along as the ones before it are wide.
+        var letters = "Wimple".Select(c => ctx.Find<TextBlock>(t => t.Text == c.ToString())).ToList();
+        if (letters.Contains(null))
+        {
+            ctx.Expect(false, $"text.renderer: letters missing ({string.Join("", letters.Select(l => l?.Text ?? "?"))})");
+        }
+        else
+        {
+            var starts = letters.Select(l => ctx.BoundsOf(l!).Left - ctx.BoundsOf(letters[0]!).Left).ToList();
+            var expected = Enumerable.Range(0, 6).Select(i =>
+            {
+                var start = new TextBlock { Text = "Wimple"[..i], FontSize = 20, UseLayoutRounding = false };
+                start.Measure(new Windows.Foundation.Size(1000, 1000));
+                start.Arrange(new Windows.Foundation.Rect(0, 0, 1000, 1000));
+                return i == 0 ? 0 : start.ActualWidth;
+            }).ToList();
+            ctx.Expect(starts.Zip(expected).All(p => Math.Abs(p.First - p.Second) < 1),
+                $"text.renderer: letters should be at {string.Join(" ", expected.Select(x => x.ToString("0.#")))}, not {string.Join(" ", starts.Select(x => x.ToString("0.#")))}");
+        }
+        static string TextOf(TextBlock t) => t.Inlines.Count > 0 ? string.Concat(t.Inlines.OfType<Microsoft.UI.Xaml.Documents.Run>().Select(r => r.Text)) : t.Text;
 
         // drawing.canvas-dash: an odd list of lengths repeats, so the dashes become gaps.
         var dashes = ctx.TepElements().OfType<Microsoft.UI.Xaml.Shapes.Path>().Where(p => p.StrokeDashArray?.Count > 0)
@@ -4141,9 +4208,10 @@ public static class Scenarios
         if (ScrollerOf("List row 0") is { } list)
         {
             if (FindAncestor<Button>(ctx.TextBlockWith("List row 2")!, _ => true) is { } row) row.Focus(FocusState.Pointer);
-            for (var i = 0; i < 12; i++)
+            // Not from where the list is: a slow machine may not have done the last step yet.
+            for (var offset = 300; offset <= 3600; offset += 300)
             {
-                list.ChangeView(null, list.VerticalOffset + 300, null, disableAnimation: true);
+                list.ChangeView(null, offset, null, disableAnimation: true);
                 await Task.Delay(100);
             }
             ctx.Expect(Math.Abs(list.VerticalOffset - 3600) < 200, $"longlists.focus: the list should stay at 3600, it is at {list.VerticalOffset:0}");

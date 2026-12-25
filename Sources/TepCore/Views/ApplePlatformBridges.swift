@@ -168,7 +168,13 @@ extension NSViewRepresentable {
             coordinator: storage.coordinator,
             environment: environment
         )
+        #if !(os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit))
+        _contentHosts(in: storage.nsView).forEach { $0.contentChanged = nil }
+        #endif
         updateNSView(storage.nsView, context: context)
+        #if !(os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit))
+        _showHostedViews(_contentHosts(in: storage.nsView), on: node, reconciler: reconciler, environment: environment)
+        #endif
     }
 }
 
@@ -281,7 +287,13 @@ extension NSViewControllerRepresentable {
             coordinator: storage.coordinator,
             environment: environment
         )
+        #if !(os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit))
+        _contentHosts(in: storage.controller.view).forEach { $0.contentChanged = nil }
+        #endif
         updateNSViewController(storage.controller, context: context)
+        #if !(os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit))
+        _showHostedViews(_contentHosts(in: storage.controller.view), on: node, reconciler: reconciler, environment: environment)
+        #endif
     }
 }
 
@@ -437,7 +449,7 @@ extension UIViewRepresentable {
         #endif
         updateUIView(storage.uiView, context: context)
         #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
-        _showHostedViews(in: storage.uiView, on: node, reconciler: reconciler, environment: environment)
+        _showHostedViews(TepHostingUIView.all(in: storage.uiView), on: node, reconciler: reconciler, environment: environment)
         #endif
     }
 }
@@ -556,16 +568,14 @@ extension UIViewControllerRepresentable {
         #endif
         updateUIViewController(storage.controller, context: context)
         #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
-        _showHostedViews(in: storage.controller.view, on: node, reconciler: reconciler, environment: environment)
+        _showHostedViews(TepHostingUIView.all(in: storage.controller.view), on: node, reconciler: reconciler, environment: environment)
         #endif
     }
 }
 
-#if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
-/// Shows the SwiftUI content of each `UIHostingController` whose view is `view` or inside it.
+/// Shows the SwiftUI content of the hosting views in a representable's view.
 @MainActor
-private func _showHostedViews(in view: UIView, on node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues) {
-    let hosts = TepHostingUIView.all(in: view)
+private func _showHostedViews(_ hosts: [any _TepContentHost], on node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues) {
     let nodeID = node.nodeID
     let children = hosts.enumerated().map { index, host in
         // Set after the representable's own update, so that one doesn't cause another.
@@ -578,7 +588,6 @@ private func _showHostedViews(in view: UIView, on node: ViewNode, reconciler: Re
     }
     reconciler.attachChildren(children, to: node)
 }
-#endif
 
 #if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
 public extension Image {

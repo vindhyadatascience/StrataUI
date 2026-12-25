@@ -128,6 +128,10 @@ extension Text: _BuiltinView {
         drawn.backgroundColor = style.backgroundColor
         drawn.baselineOffset = style.baselineOffset
         drawn.link = style.link
+        if let renderer = environment.textRenderer, style.image == nil {
+            let pieces = pieces.map { TextPiece(text: $0.text, style: $0.style.filled(from: style)) }
+            return reconcile(drawnBy: renderer, pieces, props, into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        }
         if pieces.count > 1 || drawn.needsRun || style.image != nil {
             props.textRuns = pieces.map { TextRun(TextPiece(text: $0.text, style: $0.style.filled(from: drawn))) }
             if let image = style.image {

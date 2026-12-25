@@ -176,6 +176,7 @@ typedef char *(*tepui_set_viewport_size_fn)(uint64_t, double, double);
 typedef char *(*tepui_set_scene_phase_fn)(uint64_t, int32_t);
 typedef void (*tepui_restore_scene_fn)(const char *);
 typedef void (*tepui_set_clipboard_reader_fn)(tepui_android_clipboard_reader_t);
+typedef void (*tepui_set_text_measurer_fn)(tepui_android_text_measurer_t);
 typedef void (*tepui_set_picture_drawer_fn)(tepui_android_picture_drawer_t);
 typedef void (*tepui_destroy_session_fn)(uint64_t);
 typedef void (*tepui_set_wakeup_callback_fn)(tepui_android_wakeup_callback_t, void *);
@@ -209,6 +210,7 @@ static jmethodID g_tepui_runnable_run = NULL;
 static jclass g_tepui_bridge_class = NULL;
 static jmethodID g_tepui_read_clipboard = NULL;
 static jmethodID g_tepui_draw_picture = NULL;
+static jmethodID g_tepui_measure_text = NULL;
 static pthread_mutex_t g_tepui_jni_open_url_mutex = PTHREAD_MUTEX_INITIALIZER;
 static jobject g_tepui_open_url_listener = NULL;
 static jmethodID g_tepui_open_url_method = NULL;
@@ -395,6 +397,53 @@ static void tepui_connect_clipboard(JNIEnv *env, jclass bridge) {
     set_reader(tepui_read_clipboard);
 }
 
+/* As bytes, since JNI's own strings aren't UTF-8. */
+static char *tepui_measure_text(const char *text) {
+    JNIEnv *env = NULL;
+    if (!g_tepui_jvm || (*g_tepui_jvm)->GetEnv(g_tepui_jvm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) {
+        return NULL;
+    }
+    jsize length = (jsize)strlen(text);
+    jbyteArray bytes = (*env)->NewByteArray(env, length);
+    if (!bytes) {
+        (*env)->ExceptionClear(env);
+        return NULL;
+    }
+    (*env)->SetByteArrayRegion(env, bytes, 0, length, (const jbyte *)text);
+    jbyteArray answer = (jbyteArray)(*env)->CallStaticObjectMethod(env, g_tepui_bridge_class, g_tepui_measure_text, bytes);
+    (*env)->DeleteLocalRef(env, bytes);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        return NULL;
+    }
+    if (!answer) {
+        return NULL;
+    }
+    length = (*env)->GetArrayLength(env, answer);
+    char *layout = malloc((size_t)length + 1);
+    if (layout) {
+        (*env)->GetByteArrayRegion(env, answer, 0, length, (jbyte *)layout);
+        layout[length] = 0;
+    }
+    (*env)->DeleteLocalRef(env, answer);
+    return layout;
+}
+
+static void tepui_connect_text_measurer(JNIEnv *env, jclass bridge) {
+    tepui_set_text_measurer_fn set_measurer =
+        (tepui_set_text_measurer_fn)dlsym(g_app_lib_handle, "tepui_android_set_text_measurer");
+    if (!set_measurer || !g_tepui_bridge_class) {
+        return;
+    }
+    g_tepui_measure_text = (*env)->GetStaticMethodID(env, bridge, "measureText", "([B)[B");
+    if (!g_tepui_measure_text) {
+        (*env)->ExceptionClear(env);
+        return;
+    }
+    set_measurer(tepui_measure_text);
+}
+
 /* The bytes are the width and the height, 4 bytes each with the lowest first, and then the pixels. */
 static uint8_t *tepui_draw_picture(
     uint64_t session_id, double width, double height, double scale, int32_t *pixel_width, int32_t *pixel_height
@@ -462,6 +511,7 @@ Java_dev_tepui_android_TepJniBridge_nativeBindAppLibrary(
     if (ok) {
         tepui_connect_clipboard(env, clazz);
         tepui_connect_pictures(env, clazz);
+        tepui_connect_text_measurer(env, clazz);
     }
     return ok ? JNI_TRUE : JNI_FALSE;
 }

@@ -182,6 +182,17 @@ class Picture:
         check(what, found == [color for _, _, color in expected], found)
 
 
+def stands_still(seconds=10):
+    """Waits until two pictures of the screen are the same: a page can still be coming in when its texts are there."""
+    end, last = time.time() + seconds, None
+    while time.time() < end:
+        now = adb("exec-out", "screencap", binary=True)
+        if now == last: break
+        last = now
+        time.sleep(0.3)
+    latest.clear()
+
+
 def window_dp():
     """The width and height of the screen in dp."""
     size = [int(n) for n in re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1]]
@@ -712,6 +723,7 @@ def screens():
     check("and the suggestions go away", find("try apple", seconds=1) is None)
 
     show("rows", "line 3")
+    stands_still()
     picture = Picture({node.get("text"): bounds(node) for node in nodes()})
     # Beside the texts.
     cells, lines = ([picture.color(f"{what} {row}", 1.2, 0.5) for row in range(4)] for what in ("cell", "line"))
@@ -727,6 +739,7 @@ def screens():
         picture.shows("a view is behind each row, from edge to edge", f"row of {text}", (0.01, 0.5, "red"), (0.99, 0.5, "blue"))
 
     show("backgrounds", "in front")
+    stands_still()
     picture = Picture({node.get("text"): bounds(node) for node in nodes()})
     left, top, right, bottom = picture.places.get("in front", [0, 0, 0, 0])
     picture.places["line of in front"] = [0, top, picture.width, bottom]
@@ -961,8 +974,37 @@ def screens():
     expect("a drop session tells where the pointer is in the view", "over inside")
     expect("a drag session ends when all is handed over", "drag dataTransferCompleted")
 
-    show("alignmentCases", "alignment cases")
+    show("textRenderer", "text renderer")
+    stands_still()
+    picture = Picture()
+    picture.shows(
+        "a TextRenderer draws characters where the text is", "characters",
+        (0.1, 0.5, "red"), (0.45, 0.5, "red"), (0.55, 0.5, "green"), (0.95, 0.5, "green"))
+    faint = picture.color("faint", 0.8, 0.5)
+    check("and those with an attribute differently", faint[0] > 240 and 100 < faint[1] < 160 and 100 < faint[2] < 160)
+    row = [picture.color("measured", (x + 0.5) / 200, 0.5) for x in range(200)]
+    above = [picture.color("measured", (x + 0.5) / 200, 0.02) for x in range(200)]
+    drawn, measured = sum(r > 200 for r, _, _ in row), sum(g > 200 for _, g, _ in above)
+    check("a canvas measures a text as wide as it draws it", drawn > 30 and abs(drawn - measured) <= 2)
+
+    show("richText", "rich text")
+    def editor_colors():
+        stands_still()
+        picture = Picture()
+        row = [picture.at("editor", (x + 0.5) / 150, 0.45) for x in range(150)]
+        return [color for color in ("red", "green") if color in row]
+    check("an editor shows the colors of its text", editor_colors() == ["red"])
+    tap("Green last")
+    expect("a part of the text in an editor gets another color", "parts 1 1")
+    check("and shows it", editor_colors() == ["red", "green"])
+    left, top, right, bottom = bounds(find("editor"))
+    shell(f"input tap {right - 20} {(top + bottom) // 2}")
     time.sleep(1)
+    shell("input text ab")
+    expect("typed text has the attributes of what is before it", "parts 1 3")
+
+    show("alignmentCases", "alignment cases")
+    stands_still()
     picture = Picture()
     picture.shows("an app's alignment places a view in a frame", "frame", (0.55, 0.1, "blue"), (0.65, 0.5, "red"), (0.75, 0.5, "red"), (0.85, 0.5, "blue"))
     picture.shows("an app's alignment places an overlay", "overlay", (0.5, 0.5, "red"), (0.7, 0.5, "green"), (0.9, 0.5, "red"))

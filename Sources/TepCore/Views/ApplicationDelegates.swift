@@ -451,7 +451,7 @@ public struct UIApplicationDelegateAdaptor<DelegateType: AnyObject>: @unchecked 
 
 /// The view of a `UIHostingController`; the representable that has it in its hierarchy shows the content.
 @MainActor
-final class TepHostingUIView: UIView {
+final class TepHostingUIView: UIView, _TepContentHost {
     var content: AnyView { didSet { contentChanged?() } }
     var contentChanged: (() -> Void)?
 
@@ -460,7 +460,7 @@ final class TepHostingUIView: UIView {
         super.init()
     }
 
-    static func all(in view: UIView) -> [TepHostingUIView] {
+    static func all(in view: UIView) -> [any _TepContentHost] {
         if let host = view as? TepHostingUIView { return [host] }
         return view.subviews.flatMap(all(in:))
     }
@@ -477,6 +477,9 @@ open class UIHostingController<Content: View>: UIViewController {
     }
 
     open var preferredContentSize: CGSize = .zero
+    /// The representable around it decides the size, whatever this says.
+    open var sizingOptions: UIHostingControllerSizingOptions = []
+    open var safeAreaRegions: SafeAreaRegions = .all
 
     public init(rootView: Content) {
         self.rootView = rootView
@@ -486,11 +489,84 @@ open class UIHostingController<Content: View>: UIViewController {
 
     open override func loadView() { view = host }
 }
+
+public struct UIHostingControllerSizingOptions: OptionSet, Sendable {
+    public let rawValue: Int
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let preferredContentSize = Self(rawValue: 1 << 0)
+    public static let intrinsicContentSize = Self(rawValue: 1 << 1)
+}
 #endif
+
+/// A UIKit or AppKit view with SwiftUI content.
+@MainActor
+protocol _TepContentHost: AnyObject {
+    var content: AnyView { get }
+    var contentChanged: (() -> Void)? { get set }
+}
 
 // MARK: - AppKit
 
 #if !(os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit))
+
+/// Shows its SwiftUI view when an `NSViewRepresentable` or `NSViewControllerRepresentable` returns it, or a view or
+/// controller that contains it.
+@MainActor @preconcurrency
+open class NSHostingView<Content: View>: NSView, _TepContentHost {
+    open var rootView: Content { didSet { contentChanged?() } }
+    var content: AnyView { AnyView(rootView) }
+    var contentChanged: (() -> Void)?
+    /// The representable around it decides the size, whatever this says.
+    open var sizingOptions: NSHostingSizingOptions = .standardBounds
+    open var safeAreaRegions: SafeAreaRegions = .all
+
+    public required init(rootView: Content) {
+        self.rootView = rootView
+        super.init()
+    }
+}
+
+@MainActor
+func _contentHosts(in view: NSView) -> [any _TepContentHost] {
+    if let host = view as? any _TepContentHost { return [host] }
+    return view.subviews.flatMap(_contentHosts(in:))
+}
+
+@MainActor @preconcurrency
+open class NSHostingController<Content: View>: NSViewController {
+    private let host: NSHostingView<Content>
+
+    open var rootView: Content {
+        get { host.rootView }
+        set { host.rootView = newValue }
+    }
+    open var preferredContentSize: CGSize = .zero
+    open var sizingOptions: NSHostingSizingOptions {
+        get { host.sizingOptions }
+        set { host.sizingOptions = newValue }
+    }
+    open var safeAreaRegions: SafeAreaRegions {
+        get { host.safeAreaRegions }
+        set { host.safeAreaRegions = newValue }
+    }
+
+    public init(rootView: Content) {
+        host = NSHostingView(rootView: rootView)
+        super.init()
+    }
+
+    open override func loadView() { view = host }
+}
+
+public struct NSHostingSizingOptions: OptionSet, Sendable {
+    public let rawValue: Int
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let minSize = Self(rawValue: 1 << 0)
+    public static let intrinsicContentSize = Self(rawValue: 1 << 1)
+    public static let maxSize = Self(rawValue: 1 << 2)
+    public static let preferredContentSize = Self(rawValue: 1 << 3)
+    public static let standardBounds: Self = [.minSize, .intrinsicContentSize, .maxSize]
+}
 
 /// Whether the app quits with its last window is up to the platform, so
 /// `applicationShouldTerminateAfterLastWindowClosed` isn't asked. `applicationShouldTerminate` is on Linux, when the

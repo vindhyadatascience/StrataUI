@@ -27,7 +27,8 @@ fun tepAccentColorScheme(
     } else {
         rawAccent
     }
-    val onAccent = if (accent.luminance() > 0.22f) {
+    // White needs a contrast of 3.
+    val onAccent = if (accent.luminance() > 0.3f) {
         lerp(accent, Color.Black, 0.78f)
     } else {
         Color.White

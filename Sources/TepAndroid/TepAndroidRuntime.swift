@@ -66,6 +66,19 @@ public final class TepAndroidSessionRegistry {
             }
         }
     }
+    /// Answers a `CanvasText` as JSON with its layout.
+    var textMeasurer: (@convention(c) (UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>?)? {
+        didSet {
+            canvasTexts.ask = textMeasurer.map { measurer in
+                { text in
+                    guard let answer = text.withCString({ measurer($0) }) else { return nil }
+                    defer { free(answer) }
+                    return String(cString: answer)
+                }
+            }
+        }
+    }
+    let canvasTexts = HostTextMeasurer()
     private var restoredScene: String?
     var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
 
@@ -318,6 +331,8 @@ public final class TepAndroidSessionRegistry {
         height: Double
     ) -> String? {
         guard let session = sessions[sessionID] else { return nil }
+        // The size of the fonts can have changed too.
+        canvasTexts.forget()
         TepUIThread.drainMainQueue()
         session.reconciler.setViewportSize(CGSize(width: width, height: height))
         guard let data = try? session.backend.drainEncodedBatchJSON(),
@@ -492,6 +507,11 @@ public func tepui_android_restore_scene(_ values: UnsafePointer<CChar>?) {
 @_cdecl("tepui_android_set_clipboard_reader")
 public func tepui_android_set_clipboard_reader(_ reader: (@convention(c) (Int32) -> UnsafeMutablePointer<CChar>?)?) {
     _ = TepUIThread.withUIThread { TepAndroidSessionRegistry.shared.clipboardReader = reader }
+}
+
+@_cdecl("tepui_android_set_text_measurer")
+public func tepui_android_set_text_measurer(_ measurer: (@convention(c) (UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>?)?) {
+    _ = TepUIThread.withUIThread { TepAndroidSessionRegistry.shared.textMeasurer = measurer }
 }
 
 @_cdecl("tepui_android_set_picture_drawer")

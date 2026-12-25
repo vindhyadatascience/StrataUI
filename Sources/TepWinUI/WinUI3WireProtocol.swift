@@ -524,6 +524,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): [color]
         case .fillLinearGradient(_, let stops, _, _), .fillRadialGradient(_, let stops, _, _, _): stops.map(\.color)
         case .paint(_, let paint, _, _): paint.stops.map(\.color)
+        case .styledText(let text, _, _): text.runs.flatMap { [$0.color] + ($0.background.map { [$0] } ?? []) }
         default: []
         }
     }

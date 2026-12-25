@@ -1530,6 +1530,33 @@ struct TepCommandsDemoApp: App {
     }
 }
 
+/// A menu with the keys that text fields have for themselves.
+struct TepUndoDemoApp: App {
+    @State private var text = ""
+    @State private var undone = 0
+
+    var body: some Scene {
+        WindowGroup("Undo") {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField("Notes", text: $text)
+                Text(verbatim: "Text: \(text), undone \(undone)")
+                Button("Elsewhere") {}
+            }
+            .padding(16)
+        }
+        .commands {
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo Step") { undone += 1 }.keyboardShortcut("z")
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_undo_session")
+public func tepui_demo_create_winui_undo_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepUndoDemoApp()) } ?? 0
+}
+
 /// Returns the mounted `AppSceneView` for `TepCommandsDemoApp` for in-process hosts (e.g. `GTK4Harness`).
 @MainActor
 public func makeTepCommandsDemoView() -> AnyView {
@@ -3985,6 +4012,13 @@ public func tepui_demo_create_winui_spacerpriority_session() -> UInt64 {
 }
 
 /// What a Canvas can draw besides shapes, and dividers in a row.
+/// Draws a text letter by letter.
+struct TepLetterRenderer: TextRenderer {
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout { for run in line { for letter in run { context.draw(letter) } } }
+    }
+}
+
 public struct TepCanvasDemoView: View {
     public init() {}
 
@@ -4012,6 +4046,17 @@ public struct TepCanvasDemoView: View {
                 }
             }
             .frame(width: 120, height: 80)
+            Canvas { context, _ in
+                let lines = context.resolve(Text(verbatim: "Will all of it fit").font(.system(size: 16)))
+                let size = lines.measure(in: CGSize(width: 60, height: 100))
+                context.draw(lines, in: CGRect(x: 0, y: 0, width: 60, height: 100))
+                context.draw(Text(verbatim: "\(size.width) \(size.height)"), at: CGPoint(x: 0, y: 50), anchor: .topLeading)
+                let styled = Text(verbatim: "a ") + Text(verbatim: "Big").font(.system(size: 24)).italic().underline()
+                    .foregroundColor(Color(red: 1, green: 0, blue: 0))
+                context.draw(styled, at: CGPoint(x: 200, y: 80), anchor: .bottomTrailing)
+            }
+            .frame(width: 200, height: 80)
+            Text(verbatim: "Wimple").font(.system(size: 20)).textRenderer(TepLetterRenderer())
             HStack(spacing: 4) {
                 Text("One")
                 Divider().frame(height: 20).padding(.horizontal, 4)

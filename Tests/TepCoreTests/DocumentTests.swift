@@ -49,8 +49,24 @@ private final class LateDialogs: FileDialogHandler {
     }
 }
 
+/// Gives each test a window and a list of windows of its own: other suites reset the app's while a test waits.
+struct OwnWindowsTrait: SuiteTrait, TestTrait, TestScoping {
+    var isRecursive: Bool { true }
+
+    func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+        let (host, links) = await MainActor.run { (TepHostWindow(), TepPlatformIncomingURLCenter()) }
+        try await _OwnWindows.$host.withValue(host) {
+            try await _OwnWindows.$links.withValue(links) { try await function() }
+        }
+    }
+}
+
+extension Trait where Self == OwnWindowsTrait {
+    static var ownWindows: Self { Self() }
+}
+
 // The menu's commands reach one document window at a time.
-@Suite("Documents and file dialogs", .serialized)
+@Suite("Documents and file dialogs", .serialized, .ownWindows)
 @MainActor
 struct DocumentTests {
     let folder: URL

@@ -4808,6 +4808,50 @@ static inline void tepui_text_view_set_text(GtkWidget *tv, const char *text) {
     gtk_text_buffer_set_text(buf, text ? text : "", -1);
 }
 
+static inline void tepui_collect_tag(GtkTextTag *tag, gpointer list) { *(GSList **)list = g_slist_prepend(*(GSList **)list, tag); }
+
+/// Takes away the styles that `tepui_text_view_add_style` gave.
+static inline void tepui_text_view_clear_styles(GtkWidget *tv) {
+    if (!tv || !GTK_IS_TEXT_VIEW(tv)) return;
+    GtkTextTagTable *table = gtk_text_buffer_get_tag_table(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)));
+    GSList *tags = NULL;
+    gtk_text_tag_table_foreach(table, tepui_collect_tag, &tags);
+    for (GSList *each = tags; each; each = each->next)
+        if (g_object_get_data(G_OBJECT(each->data), "tepui-style")) gtk_text_tag_table_remove(table, GTK_TEXT_TAG(each->data));
+    g_slist_free(tags);
+}
+
+/// Styles the characters from `start` to `end`. What is 0, below 0 or NULL stays as it is.
+static inline void tepui_text_view_add_style(
+    GtkWidget *tv, int start, int end, double scale, double points, int weight, int is_italic, int is_monospaced, int is_underlined,
+    int is_struck_through, const char *color, double color_alpha, const char *background, double background_alpha, double spacing, double rise
+) {
+    if (!tv || !GTK_IS_TEXT_VIEW(tv)) return;
+    GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
+    GtkTextTag *tag = gtk_text_buffer_create_tag(buf, NULL, NULL);
+    g_object_set_data(G_OBJECT(tag), "tepui-style", tag);
+    if (points > 0) g_object_set(tag, "size-points", points, NULL);
+    else if (scale > 0 && scale != 1) g_object_set(tag, "scale", scale, NULL);
+    if (weight > 0) g_object_set(tag, "weight", weight, NULL);
+    if (is_italic >= 0) g_object_set(tag, "style", is_italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL, NULL);
+    if (is_monospaced > 0) g_object_set(tag, "family", "monospace", NULL);
+    if (is_underlined > 0) g_object_set(tag, "underline", PANGO_UNDERLINE_SINGLE, NULL);
+    if (is_struck_through > 0) g_object_set(tag, "strikethrough", TRUE, NULL);
+    if (spacing != 0) g_object_set(tag, "letter-spacing", (int)(spacing * PANGO_SCALE), NULL);
+    if (rise != 0) g_object_set(tag, "rise", (int)(rise * PANGO_SCALE), NULL);
+    GdkRGBA rgba;
+    if (color && gdk_rgba_parse(&rgba, color)) { rgba.alpha = (float)color_alpha; g_object_set(tag, "foreground-rgba", &rgba, NULL); }
+    if (background && gdk_rgba_parse(&rgba, background)) { rgba.alpha = (float)background_alpha; g_object_set(tag, "background-rgba", &rgba, NULL); }
+    GtkTextIter from, to;
+    gtk_text_buffer_get_iter_at_offset(buf, &from, start);
+    gtk_text_buffer_get_iter_at_offset(buf, &to, end);
+    gtk_text_buffer_apply_tag(buf, tag, &from, &to);
+}
+
+static inline void tepui_text_view_type(GtkWidget *tv, const char *text) {
+    if (tv && GTK_IS_TEXT_VIEW(tv)) gtk_text_buffer_insert_interactive_at_cursor(gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv)), text, -1, TRUE);
+}
+
 static inline char *tepui_text_view_dup_text(GtkWidget *tv) {
     if (!tv || !GTK_IS_TEXT_VIEW(tv)) return g_strdup("");
     GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
@@ -8379,67 +8423,77 @@ static inline void tepui_widget_get_fg_rgba(GtkWidget *w, double *r, double *g, 
     if (a) *a = rgba.alpha;
 }
 
-static inline void tepui_cairo_draw_pango_text_anchored(
-    GtkWidget *w,
-    cairo_t *cr,
-    const char *text,
-    double x,
-    double y,
-    double font_size,
-    double anchor_x,
-    double anchor_y,
-    int is_bold
+/// Of a label that is never shown: what canvases draw has the font of the texts around them, also before they are on screen.
+static inline PangoContext *tepui_canvas_text_context(void) {
+    static GtkWidget *label = NULL;
+    if (!label) label = g_object_ref_sink(gtk_label_new(""));
+    return gtk_widget_get_pango_context(label);
+}
+
+static inline double tepui_canvas_text_resolution(void) {
+    double resolution = pango_cairo_context_get_resolution(tepui_canvas_text_context());
+    return resolution > 0 ? resolution : 96;
+}
+
+static inline PangoLayout *tepui_canvas_text_layout(const char *markup, double width, int line_limit, int alignment) {
+    PangoLayout *layout = pango_layout_new(tepui_canvas_text_context());
+    pango_layout_set_markup(layout, markup ? markup : "", -1);
+    pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
+    if (width >= 0) pango_layout_set_width(layout, (int)(width * PANGO_SCALE + 0.999));
+    if (line_limit > 0) {
+        pango_layout_set_height(layout, -line_limit);
+        pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+    }
+    pango_layout_set_alignment(layout, alignment == 1 ? PANGO_ALIGN_CENTER : alignment == 2 ? PANGO_ALIGN_RIGHT : PANGO_ALIGN_LEFT);
+    return layout;
+}
+
+/// Calls `line` for each line, with its place in the UTF-8 text and its size, and `edge` for each byte of it and its end.
+static inline void tepui_canvas_text_measure(
+    const char *markup, double width, int line_limit, int alignment, double *out_width, double *out_height, int *is_truncated,
+    void (*line)(void *context, int start, int length, double x, double baseline, double width, double ascent, double descent),
+    void (*edge)(void *context, int index, double x), void *context
 ) {
-    if (!cr || !text || text[0] == '\0') return;
-    PangoLayout *layout = pango_cairo_create_layout(cr);
-    if (!layout) {
-        tepui_cairo_draw_text(cr, text, x, y, font_size);
-        return;
-    }
-    PangoFontDescription *desc = NULL;
-    if (w) {
-        PangoContext *pctx = gtk_widget_get_pango_context(w);
-        if (pctx) {
-            const PangoFontDescription *base = pango_context_get_font_description(pctx);
-            if (base) desc = pango_font_description_copy(base);
+    PangoLayout *layout = tepui_canvas_text_layout(markup, width, line_limit, alignment);
+    PangoRectangle all;
+    pango_layout_get_extents(layout, NULL, &all);
+    *out_width = (double)all.width / PANGO_SCALE;
+    *out_height = (double)all.height / PANGO_SCALE;
+    *is_truncated = pango_layout_is_ellipsized(layout);
+    PangoLayoutIter *iter = pango_layout_get_iter(layout);
+    do {
+        PangoLayoutLine *each = pango_layout_iter_get_line_readonly(iter);
+        PangoRectangle size;
+        pango_layout_iter_get_line_extents(iter, NULL, &size);
+        int baseline = pango_layout_iter_get_baseline(iter);
+        int start = pango_layout_line_get_start_index(each), length = pango_layout_line_get_length(each);
+        double x = (double)size.x / PANGO_SCALE;
+        line(context, start, length, x, (double)baseline / PANGO_SCALE, (double)size.width / PANGO_SCALE,
+             (double)(baseline - size.y) / PANGO_SCALE, (double)(size.y + size.height - baseline) / PANGO_SCALE);
+        for (int index = start; index <= start + length; index++) {
+            int at = 0;
+            pango_layout_line_index_to_x(each, index, FALSE, &at);
+            edge(context, index, x + (double)at / PANGO_SCALE);
         }
-    }
-    if (!desc) {
-        desc = pango_font_description_from_string("Sans 11");
-    }
-    if (font_size > 0.0) {
-        pango_font_description_set_absolute_size(desc, font_size * PANGO_SCALE);
-    }
-    if (is_bold) {
-        pango_font_description_set_weight(desc, PANGO_WEIGHT_SEMIBOLD);
-    }
-    pango_layout_set_font_description(layout, desc);
-    pango_layout_set_text(layout, text, -1);
-    double draw_x = x;
-    double draw_y = y;
-    if (anchor_x != 0.0 || anchor_y != 0.0) {
-        int pw = 0, ph = 0;
-        pango_layout_get_pixel_size(layout, &pw, &ph);
-        draw_x -= anchor_x * (double)pw;
-        draw_y -= anchor_y * (double)ph;
-    }
-    cairo_save(cr);
-    cairo_move_to(cr, draw_x, draw_y);
-    pango_cairo_show_layout(cr, layout);
-    cairo_restore(cr);
-    pango_font_description_free(desc);
+    } while (pango_layout_iter_next_line(iter));
+    pango_layout_iter_free(iter);
     g_object_unref(layout);
 }
 
-static inline void tepui_cairo_draw_pango_text(
-    GtkWidget *w,
-    cairo_t *cr,
-    const char *text,
-    double x,
-    double y,
-    double font_size
+static inline void tepui_cairo_draw_canvas_text(
+    cairo_t *cr, const char *markup, double width, int line_limit, int alignment, double x, double y, double anchor_x, double anchor_y
 ) {
-    tepui_cairo_draw_pango_text_anchored(w, cr, text, x, y, font_size, 0.0, 0.0, 0);
+    if (!cr) return;
+    PangoLayout *layout = tepui_canvas_text_layout(markup, width, line_limit, alignment);
+    PangoRectangle all;
+    pango_layout_get_extents(layout, NULL, &all);
+    cairo_save(cr);
+    // With a width the lines are placed in it, and the text begins where the leftmost one does.
+    double left = anchor_x != 0 ? (double)all.x / PANGO_SCALE : 0;
+    cairo_move_to(cr, x - left - anchor_x * all.width / PANGO_SCALE, y - anchor_y * all.height / PANGO_SCALE);
+    pango_cairo_show_layout(cr, layout);
+    cairo_restore(cr);
+    g_object_unref(layout);
 }
 
 /// The numbers of the ends and corners are cairo's own.
