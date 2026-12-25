@@ -659,7 +659,7 @@ public final class UIColor: Equatable, Hashable, Sendable {
     nonisolated public static let label = UIColor(colorValue: .primary)
     nonisolated public static let secondaryLabel = UIColor(colorValue: .secondary)
     nonisolated public static let tertiaryLabel = UIColor(colorValue: .tertiary)
-    nonisolated public static let quaternaryLabel = UIColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.45))
+    nonisolated public static let quaternaryLabel = UIColor(colorValue: ColorValue(semantic: .tertiary, opacity: 0.18))
     nonisolated public static let placeholderText = UIColor(colorValue: .tertiary)
     nonisolated public static let link = UIColor(colorValue: .accentColor)
 
