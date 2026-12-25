@@ -194,6 +194,7 @@ static tepui_set_color_scheme_fn g_fn_set_color_scheme = NULL;
 static tepui_set_size_class_fn g_fn_set_size_class = NULL;
 static tepui_set_viewport_size_fn g_fn_set_viewport_size = NULL;
 static tepui_set_scene_phase_fn g_fn_set_scene_phase = NULL;
+static tepui_set_scene_phase_fn g_fn_set_accessibility = NULL;
 static tepui_restore_scene_fn g_fn_restore_scene = NULL;
 static tepui_destroy_session_fn g_fn_destroy_session = NULL;
 static tepui_set_wakeup_callback_fn g_fn_set_wakeup_callback = NULL;
@@ -285,6 +286,7 @@ static int tepui_bind_library_name(const char *lib_name) {
     g_fn_set_size_class = size_class_fn;
     g_fn_set_viewport_size = viewport_size_fn;
     g_fn_set_scene_phase = (tepui_set_scene_phase_fn)dlsym(handle, "tepui_android_set_scene_phase");
+    g_fn_set_accessibility = (tepui_set_scene_phase_fn)dlsym(handle, "tepui_android_set_accessibility");
     g_fn_restore_scene = (tepui_restore_scene_fn)dlsym(handle, "tepui_android_restore_scene");
     g_fn_destroy_session = destroy_fn;
     g_fn_set_wakeup_callback = wakeup_fn;
@@ -320,6 +322,10 @@ static char *call_set_viewport_size(uint64_t session_id, double width, double he
 
 static char *call_set_scene_phase(uint64_t session_id, int32_t phase) {
     return g_fn_set_scene_phase ? g_fn_set_scene_phase(session_id, phase) : NULL;
+}
+
+static char *call_set_accessibility(uint64_t session_id, int32_t settings) {
+    return g_fn_set_accessibility ? g_fn_set_accessibility(session_id, settings) : NULL;
 }
 
 static void call_restore_scene(const char *values) {
@@ -758,6 +764,10 @@ static char *call_set_scene_phase(uint64_t session_id, int32_t phase) {
     return tepui_android_set_scene_phase(session_id, phase);
 }
 
+static char *call_set_accessibility(uint64_t session_id, int32_t settings) {
+    return tepui_android_set_accessibility(session_id, settings);
+}
+
 static void call_restore_scene(const char *values) {
     tepui_android_restore_scene(values);
 }
@@ -898,6 +908,23 @@ Java_dev_tepui_android_TepJniBridge_nativeDeliverOpenUrl(
     }
     char *diff_json = call_deliver_open_url((uint64_t)session_id, utf8);
     free(utf8);
+    if (!diff_json) {
+        return NULL;
+    }
+    jstring result = tepui_utf8_to_jstring(env, diff_json);
+    call_string_free(diff_json);
+    return result;
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeSetAccessibility(
+    JNIEnv *env,
+    jobject thiz,
+    jlong session_id,
+    jint settings
+) {
+    (void)thiz;
+    char *diff_json = call_set_accessibility((uint64_t)session_id, (int32_t)settings);
     if (!diff_json) {
         return NULL;
     }

@@ -2562,6 +2562,95 @@ static inline void tepui_adw_style_manager_disconnect(gulong handler_id) {
     }
 }
 
+// MARK: - What the person has set up to use the computer more easily
+
+typedef void (*tepui_accessibility_fn)(void *ctx, int settings);
+
+typedef struct {
+    tepui_accessibility_fn fn;
+    void *ctx;
+    GCancellable *search;
+    GDBusProxy *status; // tells whether a screen reader is on; NULL without a session bus
+    gulong contrast, animations;
+} tepui_accessibility_watch;
+
+static inline void tepui_accessibility_tell(tepui_accessibility_watch *watch) {
+    int settings = 0;
+    GVariant *reads = watch->status ? g_dbus_proxy_get_cached_property(watch->status, "ScreenReaderEnabled") : NULL;
+    if (reads) {
+        if (g_variant_is_of_type(reads, G_VARIANT_TYPE_BOOLEAN) && g_variant_get_boolean(reads)) settings |= 1;
+        g_variant_unref(reads);
+    }
+    gboolean animates = TRUE;
+    GtkSettings *all = gtk_settings_get_default();
+    if (all) g_object_get(all, "gtk-enable-animations", &animates, NULL);
+    if (!animates) settings |= 2;
+    if (adw_style_manager_get_high_contrast(adw_style_manager_get_default())) settings |= 4;
+    watch->fn(watch->ctx, settings);
+}
+
+static inline void tepui_on_accessibility_notify(GObject *object, GParamSpec *pspec, gpointer watch) {
+    (void)object; (void)pspec;
+    tepui_accessibility_tell((tepui_accessibility_watch *)watch);
+}
+
+static inline void tepui_on_accessibility_status(GDBusProxy *proxy, GVariant *changed, GStrv gone, gpointer watch) {
+    (void)proxy; (void)changed; (void)gone;
+    tepui_accessibility_tell((tepui_accessibility_watch *)watch);
+}
+
+static inline void tepui_on_accessibility_status_found(GObject *source, GAsyncResult *result, gpointer data) {
+    (void)source;
+    GError *error = NULL;
+    GDBusProxy *proxy = g_dbus_proxy_new_for_bus_finish(result, &error);
+    if (!proxy) { // without a bus, or cancelled: then `data` is gone
+        g_clear_error(&error);
+        return;
+    }
+    tepui_accessibility_watch *watch = (tepui_accessibility_watch *)data;
+    watch->status = proxy;
+    g_signal_connect(proxy, "g-properties-changed", G_CALLBACK(tepui_on_accessibility_status), watch);
+    tepui_accessibility_tell(watch);
+}
+
+/// For tests.
+static inline void tepui_settings_set_animations(gboolean animates) {
+    g_object_set(gtk_settings_get_default(), "gtk-enable-animations", animates, NULL);
+}
+
+/// Calls `fn` now and at each change, until `tepui_accessibility_unwatch`.
+static inline void *tepui_accessibility_watch_new(tepui_accessibility_fn fn, void *ctx) {
+    GtkSettings *all = gtk_settings_get_default();
+    if (!all) return NULL;
+    tepui_accessibility_watch *watch = g_new0(tepui_accessibility_watch, 1);
+    watch->fn = fn;
+    watch->ctx = ctx;
+    watch->contrast = g_signal_connect(adw_style_manager_get_default(), "notify::high-contrast", G_CALLBACK(tepui_on_accessibility_notify), watch);
+    watch->animations = g_signal_connect(all, "notify::gtk-enable-animations", G_CALLBACK(tepui_on_accessibility_notify), watch);
+    watch->search = g_cancellable_new();
+    g_dbus_proxy_new_for_bus(
+        G_BUS_TYPE_SESSION, G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START, NULL, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Status",
+        watch->search, tepui_on_accessibility_status_found, watch
+    );
+    tepui_accessibility_tell(watch);
+    return watch;
+}
+
+static inline void tepui_accessibility_unwatch(void *data) {
+    tepui_accessibility_watch *watch = (tepui_accessibility_watch *)data;
+    if (!watch) return;
+    g_cancellable_cancel(watch->search);
+    g_object_unref(watch->search);
+    if (watch->status) {
+        g_signal_handlers_disconnect_by_data(watch->status, watch);
+        g_object_unref(watch->status);
+    }
+    g_signal_handler_disconnect(adw_style_manager_get_default(), watch->contrast);
+    GtkSettings *all = gtk_settings_get_default();
+    if (all) g_signal_handler_disconnect(all, watch->animations);
+    g_free(watch);
+}
+
 typedef void (*tepui_open_uri_fn)(void *ctx, const char *uri);
 
 typedef struct {

@@ -25,6 +25,7 @@ struct Screens: View {
         case "search": SearchScreen()
         case "files": FilesScreen()
         case "hidingBars": HidingBarsScreen()
+        case "easier": EasierScreen()
         case "rows": RowsScreen()
         case "covers": CoversScreen()
         case "backgrounds": BackgroundsScreen()
@@ -1586,6 +1587,19 @@ private struct Wipe: Shape {
         set { fraction = newValue }
     }
     func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width * fraction, height: rect.height)) }
+}
+
+/// What the person has set up to use the phone more easily.
+struct EasierScreen: View {
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        VStack {
+            Text(isCalm ? "few animations" : "all animations")
+            Text(contrast == .increased ? "more contrast" : "usual contrast")
+        }
+    }
 }
 
 /// Bars that go away while a page is scrolled, a title with a menu, and a tab for searching.

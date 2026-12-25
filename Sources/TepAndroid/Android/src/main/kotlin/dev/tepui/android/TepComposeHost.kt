@@ -331,6 +331,7 @@ fun TepComposeHost(
     LaunchedEffect(bridge, isDark) {
         (bridge as? TepJniBridge)?.setColorScheme(isDark)
     }
+    TepAccessibilitySettings(bridge)
     DisposableEffect(bridge) {
         val jniBridge = bridge as? TepJniBridge
         jniBridge?.startAsyncWakeups()

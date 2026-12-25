@@ -2623,6 +2623,25 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun theAppHearsWhatIsSetUpForAccessibility() {
+        val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
+        val manager = activity.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
+        val told = mutableListOf<Int>()
+        val bridge = object : TepEventBridge by RecordingBridge() {
+            override fun setAccessibility(settings: Int) { told += settings }
+        }
+        composeRule.setContent { TepAccessibilitySettings(bridge) }
+        composeRule.runOnIdle { org.robolectric.Shadows.shadowOf(manager).setTouchExplorationEnabled(true) }
+        composeRule.runOnIdle {
+            android.provider.Settings.Global.putFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        }
+        composeRule.runOnIdle {
+            android.provider.Settings.Secure.putInt(activity.contentResolver, "high_text_contrast_enabled", 1)
+        }
+        composeRule.runOnIdle { assertEquals(listOf(0, 1, 3, 7), told) }
+    }
+
+    @Test
     fun theScreenReadersFocusMovesAndIsReported() {
         val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
         val manager = activity.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager

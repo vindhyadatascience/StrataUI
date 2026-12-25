@@ -43,6 +43,7 @@ public final class Reconciler {
 
     /// Root environment values inherited by the entire view tree.
     public var rootEnvironment: EnvironmentValues
+    var accessibility: AccessibilitySettings = []
 
     public init(backend: any DesktopBackend, environment: EnvironmentValues = EnvironmentValues()) {
         self.backend = backend
@@ -71,6 +72,15 @@ public final class Reconciler {
             rootNode.markDirty()
             flushIfNeeded()
         }
+    }
+
+    /// Changes what all views get.
+    func changeEnvironment(_ change: (inout EnvironmentValues) -> Void) {
+        change(&rootEnvironment)
+        guard let rootNode else { return }
+        rootNode.environment = rootEnvironment
+        rootNode.markDirty()
+        flushIfNeeded()
     }
 
     /// Tells the views whether their window is in front, for `@Environment(\.scenePhase)`, and

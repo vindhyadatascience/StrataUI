@@ -1197,6 +1197,21 @@ def screens():
     expect("another tab shows", "other page")
     check("with the same accessory", find("now playing") is not None)
 
+    show("easier", ".* animations")
+    scale, contrast = (shell(f"settings get {name}").strip() for name in ("global animator_duration_scale", "secure high_text_contrast_enabled"))
+    def put(name, value):
+        shell(f"settings delete {name}" if value == "null" else f"settings put {name} {value}")
+    try:
+        put("global animator_duration_scale", "0")
+        expect("the app hears when animations are turned off", "few animations")
+        put("secure high_text_contrast_enabled", "1")
+        expect("and of more contrast", "more contrast")
+        put("global animator_duration_scale", "1")
+        expect("and when animations are on again", "all animations")
+    finally:
+        put("global animator_duration_scale", scale)
+        put("secure high_text_contrast_enabled", contrast)
+
     show("hidingBars", "Renamed 0")
     check("a tab that belongs in a sidebar isn't in a tab bar", find("Sidebar", seconds=1) is None)
     screen = bounds(find("line 1"))
