@@ -370,7 +370,9 @@ public extension View {
         _fileExporter(
             isPresented: isPresented, contentTypes: contentTypes.isEmpty ? D.writableContentTypes : contentTypes,
             defaultFilename: defaultFilename,
-            write: document.map { document in { try document.fileWrapper(configuration: .init(contentType: $0)) } },
+            write: document.map { document in { type, done in
+                done(Result { try document.fileWrapper(configuration: .init(contentType: type)).regularFileContents })
+            } },
             onCompletion: onCompletion, onCancellation: onCancellation)
     }
 
@@ -396,15 +398,32 @@ public extension View {
         _fileExporter(
             isPresented: isPresented, contentTypes: contentTypes.isEmpty ? D.writableContentTypes : contentTypes,
             defaultFilename: defaultFilename,
-            write: document.map { document in
-                { try document.fileWrapper(snapshot: document.snapshot(contentType: $0), configuration: .init(contentType: $0)) }
-            },
+            write: document.map { document in { type, done in
+                done(Result {
+                    try document.fileWrapper(snapshot: document.snapshot(contentType: type), configuration: .init(contentType: type)).regularFileContents
+                })
+            } },
             onCompletion: onCompletion, onCancellation: onCancellation)
+    }
+
+    @available(macOS 27, iOS 27, tvOS 27, watchOS 27, visionOS 27, *)
+    public func fileExporter<D: WritableDocument>(
+        isPresented: Binding<Bool>, document: D?, contentType: UTType? = nil, defaultFilename: String? = nil,
+        onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void, onCancellation: (@MainActor () -> Void)? = nil
+    ) -> some View where D.Writer.Destination == URL {
+        _fileExporter(
+            isPresented: isPresented, contentTypes: contentType.map { [$0] } ?? D.writableContentTypes, defaultFilename: defaultFilename,
+            write: document.map { document in { type, done in
+                Task { @MainActor in
+                    do { done(.success(try await _writtenData(of: document, as: type))) } catch { done(.failure(error)) }
+                }
+            } },
+            onCompletion: onCompletion, onCancellation: onCancellation ?? {})
     }
 
     private func _fileExporter(
         isPresented: Binding<Bool>, contentTypes: [UTType], defaultFilename: String?,
-        write: (@MainActor (UTType) throws -> FileWrapper)?,
+        write: (@MainActor (UTType, @escaping @MainActor (Result<Data?, any Error>) -> Void) -> Void)?,
         onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void,
         onCancellation: @escaping @MainActor () -> Void
     ) -> some View {
@@ -413,19 +432,21 @@ public extension View {
             defaultFilename: _suggestedFilename(defaultFilename, for: contentTypes.first))
         return FileDialogModifierView(
             content: self, isPresented: isPresented, isReady: write != nil, request: request, present: { handler, request, finish in
-            do {
-                guard let data = try write?(contentTypes.first ?? .data).regularFileContents else { throw CocoaError(.fileWriteUnknown) }
-                handler.save(data, request) { result in
-                    finish()
-                    if case .failure(let error) = result, error.isFileDialogCancellation {
-                        onCancellation()
-                    } else {
-                        onCompletion(result)
+            write?(contentTypes.first ?? .data) { written in
+                do {
+                    guard let data = try written.get() else { throw CocoaError(.fileWriteUnknown) }
+                    handler.save(data, request) { result in
+                        finish()
+                        if case .failure(let error) = result, error.isFileDialogCancellation {
+                            onCancellation()
+                        } else {
+                            onCompletion(result)
+                        }
                     }
+                } catch {
+                    finish()
+                    onCompletion(.failure(error))
                 }
-            } catch {
-                finish()
-                onCompletion(.failure(error))
             }
         }, fail: { onCompletion(.failure($0)) })
     }

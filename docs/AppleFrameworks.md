@@ -393,6 +393,18 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
 - Tips stay on the device: `cloudKitContainer` has no effect, and App Groups throw an error.
 - An event keeps its last 1000 donations, unless you give it a `donationLimit`.
 
+### Documents
+
+`DocumentGroup` takes values (`FileDocument`), objects (`ReferenceFileDocument`) and the documents of the 2027 systems
+(`Document`, with a reader and a writer of its own). A few things differ:
+
+- A document is one file. A folder that looks like a file, as `.pages` does, can't be saved.
+- Nothing is saved by itself. The menu has Save, and the app asks before changes are lost. It finds them by comparing what
+  the document would write, so no undo actions are needed for that.
+- Your own reader and writer get a file, and `previous` is always nil: each time the whole document is written.
+- `DocumentGroupLaunchScene` has no effect. The app starts with a new document, or with a button to open one.
+  `DocumentLaunchView` shows its page.
+
 ### `NSPredicate(format:)`
 
 Foundation has no `NSPredicate(format:)` outside Apple platforms; TepUI adds it, for files that import `SwiftUI`.

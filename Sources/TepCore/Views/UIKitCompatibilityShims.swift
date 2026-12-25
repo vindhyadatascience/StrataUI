@@ -80,17 +80,33 @@ public final class TepPlatformIncomingURLCenter {
     private var orderedKeys: [UInt64] = []
     private var pendingURLs: [URL] = []
     /// The windows of a `DocumentGroup`, by their session, from the oldest to the newest.
-    private var documentWindows: [(id: ObjectIdentifier, open: @MainActor (URL) -> Void)] = []
+    private var documentWindows: [_DocumentWindow] = []
 
     private init() {}
 
     /// Files go to one window with documents, and to each `.onOpenURL`.
-    func setDocumentWindow(_ id: ObjectIdentifier, _ open: @escaping @MainActor (URL) -> Void) {
-        removeDocumentWindow(id)
-        documentWindows.append((id, open))
+    func setDocumentWindow(_ window: _DocumentWindow) {
+        removeDocumentWindow(window.id)
+        documentWindows.append(window)
         let files = pendingURLs.filter(\.isFileURL)
         pendingURLs.removeAll(where: \.isFileURL)
-        files.forEach(open)
+        files.forEach { openDocument(at: $0) }
+    }
+
+    /// In the newest window that reads such files, or else in the newest one, which says what is wrong.
+    @discardableResult
+    func openDocument(at url: URL) -> Bool {
+        let type: UTType? = UTType(filenameExtension: url.pathExtension)
+        guard let window = documentWindows.last(where: { window in type.map(window.reads) ?? false }) ?? documentWindows.last else {
+            return false
+        }
+        window.open(url)
+        return true
+    }
+
+    func createDocument(_ document: Any?, contentType: UTType?, source: DocumentCreationSource?) {
+        let windows = documentWindows.reversed().filter { window in contentType.map(window.reads) ?? true }
+        _ = windows.first { $0.create(document, source) }
     }
 
     func removeDocumentWindow(_ id: ObjectIdentifier) {
@@ -100,10 +116,9 @@ public final class TepPlatformIncomingURLCenter {
     /// Delivers an incoming external URL to all mounted `.onOpenURL` handlers, or queues it
     /// until the first handler registers.
     public func deliver(_ url: URL) {
-        let window = url.isFileURL ? documentWindows.last : nil
-        window?.open(url)
+        let isOpen = url.isFileURL && openDocument(at: url)
         if orderedKeys.isEmpty {
-            if window != nil { return }
+            if isOpen { return }
             pendingURLs.append(url)
             return
         }

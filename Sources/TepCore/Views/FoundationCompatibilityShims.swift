@@ -57,6 +57,41 @@ public func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows
 }
 
 /// Pure-Swift `UndoManager` compatibility class for non-Apple hosts (Android, Linux, Windows).
+/// Off Apple platforms no other program takes part, so what is asked for is done at once.
+public final class NSFileCoordinator {
+    public struct ReadingOptions: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let withoutChanges = ReadingOptions(rawValue: 1)
+        public static let resolvesSymbolicLink = ReadingOptions(rawValue: 2)
+        public static let immediatelyAvailableMetadataOnly = ReadingOptions(rawValue: 4)
+        public static let forUploading = ReadingOptions(rawValue: 8)
+    }
+
+    public struct WritingOptions: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let forDeleting = WritingOptions(rawValue: 1)
+        public static let forMoving = WritingOptions(rawValue: 2)
+        public static let forMerging = WritingOptions(rawValue: 4)
+        public static let forReplacing = WritingOptions(rawValue: 8)
+        public static let contentIndependentMetadataOnly = WritingOptions(rawValue: 16)
+    }
+
+    public init(filePresenter: Any? = nil) {}
+
+    /// `error` stays as it is.
+    public func coordinate(
+        readingItemAt url: URL, options: ReadingOptions = [], error: UnsafeMutablePointer<NSError?>?, byAccessor reader: (URL) -> Void
+    ) { reader(url) }
+
+    public func coordinate(
+        writingItemAt url: URL, options: WritingOptions = [], error: UnsafeMutablePointer<NSError?>?, byAccessor writer: (URL) -> Void
+    ) { writer(url) }
+
+    public func cancel() {}
+}
+
 open class UndoManager: @unchecked Sendable {
     private struct Action {
         var name: String
