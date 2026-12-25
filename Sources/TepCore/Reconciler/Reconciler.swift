@@ -247,6 +247,7 @@ public final class Reconciler {
         }
         dirtyNodes.removeAll()
         nodesByID.removeAll()
+        animator.leaveDisplay()
         TepAppLifecycle.shared.windowClosed(ObjectIdentifier(self))
     }
 

@@ -195,6 +195,16 @@ public final class MockBackend: DesktopBackend {
         return DefaultMetricEstimator.estimate(descriptor: record.descriptor, proposal: proposal)
     }
 
+    /// Whether there is a display, whose frames the tests show with `frame`.
+    public var hasDisplay = false
+    public private(set) var frame: (@MainActor () -> Void)?
+
+    public func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool {
+        guard hasDisplay else { return false }
+        frame = show
+        return true
+    }
+
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
         if autoFlush {
             callback()

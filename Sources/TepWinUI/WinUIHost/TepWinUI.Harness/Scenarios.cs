@@ -1557,13 +1557,20 @@ public static class Scenarios
     private static async Task CheckMotionAsync(HarnessContext ctx)
     {
         // motion.animation-modifier: .animation(_:value:) fades the opacity change over 1 s.
+        double Shown() => ctx.TextBlockWith("Fading text") is { } text ? AncestorsAndSelf(text).Select(e => e.Opacity).Aggregate(1.0, (p, o) => p * o) : -1;
+        var shown = new List<double>();
+        void OnRendering(object? sender, object e) => shown.Add(Shown());
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnRendering;
         await ctx.InvokeButtonAsync("Dim");
         await Task.Delay(400);
-        var fading = ctx.TextBlockWith("Fading text");
-        var midway = fading is null ? -1 : AncestorsAndSelf(fading).Select(e => e.Opacity).Aggregate(1.0, (p, o) => p * o);
+        var midway = Shown();
         await Task.Delay(1000);
-        fading = ctx.TextBlockWith("Fading text");
-        var settled = fading is null ? -1 : AncestorsAndSelf(fading).Select(e => e.Opacity).Aggregate(1.0, (p, o) => p * o);
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnRendering;
+        var settled = Shown();
+        // motion.display-frames: what moves has a new place in each frame of the display. A few can go to other work.
+        var fading = shown.Where(o => o is > 0.301 and < 0.999).ToList();
+        var steps = fading.Distinct().Count();
+        ctx.Expect(fading.Count > 10 && steps >= fading.Count * 0.8, $"motion.display-frames: a fade should change in nearly every frame ({steps} steps in {fading.Count} frames)");
         ctx.Expect(midway is > 0.35 and < 0.95 && Math.Abs(settled - 0.3) < 0.01,
             $"motion.animation-modifier: .animation(.easeInOut(duration: 1), value:) should fade to 0.3 over 1 s (opacity {midway:F2} at 0.4 s, {settled:F2} after)");
 

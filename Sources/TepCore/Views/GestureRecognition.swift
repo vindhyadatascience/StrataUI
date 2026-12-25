@@ -85,7 +85,7 @@ final class _GestureMemory {
 @MainActor
 final class _GestureSession {
     private(set) lazy var memory = _GestureMemory(self)
-    var now: () -> Double = { ProcessInfo.processInfo.systemUptime }
+    var now: () -> Double = Uptime.now
     /// Takes the gesture as it was last evaluated.
     var send: ((_GestureInput) -> _GestureState?)?
     /// To do when all have been told, so that nobody finds a state that was reset already.

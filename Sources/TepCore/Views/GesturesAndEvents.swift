@@ -457,7 +457,7 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
         let leaves = gesture.allLeaves, spaces = leaves.map(\.space)
         let session = node.gestures ?? _GestureSession()
         node.gestures = session
-        session.now = { [weak reconciler] in reconciler?.animator.clock() ?? ProcessInfo.processInfo.systemUptime }
+        session.now = { [weak reconciler] in reconciler?.animator.clock() ?? Uptime.now() }
         let gesture = gesture
         session.send = { [weak reconciler, unowned session] input in
             let recognize = { @MainActor in gesture.recognize(input, session.memory)?.state }

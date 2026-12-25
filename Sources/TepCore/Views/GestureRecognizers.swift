@@ -82,7 +82,7 @@ open class TepGestureRecognizer {
 
     /// A drag: what the hosts say of it, and the speed from that.
     fileprivate func read(_ drag: DragGesture.Value) {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = Uptime.now()
         if state == .possible {
             (start, speed, lastTime) = (drag.startLocation, .zero, now)
         } else if let point, now > lastTime, drag.location != point {

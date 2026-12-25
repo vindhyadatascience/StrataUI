@@ -321,18 +321,45 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// Must be called on the UI thread (typically marshaled from <see cref="RegisterWakeupCallback"/>
     /// via <c>DispatcherQueue.TryEnqueue</c>).
     /// </summary>
-    public void DrainPending()
+    public void DrainPending() => Drain("drain", tepui_winui_drain_batch);
+
+    /// <summary>Something began or stopped moving: call <see cref="ShowFrame"/> for each frame of the display, or no more.</summary>
+    public event Action<bool>? FramesWantedChanged;
+
+    private bool _wantsFrames;
+
+    /// <summary>Moves what is moving to where it is now.</summary>
+    public void ShowFrame()
+    {
+        if (_wantsFrames) Drain("frame", tepui_winui_show_frame);
+    }
+
+    private void SyncFramesWanted()
+    {
+        var wanted = tepui_winui_wants_frames(_sessionId) != 0;
+        if (wanted == _wantsFrames) return;
+        _wantsFrames = wanted;
+        FramesWantedChanged?.Invoke(wanted);
+    }
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tepui_winui_wants_frames(ulong sessionId);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_show_frame(ulong sessionId);
+
+    private void Drain(string what, Func<ulong, nint> batch)
     {
         if (_disposed) return;
         VerifyThread();
-        var started = TimingTrace.Begin("drain");
-        var json = ConsumeOwnedUtf8(tepui_winui_drain_batch(_sessionId));
+        var started = TimingTrace.Begin(what);
+        var json = ConsumeOwnedUtf8(batch(_sessionId));
         var drained = TimingTrace.Start();
         if (json is not null)
         {
             _store.ApplyMutationBatchJson(json);
         }
-        TimingTrace.Report("drain", started, drained, json?.Length ?? 0);
+        TimingTrace.Report(what, started, drained, json?.Length ?? 0);
         if (json is not null) TimingTrace.DumpLarge(json);
         DrainHostCommands();
     }
@@ -446,8 +473,10 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <summary>Drains queued Swift host commands (open/dismiss window, openURL, copyClipboard, chooseFiles).</summary>
     public void DrainHostCommands()
     {
-        if (_disposed || HostCommandReceived is null) return;
+        if (_disposed) return;
         VerifyThread();
+        SyncFramesWanted();
+        if (HostCommandReceived is null) return;
         try
         {
             while (true)

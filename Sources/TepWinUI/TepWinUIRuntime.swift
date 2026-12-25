@@ -398,6 +398,14 @@ public final class TepWinUISessionRegistry {
         return json
     }
 
+    func wantsFrames(sessionID: UInt64) -> Bool { sessions[sessionID]?.backend.showFrame != nil }
+
+    /// What the next frame of the display changes.
+    func showFrameJSON(sessionID: UInt64) -> String? {
+        sessions[sessionID]?.backend.showFrame?()
+        return drainBatchJSON(sessionID: sessionID)
+    }
+
     func draggedText(sessionID: UInt64) -> String? { sessions[sessionID]?.backend.draggedText }
 
     public func dispatchEventJSON(sessionID: UInt64, eventJSON: String) -> String? {
@@ -672,6 +680,18 @@ public func tepui_winui_answer_files(_ answerJSON: UnsafePointer<CChar>?) {
 @_cdecl("tepui_winui_can_close")
 public func tepui_winui_can_close(_ sessionID: UInt64) -> Int32 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.canClose(sessionID: sessionID) ? 1 : 0 } ?? 1
+}
+
+/// Whether something moves, so that the host should call `tepui_winui_show_frame` for each frame of the display.
+@_cdecl("tepui_winui_wants_frames")
+public func tepui_winui_wants_frames(_ sessionID: UInt64) -> Int32 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.wantsFrames(sessionID: sessionID) ? 1 : 0 } ?? 0
+}
+
+@_cdecl("tepui_winui_show_frame")
+public func tepui_winui_show_frame(_ sessionID: UInt64) -> UnsafeMutablePointer<CChar>? {
+    let diff: String? = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.showFrameJSON(sessionID: sessionID) } ?? nil
+    return diff.map(allocateWinUICString)
 }
 
 @_cdecl("tepui_winui_set_resizing")
