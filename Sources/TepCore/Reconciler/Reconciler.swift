@@ -55,6 +55,12 @@ public final class Reconciler {
         self.rootEnvironment = env
     }
 
+    /// Where a widget can have a color that is another one with another tint or theme.
+    private static let colorProperties: [WritableKeyPath<WidgetProperties, ColorValue?>] = [
+        \.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor, \.shadowColor,
+        \.barBackground, \.sheetBackground, \.listRowBackground, \.separatorTintAbove, \.separatorTintBelow,
+    ]
+
     /// Dynamically updates the active OS `ColorScheme` (light/dark) and re-reconciles the live tree
     /// in place without destroying `@State` or recreating unchanged native widgets.
     public func setColorScheme(_ scheme: ColorScheme) {
@@ -796,12 +802,23 @@ public final class Reconciler {
             if descriptor.kind == .shape { descriptor.properties.color = styled(descriptor.properties.color) }
         }
         let tint = node.environment.tintColor
-        for property in [\WidgetProperties.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor] {
-            if let color = descriptor.properties[keyPath: property], color.isTint { descriptor.properties[keyPath: property] = color.tinted(tint) }
+        let scheme = node.environment.colorScheme
+        for property in Self.colorProperties {
+            if let color = descriptor.properties[keyPath: property], color.needsPlace {
+                descriptor.properties[keyPath: property] = color.resolved(tint: tint, scheme)
+            }
+        }
+        if let runs = descriptor.properties.textRuns, runs.contains(where: { $0.foregroundColor?.needsPlace == true || $0.backgroundColor?.needsPlace == true }) {
+            descriptor.properties.textRuns = runs.map { run in
+                var run = run
+                run.foregroundColor = run.foregroundColor?.resolved(tint: tint, scheme)
+                run.backgroundColor = run.backgroundColor?.resolved(tint: tint, scheme)
+                return run
+            }
         }
         if var painted = descriptor.properties.foregroundPaint {
             if descriptor.kind == .text || (descriptor.kind == .image && descriptor.properties.systemImage != nil) {
-                for index in painted.paint.stops.indices { painted.paint.stops[index].color = painted.paint.stops[index].color.tinted(tint) }
+                for index in painted.paint.stops.indices { painted.paint.stops[index].color = painted.paint.stops[index].color.resolved(tint: tint, scheme) }
                 descriptor.properties.foregroundPaint = painted
                 // Hosts may cut the gradient out with the text.
                 descriptor.properties.foregroundColor?.opacity = 1
@@ -809,8 +826,8 @@ public final class Reconciler {
                 descriptor.properties.foregroundPaint = nil
             }
         }
-        if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.usesTint) {
-            descriptor.properties.canvasCommands = commands.map { $0.tinted(tint) }
+        if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.needsPlace) {
+            descriptor.properties.canvasCommands = commands.map { $0.resolved(tint: tint, scheme) }
         }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadTextSelection = node.lastDescriptor?.properties.textSelection != nil

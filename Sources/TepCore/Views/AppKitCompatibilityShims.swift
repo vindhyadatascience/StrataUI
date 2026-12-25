@@ -102,7 +102,7 @@ public final class NSColor: Equatable, Hashable, Sendable {
     public typealias Name = String
 
     public let colorValue: ColorValue
-    private let darkColorValue: ColorValue?
+    fileprivate let darkColorValue: ColorValue?
 
     nonisolated public init(colorValue: ColorValue, darkColorValue: ColorValue? = nil) {
         self.colorValue = colorValue
@@ -138,8 +138,8 @@ public final class NSColor: Equatable, Hashable, Sendable {
     }
 
     nonisolated public init(_ color: Color) {
-        self.colorValue = color.value
-        self.darkColorValue = nil
+        self.colorValue = color.value.resolved(tint: nil, .light)
+        self.darkColorValue = color.value.dark
     }
 
     nonisolated public var redComponent: CGFloat { CGFloat(colorValue.red) }
@@ -240,12 +240,12 @@ public final class NSColor: Equatable, Hashable, Sendable {
 
 public extension Color {
     nonisolated init(nsColor: NSColor) {
-        self.init(nsColor.colorValue)
+        self.init(nsColor.colorValue.inDarkTheme(nsColor.darkColorValue))
     }
 
     @_disfavoredOverload
     nonisolated init(_ nsColor: NSColor) {
-        self.init(nsColor.colorValue)
+        self.init(nsColor.colorValue.inDarkTheme(nsColor.darkColorValue))
     }
 }
 
