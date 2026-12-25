@@ -69,11 +69,30 @@ public struct CommandMenuDescriptor: Equatable, Sendable {
     /// so their actions and `.keyboardShortcut`s run as they do anywhere else.
     nonisolated(unsafe) public let content: AnyView?
 
+    /// Whether it is TepUI's own, which an app's `CommandGroup(replacing:)` takes the place of.
+    let isStandard: Bool
+    let isReplacement: Bool
+
     nonisolated public init(title: String, items: [MenuCommandItem], placement: CommandGroupPlacement? = nil, content: AnyView? = nil) {
+        self.init(title: title, items: items, placement: placement, content: content, isStandard: false)
+    }
+
+    nonisolated init(
+        title: String, items: [MenuCommandItem], placement: CommandGroupPlacement?, content: AnyView?,
+        isStandard: Bool, isReplacement: Bool = false
+    ) {
         self.title = title
         self.items = items
         self.placement = placement
         self.content = content
+        self.isStandard = isStandard
+        self.isReplacement = isReplacement
+    }
+
+    /// Without the standard groups that the app replaced.
+    nonisolated static func resolved(_ menus: [Self]) -> [Self] {
+        let replaced = Set(menus.filter(\.isReplacement).compactMap(\.placement))
+        return menus.filter { menu in !(menu.isStandard && menu.placement.map(replaced.contains) == true) }
     }
 
     nonisolated public static func == (lhs: Self, rhs: Self) -> Bool {
@@ -466,25 +485,30 @@ public enum CommandGroupPlacement: String, Equatable, Hashable, Sendable {
 public struct CommandGroup<Content: View> {
     public let placement: CommandGroupPlacement
     nonisolated(unsafe) public let content: Content
+    private let isReplacement: Bool
 
     nonisolated public init(replacing placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+        isReplacement = true
         self.placement = placement
         self.content = addition()
     }
 
     nonisolated public init(after placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+        isReplacement = false
         self.placement = placement
         self.content = addition()
     }
 
     nonisolated public init(before placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+        isReplacement = false
         self.placement = placement
         self.content = addition()
     }
 
     public func asDescriptor() -> CommandMenuDescriptor {
         let menu = CommandMenu(placement.menuTitle) { content }.asDescriptor()
-        return CommandMenuDescriptor(title: menu.title, items: menu.items, placement: placement, content: menu.content)
+        return CommandMenuDescriptor(
+            title: menu.title, items: menu.items, placement: placement, content: menu.content, isStandard: false, isReplacement: isReplacement)
     }
 }
 
@@ -1535,10 +1559,12 @@ public struct AppSceneView<A: App>: _BuiltinView {
                         )
                     ],
                     placement: .appSettings,
-                    content: settingsItemView
+                    content: settingsItemView,
+                    isStandard: true
                 )
             )
         }
+        menus = CommandMenuDescriptor.resolved(menus)
 
         windowState.menus = menus
         if !menus.isEmpty {

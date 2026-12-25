@@ -402,6 +402,8 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
 - Nothing is saved by itself. The menu has Save, and the app asks before changes are lost. It finds them by comparing what
   the document would write, so no undo actions are needed for that.
 - Your own reader and writer get a file, and `previous` is always nil: each time the whole document is written.
+- `\.undoManager` in an editor belongs to its document, with Undo and Redo in the Edit menu. In other windows it is nil
+  unless the app sets one.
 - `DocumentGroupLaunchScene` has no effect. The app starts with a new document, or with a button to open one.
   `DocumentLaunchView` shows its page.
 

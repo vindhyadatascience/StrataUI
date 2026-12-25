@@ -154,18 +154,16 @@ extension DocumentGroup: _SceneContentProvider, _PrimaryWindowScene, _SceneTitle
         collected.offer(rank: 2, title: title) { makeRoot() }
         var items: [_DocumentMenuItems.Item] = [("Open...", "o", .command, { $0.onOpen?() })]
         if canCreate { items.insert(("New", "n", .command, { $0.onNew?() }), at: 0) }
-        if isEditable {
-            items.append(("Save", "s", .command, { $0.onSave?() }))
-            items.append(("Save As...", "s", [.command, .shift], { $0.onSaveAs?() }))
+        collected.primaryCommandMenus.append(_DocumentMenuItems(items: items).asDescriptor(.newItem))
+        guard isEditable else { return }
+        collected.primaryCommandMenus.append(_DocumentMenuItems(items: [
+            ("Save", "s", .command, { $0.onSave?() }), ("Save As...", "s", [.command, .shift], { $0.onSaveAs?() }),
+        ]).asDescriptor(.saveItem))
+        let undo = [("Undo", EventModifiers.command), ("Redo", [.command, .shift])].map {
+            MenuCommandItem(title: $0.0, shortcut: KeyboardShortcutDescriptor(key: "z", modifiers: $0.1))
         }
         collected.primaryCommandMenus.append(CommandMenuDescriptor(
-            title: CommandGroupPlacement.newItem.menuTitle,
-            items: items.map {
-                MenuCommandItem(title: $0.title, shortcut: KeyboardShortcutDescriptor(key: String($0.key), modifiers: $0.modifiers))
-            },
-            placement: .saveItem,
-            content: AnyView(_DocumentMenuItems(items: items))
-        ))
+            title: CommandGroupPlacement.undoRedo.menuTitle, items: undo, placement: .undoRedo, content: AnyView(_UndoMenuItems()), isStandard: true))
     }
 }
 
@@ -174,6 +172,15 @@ private struct _DocumentMenuItems: View {
     typealias Item = (title: String, key: Character, modifiers: EventModifiers, run: @MainActor (TepDocumentCommandBridge) -> Void)
     let items: [Item]
     @Environment(\.hostWindow) private var hostWindow
+
+    func asDescriptor(_ placement: CommandGroupPlacement) -> CommandMenuDescriptor {
+        CommandMenuDescriptor(
+            title: placement.menuTitle,
+            items: items.map {
+                MenuCommandItem(title: $0.title, shortcut: KeyboardShortcutDescriptor(key: String($0.key), modifiers: $0.modifiers))
+            },
+            placement: placement, content: AnyView(self), isStandard: true)
+    }
 
     var body: some View {
         let commands = (hostWindow ?? .shared).documentCommands
@@ -186,6 +193,22 @@ private struct _DocumentMenuItems: View {
     }
 }
 
+private struct _UndoMenuItems: View {
+    @Environment(\.hostWindow) private var hostWindow
+
+    var body: some View {
+        let undo = (hostWindow ?? .shared).documentCommands.undo
+        VStack {
+            Button(undo.undoTitle) { undo.manager.undo() }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!undo.canUndo)
+            Button(undo.redoTitle) { undo.manager.redo() }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!undo.canRedo)
+        }
+    }
+}
+
 /// Connects a menu's commands to the document in its window.
 @MainActor
 final class TepDocumentCommandBridge {
@@ -194,8 +217,12 @@ final class TepDocumentCommandBridge {
     var onOpen: (@MainActor () -> Void)?
     var onSave: (@MainActor () -> Void)?
     var onSaveAs: (@MainActor () -> Void)?
+    let undo = _DocumentUndo()
 
-    func reset() { (onNew, onOpen, onSave, onSaveAs) = (nil, nil, nil, nil) }
+    func reset() {
+        (onNew, onOpen, onSave, onSaveAs) = (nil, nil, nil, nil)
+        undo.manager.removeAllActions()
+    }
 }
 
 /// How a kind of document is made, read and written. Each answers when it is done, which may be at once.
@@ -301,8 +328,12 @@ private struct _DocumentGroupHostView<Document>: View {
 
     @ViewBuilder private var window: some View {
         if let document = session.document {
-            editor(Binding(get: { session.document ?? document }, set: { session.document = $0; version += 1 }), session.fileURL)
+            _UndoSettling(
+                undo: undo,
+                content: editor(Binding(get: { session.document ?? document }, set: { session.document = $0; version += 1 }), session.fileURL)
+            )
                 .id(session.number)
+                .environment(\.undoManager, isEditable ? undo.manager : nil)
                 .environment(\.documentConfiguration, DocumentConfiguration(isEditable: isEditable, fileURL: session.fileURL))
         } else {
             ContentUnavailableView {
@@ -385,6 +416,8 @@ private struct _DocumentGroupHostView<Document>: View {
         ))
     }
 
+    private var undo: _DocumentUndo { (hostWindow ?? .shared).documentCommands.undo }
+
     private var hasOwnWindows: Bool { hostWindow != nil && openDocumentWindow != nil }
 
     /// Shows a document, or else a new one, in another window, if there can be more than one.
@@ -436,6 +469,7 @@ private struct _DocumentGroupHostView<Document>: View {
         session.place = new.place
         session.number += 1
         session.savedData = nil
+        undo.manager.removeAllActions()
         if isEditable {
             let number = session.number
             let earlier = session.waiting ?? []
