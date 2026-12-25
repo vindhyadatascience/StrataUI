@@ -1404,6 +1404,16 @@ def screens():
     shell("input keyevent 4")
     expect("and then the page of the value", "open false false")
 
+    show("limits", "limits")
+    # Left edge and width in a room 300 wide, as on macOS.
+    for name, left, width in (
+        ("wide", 75, 150), ("narrow", 75, 150), ("text", 75, 150), ("one", 0, 100), ("two", 100, 200), ("three", 0, 150), ("four", 150, 150),
+        ("small", 100, 100), ("scrolled frame", 75, 150), ("bar", 0, 300),
+    ):
+        line = find(rf"{name}: .*")
+        found = re.findall(r"-?\d+", line.get("text") if line is not None else "")
+        check(f"limits: {name}", len(found) == 2 and abs(int(found[0]) - left) <= 1 and abs(int(found[1]) - width) <= 1, found)
+
     show("canvasLayers", "canvas layers")
     picture = Picture()
 

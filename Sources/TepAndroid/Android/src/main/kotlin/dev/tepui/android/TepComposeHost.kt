@@ -782,7 +782,8 @@ internal fun TepRenderNode(
                 if (node.isTextSelectable) SelectionContainer { label() } else label()
             }
             // Text smaller than its frame is where the frame aligns it: in the middle, unless told otherwise.
-            val hasRoom = node.fillMaxWidth || node.fillMaxHeight || node.minWidthDp != null || node.minHeightDp != null
+            val hasRoom = node.fillMaxWidth || node.fillMaxHeight || node.minWidthDp != null || node.minHeightDp != null ||
+                (!node.fixedSizeHorizontal && node.maxWidthDp != null) || (!node.fixedSizeVertical && node.maxHeightDp != null)
             if (hasFixedFrame || hasRoom) {
                 Box(
                     modifier = baseModifier,
@@ -1972,6 +1973,7 @@ internal fun TepRenderNode(
                     view != null && view.widthDp == null && !view.fixedSizeHorizontal &&
                         (view.fillMaxWidth || view.kind in setOf("textField", "secureField") || containsHorizontalExpandingChild(id, store))
                 }
+                val isLimited = { id: Long -> !takesWidth(id) && tepIsLimited(id, store) }
                 val hasFillingSibling = sharesWidth && node.children.any { id ->
                     store.nodes[id]?.kind != "spacer" && (tepFills(id, store, horizontal = true) || takesWidth(id))
                 }
@@ -1995,6 +1997,12 @@ internal fun TepRenderNode(
                             !childNode.fixedSizeHorizontal &&
                             (childNode.kind == "menu" || childNode.kind == "hStack")
                         when {
+                            sharesWidth && isLimited(child) -> {
+                                val sharing = node.children.withIndex().count { (at, id) ->
+                                    at >= idx && isLimited(id) || !isLimited(id) && store.nodes[id]?.kind != "spacer" && (tepFills(id, store, horizontal = true) || takesWidth(id))
+                                }
+                                Box(Modifier.tepShare(sharing)) { TepRenderNode(child, store, bridge) }
+                            }
                             sectionEnds != null && childNode?.sectionPart != null -> {
                                 val height = if (tepFills(child, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
                                 Box(Modifier.tepSectionPart(childNode.sectionPart, sectionEnds, node.spacingDp.dp, isVertical = false, LocalTepPins.current).then(height), propagateMinConstraints = true) {
@@ -2409,6 +2417,7 @@ internal fun TepRenderNode(
                                 .fillMaxWidth().unboundedHeightToContent()
                                 .verticalScroll(vScroll, enabled = !node.scrollDisabled, flingBehavior = tepSnapFling(node, vScroll, true, snapTargets, store))
                                 .onPlaced { snapTargets.content = it },
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
@@ -3628,6 +3637,24 @@ private fun tepStackAlignment(node: TepWidgetNode): Alignment {
         "bottom_trailing" -> Alignment.BottomEnd
         else -> Alignment.Center
     }
+}
+
+/** A frame with a greatest size has that size where there is room for it. In a ScrollView it is as long as its content. */
+private fun Modifier.tepTakesUpTo(width: Boolean, height: Boolean): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(
+        constraints.copy(
+            minWidth = if (width && constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth,
+            minHeight = if (height && constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight,
+        ),
+    )
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** The first of several views that can all grow gets no more than its share. */
+private fun Modifier.tepShare(count: Int): Modifier = layout { measurable, constraints ->
+    val most = if (constraints.hasBoundedWidth) constraints.maxWidth / count else constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = minOf(constraints.minWidth, most), maxWidth = most))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** `.frame(width:height:)`, which is as large as it says even where there is less room. */
@@ -5219,6 +5246,11 @@ private fun Modifier.applyTepWidgetModifiers(
             max = maxHeightDp?.dp ?: androidx.compose.ui.unit.Dp.Unspecified,
         )
     }
+    if (kind != "image" && aspectRatio == null && gestureKind != "geometry" && gestureKind != "ratio") {
+        val limitX = maxWidthDp.takeIf { widthDp == null && !fixedSizeHorizontal && !fillMaxWidth }
+        val limitY = maxHeightDp.takeIf { heightDp == null && !fixedSizeVertical && !fillMaxHeight }
+        if (limitX != null || limitY != null) mod = mod.tepTakesUpTo(limitX != null, limitY != null)
+    }
     if (hasFitAspectRatio && widthDp != null && heightDp != null) {
         // The largest size of that ratio in the frame, not the frame's own.
         mod = mod.wrapContentSize(resolveFrameAlignment(frameHorizontalAlignment, frameVerticalAlignment))
@@ -6809,11 +6841,21 @@ private fun tepFillsRoomOf(group: TepWidgetNode, child: Long, store: TepStore): 
 private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =
     tepFills(handle, store, horizontal = true) && tepFills(handle, store, horizontal = false)
 
+/** Whether a view takes the width there is up to a greatest one, that of its frame or of what is in it. */
+private fun tepIsLimited(handle: Long, store: TepStore, depth: Int = 0): Boolean {
+    val node = store.nodes[handle] ?: return false
+    if (depth > 96 || node.widthDp != null || node.fixedSizeHorizontal || node.fillMaxWidth) return false
+    if (node.maxWidthDp != null) return node.kind != "image" && node.aspectRatio == null && node.gestureKind != "geometry"
+    return node.kind in setOf("group", "zStack", "vStack", "button", "sheet", "popover", "alert", "contextMenu") && node.gestureKind != "geometry" &&
+        node.children.any { tepIsLimited(it, store, depth + 1) }
+}
+
 private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {
     if (depth > 96) return false
     val node = store.nodes[handle] ?: return false
     if (node.widthDp != null || node.fixedSizeHorizontal) return false
     if (node.fillMaxWidth) return true
+    if (node.maxWidthDp != null) return false
     return when (node.kind) {
         "textField", "secureField", "slider", "gauge", "navigationSplitView", "navigationStack", "tabView" -> true
         "scrollView" -> node.scrollAxes != "vertical"
@@ -6833,6 +6875,7 @@ private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth:
     val node = store.nodes[handle] ?: return false
     if (node.heightDp != null || node.fixedSizeVertical) return false
     if (node.fillMaxHeight) return true
+    if (node.maxHeightDp != null) return false
     return when (node.kind) {
         "list", "table", "textEditor", "navigationSplitView", "navigationStack", "tabView", "contentUnavailable" -> true
         "scrollView" -> node.scrollAxes != "horizontal"
