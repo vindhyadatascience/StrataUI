@@ -4229,6 +4229,49 @@ public func tepui_demo_create_winui_canvas_session() -> UInt64 {
     } ?? 0
 }
 
+/// What had the focus goes away, or can't be used for a while.
+public struct TepLostFocusDemoView: View {
+    @State private var first = ""
+    @State private var last = ""
+    @State private var isBusy = false
+    @State private var isShown = true
+    @State private var isWide = false
+    @FocusState private var isFirstFocused: Bool
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: isFirstFocused ? "First has the focus" : "First has no focus")
+            TextField("First", text: $first).focused($isFirstFocused)
+            Button("Search") {
+                isBusy = true
+                Task {
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    isBusy = false
+                }
+            }
+            .disabled(isBusy)
+            Button("Next") {}
+            if isShown { Button("Goes away") { isShown = false } }
+            Button("Turn") { isWide.toggle() }
+            // Its place in the tree is another one, so it is made anew.
+            if isWide { HStack { Button("Placed") {} } } else { VStack { Button("Placed") {} } }
+            TextField("Last", text: $last)
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_lost_focus_session")
+public func tepui_demo_create_winui_lost_focus_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepLostFocusDemoView()
+        }
+    } ?? 0
+}
+
 /// Copies to and pastes from the system's clipboard.
 public struct TepClipboardDemoView: View {
     @Environment(\.clipboard) private var clipboard
