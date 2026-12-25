@@ -3232,6 +3232,8 @@ public static class Scenarios
         {
             var before = Reader().Count;
             var size = ctx.Window.AppWindow.Size;
+            // In points: in pixels, the last drags would find the window at its least width on a screen at 100 %.
+            var stride = (int)Math.Round(6.5 * root.XamlRoot.RasterizationScale);
             // The hardest moment to go on: a new view is laid out and hidden, and its size not yet sent.
             var wentOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             void GoOn(object? sender, object e)
@@ -3241,14 +3243,14 @@ public static class Scenarios
                 root.LayoutUpdated -= GoOn;
                 root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
                 {
-                    ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - 20, size.Height));
+                    ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - 2 * stride, size.Height));
                     wentOn.SetResult();
                 });
             }
             if (pauses) root.LayoutUpdated += GoOn;
             for (var step = 1; step <= 20; step++)
             {
-                ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - 10 * step, size.Height));
+                ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - stride * step, size.Height));
                 // In a pause the app is sent the size.
                 if (pauses && step == 1) await Task.WhenAny(wentOn.Task, Task.Delay(2000));
                 else await Task.Delay(16);
