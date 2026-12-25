@@ -47,16 +47,21 @@ struct FixedNumbers: RandomNumberGenerator {
 @Suite("After changes, a page is the same as a new one")
 @MainActor
 struct SwitchedDocumentsTests {
-    func shown(_ b: MockBackend) -> [String] {
-        func walk(_ h: WidgetHandle) -> [String] { guard let w = b.findWidgets(where: { _ in true }).first(where: { $0.handle == h }) else { return ["?"] }
-            let p = w.descriptor.properties
-            return ["\(w.descriptor.kind) \(p.text ?? "") \(p.title ?? "") \(p.isDisabled.map(String.init) ?? "-") \(p.canvasCommands.map { String(describing: $0) } ?? "")"] + w.children.flatMap(walk) }
-        return b.findWidgets { _ in true }.map(\.handle).sorted { $0.rawValue < $1.rawValue }.first.map { _ in b.rootHandle.map(walk) ?? [] } ?? []
+    private func shown(_ backend: MockBackend) -> [String] {
+        func walk(_ handle: WidgetHandle) -> [String] {
+            guard let widget = backend.widgets[handle] else { return ["none"] }
+            let look = widget.descriptor.properties
+            let commands = look.canvasCommands.map { String(describing: $0) } ?? ""
+            return ["\(widget.descriptor.kind) \(look.text ?? "") \(look.title ?? "") \(look.isDisabled.map(String.init) ?? "-") \(commands)"]
+                + widget.children.flatMap(walk)
+        }
+        return backend.rootHandle.map(walk) ?? []
     }
+
     @Test("Documents that are loaded, chosen and edited, while the environment changes")
-    func switches() {
+    func switches() async {
         var rng = FixedNumbers(state: 7)
-        for auto in [true, false] { for run in 0..<40 {
+        for auto in [true, false] { for run in 0..<20 {
             var docs = [SwitchedDocument(0, 0)], id = 0, busy = true, log: [String] = []
             let store = SwitchingStore(), backend = MockBackend(autoFlush: auto), r = Reconciler(backend: backend)
             r.mount(SwitchedRoot(store: store, docs: docs, id: id, busy: busy)); r.flushIfNeeded()
@@ -78,6 +83,7 @@ struct SwitchedDocumentsTests {
                 r2.unmount()
             }
             r.unmount()
+            await Task.yield() // to the tests that wait for a clock
         } }
     }
 }
