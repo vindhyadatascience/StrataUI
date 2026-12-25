@@ -432,8 +432,9 @@ struct GTK4LiveBackendTests {
         #expect(controls.count == 5)
         let statusLabel = controls[0]
         let pickerHandle = controls[1]
-        let progressHandle = controls[2]
-        // The bar has no text of its own, so the label is beside it.
+        // Neither bar has a text of its own: the title of one is above it, and the label of the other beside it.
+        #expect(backend.children(of: controls[2]).compactMap { backend.liveWidgets[$0]?.kind } == [.text, .progress])
+        let progressHandle = try #require(backend.children(of: controls[2]).last)
         let gaugeHandle = try #require(backend.liveWidgets.first { $0.value.kind == .gauge }?.key)
         let canvasHandle = try #require(backend.children(of: controls[4]).first)
 
