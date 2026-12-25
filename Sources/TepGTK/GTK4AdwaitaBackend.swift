@@ -1163,6 +1163,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var widgetCSSRules: [WidgetHandle: String] = [:]
     private var appliedAdwaitaClasses: [WidgetHandle: Set<String>] = [:]
     private var isInFlushBatch: Bool = false
+    private var frames: UnsafeMutablePointer<tepui_frames>?
+    private var showFrame: (@MainActor () -> Void)?
     private var scrolledToPlace: Set<WidgetHandle> = []
     private var sharedCSSDirty: Bool = false
     /// Enabled by `GTK4AppHost` so top-level `NavigationStack` / `NavigationSplitView` enable native CSD title buttons.
@@ -3260,6 +3262,29 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return .zero
         }
         return DefaultMetricEstimator.estimate(descriptor: descriptor, proposal: proposal)
+    }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    var hasFrames: Bool { showFrame != nil }
+    #endif
+
+    /// Asks for the frames of the window. While it isn't on the screen, the core counts the time itself.
+    public func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        tepui_frames_stop(frames)
+        frames = nil
+        showFrame = show
+        guard show != nil, isLiveDisplayActive, let root = currentRoot, let ptr = nativePointers[root] else { return false }
+        frames = tepui_frames_start(ptr, { raw in
+            guard let raw else { return }
+            let backend = Unmanaged<GTK4AdwaitaBackend>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated { backend.showFrame?() }
+        }, Unmanaged.passUnretained(self).toOpaque())
+        if frames == nil { showFrame = nil }
+        return frames != nil
+        #else
+        return false
+        #endif
     }
 
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {

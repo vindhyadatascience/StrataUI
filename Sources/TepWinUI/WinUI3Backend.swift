@@ -261,6 +261,14 @@ public final class WinUI3Backend: TepBackend {
         return DefaultMetricEstimator.estimate(descriptor: descriptor, proposal: proposal)
     }
 
+    /// What to do for each frame of the display. The host asks after each batch whether there is something.
+    private(set) var showFrame: (@MainActor () -> Void)?
+
+    public func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool {
+        showFrame = show
+        return true
+    }
+
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
         // While inbound events are being applied, renders wait until they all have been, so
         // handlers that change several states (or several size reports) cost one render.

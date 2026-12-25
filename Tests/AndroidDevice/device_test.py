@@ -165,14 +165,17 @@ class Picture:
     """What is on screen, as colors."""
 
     def __init__(self, places=None):
-        data = screenshot()
-        self.width, self.height = int.from_bytes(data[:4], "little"), int.from_bytes(data[4:8], "little")
-        self.data = data[len(data) - self.width * self.height * 4:]
+        self.take()
         if places:
             self.places = places
             return
         latest[:] = latest or nodes()
         self.places = {node.get("content-desc"): bounds(node) for node in latest}
+
+    def take(self):
+        data = screenshot()
+        self.width, self.height = int.from_bytes(data[:4], "little"), int.from_bytes(data[4:8], "little")
+        self.data = data[len(data) - self.width * self.height * 4:]
 
     def color(self, name, across, down):
         left, top, right, bottom = self.places.get(name, [0, 0, 0, 0])
@@ -192,8 +195,15 @@ class Picture:
 
     def shows(self, what, name, *expected):
         """`expected`: how far across, how far down, and the color there."""
+        wanted = [color for _, _, color in expected]
         found = [self.at(name, across, down) for across, down, _ in expected]
-        check(what, found == [color for _, _, color in expected], found)
+        # A slow emulator has a page's texts before it draws what is in them.
+        end = time.time() + 5
+        while found != wanted and time.time() < end:
+            time.sleep(0.5)
+            self.take()
+            found = [self.at(name, across, down) for across, down, _ in expected]
+        check(what, found == wanted, found)
 
 
 def stands_still(seconds=10):
@@ -1403,6 +1413,22 @@ def screens():
     expect("which Back takes away", "shown page")
     shell("input keyevent 4")
     expect("and then the page of the value", "open false false")
+
+    show("limits", "limits")
+    # Left edge and width in a room 300 wide, as on macOS.
+    for name, left, width in (
+        ("wide", 75, 150), ("narrow", 75, 150), ("text", 75, 150), ("one", 0, 100), ("two", 100, 200), ("three", 0, 150), ("four", 150, 150),
+        ("small", 100, 100), ("scrolled frame", 75, 150), ("bar", 0, 300),
+    ):
+        line = find(rf"{name}: .*")
+        found = re.findall(r"-?\d+", line.get("text") if line is not None else "")
+        check(f"limits: {name}", len(found) == 2 and abs(int(found[0]) - left) <= 1 and abs(int(found[1]) - width) <= 1, found)
+
+    show("frames", "frames")
+    tap("Move")
+    line = find(r"frames shown: \d+")
+    # The core alone would show ten in a second.
+    check("a movement follows the display's frames", line is not None and int(line.get("text").split()[-1]) > 15, line.get("text") if line is not None else "")
 
     show("canvasLayers", "canvas layers")
     picture = Picture()

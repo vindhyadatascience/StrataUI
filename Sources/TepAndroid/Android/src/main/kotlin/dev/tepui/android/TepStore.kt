@@ -424,9 +424,13 @@ class TepStore {
         onHostCommand?.invoke(command) ?: waitingCommands.add(command)
     }
 
+    /** Told by each batch whether the app wants to hear of the display's frames, because something moves. */
+    internal var onFramesWanted: ((Boolean) -> Unit)? = null
+
     fun applyMutationBatchJson(json: String) {
         if (json.isBlank()) return
         val batch = JSONObject(json)
+        onFramesWanted?.invoke(batch.optBoolean("wantsFrames"))
         lastBatchAnimationName = batch.optStringOrNull("animationName")
         val now = System.nanoTime() / 1_000_000
         lastBatchAnimationName?.let {

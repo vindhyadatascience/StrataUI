@@ -68,11 +68,11 @@ final class DataMotion<Value: VectorArithmetic> {
 final class Animator {
     private unowned let reconciler: Reconciler
     /// Tests replace this with a clock of their own.
-    var clock: () -> Double = { ProcessInfo.processInfo.systemUptime }
+    var clock: () -> Double = Uptime.now
     /// Whether frames come by themselves. Tests ask for them.
     var isAutomatic = true
     /// Nobody sees the frames of an app in the background.
-    var isPaused = false { didSet { runIfNeeded() } }
+    var isPaused = false { didSet { if isPaused { leaveDisplay() }; runIfNeeded() } }
     /// The time of this frame, the same for all that starts or moves in it.
     private(set) var time = 0.0
 
@@ -80,6 +80,10 @@ final class Animator {
     private var passing: [UInt64: ViewNode] = [:]
     private var waiting: [UInt64: ViewNode] = [:]
     private var loop: Task<Void, Never>?
+    /// Whether the backend shows the frames, and has shown one since the loop looked last.
+    private var followsDisplay = false, hasShown = false
+    /// How often the loop looks whether the display has frames.
+    var patience: Duration = .milliseconds(100)
 
     init(reconciler: Reconciler) { self.reconciler = reconciler }
 
@@ -238,6 +242,10 @@ final class Animator {
 
     private func runIfNeeded() {
         guard isAutomatic, !isPaused, isRunning, loop == nil else { return }
+        let backend = reconciler.backend
+        if backend.wantsFrames({ [weak self] in self?.showDisplayFrame() }) {
+            return followDisplay(of: backend)
+        }
         loop = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 16_000_000)
@@ -247,6 +255,48 @@ final class Animator {
             }
             self?.loop = nil
         }
+    }
+
+    /// The display has no frames for a window that is minimized, for example. What moves gets to its
+    /// end in that one too.
+    private func followDisplay(of backend: any DesktopBackend) {
+        (followsDisplay, hasShown) = (true, false)
+        loop = Task { @MainActor [weak self, patience] in
+            while true {
+                try? await Task.sleep(for: patience)
+                guard let self else {
+                    _ = backend.wantsFrames(nil)
+                    return
+                }
+                if Task.isCancelled { return }
+                self.lookForFrames()
+                guard self.followsDisplay else { return }
+            }
+        }
+    }
+
+    /// Shows a frame if the display has had none since the last time.
+    func lookForFrames() {
+        if !hasShown { showFrame() }
+        hasShown = false
+        if !isRunning { leaveDisplay() }
+    }
+
+    private func showDisplayFrame() {
+        // One more can be on its way.
+        guard followsDisplay else { return }
+        hasShown = true
+        showFrame()
+        if !isRunning { leaveDisplay() }
+    }
+
+    /// Nothing moves any more, or nobody sees it.
+    func leaveDisplay() {
+        guard followsDisplay else { return }
+        followsDisplay = false
+        loop?.cancel()
+        loop = nil
+        _ = reconciler.backend.wantsFrames(nil)
     }
 
     func showFrame() {

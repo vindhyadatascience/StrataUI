@@ -70,6 +70,7 @@ public sealed partial class TepWinUIWindow : Window
             {
                 DispatcherQueue.TryEnqueue(() => nativeBridge.DrainPending());
             });
+            FollowFrames(nativeBridge);
         }
 
         // RootHost lives as long as the window, so one subscription follows the system theme

@@ -438,6 +438,107 @@ struct AnimationEngineTests {
         #expect(near(stage.text("a").offsetX, 100))
     }
 
+    /// Moves a text by 100 in a second, on a display whose frames the test shows.
+    @MainActor
+    private final class DisplayStage {
+        struct Mover: View {
+            @State private var x = 0.0
+            var body: some View {
+                Text("a").offset(x: x)
+                Button("go") { withAnimation(.linear(duration: 1)) { x = x == 100 ? 0 : 100 } }
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        var reconciler: Reconciler?
+        var time = 100.0
+        /// One for each frame, and for each other update.
+        var clockReads = 0
+
+        init(patience: Duration = .seconds(600)) {
+            backend.hasDisplay = true
+            let reconciler = Reconciler(backend: backend)
+            reconciler.animator.patience = patience
+            reconciler.animator.clock = { [unowned self] in
+                clockReads += 1
+                return time
+            }
+            reconciler.mount(VStack { Mover() })
+            self.reconciler = reconciler
+        }
+
+        var x: Double { backend.findWidgets { $0.descriptor.properties.text == "a" }.first?.descriptor.properties.offsetX ?? -1 }
+        func go() throws { backend.tap(try #require(backend.findWidgets { $0.descriptor.kind == .button }.first).handle) }
+    }
+
+    @Test("The display's frames are asked for while something moves, and one that comes late does nothing")
+    func displayFrames() throws {
+        let stage = DisplayStage()
+        #expect(stage.backend.frame == nil)
+        try stage.go()
+        let frame = try #require(stage.backend.frame)
+        stage.time += 0.5
+        frame()
+        #expect(near(stage.x, 50) && stage.backend.frame != nil)
+        stage.time += 0.5
+        frame()
+        #expect(near(stage.x, 100) && stage.backend.frame == nil)
+        let reads = stage.clockReads
+        frame()
+        #expect(stage.clockReads == reads)
+        try stage.go()
+        stage.time += 0.25
+        let next = try #require(stage.backend.frame)
+        next()
+        #expect(near(stage.x, 75))
+    }
+
+    @Test("What moves goes on when the display has no frames, and isn't shown twice when it has")
+    func missingFrames() throws {
+        let stage = DisplayStage()
+        try stage.go()
+        let animator = try #require(stage.reconciler).animator
+        stage.time += 0.25
+        let frame = try #require(stage.backend.frame)
+        frame()
+        let reads = stage.clockReads
+        animator.lookForFrames()
+        #expect(near(stage.x, 25) && stage.clockReads == reads)
+        stage.time += 0.25
+        animator.lookForFrames()
+        #expect(near(stage.x, 50) && stage.clockReads == reads + 1)
+        stage.time += 0.5
+        animator.lookForFrames()
+        #expect(near(stage.x, 100) && stage.backend.frame == nil)
+    }
+
+    @Test("The display's frames are given up in the background, and when the views go away")
+    func noFramesLeft() async throws {
+        let stage = DisplayStage(patience: .milliseconds(20))
+        try stage.go()
+        stage.reconciler?.animator.isPaused = true
+        #expect(stage.backend.frame == nil)
+        stage.reconciler?.animator.isPaused = false
+        #expect(stage.backend.frame != nil)
+        stage.reconciler?.unmount()
+        #expect(stage.backend.frame == nil)
+
+        let abandoned = DisplayStage(patience: .milliseconds(20))
+        try abandoned.go()
+        #expect(abandoned.backend.frame != nil)
+        abandoned.reconciler = nil
+        let clock = ContinuousClock(), limit = clock.now + .seconds(10)
+        while abandoned.backend.frame != nil, clock.now < limit { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(abandoned.backend.frame == nil)
+    }
+
+    @Test("The clock for movements goes in small steps")
+    func fineClock() {
+        let start = Uptime.now()
+        var next = start
+        while next == start { next = Uptime.now() }
+        #expect(next > start && next - start < 0.01)
+    }
+
     @Test("Frames come by themselves, and completion runs when the animation is over")
     func realTime() async throws {
         struct Probe: View {
