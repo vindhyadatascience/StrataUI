@@ -90,10 +90,14 @@ struct TepAdoptTests {
         }
     }
 
-    @Test("Local packages get TepUI at the end of their manifests, if that is asked for")
-    func localPackages() throws {
+    @Test("Local packages get TepUI at the end of their manifests, if that is asked for", arguments: ["\n", "\r\n"])
+    func localPackages(lineEnd: String) throws {
         try withCopy { root in
             let project = "\(root)/Harvest.xcodeproj", manifests = ["Barn", "Weather"].map { "\(root)/Packages/\($0)/Package.swift" }
+            for path in manifests {
+                let text = try String(contentsOfFile: path, encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")
+                try text.replacingOccurrences(of: "\n", with: lineEnd).write(toFile: path, atomically: true, encoding: .utf8)
+            }
             let careful = try TepAdoption(project: project)
             #expect(!careful.files.contains { manifests.contains($0.path) })
             #expect(careful.notes.contains { $0.contains("Packages/Barn, Packages/Weather") && $0.contains("--change-packages") })
@@ -105,6 +109,7 @@ struct TepAdoptTests {
             #expect(texts[0].contains(#""Barn": ["Combine", "SwiftUI"],"#) && !texts[0].contains(#""Stock": ["#) && texts[1].contains(#""Weather": [],"#))
             #expect(texts.map { $0.contains(#"package.dependencies.append(.package(path: "../../../TepUI"))"#) } == [true, false])
             for (path, text) in zip(manifests, texts) {
+                #expect(text.replacingOccurrences(of: lineEnd, with: "").contains(/[\r\n]/) == false)
                 #expect(text.hasPrefix(try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
                 try text.write(toFile: path, atomically: true, encoding: .utf8)
             }
