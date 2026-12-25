@@ -9,6 +9,7 @@ namespace TepWinUI.Host;
 /// When the control with the focus goes away or is disabled, WinUI gives the focus to another one, such as the
 /// first text field of the page, which then opens its suggestions. Nobody asked for that, so it isn't done: a
 /// disabled control has the focus again when it is enabled, and after one that is gone nothing has it.
+/// Text fields, and controls whose focus the app follows, give it up before they are disabled.
 /// </summary>
 internal static class TepLostFocus
 {

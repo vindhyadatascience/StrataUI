@@ -4360,14 +4360,17 @@ public struct TepLostFocusDemoView: View {
     @State private var isBusy = false
     @State private var isShown = true
     @State private var isWide = false
+    @State private var isLocked = false
     @FocusState private var isFirstFocused: Bool
+    @FocusState private var isHeldFocused: Bool
 
     public init() {}
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: isFirstFocused ? "First has the focus" : "First has no focus")
-            TextField("First", text: $first).focused($isFirstFocused)
+            Text(verbatim: isHeldFocused ? "Held has the focus" : "Held has no focus")
+            TextField("First", text: $first).focused($isFirstFocused).disabled(isLocked)
             Button("Search") {
                 isBusy = true
                 Task {
@@ -4381,7 +4384,10 @@ public struct TepLostFocusDemoView: View {
             Button("Turn") { isWide.toggle() }
             // Its place in the tree is another one, so it is made anew.
             if isWide { HStack { Button("Placed") {} } } else { VStack { Button("Placed") {} } }
-            TextField("Last", text: $last)
+            TextField("Last", text: $last).disabled(isLocked)
+            Button("Held") {}.focused($isHeldFocused).disabled(isLocked)
+            Button("Hold") { isHeldFocused = true }
+            Button("Lock") { isLocked.toggle() }
         }
         .padding()
     }
