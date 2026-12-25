@@ -181,8 +181,6 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_canvas_layers_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
-    private static extern ulong tepui_demo_create_winui_canvas_pictures_session();
-    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_windowtabs_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -245,7 +243,6 @@ public static class Scenarios
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["canvaslayers"] = new Scenario("canvaslayers", tepui_demo_create_winui_canvas_layers_session, CheckCanvasLayersAsync),
-        ["canvaspictures"] = new Scenario("canvaspictures", () => { WriteStyledVector(); WritePixels(); return tepui_demo_create_winui_canvas_pictures_session(); }, CheckCanvasPicturesAsync),
         ["lostfocus"] = new Scenario("lostfocus", tepui_demo_create_winui_lost_focus_session, CheckLostFocusAsync),
         ["filledmenus"] = new Scenario("filledmenus", tepui_demo_create_winui_menus_when_opened_session, CheckFilledMenusAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
@@ -318,15 +315,6 @@ public static class Scenarios
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "tepui-styled.svg"),
             """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 60"><style type="text/css">.st0{fill:#20C040;}</style><rect class="st0" width="80" height="60"/></svg>""");
-    }
-
-    /// <summary>Assets/tepui-pixels.png: 16 by 16 pixels in the same green.</summary>
-    private static void WritePixels()
-    {
-        var dir = Path.Combine(AppContext.BaseDirectory, "Assets");
-        Directory.CreateDirectory(dir);
-        File.WriteAllBytes(Path.Combine(dir, "tepui-pixels.png"), Convert.FromBase64String(
-            "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mNQOOBAEmIY1TCqYfhqAAD82CAQyzuMjwAAAABJRU5ErkJggg=="));
     }
 
     /// <summary>TepPointerDemoView: with the mouse itself, where the window is in front.</summary>
@@ -4268,46 +4256,6 @@ public static class Scenarios
             picture = WindowPicture.Of(ctx.Window);
             Is("resized", width - 6, 20, 0x0000FF);
         }
-    }
-
-    /// <summary>TepCanvasPicturesDemoView: canvas.pictures. A picture that gets another size stays there in every frame.</summary>
-    private static async Task CheckCanvasPicturesAsync(HarnessContext ctx)
-    {
-        await Task.Delay(800);
-        var origin = ctx.Root.TransformToVisual(null).TransformPoint(default);
-        var scale = ctx.Root.XamlRoot.RasterizationScale;
-        string[] names = { "vector", "pixels", "filtered" };
-        var boxes = names.Select(id => ctx.BoundsOf(
-            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id)!)).ToArray();
-        int[] Colors()
-        {
-            var picture = WindowPicture.Of(ctx.Window);
-            return boxes.Select(b => picture.At((origin.X + b.Left + 20) * scale, (origin.Y + b.Top + 20) * scale)).ToArray();
-        }
-        static bool IsGreen(int color) => new[] { 16, 8, 0 }.All(shift => Math.Abs((color >> shift & 255) - (0x20C040 >> shift & 255)) <= 6);
-        int Images() => ctx.All().OfType<Image>().Count();
-        ctx.Expect(Colors().All(IsGreen), $"canvas.pictures: the pictures should be there at first ({string.Join(" ", Colors().Select(c => $"{c:X6}"))})");
-        var atRest = Images();
-
-        var frames = new List<int[]>();
-        void OnRendering(object? sender, object e) => frames.Add(Colors());
-        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnRendering;
-        // More sizes than are kept, and then the first one again.
-        for (var size = 0; size < 20; size++)
-        {
-            await ctx.InvokeButtonAsync("Size");
-            await Task.Delay(120);
-        }
-        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnRendering;
-        ctx.Expect(frames.Count >= 60, $"canvas.pictures: there should be frames to look at, not {frames.Count}");
-        for (var i = 0; i < names.Length; i++)
-        {
-            var without = frames.Count(f => !IsGreen(f[i]));
-            ctx.Expect(without == 0, $"canvas.pictures: '{names[i]}' was missing in {without} of {frames.Count} frames");
-        }
-        await Task.Delay(300);
-        ctx.Expect(Images() == atRest, $"canvas.pictures: what stood in for a picture should be gone, {atRest} images and not {Images()}");
-        await ctx.CaptureAsync("resized");
     }
 
     /// <summary>TepLostFocusDemoView: focus.lost.</summary>
