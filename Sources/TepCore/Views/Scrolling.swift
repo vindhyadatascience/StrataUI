@@ -13,7 +13,7 @@ extension ViewNode {
     func descendant(withID id: AnyHashableSendable) -> ViewNode? {
         var queue = children[...]
         while let node = queue.popFirst() {
-            if case .explicit(let own) = node.identity.components.last, own == id, !node.collectWidgetHandles().isEmpty {
+            if case .explicit(let own) = node.identity.last, own == id, !node.collectWidgetHandles().isEmpty {
                 return node
             }
             queue.append(contentsOf: node.presentedChildren ?? node.children)
