@@ -289,9 +289,12 @@ private class TepCanvasPainter(
                 effects.forEach { all.postConcat(ColorMatrix(rows(it))) }
                 paint.asFrameworkPaint().colorFilter = ColorMatrixColorFilter(all)
             }
-            canvas.nativeCanvas.saveLayer(null, paint.asFrameworkPaint())
-            val end = drawFrom(first, Matrix(matrix), margin)
-            canvas.nativeCanvas.restore()
+            var end = first
+            mixed(paint) {
+                canvas.nativeCanvas.saveLayer(null, it.asFrameworkPaint())
+                end = drawFrom(first, Matrix(matrix), margin)
+                canvas.nativeCanvas.restore()
+            }
             return end
         }
 
@@ -320,9 +323,23 @@ private class TepCanvasPainter(
         if (!matrix.invert(back)) return end
         canvas.save()
         canvas.nativeCanvas.concat(back)
-        canvas.drawImage(image, Offset(-room.toFloat(), -room.toFloat()), paint)
+        mixed(paint) { canvas.drawImage(image, Offset(-room.toFloat(), -room.toFloat()), it) }
         canvas.restore()
         return end
+    }
+
+    /**
+     * Draws with the paint. Android 9 can't multiply: its own mode for that multiplies the opacities too. So what is
+     * drawn is put on white there, which gives what is under it its colors, and then shows where nothing is under it.
+     */
+    private fun DrawScope.mixed(paint: Paint, draw: (Paint) -> Unit) {
+        if (paint.blendMode != BlendMode.Multiply || Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return draw(paint)
+        val canvas = drawContext.canvas.nativeCanvas
+        canvas.saveLayer(null, Paint().apply { blendMode = BlendMode.Modulate }.asFrameworkPaint())
+        canvas.drawColor(android.graphics.Color.WHITE)
+        draw(paint.apply { blendMode = BlendMode.SrcOver })
+        canvas.restore()
+        draw(paint.apply { blendMode = BlendMode.DstOver })
     }
 
     /** What Android adds is out of 255. */
