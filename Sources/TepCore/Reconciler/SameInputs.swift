@@ -82,6 +82,41 @@ enum SameInputs {
         return found
     }
 
+    /// What generic types, or types that aren't generic, don't conform to.
+    struct Missing: Hashable {
+        let type: UnsafeRawPointer
+        let conformance: ObjectIdentifier
+    }
+
+    private(set) static var missingConformances: Set<Missing> = []
+
+    /// `type` as a `Conformance`, for example an `any Equatable.Type`, if it is one.
+    ///
+    /// To find out that a type does not conform, the runtime goes through every conformance in the
+    /// program, and it does so again for each type made from the same generic one. The views of a large
+    /// app are made of hundreds of those, so a no counts for all of them.
+    /// Where only some are Equatable, they can be compared by their fields too.
+    private static func conforming<Conformance>(_ type: Any.Type, _ conformance: Conformance.Type) -> Conformance? {
+        guard let generic = genericType(of: type) else {
+            let kind = unsafeBitCast(type, to: UnsafePointer<Int>.self).pointee
+            // These conform to nothing that is asked for here, but a class can.
+            return kind == Kind.function || kind == Kind.tuple || kind == Kind.existential ? nil : type as? Conformance
+        }
+        let missing = Missing(type: generic, conformance: ObjectIdentifier(conformance))
+        if missingConformances.contains(missing) { return nil }
+        if let found = type as? Conformance { return found }
+        missingConformances.insert(missing)
+        return nil
+    }
+
+    /// The runtime's description of a struct or enum, which all types made from a generic one share.
+    static func genericType(of type: Any.Type) -> UnsafeRawPointer? {
+        let metadata = unsafeBitCast(type, to: UnsafeRawPointer.self)
+        let kind = metadata.load(as: Int.self)
+        guard kind == Kind.struct || kind == Kind.enum || kind == Kind.optional else { return nil }
+        return metadata.load(fromByteOffset: MemoryLayout<UInt>.size, as: UnsafeRawPointer.self)
+    }
+
     /// The runtime's numbers for the kinds of types.
     private enum Kind {
         static let `struct` = 0x200, `enum` = 0x201, optional = 0x202
@@ -90,8 +125,9 @@ enum SameInputs {
 
     private static func findComparison(of type: Any.Type) -> Comparison {
         // An array of what has a == is quicker to compare with that.
-        if let own = type as? any _ComparedInput.Type, !(type is any _ArrayInput.Type && type is any Equatable.Type) { return comparison(ofOwn: own) }
+        if let own = conforming(type, (any _ComparedInput.Type).self), !(type is any _ArrayInput.Type && type is any Equatable.Type) { return comparison(ofOwn: own) }
         // An app's own wrapper can read anything in its update().
+        // Missing one would leave a view out of date, so each type is asked, as a wrapper can conform for some values only.
         if type is any DynamicProperty.Type { return .never }
         if type is AnyObject.Type { return .bytes(MemoryLayout<UInt>.size) }
 
@@ -103,7 +139,7 @@ enum SameInputs {
             guard metadata.load(fromByteOffset: word, as: UInt.self) >> 16 & 0xff == 0 else { return .never }
             return .closure(returnsNothing: metadata.load(fromByteOffset: 2 * word, as: Any.Type.self) == Void.self)
         }
-        if let equatable = type as? any Equatable.Type { return comparison(ofEquatable: equatable) }
+        if let equatable = conforming(type, (any Equatable.Type).self) { return comparison(ofEquatable: equatable) }
         func open<T>(_ type: T.Type) -> (size: Int, isPlain: Bool) { (MemoryLayout<T>.size, _isPOD(type)) }
         let (size, isPlain) = _openExistential(type, do: open)
         switch kind {
@@ -190,6 +226,15 @@ private protocol _ArrayInput {}
 extension Array: _ArrayInput, _ComparedInput {
     func isSameInput(as other: Self) -> Bool {
         count == other.count && zip(self, other).allSatisfy { SameInputs.areSame($0, $1) }
+    }
+}
+
+extension Dictionary: _ComparedInput {
+    func isSameInput(as other: Self) -> Bool {
+        count == other.count && allSatisfy { key, value in
+            guard let otherValue = other[key] else { return false }
+            return SameInputs.areSame(value, otherValue)
+        }
     }
 }
 
