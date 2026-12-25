@@ -224,7 +224,7 @@ struct ShapeFormsTests {
     @Test("A transaction says when its animation is over")
     func completions() async throws {
         var done: [String] = []
-        var transaction = Transaction(animation: .linear(duration: 5).logicallyComplete(after: 0.01))
+        var transaction = Transaction(animation: .linear(duration: 600).logicallyComplete(after: 0.01))
         transaction.addAnimationCompletion { done.append("complete") }
         transaction.addAnimationCompletion(criteria: .removed) { done.append("removed") }
         withTransaction(transaction) {}
