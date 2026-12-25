@@ -24,6 +24,26 @@ struct SearchSuggestionsTests {
         Set(backend.widgets.values.compactMap(\.descriptor.properties.text).filter { $0.hasPrefix("try") })
     }
 
+    @Test("They go when the search starts, and there is no panel without any")
+    func submitting() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        let model = Model()
+        reconciler.mount(Root(model: model))
+        let bar = try #require(backend.findFirst(kind: .searchBar)).handle
+        let without = backend.widgets.count
+        backend.setFocused(bar, isFocused: true)
+        backend.enterText(bar, text: "ap")
+        reconciler.flushIfNeeded()
+        #expect(texts(backend) == ["try apple", "try apricot"])
+        backend.tap(bar)
+        reconciler.flushIfNeeded()
+        #expect(texts(backend).isEmpty && backend.widgets.count == without)
+        backend.enterText(bar, text: "x")
+        reconciler.flushIfNeeded()
+        #expect(model.query == "x" && backend.widgets.count == without)
+    }
+
     @Test("They show while the field is used, follow the text, and complete it")
     func suggestions() async throws {
         let backend = MockBackend(autoFlush: true)
