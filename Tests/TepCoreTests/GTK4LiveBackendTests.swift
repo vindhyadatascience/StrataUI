@@ -5916,6 +5916,63 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("What is in view stays in place while sections above it are built and are taller than estimated")
+    func sectionsAboveGrowInPlace() async throws {
+        struct Rows: View {
+            var body: some View {
+                List {
+                    ForEach(0..<40, id: \.self) { section in
+                        Section("section \(section)") {
+                            ForEach(0..<5, id: \.self) { row in Text(verbatim: "row \(section * 10 + row)").frame(height: row == 0 ? 20 : 60) }
+                        }
+                    }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Rows())
+        defer { reconciler.unmount() }
+        @MainActor func settle(_ rounds: Int) async {
+            for _ in 0..<rounds {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        /// Where the rows are in the window, by their texts.
+        @MainActor func places() -> [String: Double] {
+            var result: [String: Double] = [:]
+            for (handle, widget) in backend.liveWidgets where widget.properties.text?.hasPrefix("row ") == true {
+                guard let pointer = backend.nativePointers[handle], let root = gtk_widget_get_root(pointer) else { continue }
+                var x = 0.0, y = 0.0
+                if tepui_widget_compute_bounds_in(pointer, UnsafeMutablePointer<GtkWidget>(root), &x, &y, nil, nil) != 0 { result[widget.properties.text!] = y }
+            }
+            return result
+        }
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            await settle(20)
+            guard let row = backend.liveWidgets.first(where: { $0.value.properties.text == "row 0" })?.key else { return }
+            tepui_scroll_content_by(backend.nativePointers[row], 100_000)
+            await settle(30)
+            var most = 0.0, steps = 0
+            for _ in 0..<60 {
+                let before = places()
+                tepui_scroll_content_by(backend.nativePointers[row], -40)
+                await settle(5)
+                let after = places()
+                // Every row that was and is in view has moved by the same 40 points.
+                for (name, y) in before where y > 0 && y < 240 {
+                    guard let now = after[name] else { continue }
+                    most = max(most, abs(now - y - 40))
+                    steps += 1
+                }
+            }
+            #expect(steps > 60 && most < 2, "\(most) in \(steps)")
+        }
+    }
+
     @Test("Short sections far down a list are built as they come near what shows")
     func shortSectionsComeIntoView() async throws {
         final class Seen { var scroll: (Int) -> Void = { _ in } }

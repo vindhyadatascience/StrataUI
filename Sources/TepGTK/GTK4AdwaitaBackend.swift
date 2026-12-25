@@ -1357,6 +1357,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tableFocusedRow.removeValue(forKey: handle)
 
         #if os(Linux) && canImport(CGTK4Adwaita)
+        heightsOfGrowing[handle] = nil
         if let group = destroyedDescriptor?.properties.lazyRows?.group {
             tepui_lazy_unwatch(nativePointers[handle])
             lazyGroups[group]?.placeholders.remove(handle)
@@ -2171,6 +2172,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             break
         }
         for child in children where liveWidgets[child]?.properties.lazyRows != nil { settleLazyRows(around: child) }
+        if let before = heightsOfGrowing.removeValue(forKey: parent), let row = children.last.flatMap({ nativePointers[$0] }),
+           let panel = tepui_slot_get_panel(row) {
+            // Their heights depend on their styles.
+            flushSharedCSSProvider()
+            let growth = tepui_measure_at_own_width(panel) - before
+            if abs(growth) >= 0.5 { tepui_scroll_for_growth_above(panel, growth) }
+        }
         // Also ensure native `GtkPicture` assets and descendant text respect fixed-size ancestor frames once attached.
         if descriptor.properties.frame?.width != nil || descriptor.properties.frame?.height != nil {
             for child in children {
@@ -3056,6 +3064,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         var isWaiting = false
     }
 
+    /// Sections above the view that asked for all their rows, and how high their rows were before.
+    private var heightsOfGrowing: [WidgetHandle: Double] = [:]
+
     public var buildsRowsLazily: Bool { isLiveDisplayActive }
     public var sectionRowsBuiltFirst: Int? { isLiveDisplayActive ? 40 : nil }
     public var showsProgressTitles: Bool { false }
@@ -3174,6 +3185,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func requestRows(for placeholder: WidgetHandle) {
         if let span = liveWidgets[placeholder]?.properties.lazyRows, span.isOfShortSection {
             if tepui_is_near_view(nativePointers[placeholder]) != 0 {
+                if let section = parentMap[placeholder], let panel = tepui_slot_get_panel(nativePointers[placeholder]),
+                   tepui_bottom_in_scroller(nativePointers[placeholder]) <= 0 {
+                    heightsOfGrowing[section] = tepui_measure_at_own_width(panel)
+                }
                 rowsNeededHandlers[placeholder]?(0..<span.total)
             } else if lazyGroups[span.group]?.heights == nil, let parts = lazyParts(around: placeholder),
                       let row = parts.built.first.flatMap(slotPlace), row.height > 0 {
