@@ -114,8 +114,11 @@ android works device: @SceneStorage and settings outlive the end of the process
 gap winui lost when the app quits (strata-0dt)
 [@FocusState]
 shared works @FocusState syncs programmatically
+shared works Its state becomes false, and stays so when it is back
 gtk works test: GTK4: focus set by the app
 android works test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
+gtk works test: A field that is disabled or taken out loses the focus
+android works device: a field that is disabled loses the focus
 winui works lostfocus: focus.lost: nothing should get the focus
 [@FocusedValue]
 shared works @FocusedValue and @FocusedBinding read and mutate
