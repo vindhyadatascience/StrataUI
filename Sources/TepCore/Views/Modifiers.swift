@@ -28,6 +28,12 @@ public struct ModifierView<Content: View>: _BuiltinView {
         transform(&own)
         let childIdentity = node.identity.appending(.slot(0))
 
+        if let frame = own.frame, frame.alignment.isCustom {
+            _GuidedFrame(content: content, frame: frame)
+                .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
+
         if let ratio = own.aspectRatio, own.aspectRatioContentMode != "fill", reconciler.backend.boxesFixedRatios {
             var props = WidgetProperties()
             modifiers.applying(to: &props, environment: environment)

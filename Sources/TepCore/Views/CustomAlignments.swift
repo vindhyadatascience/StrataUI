@@ -17,17 +17,10 @@ struct _GuidedStack<Content: View>: View {
         case depth(Alignment)
     }
 
-    struct Child {
-        var size: CGSize?
-        var horizontal: [String: CGFloat] = [:]
-        var vertical: [String: CGFloat] = [:]
-    }
-
     let axis: Axis
     let spacing: Double?
     let content: Content
-    @State private var measured: [Subview.ID: Child] = [:]
-    @State private var name = UUID().uuidString
+    @State private var measured: [Subview.ID: _GuidedChild] = [:]
 
     init(axis: Axis, spacing: Double? = nil, content: Content) { (self.axis, self.spacing, self.content) = (axis, spacing, content) }
 
@@ -51,13 +44,9 @@ struct _GuidedStack<Content: View>: View {
     private func shifts(of children: [Subview]) -> [Subview.ID: CGSize] {
         var x: [Subview.ID: CGFloat] = [:], y: [Subview.ID: CGFloat] = [:]
         for child in children where !child.isSpacer {
-            guard let known = measured[child.id], let size = known.size else { continue }
-            let dimensions = ViewDimensions(width: Double(size.width), height: Double(size.height))
-            func average(_ values: [String: CGFloat]) -> CGFloat? {
-                values.isEmpty ? nil : values.values.reduce(0, +) / CGFloat(values.count)
-            }
-            if let horizontal { x[child.id] = average(known.horizontal) ?? dimensions[horizontal] }
-            if let vertical { y[child.id] = average(known.vertical) ?? dimensions[vertical] }
+            guard let known = measured[child.id] else { continue }
+            if let horizontal { x[child.id] = known.guide(horizontal) }
+            if let vertical { y[child.id] = known.guide(vertical) }
         }
         let right = x.values.max() ?? 0, bottom = y.values.max() ?? 0
         return Dictionary(uniqueKeysWithValues: Set(x.keys).union(y.keys).map { id in
@@ -72,19 +61,7 @@ struct _GuidedStack<Content: View>: View {
             if child.isSpacer {
                 child
             } else {
-                let space = "\(name) \(child.id.hashValue)"
-                child
-                    .transformEnvironment(\.alignmentTargets) { targets in
-                        let id = child.id
-                        if let horizontal {
-                            targets.horizontal[horizontal] = .init(space: space) { measured[id, default: Child()].horizontal[$0] = $1 }
-                        }
-                        if let vertical {
-                            targets.vertical[vertical] = .init(space: space) { measured[id, default: Child()].vertical[$0] = $1 }
-                        }
-                    }
-                    .coordinateSpace(name: space)
-                    .onGeometryChange(for: CGSize.self, of: { $0.size }) { measured[child.id, default: Child()].size = $0 }
+                _GuideReader(content: child, horizontal: horizontal, vertical: vertical) { $0(&measured[child.id, default: _GuidedChild()]) }
                     .padding(EdgeInsets(top: shifts[child.id]?.height ?? 0, leading: shifts[child.id]?.width ?? 0))
             }
         }
@@ -96,8 +73,124 @@ struct _GuidedStack<Content: View>: View {
     }
 }
 
-extension _GuidedStack {
-    /// Shows this in place of the stack that `node` is for.
+/// What is known of a view that is lined up by its guides.
+struct _GuidedChild {
+    var size: CGSize?
+    var horizontal: [String: CGFloat] = [:]
+    var vertical: [String: CGFloat] = [:]
+
+    private var dimensions: ViewDimensions? { size.map { ViewDimensions(width: Double($0.width), height: Double($0.height)) } }
+
+    private func average(_ values: [String: CGFloat]) -> CGFloat? {
+        values.isEmpty ? nil : values.values.reduce(0, +) / CGFloat(values.count)
+    }
+
+    /// Where the guide is: what the views inside say, or else its default. Nil until the view has been laid out.
+    func guide(_ alignment: HorizontalAlignment) -> CGFloat? { dimensions.map { average(horizontal) ?? $0[alignment] } }
+    func guide(_ alignment: VerticalAlignment) -> CGFloat? { dimensions.map { average(vertical) ?? $0[alignment] } }
+
+    /// How far `other`, at the same top left corner, has to move for its guides to meet these.
+    func distance(to other: _GuidedChild, _ alignment: Alignment) -> CGSize {
+        guard let x = guide(alignment.horizontal), let y = guide(alignment.vertical),
+              let otherX = other.guide(alignment.horizontal), let otherY = other.guide(alignment.vertical) else { return .zero }
+        return CGSize(width: x - otherX, height: y - otherY)
+    }
+}
+
+/// Measures a view and has the guides inside of it tell where they are.
+struct _GuideReader<Content: View>: View {
+    let content: Content
+    let horizontal: HorizontalAlignment?
+    let vertical: VerticalAlignment?
+    /// Whether the views further out hear of the guides, too. An overlay has none for them.
+    let tellsOthers: Bool
+    let update: @MainActor ((inout _GuidedChild) -> Void) -> Void
+    @State private var space = UUID().uuidString
+
+    init(
+        content: Content, horizontal: HorizontalAlignment?, vertical: VerticalAlignment?, tellsOthers: Bool = true,
+        update: @escaping @MainActor ((inout _GuidedChild) -> Void) -> Void
+    ) {
+        (self.content, self.horizontal, self.vertical, self.tellsOthers, self.update) = (content, horizontal, vertical, tellsOthers, update)
+    }
+
+    var body: some View {
+        let (space, update) = (space, update)
+        content
+            .transformEnvironment(\.alignmentTargets) { targets in
+                if !tellsOthers { targets = _AlignmentTargets() }
+                if let horizontal {
+                    targets.horizontal[horizontal, default: []].append(.init(space: space) { name, value in update { $0.horizontal[name] = value } })
+                }
+                if let vertical {
+                    targets.vertical[vertical, default: []].append(.init(space: space) { name, value in update { $0.vertical[name] = value } })
+                }
+            }
+            .coordinateSpace(name: space)
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in update { $0.size = size } }
+    }
+}
+
+/// An overlay or a background that is placed by an alignment of the app's. It has no part in the view's size.
+struct _GuidedLayer<Base: View, Layer: View>: View {
+    let base: Base
+    let layer: Layer
+    let alignment: Alignment
+    let isBehind: Bool
+    @State private var baseGuides = _GuidedChild()
+    @State private var guides: [Subview.ID: _GuidedChild] = [:]
+
+    init(base: Base, layer: Layer, alignment: Alignment, isBehind: Bool) {
+        (self.base, self.layer, self.alignment, self.isBehind) = (base, layer, alignment, isBehind)
+    }
+
+    var body: some View {
+        let shown = _GuideReader(content: base, horizontal: alignment.horizontal, vertical: alignment.vertical) { $0(&baseGuides) }
+        let placed = ForEach(Array(_extractSubviewsCollection(from: layer))) { child in
+            let distance = baseGuides.distance(to: guides[child.id] ?? _GuidedChild(), alignment)
+            _GuideReader(content: child, horizontal: alignment.horizontal, vertical: alignment.vertical, tellsOthers: false) { $0(&guides[child.id, default: _GuidedChild()]) }
+                .offset(x: distance.width, y: distance.height)
+        }
+        if isBehind {
+            ZStack(alignment: .topLeading, sizedBy: "last") {
+                ZStack(alignment: .topLeading) { placed }
+                shown
+            }
+        } else {
+            ZStack(alignment: .topLeading, sizedBy: "first") {
+                shown
+                ZStack(alignment: .topLeading) { placed }
+            }
+        }
+    }
+}
+
+/// A frame that places its view by an alignment of the app's.
+struct _GuidedFrame<Content: View>: View {
+    let content: Content
+    let frame: FrameConstraints
+    @State private var guides = _GuidedChild()
+    @State private var outer = _GuidedChild()
+
+    init(content: Content, frame: FrameConstraints) { (self.content, self.frame) = (content, frame) }
+
+    var body: some View {
+        let alignment = frame.alignment
+        let distance = outer.distance(to: guides, alignment)
+        ModifierView(content: ZStack(alignment: .topLeading) {
+            _GuideReader(content: content, horizontal: alignment.horizontal, vertical: alignment.vertical) { $0(&guides) }
+                .offset(x: distance.width, y: distance.height)
+        }) {
+            var frame = frame
+            frame.alignment = .topLeading
+            $0.frame = frame
+        }
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { outer.size = $0 }
+    }
+}
+
+extension View {
+    /// Shows this in place of the view that `node` is for.
     func reconciled(into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext) {
         let identity = node.identity.appending(.slot(0))
         reconciler.replaceChildren(of: node, with: [reconciler.reconcile(
@@ -116,8 +209,9 @@ struct _AlignmentTargets {
         let report: @MainActor (String, CGFloat?) -> Void
     }
 
-    var horizontal: [HorizontalAlignment: Target] = [:]
-    var vertical: [VerticalAlignment: Target] = [:]
+    /// From the outermost to the nearest.
+    var horizontal: [HorizontalAlignment: [Target]] = [:]
+    var vertical: [VerticalAlignment: [Target]] = [:]
 }
 
 private struct _AlignmentTargetsKey: EnvironmentKey { static var defaultValue: _AlignmentTargets { _AlignmentTargets() } }
@@ -129,28 +223,28 @@ extension EnvironmentValues {
     }
 }
 
-/// Tells the stack where a guide is.
+/// Tells the stacks around where a guide is.
 struct _AlignmentReporter<Content: View>: View {
     let content: Content
-    let target: _AlignmentTargets.Target
+    let targets: [_AlignmentTargets.Target]
     let isHorizontal: Bool
     let value: (ViewDimensions) -> CGFloat
-    @State private var frame: CGRect?
+    @State private var frames: [CGRect] = []
     @State private var name = UUID().uuidString
 
-    init(content: Content, target: _AlignmentTargets.Target, isHorizontal: Bool, value: @escaping (ViewDimensions) -> CGFloat) {
-        (self.content, self.target, self.isHorizontal, self.value) = (content, target, isHorizontal, value)
+    init(content: Content, targets: [_AlignmentTargets.Target], isHorizontal: Bool, value: @escaping (ViewDimensions) -> CGFloat) {
+        (self.content, self.targets, self.isHorizontal, self.value) = (content, targets, isHorizontal, value)
     }
 
-    private var guide: CGFloat? {
-        frame.map { (isHorizontal ? $0.minX : $0.minY) + value(ViewDimensions(width: Double($0.width), height: Double($0.height))) }
+    private var guides: [CGFloat] {
+        frames.map { (isHorizontal ? $0.minX : $0.minY) + value(ViewDimensions(width: Double($0.width), height: Double($0.height))) }
     }
 
     var body: some View {
-        let space = target.space
+        let spaces = targets.map(\.space)
         content
-            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(space)) }) { frame = $0 }
-            .onChange(of: guide, initial: true) { target.report(name, guide) }
-            .onDisappear { target.report(name, nil) }
+            .onGeometryChange(for: [CGRect].self, of: { proxy in spaces.map { proxy.frame(in: .named($0)) } }) { frames = $0 }
+            .onChange(of: guides, initial: true) { for (target, guide) in zip(targets, guides) { target.report(name, guide) } }
+            .onDisappear { for target in targets { target.report(name, nil) } }
     }
 }

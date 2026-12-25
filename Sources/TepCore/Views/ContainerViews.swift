@@ -157,7 +157,7 @@ public struct ZStack<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        if sizedBy == nil, alignment.horizontal.isCustom || alignment.vertical.isCustom {
+        if sizedBy == nil, alignment.isCustom {
             _GuidedStack(axis: .depth(alignment), content: content)
                 .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return

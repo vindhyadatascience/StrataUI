@@ -525,12 +525,9 @@ public extension Scene {
 
     func defaultSize(_ size: CGSize) -> _EnvironmentScene<Self> { defaultSize(width: size.width, height: size.height) }
 
-    /// `.contentSize` keeps people from resizing a window whose content has one size only. On Linux.
+    /// `.contentSize` keeps people from resizing a window whose content has one size only. On Linux and Windows.
     func windowResizability(_ resizability: WindowResizability) -> _EnvironmentScene<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return _EnvironmentScene(content: self) { $0.hostWindow?.setFitsContent(resizability == .contentSize) }
+        _EnvironmentScene(content: self) { $0.hostWindow?.setFitsContent(resizability == .contentSize) }
     }
 }
 
@@ -671,6 +668,7 @@ public final class TepHostWindow {
         didSet { updateTraits() }
     }
     var makePlacement: ((WindowLayoutRoot, WindowPlacementContext) -> WindowPlacement)?
+    var defaultPosition: UnitPoint?
     var resizeActions: [UUID: (Bool) -> Void] = [:]
     private var resizeEnd: Task<Void, Never>?
     let documentCommands = TepDocumentCommandBridge()
@@ -714,16 +712,41 @@ public final class TepHostWindow {
     public func placedSize(
         default size: CGSize, display: DisplayProxy, measure: @escaping @MainActor (ProposedViewSize) -> CGSize
     ) -> CGSize? {
-        guard let makePlacement else { return nil }
-        let windows = Self.open.filter { $0 !== self }.map { WindowProxy(id: $0.sceneID, phase: .active) }
-        let placement = makePlacement(WindowLayoutRoot(measure: measure), WindowPlacementContext(defaultDisplay: display, windows: windows))
-        return CGSize(width: placement.width ?? size.width, height: placement.height ?? size.height)
+        placed(default: size, frame: .zero, display: display, measure: measure).size
+    }
+
+    /// The same with the place, for a host that can put a window somewhere: its top left corner on the display,
+    /// each way if the scene says. `frame` is how much larger the window is than its content.
+    public func placed(
+        default size: CGSize, frame: CGSize, display: DisplayProxy, measure: @escaping @MainActor (ProposedViewSize) -> CGSize
+    ) -> (size: CGSize?, x: CGFloat?, y: CGFloat?) {
+        let placement = makePlacement.map { makePlacement in
+            let windows = Self.open.filter { $0 !== self }.map { WindowProxy(id: $0.sceneID, phase: .active) }
+            return makePlacement(WindowLayoutRoot(measure: measure), WindowPlacementContext(defaultDisplay: display, windows: windows))
+        }
+        let own = placement.map { CGSize(width: $0.width ?? size.width, height: $0.height ?? size.height) }
+        switch placement?.place ?? defaultPosition.map({ .unit($0) }) {
+        case .point(let x, let y): return (own, x, y)
+        case .unit(let point):
+            let area = display.visibleRect, content = own ?? size
+            return (
+                own,
+                area.minX + max(0, area.width - content.width - frame.width) * CGFloat(point.x),
+                area.minY + max(0, area.height - content.height - frame.height) * CGFloat(point.y)
+            )
+        case .beside, nil: return (own, nil, nil)
+        }
     }
 
     /// For the window's scene, if it has an ID.
     var sceneID: String?
 
-    /// To be called for each size that a person gives the window.
+    /// For a host that is told when a person starts and stops resizing the window.
+    public func isResizing(_ resizing: Bool) {
+        for action in resizeActions.values { action(resizing) }
+    }
+
+    /// For one that isn't: to be called for each size that a person gives the window.
     public func isResized() {
         guard !resizeActions.isEmpty else { return }
         if let resizeEnd { resizeEnd.cancel() } else { for action in resizeActions.values { action(true) } }

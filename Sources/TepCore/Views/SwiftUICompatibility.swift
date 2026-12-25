@@ -539,6 +539,18 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
     ) {
         // Fast path for canonical HStackLayout / VStackLayout / ZStackLayout -> native stack widget.
         if let fastPath {
+            switch fastPath {
+            case .hStack(let alignment, let spacing) where alignment.isCustom:
+                return _GuidedStack(axis: .horizontal(alignment), spacing: spacing, content: content)
+                    .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            case .vStack(let alignment, let spacing) where alignment.isCustom:
+                return _GuidedStack(axis: .vertical(alignment), spacing: spacing, content: content)
+                    .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            case .zStack(let alignment) where alignment.isCustom:
+                return _GuidedStack(axis: .depth(alignment), content: content)
+                    .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            default: break
+            }
             var props = WidgetProperties()
             let kind: WidgetKind
             switch fastPath {

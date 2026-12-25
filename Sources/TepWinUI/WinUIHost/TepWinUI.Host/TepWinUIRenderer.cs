@@ -70,6 +70,7 @@ public sealed partial class TepWinUIRenderer
         SyncDecoration(node, attached: false);
         SyncRatioBox(node, attached: false);
         PrepareInsertionTransition(node);
+        SyncPositioned(node);
         if (node.Kind == "divider") _dividers.Add(node.Handle);
     }
 
@@ -80,6 +81,7 @@ public sealed partial class TepWinUIRenderer
             ApplyProperties(node, ContentElementOf(node.Handle, element));
             SyncDecoration(node, attached: true);
             SyncRatioBox(node, attached: true);
+            SyncPositioned(node);
         }
         _dividersChanged |= node.Kind == "divider";
     }
@@ -97,6 +99,7 @@ public sealed partial class TepWinUIRenderer
         _elements.Remove(handle);
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
+        _positioned.Remove(handle);
         _ratioBoxes.Remove(handle);
         _listRows.Remove(handle);
         _tables.Remove(handle);
@@ -294,6 +297,7 @@ public sealed partial class TepWinUIRenderer
         SyncCommandMenus();
         SyncBadges();
         SyncLazyRowsAfterLayout();
+        SyncPositionReports();
         PerformScrolls();
         FinishAnimatedBatch();
     }
@@ -806,7 +810,8 @@ public sealed partial class TepWinUIRenderer
         // The sizes just sent changed the content, and what is in it may report in its turn: a
         // view shown before that would have its parts over one another.
         foreach (var element in _unsized.Values.ToList()) element.UpdateLayout();
-        if (_pendingSizes.Count > 0 && ++_sizeRounds < MostSizeRounds) return;
+        QueuePositionReport();
+        if (_sizeFlushQueued && ++_sizeRounds < MostSizeRounds) return;
         _sizeRounds = 0;
         foreach (var element in _unsized.Values)
         {
@@ -892,20 +897,22 @@ public sealed partial class TepWinUIRenderer
 
     private readonly Dictionary<ulong, Size> _sentSizes = new();
 
-    /// <summary>Whether there was a size the app didn't have.</summary>
+    /// <summary>Whether there was a size or a place the app didn't have.</summary>
     private bool FlushLaidOutSizes()
     {
         _sizeFlushQueued = false;
-        if (_pendingSizes.Count == 0) return false;
+        var positions = MovedViews();
+        if (_pendingSizes.Count + positions.Count == 0) return false;
         var sizes = _pendingSizes
             .Where(p => _store.Nodes.ContainsKey(p.Key) && !(_sentSizes.TryGetValue(p.Key, out var sent) && sent == p.Value))
             .Select(p => (p.Key, p.Value.Width, p.Value.Height))
             .ToList();
         _pendingSizes.Clear();
-        if (sizes.Count == 0) return false;
+        if (sizes.Count + positions.Count == 0) return false;
         foreach (var gone in _sentSizes.Keys.Where(h => !_store.Nodes.ContainsKey(h)).ToList()) _sentSizes.Remove(gone);
         foreach (var (handle, width, height) in sizes) _sentSizes[handle] = new Size(width, height);
-        _events.SendSizesChanged(sizes);
+        foreach (var (handle, x, y) in positions) _positioned[handle] = new Point(x, y);
+        _events.SendLayoutChanged(sizes, positions);
         return true;
     }
 

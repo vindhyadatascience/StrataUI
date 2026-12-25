@@ -148,6 +148,67 @@ struct PlatformServicesTests {
     }
     #endif
 
+    private struct ToolsApp: App {
+        @MainActor static var open: OpenWindowAction?
+        struct Main: View {
+            @Environment(\.openWindow) private var openWindow
+            var body: some View { Text("Main").onAppear { ToolsApp.open = openWindow } }
+        }
+        var body: some Scene {
+            WindowGroup("Main", id: "main") { Main() }
+            UtilityWindow("Tools", id: "tools") { Text("Tools") }
+            Window("Other", id: "other") { Text("Other") }
+        }
+    }
+
+    @Test("On Windows an app quits with the last window that keeps it going, though its tools are open")
+    func quittingWithTools() throws {
+        let registry = TepWinUISessionRegistry()
+        let terminate = NSApplication.shared.onTerminate, hook = TepPlatformScreen.onKeepsOnChanged
+        TepPlatformScreen.onKeepsOnChanged = nil
+        registry.wakeHosts = {}
+        registry.installMultiWindowHooks()
+        registry.installApplicationHooks()
+        let delegate = Quitting(), previous = NSApplication.shared.delegate
+        NSApplication.shared.delegate = delegate
+        final class Count: @unchecked Sendable { var value = 0 }
+        let quits = Count()
+        let observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in quits.value += 1 }
+        let main = registry.createAppSession(ToolsApp())
+        defer {
+            for id in 1...10 { registry.destroySession(id: UInt64(id)) }
+            NSApplication.shared.delegate = previous
+            NSApplication.shared.onTerminate = terminate
+            TepPlatformScreen.onKeepsOnChanged = hook
+            NotificationCenter.default.removeObserver(observer)
+            TepPlatformWindowManager.shared.reset()
+            TepPlatformURLOpener.handler = nil
+        }
+        func commands(_ action: String) -> [UInt64] {
+            var found: [UInt64] = []
+            while let command = registry.popWindowCommandJSON() {
+                let fields = try? JSONSerialization.jsonObject(with: Data(command.utf8)) as? [String: Any]
+                if fields?["action"] as? String == action, let id = fields?["sessionID"] as? UInt64 { found.append(id) }
+            }
+            return found
+        }
+        ToolsApp.open?(id: "tools")
+        ToolsApp.open?(id: "other")
+        let opened = commands("open")
+        try #require(opened.count == 2)
+        // The other window keeps the app going without its main one, and the tools can go at any time.
+        #expect(registry.canClose(sessionID: main) && registry.canClose(sessionID: opened[0]) && delegate.asked == 0)
+        registry.destroySession(id: main)
+        #expect(quits.value == 0 && commands("close").isEmpty)
+        #expect(!registry.canClose(sessionID: opened[1]) && delegate.asked == 1)
+        delegate.answer = .terminateNow
+        #expect(registry.canClose(sessionID: opened[1]) && delegate.asked == 2)
+        registry.destroySession(id: opened[1])
+        #expect(quits.value == 1 && commands("close") == [opened[0]])
+        registry.destroySession(id: opened[0])
+        #expect(quits.value == 1)
+    }
+
     @Test("On Windows the app's delegate is asked about the last window, and about quitting")
     func quittingOnWindows() throws {
         let registry = TepWinUISessionRegistry()

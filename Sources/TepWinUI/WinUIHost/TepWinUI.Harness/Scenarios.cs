@@ -98,6 +98,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_dialogs_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_windows_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_appservices_session();
 
     [DllImport("kernel32.dll")]
@@ -169,6 +172,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_spacerpriority_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_positions_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_moved_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
@@ -206,6 +212,7 @@ public static class Scenarios
         ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
+        ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
@@ -228,6 +235,7 @@ public static class Scenarios
         ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
         ["aspectratio"] = new Scenario("aspectratio", tepui_demo_create_winui_aspectratio_session, CheckAspectRatioAsync),
+        ["positions"] = new Scenario("positions", tepui_demo_create_winui_positions_session, CheckPositionsAsync),
         ["moved"] = new Scenario("moved", tepui_demo_create_winui_moved_session, CheckMovedAsync),
         ["spacerpriority"] = new Scenario("spacerpriority", tepui_demo_create_winui_spacerpriority_session, CheckSpacerPriorityAsync),
         ["clipboard"] = new Scenario("clipboard", tepui_demo_create_winui_clipboard_session, CheckClipboardAsync),
@@ -2877,6 +2885,91 @@ public static class Scenarios
         if (!isClosed) other.Close();
     }
 
+    /// <summary>TepWindowsDemoApp: what Windows says of the windows that the app opens.</summary>
+    private static async Task CheckWindowsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        var main = WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window);
+        static nint Named(string title) => TepWindows.Mine().FirstOrDefault(w => TepWindows.Title(w) == title);
+        async Task<nint> OpenAsync(string button, string title)
+        {
+            await ctx.InvokeButtonAsync(button);
+            for (var i = 0; i < 40 && Named(title) == 0; i++) await Task.Delay(100);
+            await Task.Delay(700);
+            var window = Named(title);
+            ctx.Expect(window != 0, $"scenes.windows: '{button}' should open '{title}'");
+            return window;
+        }
+        async Task PressCloseAsync(nint window)
+        {
+            PostMessageW(window, 0x0112, 0xF060, 0);
+            await Task.Delay(700);
+        }
+        var scale = ctx.Root.XamlRoot.RasterizationScale;
+        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(ctx.Window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+
+        // scenes.window-limits
+        var usual = TepWindows.Style(main);
+        ctx.Expect((usual & (TepWindows.Frame | TepWindows.MinimizeBox | TepWindows.MaximizeBox)) == (TepWindows.Frame | TepWindows.MinimizeBox | TepWindows.MaximizeBox),
+            "scenes.window-limits: a window has all its buttons and borders otherwise");
+        var fixedWindow = await OpenAsync("Open Fixed", "Fixed Window");
+        if (fixedWindow == 0) return;
+        ctx.Expect((TepWindows.Style(fixedWindow) & (TepWindows.Frame | TepWindows.MinimizeBox | TepWindows.MaximizeBox)) == 0,
+            $"scenes.window-limits: it can't be resized or minimized ({TepWindows.Style(fixedWindow):X})");
+        var (fixedWidth, fixedHeight) = TepWindows.ClientSize(fixedWindow);
+        ctx.Expect(Math.Abs(fixedWidth / scale - 420) <= 3 && Math.Abs(fixedHeight / scale - 340) <= 3,
+            $"scenes.window-limits: it has the scene's size below its title bar ({fixedWidth / scale:F0} x {fixedHeight / scale:F0})");
+        await PressCloseAsync(fixedWindow);
+        ctx.Expect(Named("Fixed Window") != 0, "scenes.window-limits: a person can't close it");
+        await ctx.InvokeButtonAsync("Close Fixed");
+        await Task.Delay(700);
+        ctx.Expect(Named("Fixed Window") == 0, "scenes.window-limits: the app can close it");
+
+        // In front of the main window
+        var tools = await OpenAsync("Open Tools", "Tool Window");
+        ctx.Expect(TepWindows.Owner(tools) == main, "scenes.window-limits: a utility window stays in front of the main window");
+        var toolFrame = TepWindows.Bounds(tools);
+        ctx.Expect(Math.Abs(toolFrame.Left - work.X) <= 2 && Math.Abs(toolFrame.Top - work.Y) <= 2,
+            $"scenes.window-position: .topLeading should be the work area's corner, {work.X},{work.Y}, not {toolFrame.Left},{toolFrame.Top}");
+        await ctx.InvokeButtonAsync("Close Tools");
+        await Task.Delay(700);
+        ctx.Expect(Named("Tool Window") == 0 && TepWindows.IsVisible(main), "scenes.windows: the main window stays when the tools close");
+
+        // Pushed, with the size of its content
+        var small = await OpenAsync("Push Small", "Small Window");
+        ctx.Expect(!TepWindows.IsVisible(main), "scenes.windows: a pushed window hides the one it came from");
+        ctx.Expect((TepWindows.Style(small) & TepWindows.Frame) == 0, "scenes.window-limits: a window with the size of its content can't be resized");
+        var (smallWidth, smallHeight) = TepWindows.ClientSize(small);
+        ctx.Expect(smallWidth / scale is > 80 and < 250 && smallHeight / scale is > 90 and < 200, $"scenes.window-limits: it has the size of its content ({smallWidth / scale:F0} x {smallHeight / scale:F0})");
+        var smallFrame = TepWindows.Bounds(small);
+        ctx.Expect(Math.Abs(smallFrame.Right - work.X - work.Width) <= 2 && Math.Abs(smallFrame.Bottom - work.Y - work.Height) <= 2,
+            $"scenes.window-position: .bottomTrailing should be the work area's corner, {work.X + work.Width},{work.Y + work.Height}, not {smallFrame.Right},{smallFrame.Bottom}");
+        await Task.Delay(1800);
+        ctx.Expect(TepWindows.Bounds(small).Right <= work.X + work.Width + 2, "scenes.on-screen: a window that grows with its content stays on the display");
+        var (longWidth, longHeight) = TepWindows.ClientSize(small);
+        ctx.Expect(longWidth > smallWidth + 60 * scale && longHeight == smallHeight, $"scenes.window-limits: it grows with its content ({longWidth / scale:F0} x {longHeight / scale:F0})");
+        await PressCloseAsync(small);
+        ctx.Expect(Named("Small Window") == 0 && TepWindows.IsVisible(main), "scenes.windows: the window comes back when the pushed one closes");
+
+        // A size from its content and the display
+        var placed = await OpenAsync("Open Placed", "Placed Window");
+        var (placedWidth, placedHeight) = TepWindows.ClientSize(placed);
+        ctx.Expect(placedWidth / scale is > 90 and <= 405 && Math.Abs(placedHeight / scale - 40 - work.Height / scale / 2) <= 3,
+            $"scenes.windows: the scene says how large it starts ({placedWidth / scale:F0} x {placedHeight / scale:F0}, work area {work.Height / scale:F0})");
+        var placedFrame = TepWindows.Bounds(placed);
+        ctx.Expect(Math.Abs(placedFrame.Left - work.X - 100 * scale) <= 2 && Math.Abs(placedFrame.Top - work.Y - 50 * scale) <= 2,
+            $"scenes.window-position: the scene's point is 100,50 in the work area, not {(placedFrame.Left - work.X) / scale:F0},{(placedFrame.Top - work.Y) / scale:F0}");
+        await PressCloseAsync(placed);
+
+        // What Windows sends as a person resizes: no mouse is used.
+        TepWindows.Resize(main, sizing: false);
+        await Task.Delay(300);
+        ctx.ExpectText("Resizing: none");
+        TepWindows.Resize(main, sizing: true);
+        await Task.Delay(300);
+        ctx.ExpectText("Resizing: none, starts, stops");
+    }
+
     /// <summary>TepAppServicesDemoView: the screen stays on while the app asks for it, and its last window stays when its delegate says so.</summary>
     private static async Task CheckAppServicesAsync(HarnessContext ctx)
     {
@@ -3400,6 +3493,57 @@ public static class Scenarios
         Sized("scroll", "unlimited height", 120, 60);
         Sized("scroll", "unlimited width", 80, 40);
         return Task.CompletedTask;
+    }
+
+    /// <summary>TepPositionsDemoView: geometry.position.*.</summary>
+    private static async Task CheckPositionsAsync(HarnessContext ctx)
+    {
+        void ReaderIsRight(string when)
+        {
+            var text = ctx.Find<TextBlock>(t => t.Text.StartsWith("card "));
+            var place = text?.TransformToVisual(null).TransformPoint(default) ?? default;
+            var expected = $"card 15,25 window {Math.Round(place.X)},{Math.Round(place.Y)}";
+            ctx.Expect(text?.Text == expected, $"geometry.position.reader: {when}, the reader should say '{expected}', not '{text?.Text}'");
+        }
+
+        await Task.Delay(500);
+        ReaderIsRight("at first");
+
+        var first = ctx.BoundsOfText("first value") ?? default;
+        var second = ctx.BoundsOfText("second value") ?? default;
+        ctx.Expect(first.Width > 0 && Math.Abs(first.Left - second.Left) <= 1, $"geometry.position.guide: a guide inside a row should line the rows up ({first.Left:F1} and {second.Left:F1})");
+        ctx.Expect((ctx.BoundsOfText("Name") ?? default).Left > (ctx.BoundsOfText("A longer name") ?? default).Left + 10, "geometry.position.guide: the shorter row should be the one that moved");
+
+        var third = ctx.BoundsOfText("third value") ?? default;
+        var fourth = ctx.BoundsOfText("fourth value") ?? default;
+        ctx.Expect(third.Width > 0 && Math.Abs(third.Left - fourth.Left) <= 1, $"geometry.position.guide: a VStackLayout should line its rows up ({third.Left:F1} and {fourth.Left:F1})");
+
+        Windows.Foundation.Rect Named(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id) is { } view ? ctx.BoundsOf(view) : default;
+        var marked = ctx.BoundsOfText("marked") ?? default;
+        var mark = Named("mark");
+        ctx.Expect(mark.Width > 0 && Math.Abs(mark.Left - marked.Left) <= 1 && Math.Abs(mark.Bottom - marked.Bottom) <= 1.5,
+            $"geometry.position.guide: an overlay should start at the guide, at the bottom ({mark} at {marked})");
+        var behind = Named("behind");
+        ctx.Expect(behind.Width > 0 && Math.Abs(behind.Right - marked.Left) <= 1 && Math.Abs(behind.Top - marked.Top) <= 1.5,
+            $"geometry.position.guide: a background should end at the guide, at the top ({behind} at {marked})");
+        var before = Named("before");
+        var plain = ctx.BoundsOfText("plain") ?? default;
+        ctx.Expect(before.Width > 0 && Math.Abs(before.Right - plain.Left) <= 1, $"geometry.position.guide: a background should be able to lie before its view ({before} at {plain})");
+        var frame = Named("frame");
+        var framed = ctx.BoundsOfText("framed") ?? default;
+        ctx.Expect(Math.Abs(frame.Width - 200) <= 1 && Math.Abs(framed.Left - frame.Left - 30) <= 1 && Math.Abs(framed.Bottom - frame.Bottom) <= 1.5,
+            $"geometry.position.guide: a frame should place its text by the guide ({framed} in {frame})");
+
+        ctx.Expect(ctx.TextBlockWith("Scrolled 0") is not null, "geometry.position.scroll: nothing is scrolled at first");
+        ctx.Find<ScrollViewer>(v => v.ScrollableHeight > 100)?.ChangeView(null, 120, null, true);
+        await Task.Delay(500);
+        ctx.Expect(ctx.TextBlockWith("Scrolled 120") is not null, $"geometry.position.scroll: the view should follow the scrolling ({ctx.Find<TextBlock>(t => t.Text.StartsWith("Scrolled"))?.Text})");
+        await ctx.CaptureAsync("positions");
+
+        await ctx.InvokeButtonAsync("Lower");
+        await Task.Delay(500);
+        ReaderIsRight("once it moved without a new size");
     }
 
     /// <summary>TepOverlaySizesDemoView: layout.overlay.*.</summary>

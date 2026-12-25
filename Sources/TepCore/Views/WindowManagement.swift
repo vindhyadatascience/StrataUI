@@ -81,34 +81,31 @@ private struct _WindowResizeView<Content: View>: View {
 }
 
 public extension View {
-    private func windowLimit(
-        _ limit: WritableKeyPath<TepWindowTraits, Bool>, _ behavior: WindowInteractionBehavior, _ name: StaticString = #function
-    ) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet(name)
-        #endif
-        return _WindowLimitView(content: self, limit: limit, behavior: behavior)
+    private func windowLimit(_ limit: WritableKeyPath<TepWindowTraits, Bool>, _ behavior: WindowInteractionBehavior) -> some View {
+        _WindowLimitView(content: self, limit: limit, behavior: behavior)
     }
 
-    /// Whether people can close the window that this view is in. On Linux.
+    /// Whether people can close the window that this view is in. On Linux and Windows.
     func windowDismissBehavior(_ behavior: WindowInteractionBehavior) -> some View { windowLimit(\.canClose, behavior) }
 
-    /// Whether people can minimize the window that this view is in. On Linux.
+    /// Whether people can minimize the window that this view is in. On Linux and Windows.
     func windowMinimizeBehavior(_ behavior: WindowInteractionBehavior) -> some View { windowLimit(\.canMinimize, behavior) }
 
-    /// Whether people can resize the window that this view is in. On Linux.
+    /// Whether people can resize the window that this view is in. On Linux and Windows.
     func windowResizeBehavior(_ behavior: WindowInteractionBehavior) -> some View { windowLimit(\.canResize, behavior) }
 
     /// Whether the app's main window can fill the screen when the app asks for it. On Linux.
-    func windowFullScreenBehavior(_ behavior: WindowInteractionBehavior) -> some View { windowLimit(\.canEnterFullScreen, behavior) }
-
-    /// Tells when someone starts and stops resizing the window. On Linux, which says nothing of the
-    /// mouse: it stops when the size has been the same for a moment.
-    func onInteractiveResizeChange(_ action: @escaping (_ isResizing: Bool) -> Void) -> some View {
+    func windowFullScreenBehavior(_ behavior: WindowInteractionBehavior) -> some View {
         #if os(Windows)
         _hasNoEffectYet()
         #endif
-        return _WindowResizeView(content: self, action: action)
+        return windowLimit(\.canEnterFullScreen, behavior)
+    }
+
+    /// Tells when someone starts and stops resizing the window. On Linux and Windows. Linux says nothing
+    /// of the mouse: there it stops when the size has been the same for a moment.
+    func onInteractiveResizeChange(_ action: @escaping (_ isResizing: Bool) -> Void) -> some View {
+        _WindowResizeView(content: self, action: action)
     }
 
     /// Only for the source to compile: elsewhere the system decides which edges stay in place.
@@ -172,8 +169,8 @@ public struct WindowLayoutRoot {
     public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize { measure(proposal) }
 }
 
-/// The size counts wherever windows have one. No host can put a window somewhere yet: on Linux the
-/// desktop decides where it goes.
+/// The size counts wherever windows have one, and a point or `UnitPoint` on Windows: on Linux the
+/// desktop decides where a window goes. A place beside another window has no effect yet.
 public struct WindowPlacement: Equatable {
     public struct Position: Equatable {
         let name: String
@@ -187,35 +184,45 @@ public struct WindowPlacement: Equatable {
         public static func replacing(_ relativeWindow: WindowProxy) -> Position { Position(name: "replacing", window: relativeWindow.id) }
     }
 
+    enum Place: Equatable {
+        /// Of the window's top left corner on the display.
+        case point(x: CGFloat?, y: CGFloat?)
+        case unit(UnitPoint)
+        case beside(Position)
+    }
+
     public let width: CGFloat?
     public let height: CGFloat?
+    let place: Place?
+
+    init(place: Place?, width: CGFloat?, height: CGFloat?) {
+        (self.place, self.width, self.height) = (place, width, height)
+    }
 
     public init(_ position: CGPoint? = nil, size: CGSize? = nil) {
-        _ = position
-        (width, height) = (size?.width, size?.height)
+        self.init(place: position.map { .point(x: $0.x, y: $0.y) }, width: size?.width, height: size?.height)
     }
 
     public init(x: CGFloat? = nil, y: CGFloat? = nil, width: CGFloat? = nil, height: CGFloat? = nil) {
-        _ = (x, y)
-        (self.width, self.height) = (width, height)
+        self.init(place: x == nil && y == nil ? nil : .point(x: x, y: y), width: width, height: height)
     }
 
     public init(_ position: UnitPoint, size: CGSize? = nil) {
-        self.init(size: size)
+        self.init(place: .unit(position), width: size?.width, height: size?.height)
     }
 
     public init(_ position: UnitPoint, width: CGFloat? = nil, height: CGFloat? = nil) {
-        self.init(width: width, height: height)
+        self.init(place: .unit(position), width: width, height: height)
     }
 
     @_disfavoredOverload
     public init(_ position: Position?, size: CGSize? = nil) {
-        self.init(size: size)
+        self.init(place: position.map { .beside($0) }, width: size?.width, height: size?.height)
     }
 
     @_disfavoredOverload
     public init(_ position: Position?, width: CGFloat? = nil, height: CGFloat? = nil, depth: CGFloat? = nil) {
-        self.init(width: width, height: height)
+        self.init(place: position.map { .beside($0) }, width: width, height: height)
     }
 }
 
@@ -248,14 +255,17 @@ private struct _WindowOnlyStorageView: View {
 }
 
 public extension Scene {
-    /// The size of a new window, from its content and the display. On Linux.
+    /// Where a new window goes on its display: at `.topTrailing`, its top trailing corner is in the display's.
+    /// On Windows; on Linux the desktop decides.
+    func defaultPosition(_ position: UnitPoint) -> some Scene {
+        _EnvironmentScene(content: self) { $0.hostWindow?.defaultPosition = position }
+    }
+
+    /// The size and place of a new window, from its content and the display. The place counts on Windows only.
     func defaultWindowPlacement(
         _ makePlacement: @escaping (_ content: WindowLayoutRoot, _ context: WindowPlacementContext) -> WindowPlacement
     ) -> some Scene {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return _EnvironmentScene(content: self) { $0.hostWindow?.makePlacement = makePlacement }
+        _EnvironmentScene(content: self) { $0.hostWindow?.makePlacement = makePlacement }
     }
 
     /// Only for the source to compile: elsewhere a zoomed window fills the screen.
@@ -273,31 +283,21 @@ public extension Scene {
         return self
     }
 
-    /// `.floating` keeps the scene's windows in front of the app's main window. On Linux, which has no
-    /// windows in front of other apps', and none behind everything.
+    /// `.floating` keeps the scene's windows in front of the app's main window. On Linux and Windows,
+    /// but not in front of other apps' windows, and none are behind everything.
     func windowLevel(_ level: WindowLevel) -> some Scene {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #else
         if level == .desktop { _hasNoEffectYet() }
-        #endif
         return _EnvironmentScene(content: self) { $0.hostWindow?.sceneStyle.level = level }
     }
 
-    /// `.associated` keeps the scene's windows in front of the app's main window. On Linux.
+    /// `.associated` keeps the scene's windows in front of the app's main window. On Linux and Windows.
     func windowManagerRole(_ role: WindowManagerRole) -> some Scene {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return _EnvironmentScene(content: self) { $0.hostWindow?.sceneStyle.role = role }
+        _EnvironmentScene(content: self) { $0.hostWindow?.sceneStyle.role = role }
     }
 
-    /// `.enabled` lets people move the window by dragging where nothing else is. On Linux.
+    /// `.enabled` lets people move the window by dragging where nothing else is. On Linux and Windows.
     func windowBackgroundDragBehavior(_ behavior: WindowInteractionBehavior) -> some Scene {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return _EnvironmentScene(content: self) { $0.hostWindow?.sceneStyle.movesByBackground = behavior == .enabled }
+        _EnvironmentScene(content: self) { $0.hostWindow?.sceneStyle.movesByBackground = behavior == .enabled }
     }
 
     /// Which scene the app starts with: one that is `.presented`, or else the first that isn't
