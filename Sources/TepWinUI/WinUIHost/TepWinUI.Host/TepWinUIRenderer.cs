@@ -772,6 +772,12 @@ public sealed partial class TepWinUIRenderer
     }
 
     private readonly Dictionary<ulong, FrameworkElement> _unsized = new();
+
+    /// <summary>Whether a view is still hidden because the app hasn't had its size.</summary>
+    internal bool HasUnsizedViews => _unsized.Count > 0;
+
+    /// <summary>Whether the window is kept off the screen until its content is drawn.</summary>
+    internal bool IsWindowCovered { get; set; }
     private int _sizeRounds;
 
     /// <summary>
@@ -817,8 +823,15 @@ public sealed partial class TepWinUIRenderer
         // Low priority runs after layout and rendering work queued at normal priority, so
         // the sizes a load passes through on its way to settling are mostly overwritten here
         // rather than each sent (and each re-rendering the app) on its own.
-        element.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushSizes);
+        element.DispatcherQueue.TryEnqueue(SizePriority, FlushSizes);
     }
+
+    /// <summary>
+    /// The first content waits for its size (HideUntilSized), and the window for that content, so
+    /// it goes before the updates that a new view starts: they can take seconds.
+    /// </summary>
+    private Microsoft.UI.Dispatching.DispatcherQueuePriority SizePriority => IsWindowCovered
+        ? Microsoft.UI.Dispatching.DispatcherQueuePriority.High : Microsoft.UI.Dispatching.DispatcherQueuePriority.Low;
 
     private readonly ResizePacer _pacer = new();
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
@@ -839,7 +852,7 @@ public sealed partial class TepWinUIRenderer
         _sendWindowSize = send;
         if (_sizeFlushQueued) return;
         _sizeFlushQueued = true;
-        queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushSizes);
+        queue.TryEnqueue(SizePriority, FlushSizes);
     }
 
     private void FlushSizes()

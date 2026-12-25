@@ -52,7 +52,7 @@ public sealed partial class TepWinUIWindow : Window
         SetTitleBar(_titleBar);
 
         Store = store;
-        Renderer = new TepWinUIRenderer(store, eventSink);
+        Renderer = new TepWinUIRenderer(store, eventSink) { IsWindowCovered = true };
         Renderer.RootElementChanged += OnRootElementChanged;
         Renderer.WindowToolbarHiddenChanged += SetTitleBarHidden;
         Renderer.WindowTabsChanged += ShowTabs;
@@ -115,11 +115,18 @@ public sealed partial class TepWinUIWindow : Window
             timer.Stop();
             CompositionTarget.Rendering -= OnRendering;
             SetCloaked(false);
+            Renderer.IsWindowCovered = false;
         }
         // Rendering (not Rendered) is raised for every frame while it has a handler, also when
         // nothing changes. The first draws the content and the second has it on the window's surface; waiting longer can wait for a later, slow layout.
         void OnRendering(object? sender, object e)
         {
+            // A view that waits for its size is not in the frames so far.
+            if (Renderer.HasUnsizedViews)
+            {
+                frames = 0;
+                return;
+            }
             if (!RootHost.IsLoaded || ++frames < FramesBeforeShown) return;
             _ = DwmFlush();
             Uncover();

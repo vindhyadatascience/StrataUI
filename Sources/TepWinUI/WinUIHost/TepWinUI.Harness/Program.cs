@@ -155,7 +155,7 @@ public sealed class HarnessApp : TepWinUIApplication
     private bool _coveredAtFirst;
     private readonly System.Diagnostics.Stopwatch _sinceActivated = new();
 
-    private static bool IsCloaked(Window window)
+    internal static bool IsCloaked(Window window)
     {
         const int DWMWA_CLOAKED = 14;
         _ = DwmGetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(window), DWMWA_CLOAKED, out var cloaked, sizeof(int));

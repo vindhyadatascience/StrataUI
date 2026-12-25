@@ -2371,7 +2371,7 @@ public static class Scenarios
     }
 
     /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>
-    private static Task CheckDrawingAsync(HarnessContext ctx)
+    private static async Task CheckDrawingAsync(HarnessContext ctx)
     {
         ctx.ExpectText("Drawing & Layout Conformance");
         ctx.Expect(ctx.TepElements().OfType<Canvas>().Count() >= 3, "drawing.canvas: expected Canvas + AngularGradient + MeshGradient native Canvases");
@@ -2395,7 +2395,46 @@ public static class Scenarios
         ctx.ExpectText("Relative Box");
         ctx.Expect(ctx.Find<TextBlock>(tb => tb.Text.StartsWith("Viewport:", StringComparison.Ordinal)) is not null,
             "drawing.geometry-reader: expected GeometryReader Viewport text");
-        return Task.CompletedTask;
+        await CheckFirstFrameSizedAsync(ctx);
+    }
+
+    /// <summary>
+    /// scenes.first-frame.sized: a reader isn't drawn before the app has had its size, and a window
+    /// isn't on the screen without it, also when the app is busy as it opens.
+    /// </summary>
+    private static async Task CheckFirstFrameSizedAsync(HarnessContext ctx)
+    {
+        var store = new TepWinUIStore();
+        var window = new TepWinUIWindow("Second", store, new SentMessages());
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "geometry", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "geometry", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Sized" } },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "setRoot", "handle": 1 }] }
+            """);
+        var (shown, shownWithout, steps) = (false, false, 0);
+        void Look()
+        {
+            if (shown || HarnessApp.IsCloaked(window)) return;
+            shown = true;
+            shownWithout = new ulong[] { 1, 2 }.Any(handle => !window.Renderer.TryGetElement(handle, out var reader) ||
+                !Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(reader).IsVisible);
+        }
+        // The updates of an app that loads its data: each queues the next, for most of a second.
+        void Work()
+        {
+            Look();
+            Thread.Sleep(60);
+            if (++steps < 15) window.DispatcherQueue.TryEnqueue(Work);
+        }
+        window.RootHost.Loaded += (_, _) => window.DispatcherQueue.TryEnqueue(Work);
+        window.Activate();
+        for (var i = 0; i < 300 && !(shown && steps == 15); i++) { Look(); await Task.Delay(10); }
+        ctx.Expect(shown && !shownWithout, $"scenes.first-frame.sized: the window should show with its sized view (shown {shown}, without it {shownWithout})");
+        window.Close();
     }
 
     /// <summary>TepGesturesDemoView: @Observable, .onAppear, .onChange, .task, onTapGesture, DragGesture, MagnificationGesture, @Namespace/.matchedGeometryEffect, @FocusState, @AppStorage, TimelineView.</summary>
