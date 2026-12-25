@@ -155,7 +155,7 @@ public sealed class HarnessApp : TepWinUIApplication
     private bool _coveredAtFirst;
     private readonly System.Diagnostics.Stopwatch _sinceActivated = new();
 
-    private static bool IsCloaked(Window window)
+    internal static bool IsCloaked(Window window)
     {
         const int DWMWA_CLOAKED = 14;
         _ = DwmGetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(window), DWMWA_CLOAKED, out var cloaked, sizeof(int));
@@ -637,6 +637,34 @@ public sealed class HarnessMouse : IDisposable
         return SendAsync(down ? 0x0002u : 0x0004u, 0);
     }
 
+    /// <summary>The color on the screen at a point of the window, with all shadows and effects.</summary>
+    public async Task<Windows.UI.Color> ColorAtAsync(Windows.Foundation.Point at)
+    {
+        await Task.Delay(100);
+        var inWindow = _root.TransformToVisual(null).TransformPoint(at);
+        var scale = _root.XamlRoot.RasterizationScale;
+        var point = new NativeInput.POINT { X = (int)Math.Round(inWindow.X * scale), Y = (int)Math.Round(inWindow.Y * scale) };
+        NativeInput.ClientToScreen(_window, ref point);
+        var screen = NativeInput.GetDC(0);
+        var color = NativeInput.GetPixel(screen, point.X, point.Y);
+        NativeInput.ReleaseDC(0, screen);
+        return Windows.UI.Color.FromArgb(255, (byte)color, (byte)(color >> 8), (byte)(color >> 16));
+    }
+
+    /// <summary>Two quick clicks, whatever the app does meanwhile: this doesn't wait for its thread.</summary>
+    public Task DoubleClickAsync()
+    {
+        if (!IsOverOwnWindow()) return Task.CompletedTask;
+        return Task.Run(() =>
+        {
+            foreach (var flag in new uint[] { 0x0002, 0x0004, 0x0002, 0x0004 })
+            {
+                NativeInput.SendInput(1, [NativeInput.Mouse(flag, 0, 0, 0)], System.Runtime.InteropServices.Marshal.SizeOf<NativeInput.INPUT>());
+                Thread.Sleep(50);
+            }
+        });
+    }
+
     /// <param name="notches">Positive turns the wheel away from the user, which scrolls up.</param>
     public Task WheelAsync(int notches) => IsOverOwnWindow() ? SendAsync(0x0800, notches * 120) : Task.CompletedTask;
 
@@ -678,6 +706,15 @@ internal static class NativeInput
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern nint GetDC(nint hWnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern int ReleaseDC(nint hWnd, nint dc);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    public static extern uint GetPixel(nint dc, int x, int y);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     public static extern int GetSystemMetrics(int index);

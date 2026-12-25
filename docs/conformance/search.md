@@ -11,6 +11,7 @@ Platform-neutral cases for `.searchable(text:prompt:)`, using `TepSearchDemoView
 | `search.filter` | Typing "ap" updates the bound text: "Matches: 3", and only Apple, Apricot and Grape remain. | harness `search` | harness `search` (`ap` → `Matches: 3`, clear → `5`) | verified on device (typed `ap` → `Matches: 3`: Apple, Apricot, Grape) |
 | `search.minimized` | With `.searchToolbarBehavior(.minimize)` the field is a button until it is used. | not yet | test `GTK4LiveBarsTests` | device screen `hidingBars` |
 | `search.selection` | `searchable(text:selection:)` tells what is selected in the field. | not yet | shared test `TabSidebarTests` | device screen `hidingBars` |
+| `search.submit` | Return in the field runs `.onSubmit(of: .search)` with the text as typed so far: "Searched for gr". | harness `search` | not checked | not checked |
 
 Entry points: `tepui_demo_create_winui_search_session`, `tepui_demo_create_android_search_session`.
 

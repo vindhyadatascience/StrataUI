@@ -560,10 +560,7 @@ extension View {
 
     /// Follows the drags that begin in this view.
     public func onDragSessionUpdated(_ onUpdate: @escaping (DragSession) -> Void) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return _DragContextView(content: self, value: onUpdate) { $0.dragUpdates.append($1) }
+        _DragContextView(content: self, value: onUpdate) { $0.dragUpdates.append($1) }
     }
 
     /// Follows what is dragged over the `dropDestination` in this view.

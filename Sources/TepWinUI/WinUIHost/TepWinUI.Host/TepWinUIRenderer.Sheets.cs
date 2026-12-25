@@ -238,6 +238,29 @@ public sealed partial class TepWinUIRenderer
             footer = Math.Max(sheet.FooterBand.ActualHeight, sheet.FooterBand.DesiredSize.Height);
         }
         sheet.Body.Height = height is double h ? Math.Min(h + footer, maxHeight) : double.NaN;
+        if (roots.Count == 1) LimitSheetMinimum(roots[0], maxWidth, maxHeight - footer);
+    }
+
+    /// <summary>
+    /// A sheet can't be larger than the window, so the least its content wants gives way to that:
+    /// its end would be under the footer. Read from the node, so it returns when the window grows.
+    /// </summary>
+    private void LimitSheetMinimum(ulong root, double width, double height)
+    {
+        foreach (var node in SheetFrames(root))
+        {
+            if ((node.MinWidth is > 0 || node.MinHeight is > 0) && _elements.TryGetValue(node.Handle, out var element) && element is FrameworkElement view)
+            {
+                var around = PaddingAroundFrame(node);
+                if (node.MinWidth is double w) view.MinWidth = Math.Clamp(width - view.Margin.Left - view.Margin.Right, 0, w + around.Width);
+                if (node.MinHeight is double h) view.MinHeight = Math.Clamp(height - view.Margin.Top - view.Margin.Bottom, 0, h + around.Height);
+            }
+            if (node.Kind == "navigationStack" && _navigationHeaders.TryGetValue(node.Handle, out var header) && header.Row.Visibility == Visibility.Visible)
+            {
+                if (header.Row.DesiredSize.Height == 0) header.Row.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
+                height -= header.Row.DesiredSize.Height;
+            }
+        }
     }
 
     private bool HoldsList(ulong handle, int depth) =>
@@ -251,11 +274,21 @@ public sealed partial class TepWinUIRenderer
     private (double? Width, double? Height, double? MinWidth) SheetFrame(ulong handle)
     {
         double? width = null, height = null, minWidth = null;
-        for (var depth = 0; depth < 64 && _store.Nodes.TryGetValue(handle, out var node); depth++)
+        foreach (var node in SheetFrames(handle))
         {
             width ??= node.IdealWidth ?? node.Width;
             height ??= node.IdealHeight ?? node.Height;
             minWidth ??= node.MinWidth;
+        }
+        return (width, height, minWidth);
+    }
+
+    /// <summary>The views that are as large as the sheet's content, from the outermost in.</summary>
+    private IEnumerable<TepWinUIWidgetNode> SheetFrames(ulong handle)
+    {
+        for (var depth = 0; depth < 64 && _store.Nodes.TryGetValue(handle, out var node); depth++)
+        {
+            yield return node;
             var inner = node.Kind switch
             {
                 "group" or "navigationStack" or "toolbar" => node.SafeChildren
@@ -266,6 +299,5 @@ public sealed partial class TepWinUIRenderer
             if (inner.Count != 1) break;
             handle = inner[0];
         }
-        return (width, height, minWidth);
     }
 }
