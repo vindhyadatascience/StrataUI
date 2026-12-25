@@ -1672,10 +1672,10 @@ public struct _ContainerRelativeFrameView<Content: View>: _BuiltinView {
         var nextModifiers = modifiers
         var frame = nextModifiers.frame ?? FrameConstraints(alignment: alignment)
         if axes.contains(.horizontal) {
-            frame.width = Double(max(0, sizer(environment.viewportWidth, .horizontal)))
+            frame.width = Double(max(0, reconciler.tracked(node) { sizer(environment.viewportWidth, .horizontal) }))
         }
         if axes.contains(.vertical) {
-            frame.height = Double(max(0, sizer(environment.viewportHeight, .vertical)))
+            frame.height = Double(max(0, reconciler.tracked(node) { sizer(environment.viewportHeight, .vertical) }))
         }
         frame.alignment = alignment
         nextModifiers.frame = frame
@@ -1942,7 +1942,8 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         source.onChange = { [weak node] in node?.markDirty() }
         source.onFirstUse = { [weak node] in node?.markDirty() }
         source.isBuilding = true
-        let resolved = effect(in: environment.scrollContainer, GeometryProxy(size: node.laidOutSize ?? environment.viewportSize, source: source))
+        let proxy = GeometryProxy(size: node.laidOutSize ?? environment.viewportSize, source: source)
+        let resolved = reconciler.tracked(node) { effect(in: environment.scrollContainer, proxy) }
         source.isBuilding = false
 
         var props = WidgetProperties()
@@ -2465,7 +2466,7 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: _BuiltinView {
         let renderedView: AnyView
         if !phases.isEmpty {
             let currentPhase = phases[state.phaseIndex % phases.count]
-            renderedView = AnyView(contentBuilder(currentPhase).animation(animationBuilder(currentPhase)))
+            renderedView = reconciler.tracked(node) { AnyView(contentBuilder(currentPhase).animation(animationBuilder(currentPhase))) }
         } else {
             renderedView = AnyView(EmptyView())
         }
@@ -2844,7 +2845,7 @@ public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: _
 
         var value = initialValue
         if let start = state.start {
-            let keyframes = keyframesBuilder(initialValue)
+            let keyframes = reconciler.tracked(node) { keyframesBuilder(initialValue) }
             let duration = keyframes._duration
             var time = animator.time - start
             if triggerKey == nil, repeating, duration > 0 {
@@ -2860,7 +2861,7 @@ public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: _
 
         let childID = node.identity.appending(.slot(0))
         let child = reconciler.reconcile(
-            view: contentBuilder(value),
+            view: reconciler.tracked(node) { contentBuilder(value) },
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,

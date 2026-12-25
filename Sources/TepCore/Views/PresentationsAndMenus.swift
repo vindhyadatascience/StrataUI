@@ -289,7 +289,7 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
     ) {
         let nowPresented = isPresented.wrappedValue
         var resolvedMessage = messageText
-        let messageView: Message? = nowPresented ? message() : nil
+        let messageView: Message? = nowPresented ? reconciler.tracked(node) { message() } : nil
         if resolvedMessage == nil, let provider = messageView as? any _LabelDescriptorProvider {
             let extracted = provider._extractLabel().title
             if !extracted.isEmpty {
@@ -333,7 +333,7 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
 
             let actionsID = node.identity.appending(.slot(1))
             let actionsNode = reconciler.reconcile(
-                view: actions(),
+                view: reconciler.tracked(node) { actions() },
                 existing: node.childrenByIdentity[actionsID],
                 identity: actionsID,
                 environment: alertEnv,
@@ -392,7 +392,7 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
     ) {
         let nowPresented = isPresented.wrappedValue
         var resolvedMessage: String?
-        let messageView: Message? = nowPresented ? message() : nil
+        let messageView: Message? = nowPresented ? reconciler.tracked(node) { message() } : nil
         if let provider = messageView as? any _LabelDescriptorProvider {
             let extracted = provider._extractLabel().title
             if !extracted.isEmpty {
@@ -436,7 +436,7 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
 
             let actionsID = node.identity.appending(.slot(1))
             let actionsNode = reconciler.reconcile(
-                view: actions(),
+                view: reconciler.tracked(node) { actions() },
                 existing: node.childrenByIdentity[actionsID],
                 identity: actionsID,
                 environment: dialogEnv,
