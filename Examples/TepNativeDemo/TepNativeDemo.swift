@@ -1530,6 +1530,50 @@ struct TepCommandsDemoApp: App {
     }
 }
 
+/// Editors that say what is selected in them, one of them for text with styles, and a find bar.
+struct TepTextEditingDemoView: View {
+    @State private var styled = Self.sample
+    @State private var styledSelection = AttributedTextSelection()
+    @State private var plain = "one two three"
+    @State private var plainSelection: TextSelection?
+    @State private var searched = "a cat, a dog, a Cat"
+    @State private var isFinding = true
+
+    private static var sample: AttributedString {
+        var bold = AttributedString("bold"), red = AttributedString("red")
+        bold.font = TepCore.Font.body.bold()
+        red.foregroundColor = Color(red: 1, green: 0, blue: 0)
+        return AttributedString("a ") + bold + AttributedString(" and ") + red + AttributedString(" end")
+    }
+
+    private var parts: String {
+        styled.runs.map { String(styled[$0.range].characters) + ($0[AttributeScopes.TepTextAttributes.FontAttribute.self] == nil ? "" : "*") }.joined(separator: "|")
+    }
+
+    private var selected: String {
+        guard case .selection(let range)? = plainSelection?.indices else { return "none" }
+        return "[\(plain[range])]"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextEditor(text: $styled, selection: $styledSelection).frame(height: 70)
+            Text(verbatim: "Styled: \(parts)")
+            Button("Bold") { styled.transformAttributes(in: &styledSelection) { $0.font = TepCore.Font.body.bold() } }
+            TextField("Plain", text: $plain, selection: $plainSelection)
+            Text(verbatim: "Selected: \(selected)")
+            Button("Select two", systemImage: "checkmark") { plainSelection = plain.range(of: "two").map { TextSelection(range: $0) } }
+            TextEditor(text: $searched).frame(height: 60).findNavigator(isPresented: $isFinding)
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_textediting_session")
+public func tepui_demo_create_winui_textediting_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepTextEditingDemoView() } } ?? 0
+}
+
 /// A menu with the keys that text fields have for themselves.
 struct TepUndoDemoApp: App {
     @State private var text = ""
@@ -1547,6 +1591,7 @@ struct TepUndoDemoApp: App {
         .commands {
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo Step") { undone += 1 }.keyboardShortcut("z")
+                Button("Redo Step") { undone += 10 }.keyboardShortcut("z", modifiers: [.command, .shift])
             }
         }
     }

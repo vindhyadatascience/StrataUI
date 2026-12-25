@@ -517,7 +517,20 @@ android works device: a secure field hides what it has
 [TextEditor]
 gtk works test: Live GTK4 ColorPicker GtkColorDialogButton, TextEditor
 winui works changes: controls.editor: the update should not rewrite
+winui works textediting: textediting.styles
+winui works textediting: textediting.selection
+winui works textediting: textediting.find
 android works device: a text editor takes text
+shared works Text keeps its attributes under a mark
+shared works It marks what it finds, and goes from one
+gtk works test: An editor shows the attributes of its text
+gtk works test: The find bar brings a match into view
+gtk works test: Text fields are round, plain, or capsules
+android works device: an editor shows the colors of its text
+android works device: typed text has the attributes of what is before it
+android works device: the find bar goes to the next
+android works device: what is found is marked in the text
+gap winui an editor doesn't show attributes, nor what the find bar finds (strata-rzy9)
 [Picker]
 shared works @ViewBuilder Picker extracts ForEach
 gtk works styles.picker-segmented
@@ -802,6 +815,9 @@ android works test: continuousHoverSaysWhereThePointerIs
 shared works onTapGesture, onLongPressGesture, onHover
 gtk works test: Live GTK4 shortcuts, drag/drop controllers
 android works device: onKeyPress gets a key
+android works device: a key goes down and comes up
+gtk works test: Keys go down, repeat and come up
+shared works onKeyPress is told of the phases it asks for
 android works device: a key that was handled doesn't move the focus
 [.keyboardShortcut]
 gtk works commands.shortcut

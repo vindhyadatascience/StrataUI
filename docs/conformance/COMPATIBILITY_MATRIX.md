@@ -14,7 +14,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 120 | 5 | 40 |
+| Shared logic | 121 | 5 | 39 |
 | Linux | 101 | 40 | 24 |
 | Windows | 96 | 31 | 38 |
 | Android | 146 | 12 | 7 |
@@ -37,6 +37,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ShareLink` | Linux | does nothing (strata-as2) |
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
+| `TextEditor` | Windows | an editor doesn't show attributes, nor what the find bar finds (strata-rzy9) |
 | `MeshGradient` | Windows | the colors are cells of one color (strata-9r6d.39) |
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
@@ -243,7 +244,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `Toggle` | untested | ✅ works | ✅ works | ✅ works |
 | `TextField` | untested | ✅ works | ✅ works | ✅ works |
 | `SecureField` | ✅ works | untested | untested | ✅ works |
-| `TextEditor` | untested | ✅ works | ✅ works | ✅ works |
+| `TextEditor` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `Picker` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `DatePicker` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ColorPicker` | ✅ works | ✅ works | untested | ✅ works |

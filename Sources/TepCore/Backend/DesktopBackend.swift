@@ -447,6 +447,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var accessibilityChildren: AccessibilityChildBehavior?
         public var accessibilityActions: [AccessibilityActionEntry]?
         public var textSelection: _TextSelectionLink?
+        /// An editor whose text can have `textRuns`, now or later: some hosts need another widget for it.
+        public var showsTextRuns: Bool = false
         /// `.listRowInsets`: the space around a List row's content, instead of the host's own.
         public var listRowInsets: EdgeInsets?
         /// The `NavigationSplitView` columns sent as children, in order, joined with "+":

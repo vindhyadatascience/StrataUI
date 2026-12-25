@@ -158,9 +158,6 @@ extension EnvironmentValues {
         get { self[_WritingToolsKey.self] }
         set { self[_WritingToolsKey.self] = newValue }
     }
-
-    /// Nil: there is no find bar to show.
-    public var findContext: FindContext? { nil }
 }
 
 private struct _TextSuggestionsView<Content: View, Suggestions: View>: View {
@@ -232,11 +229,6 @@ public struct WritingToolsBehavior: Hashable, Sendable {
     nonisolated public static let disabled = WritingToolsBehavior(name: "disabled")
 }
 
-public struct FindContext {
-    public var isPresented: Binding<Bool>?
-    public var supportsReplace: Bool
-}
-
 public struct TextInputDictationActivation: Equatable, Sendable {
     private let name: String
     nonisolated public static let onSelect = TextInputDictationActivation(name: "onSelect")
@@ -279,14 +271,6 @@ extension View {
     public func textInputFormattingControlVisibility(
         _ visibility: Visibility, for placement: TextInputFormattingControlPlacement.Set
     ) -> some View { self }
-
-    public func findNavigator(isPresented: Binding<Bool>) -> some View {
-        _hasNoEffectYet()
-        return self
-    }
-
-    /// There is no find bar to turn off.
-    public func findDisabled(_ isDisabled: Bool = true) -> some View { self }
 }
 
 /// The color of a field's placeholder.
@@ -298,3 +282,57 @@ public struct PlaceholderTextShapeStyle: ShapeStyle, Equatable, Hashable, Sendab
 extension ShapeStyle where Self == PlaceholderTextShapeStyle {
     nonisolated public static var placeholder: PlaceholderTextShapeStyle { PlaceholderTextShapeStyle() }
 }
+
+// MARK: The shape of fields
+
+/// The outline of text fields with a border.
+public struct TextInputBorderShape: Equatable, Sendable {
+    let isCapsule: Bool
+    private let isAutomatic: Bool
+    nonisolated public static let automatic = TextInputBorderShape(isCapsule: false, isAutomatic: true)
+    nonisolated public static let capsule = TextInputBorderShape(isCapsule: true, isAutomatic: false)
+    nonisolated public static let roundedRectangle = TextInputBorderShape(isCapsule: false, isAutomatic: false)
+
+    nonisolated private var outline: RoundedRectangle { RoundedRectangle(cornerRadius: isCapsule ? 9999 : 8) }
+}
+
+extension TextInputBorderShape: InsettableShape {
+    nonisolated public func path(in rect: CGRect) -> Path { outline.path(in: rect) }
+    nonisolated public func inset(by amount: CGFloat) -> some InsettableShape { outline.inset(by: amount) }
+}
+
+extension View {
+    /// For the text fields in this view that have a border.
+    public func textInputBorderShape(_ shape: TextInputBorderShape) -> some View {
+        transformEnvironment(\.inheritedStyles.hasCapsuleFields) { $0 = shape.isCapsule }
+    }
+
+    /// The hosts align lines by the layout's direction.
+    public func multilineTextAlignment(strategy: Text.AlignmentStrategy) -> some View {
+        if strategy == .writingDirectionBased { _hasNoEffectYet() }
+        return self
+    }
+}
+
+// MARK: Variants of a text
+
+extension Text {
+    public struct AlignmentStrategy: Hashable, Sendable {
+        private let name: String
+        nonisolated public static let layoutBased = AlignmentStrategy(name: "layoutBased")
+        nonisolated public static let writingDirectionBased = AlignmentStrategy(name: "writingDirectionBased")
+        nonisolated public static let `default` = AlignmentStrategy(name: "default")
+    }
+
+    /// Texts keep their one form: a shorter one for a narrow place isn't chosen.
+    public func textVariant<V: TextVariantPreference>(_ preference: V) -> some View {
+        if !(preference is FixedTextVariant) { _hasNoEffectYet() }
+        return self
+    }
+}
+
+public protocol TextVariantPreference {}
+public struct FixedTextVariant: TextVariantPreference, Sendable { nonisolated init() {} }
+public struct SizeDependentTextVariant: TextVariantPreference, Sendable { nonisolated init() {} }
+extension TextVariantPreference where Self == FixedTextVariant { nonisolated public static var fixed: Self { Self() } }
+extension TextVariantPreference where Self == SizeDependentTextVariant { nonisolated public static var sizeDependent: Self { Self() } }

@@ -92,6 +92,20 @@ public sealed partial class TepWinUIRenderer
         SetOptional(element, UIElement.KeyboardAcceleratorPlacementModeProperty, unnamed ? KeyboardAcceleratorPlacementMode.Hidden : null);
     }
 
+    /// <summary>
+    /// Ctrl+Shift+Z brings typing back in a focused text field, as Windows' own Ctrl+Y does there.
+    /// The field keeps the key even with nothing to bring back, so a menu's Redo doesn't get it.
+    /// </summary>
+    private static void RedoWithShift(Control field) => field.PreviewKeyDown += (_, e) =>
+    {
+        static bool Down(VirtualKey key) =>
+            Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (e.Key != VirtualKey.Z || e.OriginalSource is not TextBox box) return;
+        if (!Down(VirtualKey.Control) || !Down(VirtualKey.Shift) || Down(VirtualKey.Menu)) return;
+        if (box.CanRedo) box.Redo();
+        e.Handled = true;
+    };
+
     /// <summary>Text with SwiftUI's line ends; a text box ends its lines with a carriage return.</summary>
     // The text each field and Swift last agreed on: what the field reported, or was given.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, string> _agreedText = new();

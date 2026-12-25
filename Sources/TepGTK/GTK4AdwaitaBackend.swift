@@ -907,6 +907,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-group-box { padding: 12px; }
     scale.tepui-no-thumb slider { opacity: 0; }
     .tepui-fixed-tab button { opacity: 0; }
+    entry.tepui-capsule-field { border-radius: 9999px; padding-left: 14px; padding-right: 14px; }
+    entry.flat, entry.flat:focus-within { background: none; box-shadow: none; outline-color: transparent; }
     .tepui-focusable:focus:focus-visible { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: 1px; border-radius: 6px; }
     .tepui-no-focus-effect:focus-visible, .tepui-no-focus-effect *:focus-visible,
     .tepui-no-focus-effect:focus-within, .tepui-no-focus-effect *:focus-within { outline-color: transparent; }
@@ -3927,6 +3929,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// For tests: puts text where the cursor of an editor is, as typing does.
+    private func styleField(_ field: UnsafeMutablePointer<GtkWidget>, _ style: String?) {
+        for (name, isSet) in [("flat", style == "plain"), ("tepui-capsule-field", style == "capsule")] {
+            if isSet { tepui_widget_add_css_class(field, name) } else { tepui_widget_remove_css_class(field, name) }
+        }
+    }
+
     func liveTypeText(_ text: String, into handle: WidgetHandle) {
         guard let view = textEditorViews[handle] else { return }
         tepui_text_view_type(view, text)
@@ -4075,6 +4083,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func emitNativeKeyPress(for handle: WidgetHandle, keyval: UInt32, state: UInt32 = 0) -> Bool {
         guard let ptr = nativePointers[handle] else { return false }
         return tepui_simulate_key_press(ptr, keyval, state) != 0
+    }
+
+    /// A key goes down or up in the widget's window.
+    func emitWindowKey(_ keyval: UInt32, isDown: Bool, in handle: WidgetHandle) {
+        guard let ptr = nativePointers[handle] else { return }
+        if let root = tepui_widget_root(ptr) { Self.watchModifierKeys(in: root) }
+        tepui_simulate_window_key(ptr, keyval, keyval & 0xFF, isDown ? 1 : 0)
     }
 
     /// Presses Return in a search field.
@@ -4375,7 +4390,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeKeyPress(_ handle: WidgetHandle, keyval: UInt32, state: UInt32) -> Bool {
         guard !isApplyingProperties else { return false }
-        if liveWidgets[handle]?.kind == .table {
+        // TEPUI_KEY_UP and TEPUI_KEY_REPEATS.
+        let phase: KeyPressPhases = state & 1 << 31 != 0 ? .up : state & 1 << 30 != 0 ? .repeat : .down
+        if liveWidgets[handle]?.kind == .table, phase != .up {
             if handleTableKeyPress(handle, keyval: keyval) {
                 return true
             }
@@ -4388,13 +4405,23 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case 0xFF1B: key = .escape; chars = "\u{1B}"
         case 0xFF09: key = .tab; chars = "\t"
         case 0x0020: key = .space; chars = " "
-        case 0xFF08, 0xFFFF: key = .delete; chars = "\u{7F}"
+        case 0xFF08: key = .delete; chars = "\u{7F}"
+        case 0xFFFF: key = .deleteForward; chars = ""
+        case 0xFF50: key = .home; chars = ""
+        case 0xFF57: key = .end; chars = ""
+        case 0xFF55: key = .pageUp; chars = ""
+        case 0xFF56: key = .pageDown; chars = ""
         case 0xFF52: key = KeyEquivalent("\u{F700}"); chars = ""
         case 0xFF54: key = KeyEquivalent("\u{F701}"); chars = ""
         case 0xFF51: key = KeyEquivalent("\u{F702}"); chars = ""
         case 0xFF53: key = KeyEquivalent("\u{F703}"); chars = ""
         default:
-            if let scalar = UnicodeScalar(keyval) {
+            #if os(Linux) && canImport(CGTK4Adwaita)
+            let character = tepui_key_character(keyval)
+            #else
+            let character = keyval < 0x100 ? keyval : 0
+            #endif
+            if character != 0, let scalar = UnicodeScalar(character) {
                 let ch = Character(scalar)
                 key = KeyEquivalent(ch)
                 chars = String(ch)
@@ -4402,7 +4429,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 return false
             }
         }
-        let event = KeyPressEvent(key: key, characters: chars, modifiers: Self.modifiers(ofState: state))
+        let event = KeyPressEvent(key: key, characters: chars, modifiers: Self.modifiers(ofState: state), phase: phase)
         return handler(event) == .handled
     }
 
@@ -6985,12 +7012,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_entry_set_text(ptr, desired)
             }
             tepui_entry_set_placeholder(ptr, props.placeholder)
-            if props.textFieldStyleName == "plain" {
-                tepui_widget_add_css_class(ptr, "flat")
-            } else {
-                tepui_widget_remove_css_class(ptr, "flat")
-            }
+            styleField(ptr, props.textFieldStyleName)
         case .secureField:
+            styleField(ptr, props.textFieldStyleName)
             tepui_password_entry_configure(ptr, props.placeholder)
             let current = String(cString: tepui_entry_get_text(ptr))
             let desired = props.text ?? ""

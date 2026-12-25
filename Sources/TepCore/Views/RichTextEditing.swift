@@ -346,6 +346,7 @@ struct RichText {
         environment.textFormatting?.constrain(&shown)
         props.text = String(shown.characters)
         props.textRuns = Text(shown).styledPieces.map(TextRun.init)
+        props.showsTextRuns = true
         guard let selection else { return }
         nonisolated(unsafe) let (text, now) = (text, selection)
         let offsets = now.wrappedValue.range == nil ? nil : now.wrappedValue.offsets(in: text.wrappedValue)
@@ -354,6 +355,23 @@ struct RichText {
             // Where the cursor is already, it keeps what is typed next.
             if now.wrappedValue.range != nil, now.wrappedValue.offsets(in: current) == offsets { return }
             now.wrappedValue = AttributedTextSelection(offsets: offsets, in: current)
+        }
+    }
+
+    /// Each keeps the attributes of its first character.
+    @MainActor
+    func replace(_ ranges: [Range<Int>], with new: String, _ environment: EnvironmentValues) {
+        var changed = text.wrappedValue
+        for range in ranges.reversed() {
+            let place = changed.index(atUTF16: range.lowerBound)..<changed.index(atUTF16: range.upperBound)
+            let attributes = changed[place].runs.first?.attributes ?? AttributeContainer()
+            changed.replaceSubrange(place, with: AttributedString(new, attributes: attributes))
+        }
+        environment.textFormatting?.constrain(&changed)
+        text.wrappedValue = changed
+        // Its places were in the old text.
+        if let first = ranges.first {
+            selection?.wrappedValue = AttributedTextSelection(insertionPoint: changed.index(atUTF16: first.lowerBound + new.utf16.count))
         }
     }
 
@@ -369,7 +387,7 @@ struct RichText {
 }
 
 public extension TextEditor {
-    /// Edits text with attributes. On Windows they are kept, but not shown yet.
+    /// Edits text with attributes.
     nonisolated init(text: Binding<AttributedString>, selection: Binding<AttributedTextSelection>? = nil) {
         self.init(RichText(text: text, selection: selection))
     }

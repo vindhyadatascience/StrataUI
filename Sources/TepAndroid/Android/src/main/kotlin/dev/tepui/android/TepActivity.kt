@@ -9,8 +9,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -79,6 +81,12 @@ abstract class TepActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
+        // The page makes room for the keyboard itself. Unless the app's manifest chooses something, Android
+        // would push the window up as well, and its top would be off the screen.
+        if (window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST == 0) {
+            @Suppress("DEPRECATION")
+            window.setSoftInputMode(window.attributes.softInputMode or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         super.onCreate(savedInstanceState)
         val bridge = session.start(
             applicationContext, libraryName, sessionFactory, savedInstanceState?.getString(SCENE_STATE),
@@ -113,6 +121,25 @@ abstract class TepActivity : ComponentActivity() {
         foldObserver = TepFoldObserver(this) { snapshot ->
             bridge.onFoldingFeatureChanged(snapshot.posture, snapshot.hingeStartDp, snapshot.hingeEndDp)
         }.also { it.start() }
+    }
+
+    private var heldModifiers = 0
+
+    private fun holds(modifiers: Int) {
+        if (modifiers == heldModifiers) return
+        heldModifiers = modifiers
+        session.bridge?.onModifierKeysChanged(modifiers)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        holds(tepModifierKeys(event))
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Keys that are let go in another window aren't told.
+        if (!hasFocus) holds(0)
     }
 
     override fun onDestroy() {

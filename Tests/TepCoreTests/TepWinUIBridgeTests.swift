@@ -328,6 +328,27 @@ struct TepWinUIBridgeTests {
         #expect(backend.layout(text) == nil)
     }
 
+    @Test("An editor's selection goes to the host and comes back, after the text")
+    func textSelection() throws {
+        final class Page { var text = AttributedString("a bold end"), selection = AttributedTextSelection() }
+        let page = Page()
+        let session = TepWinUISessionRegistry.shared.createSession {
+            TextEditor(text: Binding(get: { page.text }, set: { page.text = $0 }), selection: Binding(get: { page.selection }, set: { page.selection = $0 }))
+        }
+        defer { tepui_winui_destroy_session(session) }
+        let batch = try #require(tepui_winui_drain_batch(session)), json = String(cString: batch)
+        tepui_winui_string_free(batch)
+        let editor = try #require(JSONDecoder().decode(WinUIMutationBatch.self, from: Data(json.utf8)).mutations.first { $0.widget?.kind == "textEditor" })
+        #expect(editor.widget?.showsTextRuns == true)
+        #expect(editor.widget?.textSelection == [])
+        let handle = try #require(editor.handle)
+        for event in [#""type":"textChanged","textValue":"a bolder end""#, #""type":"textSelectionChanged","intValue":2,"endValue":8"#, #""type":"textSelectionChanged","intValue":8,"endValue":2"#] {
+            if let answer = tepui_winui_dispatch_event(session, "{\(event),\"handle\":\(handle)}") { tepui_winui_string_free(answer) }
+        }
+        #expect(String(page.text.characters) == "a bolder end")
+        #expect(page.selection.offsets(in: page.text) == 2..<8)
+    }
+
     private enum CanvasAsking { nonisolated(unsafe) static var note: ((String) -> Void)? }
 
     @Test("tepui_winui_set_accessibility tells the windows there are, and later ones before their first view")

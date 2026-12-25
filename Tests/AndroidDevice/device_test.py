@@ -988,20 +988,52 @@ def screens():
     check("a canvas measures a text as wide as it draws it", drawn > 30 and abs(drawn - measured) <= 2)
 
     show("richText", "rich text")
+    def editor():
+        return next(bounds(node) for node in nodes() if node.get("class") == "android.widget.EditText")
     def editor_colors():
         stands_still()
-        picture = Picture()
+        picture = Picture({"editor": editor()})
         row = [picture.at("editor", (x + 0.5) / 150, 0.45) for x in range(150)]
         return [color for color in ("red", "green") if color in row]
     check("an editor shows the colors of its text", editor_colors() == ["red"])
     tap("Green last")
     expect("a part of the text in an editor gets another color", "parts 1 1")
     check("and shows it", editor_colors() == ["red", "green"])
-    left, top, right, bottom = bounds(find("editor"))
+    left, top, right, bottom = editor()
     shell(f"input tap {right - 20} {(top + bottom) // 2}")
     time.sleep(1)
     shell("input text ab")
     expect("typed text has the attributes of what is before it", "parts 1 3")
+
+    show("finding", "finding")
+    check("the find bar is closed at first", find("Done", seconds=1) is None)
+    tap("Find in text")
+    expect("a button opens the find bar", "Done")
+    time.sleep(1)
+    shell("input text PEAR")
+    expect("the find bar's field has the focus and it counts what it finds", "1 of 2")
+    check("the top of a page stays on the screen while the keyboard is up", bounds(find("finding"))[3] > 20)
+    tap("Next")
+    expect("the find bar goes to the next", "2 of 2")
+    stands_still()
+    # The bar's fields come after the editor or before it.
+    picture = Picture({"editor": max((bounds(node) for node in nodes() if node.get("class") == "android.widget.EditText"), key=lambda place: place[3] - place[1])})
+    marked = {picture.color("editor", (x + 0.5) / 200, (y + 0.5) / 100) for x in range(200) for y in range(100)}
+    check("what is found is marked in the text", (255, 230, 102) in marked, len(marked))
+    tap("All")
+    expect("replacing all changes the text", "text One /and two s/and a plum")
+    tap("Done")
+    check("the find bar closes", find("Previous", seconds=1) is None)
+
+    show("keys", "keys")
+    tap("Focus")
+    time.sleep(1)
+    shell("input keyevent KEYCODE_SLASH")
+    expect("a key goes down and comes up", "pressed /-down /-up")
+    if int(shell("getprop ro.build.version.sdk")) >= 31:  # Older Androids can't press two keys.
+        shell("input keycombination SHIFT_LEFT B")
+        expect("a key with Shift types a capital", "pressed /-down /-up B-down [Bb]-up")  # Shift can come up first.
+        expect("the held modifier keys are told", "held shift none")
 
     show("alignmentCases", "alignment cases")
     stands_still()

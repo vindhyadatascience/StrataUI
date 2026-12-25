@@ -21,6 +21,7 @@ struct _InheritedStyles {
     var toggleStyleName: String?
     var customToggleStyle: _CustomToggleStyle?
     var textFieldStyleName: String?
+    var hasCapsuleFields = false
     var pickerStyleName: String?
     var isBold: Bool?
     var isItalic: Bool?
@@ -45,6 +46,11 @@ struct _InheritedStyles {
     var buttonBorderShape: String?
     /// For scroll views.
     var contentMargins: EdgeInsets?
+
+    /// A capsule is a style of its own for the hosts.
+    private func shapeField(_ properties: inout WidgetProperties) {
+        if hasCapsuleFields, properties.textFieldStyleName != "plain" { properties.textFieldStyleName = "capsule" }
+    }
 
     /// Fills in what the widget does not set itself.
     func apply(to descriptor: inout WidgetDescriptor) {
@@ -75,7 +81,10 @@ struct _InheritedStyles {
             fill(autocorrectionDisabled, \.autocorrectionDisabled)
             fill(submitLabel, \.submitLabel)
             fill(textContentType, \.textContentType)
+            shapeField(&descriptor.properties)
         case .secureField:
+            fill(textFieldStyleName, \.textFieldStyleName)
+            shapeField(&descriptor.properties)
             fill(submitLabel, \.submitLabel)
             fill(textContentType, \.textContentType)
         case .scrollView, .list, .form:

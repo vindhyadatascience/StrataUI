@@ -248,5 +248,110 @@ extension GTK4LiveBackendTests {
             #expect(page.text.runs.count == 2)
         }
     }
+
+    @Test("The find bar brings a match into view and marks the others")
+    func liveFinding() async throws {
+        final class Page: ObservableObject {
+            @Published var text = "needle" + String(repeating: "\nhay", count: 60) + "\nneedle needle"
+            @Published var isFinding = false
+        }
+        struct Root: View {
+            @ObservedObject var page: Page
+            var body: some View { TextEditor(text: $page.text).named("editor").findNavigator(isPresented: $page.isFinding).frame(width: 500, height: 220) }
+        }
+        let page = Page()
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Root(page: page))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 520, height: 260) {
+            @MainActor func becomes(_ isSo: () -> Bool) async -> Bool {
+                for _ in 0..<200 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    if isSo() { return true }
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                return false
+            }
+            @MainActor func handle(_ isIt: (WidgetDescriptor) -> Bool) -> WidgetHandle? { backend.liveWidgets.first { isIt($0.value) }?.key }
+            /// How many yellow places a grid over the editor finds.
+            @MainActor func yellow() -> Int {
+                guard let editor = handle({ $0.properties.accessibilityIdentifier == "editor" }) else { return 0 }
+                return (0..<40).reduce(0) { count, y in
+                    count + (0..<50).filter { x in
+                        // Paler in a window that isn't in front.
+                        [0xFFE666, 0xFFF2B2].contains(backend.liveColor(of: editor, x: (Double(x) + 0.5) / 200, y: (Double(y) + 0.5) / 40))
+                    }.count
+                }
+            }
+            page.isFinding = true
+            #expect(await becomes { handle { $0.properties.placeholder == "Find" } != nil })
+            guard let field = handle({ $0.properties.placeholder == "Find" }), let editor = handle({ $0.kind == .textEditor }) else { Issue.record("no bar"); return }
+            #expect(await becomes { backend.liveHasFocus(field) }, "the field should have the focus")
+            backend.emitNativeTextEdit(for: field, text: "needle")
+            #expect(await becomes { backend.liveTextSelection(of: editor) == 0..<6 })
+            // The others are far down.
+            #expect(yellow() == 0)
+            guard let next = handle({ $0.properties.accessibilityLabel == "Next" }) else { Issue.record("no button"); return }
+            backend.emitNativeClick(for: next)
+            let last = 6 + 60 * 4 + 1
+            #expect(await becomes { backend.liveTextSelection(of: editor) == last..<(last + 6) })
+            #expect(await becomes { yellow() > 0 }, "the last line should be in view, with a mark")
+        }
+    }
+
+    @Test("Text fields are round, plain, or capsules")
+    func liveFieldShapes() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            TextField("round", text: .constant(""))
+            TextField("capsule", text: .constant("")).textInputBorderShape(.capsule)
+            SecureField("plain", text: .constant("")).textFieldStyle(.plain)
+        }.frame(width: 300).padding(20))
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 360, height: 200) {
+            /// Whether the field is drawn differently in its middle, a few points in from the corner, and at the very corner.
+            @MainActor func filled(_ name: String) -> [Bool] {
+                guard let field = backend.liveWidgets.first(where: { $0.value.properties.placeholder == name })?.key else { return [] }
+                let size = backend.liveSize(of: field)
+                guard size.height > 0 else { return [] }
+                func color(_ x: Double, _ y: Double) -> Int? { backend.liveColor(of: field, x: x / size.width, y: y / size.height) }
+                let corner = color(0, 0)
+                return [color(size.width - 60, size.height / 2) != corner, color(3.2, 3.2) != corner]
+            }
+            for _ in 0..<200 where filled("round") != [true, true] {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            #expect(filled("round") == [true, true])
+            #expect(filled("capsule") == [true, false])
+            #expect(filled("plain") == [false, false])
+        }
+    }
+
+    @Test("Keys go down, repeat and come up")
+    func liveKeyPhases() async throws {
+        @MainActor final class Log { var lines: [String] = [] }
+        let log = Log(), backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Text(verbatim: "keys").onKeyPress(phases: .all) { press in
+            log.lines.append("\(press.key == .home ? "home" : press.characters) \(press.phase == .down ? "down" : press.phase == .up ? "up" : "repeats")")
+            return .handled
+        })
+        defer { reconciler.unmount() }
+        await backend.withLiveTestWindow(width: 200, height: 100) {
+            guard let view = backend.liveWidgets.first(where: { $0.value.properties.gestureKind == "keyPress" })?.key else { Issue.record("no view"); return }
+            for isDown in [true, true, false] { backend.emitWindowKey(0x61, isDown: isDown, in: view) }
+            // Shift types nothing.
+            for isDown in [true, false] { backend.emitWindowKey(0xFFE1, isDown: isDown, in: view) }
+            for isDown in [true, false] { backend.emitWindowKey(0xFF50, isDown: isDown, in: view) }
+            #expect(log.lines == ["a down", "a repeats", "a up", "home down", "home up"])
+        }
+    }
 }
 #endif

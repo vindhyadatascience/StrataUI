@@ -363,7 +363,7 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
     /// Presses and releases a key as the keyboard would (SendInput), to the focused element. Sent
     /// only while this process's window is in the foreground, so keys never reach another app.
     /// </summary>
-    public async Task PressKeyAsync(Windows.System.VirtualKey key, bool withControl = false)
+    public async Task PressKeyAsync(Windows.System.VirtualKey key, bool withControl = false, bool withShift = false)
     {
         var foreground = NativeInput.GetForegroundWindow();
         NativeInput.GetWindowThreadProcessId(foreground, out var pid);
@@ -377,6 +377,8 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
             NativeInput.Key((ushort)key, up: false),
             NativeInput.Key((ushort)key, up: true),
         };
+        const ushort shift = (ushort)Windows.System.VirtualKey.Shift;
+        if (withShift) inputs = [NativeInput.Key(shift, up: false), .. inputs, NativeInput.Key(shift, up: true)];
         const ushort control = (ushort)Windows.System.VirtualKey.Control;
         if (withControl) inputs = [NativeInput.Key(control, up: false), .. inputs, NativeInput.Key(control, up: true)];
         NativeInput.SendInput((uint)inputs.Length, inputs, System.Runtime.InteropServices.Marshal.SizeOf<NativeInput.INPUT>());

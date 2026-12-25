@@ -30,4 +30,15 @@ struct OwnModuleChecksTests {
         }
         #expect(wrong.isEmpty)
     }
+
+    @Test("Kotlin functions that C asks for by name are kept when an app is shrunk")
+    func keptFunctions() throws {
+        let android = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/TepAndroid/Android")
+        let c = try String(contentsOf: android.appendingPathComponent("src/main/cpp/tepui_jni.c"), encoding: .utf8)
+        let kept = try String(contentsOf: android.appendingPathComponent("consumer-rules.pro"), encoding: .utf8)
+        let names = c.components(separatedBy: "GetStaticMethodID(env, bridge, \"").dropFirst().compactMap { $0.split(separator: "\"").first }
+        #expect(names.contains("readClipboard") && names.contains("measureText"))
+        for name in names { #expect(kept.contains(" \(name)("), "consumer-rules.pro lacks \(name)") }
+    }
 }

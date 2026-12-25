@@ -309,7 +309,7 @@ struct TextRendererScreen: View {
             (Text(verbatim: "██").foregroundColor(red) + Text(verbatim: "██").foregroundColor(green)).font(.system(size: 40))
                 .textRenderer(EachCharacter()).accessibilityLabel("characters").background(blue)
             (Text(verbatim: "██").foregroundColor(red) + Text(verbatim: "██").foregroundColor(red).customAttribute(EachCharacter.Faint()))
-                .font(.system(size: 40)).textRenderer(EachCharacter()).background(Color.white.accessibilityLabel("faint"))
+                .font(.system(size: 40)).textRenderer(EachCharacter()).accessibilityLabel("faint").background(Color.white)
             Canvas { context, size in
                 let text = context.resolve(Text(verbatim: "███").font(.system(size: 30)).foregroundColor(red))
                 let measured = text.measure(in: size)
@@ -347,5 +347,41 @@ struct RichTextScreen: View {
                 .background(Color.white.accessibilityLabel("editor"))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
+    }
+}
+
+struct FindingScreen: View {
+    @State private var text = "One pear\nand two pears\nand a plum"
+    @State private var isFinding = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("finding")
+            Button("Find in text") { isFinding = true }
+            TextEditor(text: $text).textEditorStyle(.plain).findNavigator(isPresented: $isFinding)
+            Text("text " + text.replacingOccurrences(of: "\n", with: "/"))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Color.white)
+    }
+}
+
+struct KeysScreen: View {
+    @FocusState private var isFocused: Bool
+    @State private var presses: [String] = []
+    @State private var held: [String] = []
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("keys")
+            Text("pressed " + presses.joined(separator: " "))
+            Text("held " + held.joined(separator: " "))
+            Text("take keys").padding(20).focused($isFocused)
+                .onKeyPress(phases: .all) { press in
+                    presses.append("\(press.characters)-\(press.phase == .down ? "down" : press.phase == .up ? "up" : "repeats")")
+                    return .handled
+                }
+            Button("Focus") { isFocused = true }
+        }
+        .onModifierKeysChanged(initial: false) { _, new in held.append(new == .shift ? "shift" : new.isEmpty ? "none" : "other") }
     }
 }

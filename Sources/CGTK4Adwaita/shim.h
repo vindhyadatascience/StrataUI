@@ -5531,7 +5531,11 @@ static inline void tepui_widget_set_focusable_view(GtkWidget *w, gboolean focusa
 }
 
 /// Whether it has the focus itself.
-static inline gboolean tepui_test_is_focus(GtkWidget *w) { return w && gtk_widget_is_focus(w); }
+/// Also of the text inside an entry, which has the focus for it.
+static inline gboolean tepui_test_is_focus(GtkWidget *w) {
+    if (w && GTK_IS_EDITABLE(w) && gtk_editable_get_delegate(GTK_EDITABLE(w))) w = GTK_WIDGET(gtk_editable_get_delegate(GTK_EDITABLE(w)));
+    return w && gtk_widget_is_focus(w);
+}
 
 /// What Tab does.
 static inline void tepui_test_tab(GtkWidget *w, gboolean backward) {
@@ -5968,6 +5972,17 @@ static inline void tepui_attach_zoom_gesture(GtkWidget *w, tepui_zoom_fn fn, voi
 
 typedef gboolean (*tepui_key_fn)(void *ctx, guint keyval, guint state);
 
+/// Beside GDK's own bits of a key's state: it is held for so long that it repeats, or it was let go.
+#define TEPUI_KEY_REPEATS (1u << 30)
+#define TEPUI_KEY_UP (1u << 31)
+
+/// GTK doesn't say that a key repeats. tepui_window_watch_modifiers remembers the last one of the window.
+static inline gboolean tepui_key_repeats(GtkEventController *ctrl) {
+    GtkWidget *w = gtk_event_controller_get_widget(ctrl);
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    return root && g_object_get_data(G_OBJECT(root), "tepui-key-repeats") != NULL;
+}
+
 typedef struct {
     tepui_key_fn fn;
     void *ctx;
@@ -5984,7 +5999,7 @@ static inline gboolean tepui_on_key_pressed(
     tepui_key_closure *c = (tepui_key_closure *)user_data;
     if (c && c->fn) {
         g_object_ref(ctrl);
-        gboolean handled = c->fn(c->ctx, keyval, (guint)state);
+        gboolean handled = c->fn(c->ctx, keyval, (guint)state | (tepui_key_repeats(GTK_EVENT_CONTROLLER(ctrl)) ? TEPUI_KEY_REPEATS : 0));
         g_object_unref(ctrl);
         return handled;
     }
@@ -6021,19 +6036,48 @@ static inline gboolean tepui_on_modifiers(GtkEventControllerKey *ctrl, GdkModifi
 static inline void tepui_on_window_active(GObject *window, GParamSpec *pspec, gpointer user_data) {
     (void)pspec;
     // Keys that are let go while another window has the keyboard aren't told.
-    if (!gtk_window_is_active(GTK_WINDOW(window))) ((tepui_modifiers_fn)user_data)(0);
+    if (gtk_window_is_active(GTK_WINDOW(window))) return;
+    ((tepui_modifiers_fn)user_data)(0);
+    g_object_set_data(window, "tepui-last-key", NULL);
 }
 
-/// Tells which modifier keys are held in a window, whenever that changes.
+static inline gboolean tepui_on_window_key(GtkEventControllerKey *ctrl, guint keyval, guint keycode, GdkModifierType state, gpointer window) {
+    (void)ctrl; (void)keyval; (void)state;
+    gpointer key = GUINT_TO_POINTER(keycode + 1);
+    g_object_set_data(G_OBJECT(window), "tepui-key-repeats", g_object_get_data(G_OBJECT(window), "tepui-last-key") == key ? window : NULL);
+    g_object_set_data(G_OBJECT(window), "tepui-last-key", key);
+    return FALSE;
+}
+
+static inline void tepui_on_window_key_up(GtkEventControllerKey *ctrl, guint keyval, guint keycode, GdkModifierType state, gpointer window) {
+    (void)ctrl; (void)keyval; (void)state;
+    if (g_object_get_data(G_OBJECT(window), "tepui-last-key") == GUINT_TO_POINTER(keycode + 1)) g_object_set_data(G_OBJECT(window), "tepui-last-key", NULL);
+}
+
+/// Tells which modifier keys are held in a window, whenever that changes, and remembers the last key for tepui_key_repeats.
 static inline void tepui_window_watch_modifiers(GtkWidget *window, tepui_modifiers_fn fn) {
     if (!window || g_object_get_data(G_OBJECT(window), "tepui-modifiers")) return;
     GtkEventController *ctrl = gtk_event_controller_key_new();
     gtk_event_controller_set_propagation_phase(ctrl, GTK_PHASE_CAPTURE);
     g_signal_connect(ctrl, "modifiers", G_CALLBACK(tepui_on_modifiers), (gpointer)fn);
+    g_signal_connect(ctrl, "key-pressed", G_CALLBACK(tepui_on_window_key), window);
+    g_signal_connect(ctrl, "key-released", G_CALLBACK(tepui_on_window_key_up), window);
     g_signal_connect(window, "notify::is-active", G_CALLBACK(tepui_on_window_active), (gpointer)fn);
     gtk_widget_add_controller(window, ctrl);
     g_object_set_data(G_OBJECT(window), "tepui-modifiers", ctrl);
 }
+
+static inline void tepui_on_key_released(GtkEventControllerKey *ctrl, guint keyval, guint keycode, GdkModifierType state, gpointer user_data) {
+    (void)keycode;
+    tepui_key_closure *c = (tepui_key_closure *)user_data;
+    if (!c || !c->fn) return;
+    g_object_ref(ctrl);
+    c->fn(c->ctx, keyval, (guint)state | TEPUI_KEY_UP);
+    g_object_unref(ctrl);
+}
+
+/// The character of a key, or 0 for one like Shift or F1.
+static inline guint tepui_key_character(guint keyval) { return gdk_keyval_to_unicode(keyval); }
 
 static inline void tepui_detach_key_controller(GtkWidget *w) {
     if (!w) return;
@@ -6069,6 +6113,7 @@ static inline void tepui_attach_key_controller(GtkWidget *w, tepui_key_fn fn, vo
     c->fn = fn; c->ctx = ctx;
     g_object_set_data_full(G_OBJECT(ctrl), "tepui-closure", c, free);
     g_signal_connect(G_OBJECT(ctrl), "key-pressed", G_CALLBACK(tepui_on_key_pressed), c);
+    g_signal_connect(G_OBJECT(ctrl), "key-released", G_CALLBACK(tepui_on_key_released), c);
     gtk_widget_add_controller(w, ctrl);
     g_object_set_data(G_OBJECT(w), "tepui-key-ctrl", ctrl);
 }
@@ -6119,6 +6164,20 @@ static inline gboolean tepui_simulate_key_press(GtkWidget *w, guint keyval, guin
     gboolean handled = FALSE;
     g_signal_emit_by_name(G_OBJECT(ctrl), "key-pressed", keyval, (guint)0, (GdkModifierType)state, &handled);
     return handled;
+}
+
+/// For tests: a key in the window of a widget goes down or up, as the window and then the widget hear it.
+static inline void tepui_simulate_window_key(GtkWidget *w, guint keyval, guint keycode, gboolean is_down) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    GObject *window = root ? (GObject *)g_object_get_data(G_OBJECT(root), "tepui-modifiers") : NULL;
+    GObject *own = w ? (GObject *)g_object_get_data(G_OBJECT(w), "tepui-key-ctrl") : NULL;
+    gboolean handled = FALSE;
+    for (int i = 0; i < 2; i++) {
+        GObject *ctrl = i ? own : window;
+        if (!ctrl) continue;
+        if (is_down) g_signal_emit_by_name(ctrl, "key-pressed", keyval, keycode, (GdkModifierType)0, &handled);
+        else g_signal_emit_by_name(ctrl, "key-released", keyval, keycode, (GdkModifierType)0);
+    }
 }
 
 /// The text to drag, to be freed, or NULL not to drag.
