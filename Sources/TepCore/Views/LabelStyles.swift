@@ -75,14 +75,16 @@ public extension View {
     }
 }
 
-struct _LabelStyleBox {
+struct _LabelStyleBox: _StyleInput {
     enum Parts { case both, icon, title }
 
     /// What a built-in style shows; `nil` for an app's own style.
     let parts: Parts?
+    nonisolated(unsafe) let style: Any
     let body: @MainActor (LabelStyleConfiguration) -> AnyView
 
     @MainActor init<S: LabelStyle>(_ style: S) {
+        self.style = style
         parts = switch style {
         case is IconOnlyLabelStyle: .icon
         case is TitleOnlyLabelStyle: .title
