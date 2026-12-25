@@ -3057,7 +3057,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public var buildsRowsLazily: Bool { isLiveDisplayActive }
-    public var buildsShortSectionsLazily: Bool { isLiveDisplayActive }
+    public var sectionRowsBuiltFirst: Int? { isLiveDisplayActive ? 40 : nil }
     public var fillsWhenOpened: Bool { isLiveDisplayActive }
 
     public func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
