@@ -709,9 +709,13 @@ public protocol DesktopBackend: AnyObject {
 
     func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize
     func scheduleFlush(_ callback: @escaping @MainActor () -> Void)
+    /// Calls `show` on the main thread for each frame of the display, until this is called again with nil.
+    /// A backend that can't do that returns false, and the core counts the time itself.
+    func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool
 }
 
 public extension DesktopBackend {
+    func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool { false }
     var largeImageData: LargeImageDataTiming { .immediately }
     var reportsLaidOutSizes: Bool { false }
     var reportsPositions: Bool { false }
