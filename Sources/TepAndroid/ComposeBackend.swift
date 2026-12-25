@@ -15,6 +15,10 @@ public enum ComposeMutation: Equatable, Sendable {
     case openURL(String)
     /// With the file of an image, if that was copied.
     case copyText(String, imageFile: String?)
+    /// A text that the system neither shows nor passes on.
+    case copyLocalText(String)
+    /// What was copied last goes after this many milliseconds.
+    case expireClipboard(Int)
     case shareText(String)
     /// The key press that was just sent goes no further.
     case keyHandled
@@ -213,6 +217,12 @@ public final class ComposeBackend: TepBackend {
         pendingMutations.append(.copyText(text, imageFile: imageFile))
     }
 
+    func copyLocalText(_ text: String) { pendingMutations.append(.copyLocalText(text)) }
+
+    func expireClipboard(at date: Date) {
+        pendingMutations.append(.expireClipboard(Int(max(0, date.timeIntervalSinceNow) * 1000)))
+    }
+
     /// Has the host show the system's share sheet.
     func shareText(_ text: String) {
         pendingMutations.append(.shareText(text))
@@ -220,7 +230,13 @@ public final class ComposeBackend: TepBackend {
 
     /// What `copyText` was given and the host doesn't have yet.
     var pendingCopy: (text: String, imageFile: String?)? {
-        for case .copyText(let text, let imageFile) in pendingMutations.reversed() { return (text, imageFile) }
+        for mutation in pendingMutations.reversed() {
+            switch mutation {
+            case .copyText(let text, let imageFile): return (text, imageFile)
+            case .copyLocalText(let text): return (text, nil)
+            default: continue
+            }
+        }
         return nil
     }
 

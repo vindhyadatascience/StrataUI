@@ -131,6 +131,8 @@ struct LinksAndWireTests {
             UIPasteboard.general.onReadString = nil
             UIPasteboard.general.onCheckString = nil
             UIPasteboard.general.onWriteImage = nil
+            UIPasteboard.general.onWriteLocalString = nil
+            UIPasteboard.general.onExpire = nil
             UIPasteboard.general.onReadImage = nil
             UIPasteboard.general.onCheckImage = nil
             registry.clipboardReader = nil
@@ -148,6 +150,13 @@ struct LinksAndWireTests {
         registry.clipboardReader = { _ in nil }
         #expect(UIPasteboard.general.string == nil)
         #expect(!UIPasteboard.general.hasStrings)
+
+        // A secret is marked as one, and Android takes it away again.
+        UIPasteboard.general.setItems([["public.plain-text": "pin"]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(60)])
+        #expect(UIPasteboard.general.string == "pin")
+        let secret = try JSONDecoder().decode(WireMutationBatch.self, from: Data(try #require(registry.drainBatchJSON(sessionID: id)).utf8)).mutations
+        #expect(secret.map(\.op).filter { $0 == "copyLocalText" || $0 == "expireClipboard" } == ["copyLocalText", "expireClipboard"])
+        #expect(secret.last { $0.op == "expireClipboard" }?.text.flatMap(Int.init).map { (50_000...60_000).contains($0) } == true)
 
         // An image goes to Android as a file, and comes from there as one.
         let png = FocusAndCommandsTests.png

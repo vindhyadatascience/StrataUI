@@ -177,6 +177,8 @@ public final class TepAndroidSessionRegistry {
         UIPasteboard.general.onWriteString = { [weak self] text in
             _ = self?.send { $0.copyText(text ?? "") }
         }
+        UIPasteboard.general.onWriteLocalString = { [weak self] text in _ = self?.send { $0.copyLocalText(text) } }
+        UIPasteboard.general.onExpire = { [weak self] date in _ = self?.send { $0.expireClipboard(at: date) } }
         UIPasteboard.general.onWriteImage = { [weak self] data, text in
             let file = Self.fileToCopy(data)
             _ = self?.send { $0.copyText(text ?? "", imageFile: file) }

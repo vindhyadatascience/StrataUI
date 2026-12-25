@@ -2875,6 +2875,25 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aSecretIsMarkedAndExpires() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        fun later() = org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        TepHostCommand.CopyText("pin", isLocal = true).run(app)
+        assertTrue(clipboard.primaryClipDescription!!.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+        TepHostCommand.ExpireClipboard(1000).run(app)
+        assertTrue(clipboard.hasPrimaryClip())
+        later()
+        assertFalse(clipboard.hasPrimaryClip())
+        TepHostCommand.CopyText("pin", isLocal = true).run(app)
+        TepHostCommand.ExpireClipboard(1000).run(app)
+        TepHostCommand.CopyText("something else").run(app)
+        later()
+        assertEquals("something else", clipboard.primaryClip!!.getItemAt(0).text)
+        assertNull(clipboard.primaryClipDescription!!.extras)
+    }
+
+    @Test
     fun imagesAreSharedThroughTheProvider() {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         TepJniBridge.configureEnvironment(app)

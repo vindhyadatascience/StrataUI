@@ -740,6 +740,18 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.text = text
             self.payload = imageFile
+        case .copyLocalText(let text):
+            self.op = "copyLocalText"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = text
+        case .expireClipboard(let milliseconds):
+            self.op = "expireClipboard"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = String(milliseconds)
         case .keyHandled:
             self.op = "keyHandled"
             self.handle = nil

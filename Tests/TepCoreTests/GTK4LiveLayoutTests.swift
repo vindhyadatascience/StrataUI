@@ -384,6 +384,12 @@ extension GTK4LiveBackendTests {
         let clipboard = GTK4Clipboard(), png = FocusAndCommandsTests.png
         clipboard.setImage(png, text: "ours")
         #expect(clipboard.getImage() == png && clipboard.getString() == "ours")
+        // Clipboard managers are told of a secret.
+        for isSecret in [true, false] {
+            clipboard.set("pin", isSecret: isSecret)
+            let formats = gdk_clipboard_get_formats(gdk_display_get_clipboard(gdk_display_get_default()))
+            #expect((gdk_content_formats_contain_mime_type(formats, "x-kde-passwordManagerHint") != 0) == isSecret)
+        }
         // The same as another program offers it: GTK reads it through a pipe.
         for text in ["theirs", nil] {
             clipboard.setString("before")

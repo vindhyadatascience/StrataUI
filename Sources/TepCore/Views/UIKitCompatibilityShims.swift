@@ -1205,6 +1205,9 @@ public final class UIPasteboard {
 
     private var storedURL: URL?
     private var typedValues: [String: Any] = [:]
+    /// Has the host take away what was just copied at this time, if nothing else was copied since. Without this
+    /// hook the text is read and compared, which a host that tells people of each read shouldn't do.
+    public var onExpire: (@MainActor (Date) -> Void)?
     private var expiry: Task<Void, Never>?
 
     init() {}
@@ -1234,6 +1237,7 @@ public final class UIPasteboard {
             string = text
         }
         guard let date = options[.expirationDate] as? Date else { return }
+        if let onExpire { return onExpire(date) }
         expiry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow)))
             guard !Task.isCancelled, let self, string == text else { return }
