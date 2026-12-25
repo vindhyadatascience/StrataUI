@@ -3053,6 +3053,18 @@ public enum PreviewLayout: Equatable, Hashable, Sendable {
     case fixed(width: CGFloat, height: CGFloat)
 }
 
+/// The platform of a preview, which only Xcode shows.
+public enum PreviewPlatform: Hashable, Sendable { case iOS, macOS, tvOS, watchOS }
+
+public protocol PreviewContextKey {
+    associatedtype Value
+    static var defaultValue: Value { get }
+}
+
+public protocol PreviewContext {
+    subscript<Key: PreviewContextKey>(key: Key.Type) -> Key.Value { get }
+}
+
 public struct PreviewDevice: RawRepresentable, Equatable, Hashable, Sendable, ExpressibleByStringLiteral {
     public let rawValue: String
 
@@ -3167,6 +3179,11 @@ public extension View {
     }
 
     nonisolated func previewDevice(_ value: PreviewDevice?) -> Self {
+        _ = value
+        return self
+    }
+
+    nonisolated func previewContext<C: PreviewContext>(_ value: C) -> Self {
         _ = value
         return self
     }

@@ -239,7 +239,10 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 | `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
 | `MFMailComposeViewController` | a `mailto:` link |
 | `UIApplicationDelegate`, `NSApplicationDelegate` | keep it with its adaptor, see below; links go to `.onOpenURL` |
-| `UIHostingController` | works inside a representable, which then shows its SwiftUI view |
+| `UIHostingController`, `NSHostingController`, `NSHostingView` | work inside a representable, which then shows their SwiftUI view. For a window of its own, use a scene and `openWindow` |
+| `UIHostingConfiguration`, `NSHostingMenu` | for cells and menus that UIKit and AppKit draw: a `List` or a `Menu` |
+| `UIGestureRecognizerRepresentable`, `NSGestureRecognizerRepresentable` | work with the tap, pan, press, pinch and rotation recognizers. One of your own that reads touches: `DragGesture(minimumDistance: 0)` |
+| `UITraitBridgedEnvironmentKey` | an `EnvironmentKey` alone: there are no traits to bridge |
 | `sendAction(#selector(UIResponder.resignFirstResponder), …)` to hide the keyboard | `@FocusState`, set to `false` or `nil`. `#selector` needs Objective-C |
 | `.onCommand(#selector(…))` | `.onCopyCommand`, `.onCutCommand`, `.onPasteCommand`, `.onDeleteCommand`, `.onMoveCommand` or `.onExitCommand` for those; `.keyboardShortcut` or `.onKeyPress` for others. There are no selectors without the Objective-C runtime. |
 | `UIViewRepresentable`, `NSViewRepresentable` | rebuild it in SwiftUI if you can, with `Canvas` for custom drawing |
