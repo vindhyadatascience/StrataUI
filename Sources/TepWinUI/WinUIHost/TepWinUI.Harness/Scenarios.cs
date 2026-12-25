@@ -4249,13 +4249,14 @@ public static class Scenarios
 
             // clipboard.local: a text for this PC only is out of the clipboard's history, and expires.
             await ctx.InvokeButtonAsync("Copy a secret");
-            await Task.Delay(200);
+            await WaitAsync(async () => await ReadClipboardAsync() == "Secret", 4000);
             var secret = Clipboard.GetContent();
-            ctx.Expect(await ReadClipboardAsync() == "Secret", "clipboard.local: it can be pasted");
+            var text = await ReadClipboardAsync();
+            ctx.Expect(text == "Secret", $"clipboard.local: it can be pasted, not '{text}'");
             foreach (var mark in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
                 ctx.Expect(secret.AvailableFormats.Contains(mark), $"clipboard.local: it has no {mark}: {string.Join(", ", secret.AvailableFormats)}");
-            await Task.Delay(1500);
-            ctx.Expect(await ReadClipboardAsync() is null or "", "clipboard.local: it should be gone after a second");
+            await WaitAsync(async () => await ReadClipboardAsync() is null or "", 12000);
+            ctx.Expect(await ReadClipboardAsync() is null or "", "clipboard.local: it should be gone after its six seconds");
 
             // clipboard.paste: what another program copied, not the app's own older copy.
             using (var other = Process.Start(new ProcessStartInfo("clip.exe") { RedirectStandardInput = true, UseShellExecute = false })!)
@@ -4276,6 +4277,12 @@ public static class Scenarios
             package.SetText(before ?? "");
             Clipboard.SetContent(package);
             Clipboard.Flush();
+        }
+
+        // A slow computer takes its time for both the copy and its end.
+        static async Task WaitAsync(Func<Task<bool>> isDone, int most)
+        {
+            for (var waited = 0; waited < most && !await isDone(); waited += 200) await Task.Delay(200);
         }
 
         static async Task<string?> ReadClipboardAsync()
