@@ -154,6 +154,45 @@ struct UnchangedViewsTests {
         #expect(texts(test.backend) == ["one 0", "two 1"])
     }
 
+    @Test("The same style around a view leaves it alone, and another one is shown")
+    func styles() throws {
+        struct Framed: ButtonStyle {
+            let name: String
+            func makeBody(configuration: Configuration) -> some View { HStack { Text(verbatim: name); configuration.label } }
+        }
+        struct Named: LabelStyle {
+            let name: String
+            func makeBody(configuration: Configuration) -> some View { HStack { Text(verbatim: name); configuration.title } }
+        }
+        struct Switched: ToggleStyle {
+            let name: String
+            func makeBody(configuration: Configuration) -> some View { HStack { Text(verbatim: name); configuration.label } }
+        }
+        struct Controls: View {
+            let name: String
+            var body: some View {
+                ran(name)
+                return VStack {
+                    Button {} label: { Text(verbatim: "button") }
+                    Label { Text(verbatim: "label") } icon: { EmptyView() }
+                    Toggle(isOn: .constant(true)) { Text(verbatim: "toggle") }
+                }
+            }
+        }
+        func styled(_ name: String, _ style: String) -> some View {
+            Controls(name: name).buttonStyle(Framed(name: style)).labelStyle(Named(name: style)).toggleStyle(Switched(name: style))
+        }
+        let test = mounted(Parent { value, _ in
+            styled("same", "x")
+            styled("other", "y\(value)")
+            Controls(name: "built in").labelStyle(.titleOnly)
+        })
+        try press("next", test)
+        #expect(bodies == ["same": 1, "other": 2, "built in": 1])
+        #expect(texts(test.backend).filter { $0.hasPrefix("x") }.count == 3)
+        #expect(texts(test.backend).filter { $0.hasPrefix("y") } == ["y1", "y1", "y1"])
+    }
+
     @Test("A new size of a GeometryReader evaluates only what reads it")
     func sizes() throws {
         let test = mounted(GeometryReader { proxy in
