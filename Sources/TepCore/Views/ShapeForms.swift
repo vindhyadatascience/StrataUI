@@ -93,6 +93,7 @@ extension ShapeStyle {
     nonisolated public var quinary: OpacityShapeStyle<Self> { opacity(0.18) }
 
     /// How the style's color is mixed with what is behind it. Hosts can't do that for a style yet.
+    @_disfavoredOverload // a Color is a view first
     nonisolated public func blendMode(_ mode: BlendMode) -> AnyShapeStyle {
         if mode != .normal { _hasNoEffectYet() }
         return AnyShapeStyle(self)
