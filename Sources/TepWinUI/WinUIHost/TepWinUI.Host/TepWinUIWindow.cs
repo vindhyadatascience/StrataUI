@@ -122,7 +122,11 @@ public sealed partial class TepWinUIWindow : Window
         void OnRendering(object? sender, object e)
         {
             // A view that waits for its size is not in the frames so far.
-            if (Renderer.HasUnsizedViews) frames = 0;
+            if (Renderer.HasUnsizedViews)
+            {
+                frames = 0;
+                return;
+            }
             if (!RootHost.IsLoaded || ++frames < FramesBeforeShown) return;
             _ = DwmFlush();
             Uncover();
