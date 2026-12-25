@@ -310,6 +310,9 @@ def run():
         failures.append("saved file")
     tap("Import")
     tap(os.path.basename(SAVED))
+    # The dialog can still be listing what is there, and then loses the touch.
+    if find("file from the app", seconds=8) is None and find(os.path.basename(SAVED), seconds=1) is not None:
+        tap(os.path.basename(SAVED))
     expect("fileImporter reads what the person chose", "file from the app")
     shell(f"rm -f {SAVED}")
 
