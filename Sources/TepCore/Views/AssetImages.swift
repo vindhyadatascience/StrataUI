@@ -29,15 +29,31 @@ extension TepAssetCatalog {
         var isTemplate = false
     }
 
+    /// A view asks for its images at each update, so a folder that had one is looked into first:
+    /// a search tries many names in each root, and each is a call to the file system.
     nonisolated static func image(named name: String, bundle: Bundle? = nil) -> ImageAsset? {
+        let environment = ProcessInfo.processInfo.environment
+        let key = [name, bundle?.bundlePath ?? "", environment["TEPUI_ASSETS_DIR"] ?? "", environment["PACKAGE_RESOURCE_BUNDLE_PATH"] ?? ""]
+        if let folder = imageFoldersLock.withLock({ imageFolders[key] }), let asset = asset(in: folder) { return asset }
+        guard let asset = search(named: name, bundle: bundle) else { return nil }
+        if case let folder = (asset.light.path as NSString).deletingLastPathComponent, folder.hasSuffix(".imageset") {
+            imageFoldersLock.withLock { imageFolders[key] = folder }
+        }
+        return asset
+    }
+
+    /// The image of an `.imageset` folder, read again when its manifest changes.
+    private static func asset(in folder: String) -> ImageAsset? {
+        let manifest = "\(folder)/Contents.json"
+        guard let changed = modified(manifest) else { return nil }
+        return assets.value(for: manifest, changed: changed) { asset(in: folder, manifest: manifest) }
+    }
+
+    nonisolated private static func search(named name: String, bundle: Bundle?) -> ImageAsset? {
         let fm = FileManager.default
         if fm.fileExists(atPath: name) { return ImageAsset(light: ImageFile(path: name)) }
         for root in candidateRoots(bundle: bundle) {
-            let folder = "\(root)/\(name).imageset", manifest = "\(folder)/Contents.json"
-            if let changed = modified(manifest),
-               let asset = assets.value(for: manifest, changed: changed, make: { asset(in: folder, manifest: manifest) }) {
-                return asset
-            }
+            if let asset = asset(in: "\(root)/\(name).imageset") { return asset }
             for ext in ["", ".png", ".jpg", ".jpeg", ".webp", ".svg"] {
                 // The sharpest one: it is made smaller where the screen has fewer pixels.
                 for scale in ext == "" || ext == ".svg" ? [1] : [3, 2, 1] {
@@ -99,6 +115,8 @@ extension TepAssetCatalog {
         }
     }
 
+    nonisolated(unsafe) private static var imageFolders: [[String]: String] = [:]
+    private static let imageFoldersLock = NSLock()
     private static let assets = FileCache<ImageAsset>()
     private static let sizes = FileCache<LayoutSize>()
 }
