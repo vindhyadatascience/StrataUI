@@ -1530,6 +1530,33 @@ struct TepCommandsDemoApp: App {
     }
 }
 
+/// A menu with the keys that text fields have for themselves.
+struct TepUndoDemoApp: App {
+    @State private var text = ""
+    @State private var undone = 0
+
+    var body: some Scene {
+        WindowGroup("Undo") {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField("Notes", text: $text)
+                Text(verbatim: "Text: \(text), undone \(undone)")
+                Button("Elsewhere") {}
+            }
+            .padding(16)
+        }
+        .commands {
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo Step") { undone += 1 }.keyboardShortcut("z")
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_undo_session")
+public func tepui_demo_create_winui_undo_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepUndoDemoApp()) } ?? 0
+}
+
 /// Returns the mounted `AppSceneView` for `TepCommandsDemoApp` for in-process hosts (e.g. `GTK4Harness`).
 @MainActor
 public func makeTepCommandsDemoView() -> AnyView {

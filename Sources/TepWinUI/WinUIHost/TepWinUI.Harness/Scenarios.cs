@@ -132,6 +132,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_canvas_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_undo_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_aspectratio_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -221,6 +224,7 @@ public static class Scenarios
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
+        ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
@@ -3451,6 +3455,32 @@ public static class Scenarios
         other.Close();
         await Task.Delay(2500);
         ctx.Expect(left.SelectedIndex == 1, "scenes.window-tabs: a closed window's strip should be left alone");
+    }
+
+    /// <summary>commands.undo-keys: Ctrl+Z undoes the typing in a focused text field, and is the menu's anywhere else.</summary>
+    private static async Task CheckUndoKeysAsync(HarnessContext ctx)
+    {
+        var field = ctx.Find<TextBox>(_ => true);
+        var elsewhere = ctx.Find<Button>(b => VisualTreeDump.TextOf(b)?.Contains("Elsewhere") == true || ctx.BoundsOf(b).Width > 0 && b.Content is "Elsewhere");
+        if (field is null || elsewhere is null)
+        {
+            ctx.Expect(false, $"commands.undo-keys: no field ({field is not null}) or button ({elsewhere is not null})");
+            return;
+        }
+        string Shown() => ctx.Find<TextBlock>(t => t.Text.StartsWith("Text: ", StringComparison.Ordinal))?.Text ?? "";
+        field.Focus(FocusState.Keyboard);
+        await Task.Delay(200);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.A);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.B);
+        ctx.Expect(Shown() == "Text: ab, undone 0", $"commands.undo-keys: 'ab' should be typed ({Shown()})");
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Z, withControl: true);
+        await Task.Delay(200);
+        ctx.Expect(Shown() == "Text: , undone 0", $"commands.undo-keys: Ctrl+Z in the field should undo the typing and nothing else ({Shown()})");
+        elsewhere.Focus(FocusState.Keyboard);
+        await Task.Delay(200);
+        await ctx.PressKeyAsync(Windows.System.VirtualKey.Z, withControl: true);
+        await Task.Delay(200);
+        ctx.Expect(Shown() == "Text: , undone 1", $"commands.undo-keys: Ctrl+Z elsewhere should be the menu's ({Shown()})");
     }
 
     private static async Task CheckCanvasAsync(HarnessContext ctx)
