@@ -3882,6 +3882,7 @@ public struct TepRowDropsDemoView: View {
                 Text("Pictured").frame(width: 100, height: 32).border(.secondary).draggable("pictured") {
                     Color.red.frame(width: 120, height: 40).padding(10)
                 }
+                Button("Hold here") { presses += 1 }.springLoadingBehavior(.enabled)
             }
             List {
                 ForEach(["Row one", "Row two"], id: \.self) { Text($0).frame(height: 40) }

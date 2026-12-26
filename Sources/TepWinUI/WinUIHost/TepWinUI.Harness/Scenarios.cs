@@ -1845,6 +1845,8 @@ public static class Scenarios
         ctx.ExpectText("Refused 0");
     }
 
+    private const int WindowDrags = 3;
+
     /// <summary>TepRowDropsDemoView: drops beside a row or on it, and the line that shows where.</summary>
     private static async Task CheckRowDropsAsync(HarnessContext ctx)
     {
@@ -1942,21 +1944,53 @@ public static class Scenarios
         await mouse.LeftAsync(down: false);
         await ctx.ExpectSoonAsync("Got pictured at 2", "motion.drag-preview: what has a preview should arrive too");
 
-        // scenes.window-drag: a view that moves its window.
-        var window = ctx.Window.AppWindow;
-        var (was, grip) = (window.Position, ctx.BoundsOfText("Move me")!.Value);
-        var start = new Windows.Foundation.Point(grip.Left + grip.Width / 2, grip.Top + grip.Height / 2);
-        await mouse.MoveAsync(start);
+        // motion.spring-loading: a button is pressed by holding something over it, not by passing over it or letting go there.
+        var hold = ctx.BoundsOfText("Hold here")!.Value;
+        var onButton = new Windows.Foundation.Point(hold.Left + hold.Width / 2, hold.Top + hold.Height / 2);
+        from = new(chip.Left + chip.Width / 2, chip.Top + chip.Height / 2);
+        await mouse.MoveAsync(from);
         await mouse.LeftAsync(down: true);
-        // The window moves along, so the mouse isn't where the next step says: any way it went will do.
-        for (var i = 1; i <= 8; i++)
-        {
-            await mouse.MoveAsync(new(start.X + 5 * i, start.Y + 5 * i));
-            await Task.Delay(40);
-        }
+        for (var i = 1; i <= 4; i++) await mouse.MoveAsync(new(from.X, from.Y + 3 * i));
+        await mouse.MoveAsync(onButton);
+        await mouse.MoveAsync(At(one.Row, 0.75));
+        await Task.Delay(1000);
+        ctx.Expect(ctx.TextBlockWith("Presses 0") is not null, "motion.spring-loading: passing over the button shouldn't press it");
+        await mouse.MoveAsync(onButton);
+        await ctx.ExpectSoonAsync("Presses 1", "motion.spring-loading: holding something over the button should press it");
+        await Task.Delay(1000);
+        ctx.Expect(ctx.TextBlockWith("Presses 1") is not null, "motion.spring-loading: once");
         await mouse.LeftAsync(down: false);
         await Task.Delay(300);
-        ctx.Expect(window.Position.X > was.X && window.Position.Y > was.Y, $"scenes.window-drag: the window should have moved with the mouse ({was.X},{was.Y} to {window.Position.X},{window.Position.Y})");
+        ctx.Expect(ctx.TextBlockWith("Presses 1") is not null && ctx.TextBlockWith("Got pictured at 2") is not null, "motion.spring-loading: the button takes no drop");
+
+        // scenes.window-drag: a view that moves its window, each time, and only until the button is up.
+        var window = ctx.Window.AppWindow;
+        for (var time = 1; time <= WindowDrags; time++)
+        {
+            var (was, grip) = (window.Position, ctx.BoundsOfText("Move me")!.Value);
+            var start = new Windows.Foundation.Point(grip.Left + grip.Width / 2, grip.Top + grip.Height / 2);
+            await mouse.MoveAsync(start);
+            NativeInput.GetCursorPos(out var pressed);
+            await mouse.LeftAsync(down: true);
+            for (var i = 1; i <= 4; i++)
+            {
+                // The point is one of the window, which moves along.
+                var scale = ctx.Window.Content.XamlRoot.RasterizationScale;
+                await mouse.MoveAsync(new(start.X + 8 * i - (window.Position.X - was.X) / scale, start.Y + 8 * i - (window.Position.Y - was.Y) / scale));
+            }
+            NativeInput.GetCursorPos(out var released);
+            await mouse.LeftAsync(down: false);
+            var (x, y) = (window.Position.X - was.X, window.Position.Y - was.Y);
+            // It begins a few points after the press, when the drag is known to be one.
+            var (offX, offY) = (released.X - pressed.X - x, released.Y - pressed.Y - y);
+            ctx.Expect(x > 0 && y > 0 && offX is >= 0 and <= 20 && offY is >= 0 and <= 20,
+                $"scenes.window-drag: drag {time} moved the window by {x},{y}, and the mouse by {released.X - pressed.X},{released.Y - pressed.Y} ({(ctx.Window as TepWinUIWindow)?.MoveReport})");
+            var there = window.Position;
+            await mouse.MoveAsync(new(start.X + 30, start.Y + 30));
+            ctx.Expect(window.Position == there, $"scenes.window-drag: after drag {time} the window should stay when the button is up ({(ctx.Window as TepWinUIWindow)?.MoveReport})");
+            window.Move(was);
+            await Task.Delay(100);
+        }
     }
 
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>
