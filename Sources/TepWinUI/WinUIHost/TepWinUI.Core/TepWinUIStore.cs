@@ -26,10 +26,19 @@ public sealed record TepWinUITextRun(
     double? Tracking = null,
     string? Link = null,
     string? FluentIcon = null,
-    string? FluentGlyph = null)
+    string? FluentGlyph = null,
+    string? ImageName = null,
+    double? ImageWidth = null,
+    double? ImageHeight = null)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
+
+    /// <summary>Whether an image is shown in place of <see cref="Text"/>.</summary>
+    public bool IsPicture => !string.IsNullOrEmpty(ImageName);
+
+    /// <summary>Whether <see cref="Text"/> only stands for something that isn't words.</summary>
+    public bool IsStandIn => IsSymbol || IsPicture;
 }
 
 public sealed record TepWinUIWidgetNode(
@@ -241,13 +250,16 @@ public sealed record TepWinUIWidgetNode(
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
 
-    /// <summary>The text as it is read out: without the stand-ins of its symbols, unless there is nothing else.</summary>
+    /// <summary>Whether there are images among its words.</summary>
+    public bool HasPicturesInText => TextRuns?.Any(run => run.IsPicture) == true;
+
+    /// <summary>The text as it is read out: without the stand-ins of its symbols and images, unless there is nothing else.</summary>
     public string? SpokenText
     {
         get
         {
-            if (TextRuns?.Any(run => run.IsSymbol) != true) return Text;
-            var words = string.Concat(TextRuns.Where(run => !run.IsSymbol).Select(run => run.Text)).Trim();
+            if (TextRuns?.Any(run => run.IsStandIn) != true) return Text;
+            var words = string.Concat(TextRuns.Where(run => !run.IsStandIn).Select(run => run.Text)).Trim();
             return words.Length > 0 ? words : Text;
         }
     }
@@ -440,7 +452,10 @@ public sealed class TepWinUIStore
                 GetDouble(run, "tracking"),
                 GetString(run, "link"),
                 GetString(run, "fluentIcon"),
-                GetString(run, "fluentGlyph"))).ToList();
+                GetString(run, "fluentGlyph"),
+                GetString(run, "imageName"),
+                GetDouble(run, "imageWidth"),
+                GetDouble(run, "imageHeight"))).ToList();
         }
 
         string? canvasCommandsJson = null;

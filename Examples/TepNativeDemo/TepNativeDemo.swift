@@ -2740,6 +2740,48 @@ public func tepui_demo_create_winui_styledtext_session() -> UInt64 {
     } ?? 0
 }
 
+/// Texts with images among their words (`text.picture`).
+public struct TepTextPicturesDemoView: View {
+    @State private var opened = "nothing"
+    @State private var isPlain = false
+    private static var marked: AttributedString {
+        var words = AttributedString("highlighted")
+        words[AttributeScopes.TepTextAttributes.BackgroundColorAttribute.self] = .yellow
+        return words
+    }
+    /// 80 by 40 red pixels.
+    private static let red = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAQ0lEQVR42u3PMQ0AAAgDsEmZf1VIwQUPTWqgmfaVCAsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsL31pKqhDTItne2gAAAABJRU5ErkJggg==")!
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            isPlain ? Text("No picture") : Text("A \(Image(data: Self.red, scale: 2)) picture")
+            (Text("Mark \(Image(data: Self.red, scale: 2)) ") + Text(Self.marked) + Text(" [a link](https://example.com/pictured)"))
+            Text("\(Image(data: Self.red, scale: 2)) one line that has to get smaller to fit")
+                .lineLimit(1).minimumScaleFactor(0.5).frame(width: 200)
+            List {
+                Section { Text("Row") } header: { Text("\(Image(data: Self.red, scale: 4)) Heading") }
+            }
+            .frame(height: 120)
+            Text("Opened \(opened)")
+            Button("Switch") { isPlain.toggle() }
+        }
+        .padding(16)
+        .environment(\.openURL, OpenURLAction { url in
+            opened = url.absoluteString
+            return .handled
+        })
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_textpictures_session")
+public func tepui_demo_create_winui_textpictures_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepTextPicturesDemoView() }
+    } ?? 0
+}
+
 /// An alert with a field, a warning sign and a box to tick (`present.alert.options`), and a window
 /// that asks before it closes (`present.close-question`).
 public struct TepDialogOptionsDemoView: View {

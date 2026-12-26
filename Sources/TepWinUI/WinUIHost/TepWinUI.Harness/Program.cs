@@ -190,10 +190,10 @@ public sealed class HarnessApp : TepWinUIApplication
                 await Task.Delay(200);
             }
             ctx.Expect(_coveredAtFirst, "scenes.first-frame: the window should stay off the screen until its content is drawn");
-            // Well before the host's own 2 s limit, which would hide a missed frame; up to then a busy computer may be slow.
-            while (IsCloaked(_window!) && _sinceActivated.ElapsedMilliseconds < 1500) await Task.Delay(10);
+            // The host shows it after 2 s whatever happens, which would hide a missed frame. A large view may take most of that.
+            while (IsCloaked(_window!) && _sinceActivated.ElapsedMilliseconds < 5000) await Task.Delay(10);
             Log($"on screen within {_sinceActivated.ElapsedMilliseconds} ms of activation");
-            ctx.Expect(!IsCloaked(_window!), "scenes.first-frame: the window should be on the screen once its content is drawn");
+            ctx.Expect(!IsCloaked(_window!) && _window is not TepWinUIWindow { WasShownUndrawn: true }, "scenes.first-frame: the window should be on the screen once its content is drawn");
             await CaptureAsync(root, "initial");
             await scenario.Check(ctx);
             foreach (var row in (_window?.Renderer.RowsLeftBehind() ?? []).Take(5)) ctx.Expect(false, $"rows: an update did not reach {row}");

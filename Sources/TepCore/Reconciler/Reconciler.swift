@@ -25,8 +25,9 @@ public final class Reconciler {
     private(set) var transaction = Transaction()
     private(set) lazy var animator = Animator(reconciler: self)
     private var runs = _UpdateRuns()
-    /// Those of `onChange` and `onAppear`, while an update comes that others follow.
-    private var actionsAfterRuns: [@MainActor () -> Void]?
+    /// What this update makes an app do, until its views are up to date.
+    private var lifecycleActions = _LifecycleActions()
+    private var keepsLifecycleActions = false
     private var flushScheduled: Bool = false
     private var batchDepth = 0
     private var scrollRequests: [ScrollRequest] = []
@@ -198,15 +199,16 @@ public final class Reconciler {
         let prevFlushing = isFlushing
         isFlushing = true
         animator.beginUpdate()
-        let node = reconcile(
-            view: rootView,
-            existing: nil,
-            identity: .root,
-            environment: rootEnvironment,
-            modifiers: ModifierContext(),
-            parent: nil
-        )
-        rootNode = node
+        keepingLifecycleActions {
+            rootNode = reconcile(
+                view: rootView,
+                existing: nil,
+                identity: .root,
+                environment: rootEnvironment,
+                modifiers: ModifierContext(),
+                parent: nil
+            )
+        }
         syncRootWidget()
         isFlushing = prevFlushing
         if !isFlushing {
@@ -223,15 +225,16 @@ public final class Reconciler {
         evaluatesAll = true
         defer { evaluatesAll = false }
         animator.beginUpdate()
-        let node = reconcile(
-            view: rootView,
-            existing: rootNode,
-            identity: .root,
-            environment: rootEnvironment,
-            modifiers: ModifierContext(),
-            parent: nil
-        )
-        rootNode = node
+        keepingLifecycleActions {
+            rootNode = reconcile(
+                view: rootView,
+                existing: rootNode,
+                identity: .root,
+                environment: rootEnvironment,
+                modifiers: ModifierContext(),
+                parent: nil
+            )
+        }
         syncRootWidget()
         isFlushing = prevFlushing
         if !isFlushing {
@@ -293,22 +296,21 @@ public final class Reconciler {
                 addDirty(node)
                 dirtyTransactions[node.nodeID] = run.transaction
             }
-            if index < runs.count - 1, actionsAfterRuns == nil { actionsAfterRuns = [] }
-            updateDirtyNodes()
+            // Measured on macOS: actions come after the updates of all changes that were made together, and so see the last values.
+            updateDirtyNodes(performingActions: index == runs.count - 1)
         }
-        guard let actions = actionsAfterRuns else { return }
-        actionsAfterRuns = nil
-        // What they change is part of this update, as it is for actions during one.
-        isFlushing = true
-        for action in actions { action() }
-        isFlushing = false
-        updateDirtyNodes()
     }
 
-    /// Runs what an app does about a change. Measured on macOS: it comes after the updates of all changes that were made
-    /// together, and so sees the last values.
-    func afterRuns(_ action: @escaping @MainActor () -> Void) {
-        if actionsAfterRuns == nil { action() } else { actionsAfterRuns?.append(action) }
+    /// Runs what an app does about a change, or about a view that comes or goes: after the update, if one is going on.
+    func perform(_ occasion: _LifecycleActions.Occasion, _ action: @escaping @MainActor () -> Void) {
+        if keepsLifecycleActions { lifecycleActions.add(action, for: occasion) } else { action() }
+    }
+
+    private func keepingLifecycleActions(_ update: () -> Void) {
+        let outer = keepsLifecycleActions
+        keepsLifecycleActions = true
+        update()
+        keepsLifecycleActions = outer
     }
 
     func note(_ write: any _StateWrite, of state: AnyObject) {
@@ -338,9 +340,9 @@ public final class Reconciler {
         body()
     }
 
-    private func updateDirtyNodes() {
+    private func updateDirtyNodes(performingActions: Bool = true) {
         drainObservationQueue()
-        guard !dirtyNodes.isEmpty else { return }
+        guard !dirtyNodes.isEmpty || (performingActions && !lifecycleActions.isEmpty) else { return }
 
         isFlushing = true
         defer { isFlushing = false }
@@ -348,32 +350,43 @@ public final class Reconciler {
         renderPassCount += 1
         animator.beginUpdate()
         // Drain in creation/top-down order so parent updates run before child updates.
-        while !dirtyNodes.isEmpty {
-            let sortedIDs = dirtyNodes.keys.sorted()
-            var readers: [UInt64: ViewNode] = [:]
-            for id in sortedIDs {
-                let transaction = dirtyTransactions.removeValue(forKey: id) ?? Transaction()
-                guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
-                guard nodesByID[id] != nil else { continue } // Already unmounted
-                node.isDirty = false
-                // A dirty one around it has just evaluated it.
-                if node.lastEvaluation > node.dirtySince { continue }
-                let outerWasRead = beginReadingWindowSize()
-                updating(with: transaction) { node.reevaluateSelf?() }
-                endReadingWindowSize(node, outerWasRead)
-                var ancestor = node.parent
-                while let current = ancestor {
-                    if current.preferencesMayHaveChanged != nil { readers[current.nodeID] = current }
-                    ancestor = current.parent
+        keepingLifecycleActions {
+            repeat {
+                if !dirtyNodes.isEmpty {
+                    evaluateDirtyNodes()
+                } else if performingActions {
+                    // What they change is part of this update.
+                    for action in lifecycleActions.next() { action() }
                 }
-            }
-            // Innermost first: a reader may set a preference that one around it reads.
-            for (id, reader) in readers.sorted(by: { $0.key > $1.key }) where nodesByID[id] != nil {
-                reader.preferencesMayHaveChanged?()
-            }
-            drainObservationQueue()
+                drainObservationQueue()
+            } while !dirtyNodes.isEmpty || (performingActions && !lifecycleActions.isEmpty)
         }
         syncRootWidget()
+    }
+
+    private func evaluateDirtyNodes() {
+        let sortedIDs = dirtyNodes.keys.sorted()
+        var readers: [UInt64: ViewNode] = [:]
+        for id in sortedIDs {
+            let transaction = dirtyTransactions.removeValue(forKey: id) ?? Transaction()
+            guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
+            guard nodesByID[id] != nil else { continue } // Already unmounted
+            node.isDirty = false
+            // A dirty one around it has just evaluated it.
+            if node.lastEvaluation > node.dirtySince { continue }
+            let outerWasRead = beginReadingWindowSize()
+            updating(with: transaction) { node.reevaluateSelf?() }
+            endReadingWindowSize(node, outerWasRead)
+            var ancestor = node.parent
+            while let current = ancestor {
+                if current.preferencesMayHaveChanged != nil { readers[current.nodeID] = current }
+                ancestor = current.parent
+            }
+        }
+        // Innermost first: a reader may set a preference that one around it reads.
+        for (id, reader) in readers.sorted(by: { $0.key > $1.key }) where nodesByID[id] != nil {
+            reader.preferencesMayHaveChanged?()
+        }
     }
 
     // MARK: - Scrolling
@@ -1304,7 +1317,7 @@ public final class Reconciler {
         node.leaving.removeAll()
         if let onDisappear = node.onDisappear {
             node.onDisappear = nil
-            onDisappear()
+            perform(.disappearance, onDisappear)
         }
         let cleanups = node.cleanupActions
         node.cleanupActions.removeAll()

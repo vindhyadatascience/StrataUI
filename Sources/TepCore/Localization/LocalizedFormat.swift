@@ -44,6 +44,8 @@ struct LocalizedFormat: Hashable, Sendable {
         case let value as CGFloat: (.number(Double(value)), "%lf")
         case let value as Text: (.pieces(value.styledPieces), "%@")
         case let value as Image: (.pieces(Text(value).styledPieces), "%@")
+        case let value as AttributedString: (.pieces(Text(value).styledPieces), "%@")
+        case let value as AttributedSubstring: (.pieces(Text(AttributedString(value)).styledPieces), "%@")
         default: (.text(String(describing: value)), "%@")
         }
         key += specifier ?? usual

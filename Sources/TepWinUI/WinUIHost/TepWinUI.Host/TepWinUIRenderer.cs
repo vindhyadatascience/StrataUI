@@ -85,7 +85,11 @@ public sealed partial class TepWinUIRenderer
     private void OnNodeUpdated(TepWinUIWidgetNode node)
     {
         _changed.Add(node.Handle);
-        if (_elements.TryGetValue(node.Handle, out var element))
+        if (_elements.TryGetValue(node.Handle, out var element) && IsOtherText(node, ContentElementOf(node.Handle, element)))
+        {
+            ReplaceElement(node);
+        }
+        else if (element is not null)
         {
             ApplyProperties(node, ContentElementOf(node.Handle, element));
             SyncDecoration(node, attached: true);
@@ -653,10 +657,10 @@ public sealed partial class TepWinUIRenderer
     /// keeps its own size and sits at the frame's alignment (center unless it says otherwise).
     /// </summary>
     private static HorizontalAlignment FillHorizontal(TepWinUIWidgetNode? node, FrameworkElement element) =>
-        element is TextBlock && node is { FillMaxWidth: true } ? ToHorizontal(node.FrameHorizontalAlignment) : HorizontalAlignment.Stretch;
+        element is TextBlock or RichTextBlock && node is { FillMaxWidth: true } ? ToHorizontal(node.FrameHorizontalAlignment) : HorizontalAlignment.Stretch;
 
     private static VerticalAlignment FillVertical(TepWinUIWidgetNode? node, FrameworkElement element) =>
-        element is TextBlock && node is { FillMaxHeight: true } ? ToVertical(node.FrameVerticalAlignment) : VerticalAlignment.Stretch;
+        element is TextBlock or RichTextBlock && node is { FillMaxHeight: true } ? ToVertical(node.FrameVerticalAlignment) : VerticalAlignment.Stretch;
 
     /// <summary>
     /// Mirrors SwiftUI stack layout: children sit at the stack's alignment on the cross axis
@@ -1063,7 +1067,7 @@ public sealed partial class TepWinUIRenderer
         switch (node.Kind)
         {
             case "text":
-                return new TextBlock();
+                return node.HasPicturesInText ? new RichTextBlock() : new TextBlock();
 
             case "button":
             case "navigationLink":
@@ -1838,6 +1842,10 @@ public sealed partial class TepWinUIRenderer
                     });
                     SetOptional(tb, TextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
                     ApplyText(tb, node);
+                    break;
+
+                case RichTextBlock pictured when node.HasPicturesInText:
+                    ApplyPicturedText(pictured, node);
                     break;
 
                 case MenuBarItem menuBarItem:

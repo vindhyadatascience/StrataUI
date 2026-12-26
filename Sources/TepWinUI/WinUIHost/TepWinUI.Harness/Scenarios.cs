@@ -95,6 +95,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_textpictures_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -247,6 +249,7 @@ public static class Scenarios
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
+        ["textpictures"] = new Scenario("textpictures", tepui_demo_create_winui_textpictures_session, CheckTextPicturesAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
@@ -3400,6 +3403,63 @@ public static class Scenarios
         await ctx.CaptureAsync("asked");
     }
 
+    /// <summary>TepTextPicturesDemoView: images among the words of a text.</summary>
+    private static async Task CheckTextPicturesAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("start");
+        // text.picture: an image stands on the line of the words, in its own size, and isn't read out.
+        static List<Run> PicturedRuns(RichTextBlock block) => block.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines)
+            .SelectMany(i => i is Hyperlink link ? link.Inlines.OfType<Run>() : i is Run run ? [run] : Enumerable.Empty<Run>()).ToList();
+        RichTextBlock? PicturedWith(string part) => ctx.Find<RichTextBlock>(t => PicturedRuns(t).Any(r => r.Text.Contains(part)));
+        RichTextBlock? Pictured() => PicturedWith(" picture");
+        var framed = Pictured();
+        var picture = framed is null ? null : VisualTreeDump.Walk(framed).OfType<Image>().FirstOrDefault();
+        ctx.Expect(picture is { ActualWidth: 40, ActualHeight: 20 }, $"text.picture: 80 by 40 pixels at scale 2 are 40 by 20 points, not {picture?.ActualWidth} by {picture?.ActualHeight}");
+        ctx.Expect(picture?.Source is Microsoft.UI.Xaml.Media.Imaging.BitmapImage { PixelWidth: 80 }, "text.picture: the image should be loaded");
+        ctx.Expect(framed is not null && FrameworkElementAutomationPeer.CreatePeerForElement(framed).GetName() == "A  picture", "text.picture: only the words are read out");
+        if (framed is not null && picture is not null)
+        {
+            var bottom = ctx.BoundsOf(picture).Bottom - ctx.BoundsOf(framed).Top;
+            var line = framed.BaselineOffset;
+            ctx.Expect(Math.Abs(bottom - line) < 1.5, $"text.picture: its lower edge should be on the baseline ({bottom:F1}, baseline {line:F1})");
+        }
+
+        // Links and background colors after an image: the color is under its own words.
+        if (PicturedWith("highlighted") is { } mark)
+        {
+            var words = PicturedRuns(mark).First(r => r.Text.Contains("highlighted"));
+            var (from, to) = (words.ContentStart.GetCharacterRect(LogicalDirection.Forward).X, words.ContentEnd.GetCharacterRect(LogicalDirection.Backward).X);
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(mark);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            var scale = mark.XamlRoot.RasterizationScale;
+            var yellow = Enumerable.Range(0, bitmap.PixelWidth).Where(x => Enumerable.Range(0, bitmap.PixelHeight).Any(y =>
+                pixels[(y * bitmap.PixelWidth + x) * 4 + 3] > 200 && pixels[(y * bitmap.PixelWidth + x) * 4 + 2] > 180 &&
+                pixels[(y * bitmap.PixelWidth + x) * 4 + 1] > 150 && pixels[(y * bitmap.PixelWidth + x) * 4] < 120)).ToList();
+            ctx.Expect(yellow.Count > 0 && Math.Abs(yellow[0] / scale - from) < 3 && Math.Abs(yellow[^1] / scale - to) < 3,
+                $"text.picture: the background should be under its words ({from:F0} to {to:F0}), not from {yellow.FirstOrDefault() / scale:F0} to {yellow.LastOrDefault() / scale:F0}");
+            var press = FrameworkElementAutomationPeer.CreatePeerForElement(mark).GetChildren()?
+                .Select(p => p.GetPattern(PatternInterface.Invoke)).OfType<IInvokeProvider>().FirstOrDefault();
+            ctx.Expect(press is not null, "text.picture: assistive technology can reach a link after an image");
+            press?.Invoke();
+            await ctx.ExpectSoonAsync("Opened https://example.com/pictured", "text.picture: the link should open");
+        }
+        else ctx.Expect(false, "text.picture: the marked text should be shown");
+        DependencyObject? shrunk = PicturedWith("get smaller");
+        while (shrunk is not null and not TepShrinkHost) shrunk = VisualTreeHelper.GetParent(shrunk);
+        ctx.Expect(shrunk is TepShrinkHost { Scale: < 0.95 and >= 0.5 }, $"text.picture: one line should get smaller to fit ({(shrunk as TepShrinkHost)?.Scale:F2})");
+        ctx.Expect(PicturedWith("Heading")?.FontWeight.Weight >= 600, $"text.picture: a section's header looks like one ({PicturedWith("Heading")?.FontWeight.Weight})");
+
+        // A text can lose its image, and get it back.
+        await ctx.InvokeButtonAsync("Switch");
+        await Task.Delay(200);
+        ctx.Expect(Pictured() is null && ctx.TextBlockWith("No picture") is not null, "text.picture: a text can lose its image");
+        await ctx.InvokeButtonAsync("Switch");
+        await Task.Delay(200);
+        ctx.Expect(Pictured() is not null && ctx.TextBlockWith("No picture") is null, "text.picture: and get it back");
+    }
+
     /// <summary>TepStyledTextDemoView: the parts of a text have their own styles, and a link is the view's to open.</summary>
     private static async Task CheckStyledTextAsync(HarnessContext ctx)
     {
@@ -3923,6 +3983,54 @@ public static class Scenarios
         other.Close();
         await Task.Delay(2500);
         ctx.Expect(left.SelectedIndex == 1, "scenes.window-tabs: a closed window's strip should be left alone");
+        await CheckRoomBesideTabsAsync(ctx);
+    }
+
+    /// <summary>The strip's arrow and + stay clear of the window's own buttons, however many tabs there are and whatever width it has.</summary>
+    private static async Task CheckRoomBesideTabsAsync(HarnessContext ctx)
+    {
+        var store = new TepWinUIStore();
+        var window = new TepWinUIWindow("Many", store, new SentMessages());
+        void Resize(int width)
+        {
+            var scale = ctx.Root.XamlRoot.RasterizationScale;
+            window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(width * scale), (int)(500 * scale)));
+        }
+        void Show(string op, int count, string after = "")
+        {
+            var tabs = string.Join(",", Enumerable.Range(1, count).Select(i => $$"""{ "key": "t{{i}}", "title": "Document {{i}}", "isClosable": true }"""));
+            store.ApplyMutationBatchJson($$"""
+                { "abiVersion": 1, "mutations": [
+                    { "op": "{{op}}", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": true, "canMove": false, "selected": "t1", "tabs": [ {{tabs}} ] } } }{{after}}] }
+                """);
+        }
+        Resize(960);
+        Show("create", 15, """, { "op": "setRoot", "handle": 1 }"""); // more than fit from the start
+        window.Activate();
+        await Task.Delay(900);
+        DependencyObject top = window.Content;
+        while (VisualTreeHelper.GetParent(top) is { } above) top = above;
+        var strip = VisualTreeDump.Walk(top).OfType<TabView>().First();
+        void ExpectRoom(string when)
+        {
+            Windows.Foundation.Rect Place(FrameworkElement e) => e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+            var add = Place(VisualTreeDump.Walk(strip).OfType<FrameworkElement>().First(e => e.Name == "AddButton"));
+            var last = Place((TabViewItem)strip.TabItems[^1]);
+            var width = strip.XamlRoot.Size.Width;
+            var buttons = window.AppWindow.TitleBar.RightInset / strip.XamlRoot.RasterizationScale; // in pixels of the screen
+            var state = $"{when}, {width:F0} px wide: + is at {add.Left:F0} to {add.Right:F0}, the last tab ends at {last.Right:F0}, the window's buttons take {buttons:F0}";
+            ctx.Expect(buttons > 100 && add.Right <= width - buttons, $"scenes.window-tabs: the strip should end before the window's buttons: {state}");
+            if (last.Right <= add.Left) ctx.Expect(add.Left - last.Right < 12, $"scenes.window-tabs: + should follow the last tab: {state}");
+        }
+        ExpectRoom("15 tabs from the start");
+        foreach (var (count, width) in new[] { (15, 1200), (15, 500), (15, 960), (7, 960), (6, 960), (8, 700), (8, 1200), (3, 1200) })
+        {
+            Resize(width);
+            Show("update", count);
+            await Task.Delay(600);
+            ExpectRoom($"{count} tabs");
+        }
+        window.Close();
     }
 
     /// <summary>search.suggestions: over what is found while the field is used, and only if there are any.</summary>

@@ -78,7 +78,15 @@ public struct Text: Sendable {
     }
 
     nonisolated public init(_ image: Image) {
-        if image.drawing != nil { TepDiagnostics.report("A Text can't show an image that the app draws (Image(size:renderer:)) yet. It is left out.") }
+        if let picture = TextPicture(image) {
+            self.content = "•"
+            var piece = TextPiece(text: "•")
+            piece.style.image = image.source
+            piece.style.imageSize = picture.size
+            piece.style.picture = picture
+            self.source = .pieces([piece])
+            return
+        }
         switch image.source {
         case .systemSymbol(""), .named(""), .filePath(""), .url, .data:
             self.content = ""
@@ -108,6 +116,7 @@ extension Text: _BuiltinView {
         var style = style
         let now = Date()
         var pieces = pieces(for: environment.locale == Localization.locale ? nil : environment.locale, at: now)
+        TextPiece.resolvePictures(in: &pieces, for: node, environment)
         node.refresh(at: pieces.lazy.compactMap { $0.clock?.nextChange(now, environment.locale) }.min())
         if pieces.count == 1 {
             // One style is that of the whole widget.

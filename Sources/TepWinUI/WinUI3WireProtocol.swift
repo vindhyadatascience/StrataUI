@@ -43,6 +43,10 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     /// A symbol shown in place of `text`, as `fluentIcon` and `fluentGlyph` of a widget.
     public let fluentIcon: String?
     public let fluentGlyph: String?
+    /// An image shown in place of `text`, by its name or path, and its size if a pixel of it isn't a point.
+    public let imageName: String?
+    public let imageWidth: Double?
+    public let imageHeight: Double?
 
     public init(_ run: TextRun) {
         text = run.text
@@ -65,6 +69,12 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
         } else {
             (fluentIcon, fluentGlyph) = (nil, nil)
         }
+        imageName = switch run.image {
+        case .named(let name)?: name
+        case .filePath(let path)?: path
+        default: nil
+        }
+        (imageWidth, imageHeight) = (run.imageSize?.width, run.imageSize?.height)
     }
 }
 

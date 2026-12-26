@@ -226,9 +226,10 @@ public sealed partial class TepWinUIRenderer
         if (node.SectionHasHeaderView && node.SafeChildren.Count > 0 &&
             _store.Nodes.TryGetValue(node.SafeChildren[0], out var headerNode) &&
             headerNode is { Kind: "text", FontSize: null, FluentFontWeight: null } &&
-            TryGetContentElement(headerNode.Handle, out var headerText) && headerText is TextBlock text)
+            TryGetContentElement(headerNode.Handle, out var headerText))
         {
-            text.FontWeight = title.FontWeight;
+            if (headerText is TextBlock text) text.FontWeight = title.FontWeight;
+            else if (headerText is RichTextBlock pictured) pictured.FontWeight = title.FontWeight;
         }
     }
 
