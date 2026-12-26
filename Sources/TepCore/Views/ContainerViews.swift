@@ -484,9 +484,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         rowEnvironment.listOfSectionRows = rowEnvironment.listSelection
         rowEnvironment.listSectionMargins = nil // for sections, not for what they are in
         rowEnvironment.listOfTags = nil
-        #if !os(Windows) // there a tagged row is a link, which selects only itself
         if case .multiple = selectionMode { rowEnvironment.listOfTags = rows }
-        #endif
         // What is read of a scroll view around the list isn't about scroll views in the rows.
         if !rowEnvironment.scrollGeometrySinks.isEmpty { rowEnvironment.scrollGeometrySinks = [] }
         switch selectionMode {
