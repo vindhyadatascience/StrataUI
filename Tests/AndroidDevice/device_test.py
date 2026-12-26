@@ -309,6 +309,10 @@ def run():
         print(f"FAIL  the saved file has {content!r}", flush=True)
         failures.append("saved file")
     tap("Import")
+    # A slow emulator loses a touch right after the system's own screen.
+    if find(os.path.basename(SAVED), seconds=15) is None and find("Import", seconds=1) is not None:
+        print("       (tapped twice)", flush=True)
+        tap("Import")
     tap(os.path.basename(SAVED))
     # The dialog can still be listing what is there, and then loses the touch.
     if find("file from the app", seconds=8) is None and find(os.path.basename(SAVED), seconds=1) is not None:
