@@ -40,7 +40,7 @@ public sealed partial class TepWinUIWindow : Window
     public TepWinUIWindow(string title, TepWinUIStore store, ITepWinUIEventSink eventSink)
     {
         TepLostFocus.Watch();
-        Title = title;
+        _sceneTitle = Title = title;
         SystemBackdrop = new MicaBackdrop();
         CoverUntilDrawn();
         _titleText.Text = title;
@@ -56,6 +56,11 @@ public sealed partial class TepWinUIWindow : Window
         Renderer = new TepWinUIRenderer(store, eventSink) { IsWindowCovered = true };
         Renderer.RootElementChanged += OnRootElementChanged;
         Renderer.WindowToolbarHiddenChanged += SetTitleBarHidden;
+        Renderer.PageTitleChanged += page =>
+        {
+            _pageTitle = page;
+            NameWindow();
+        };
         Renderer.WindowTabsChanged += ShowTabs;
         Renderer.AttachThemeProbeHost(_themeProbes);
         Closed += (_, _) =>
@@ -159,10 +164,26 @@ public sealed partial class TepWinUIWindow : Window
     internal void ReportScenePhase(TepScenePhase phase) => _nativeBridge?.SetScenePhase(phase);
     internal void ReportActive(bool isActive) => _nativeBridge?.SetWindowActive(isActive);
 
+    private string _sceneTitle;
+    private string? _pageTitle;
+    private bool _isNamedByApp;
+
+    /// <summary>Gives the window a title of its own, such as the name of its document.</summary>
     internal void ShowTitle(string title)
     {
-        Title = title;
+        (_sceneTitle, _isNamedByApp) = (title, true);
         _titleText.Text = title;
+        NameWindow();
+    }
+
+    /// <summary>
+    /// The taskbar and Alt+Tab tell the windows of a scene apart by their pages. The title bar doesn't repeat the page's
+    /// title, which heads the page.
+    /// </summary>
+    private void NameWindow()
+    {
+        var name = _isNamedByApp || string.IsNullOrEmpty(_pageTitle) || _pageTitle == _sceneTitle ? _sceneTitle : $"{_pageTitle} - {_sceneTitle}";
+        if (Title != name) Title = name;
     }
 
     private const int FramesBeforeShown = 3;
@@ -240,6 +261,21 @@ public sealed partial class TepWinUIWindow : Window
         var frame = (AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
         var fitted = WindowPlacement.Fit(frame, (work.X, work.Y, work.Width, work.Height));
         if (fitted != frame) AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(fitted.X, fitted.Y, fitted.Width, fitted.Height));
+    }
+
+    /// <summary>
+    /// Moves a new window off the place of one that is already open, which it would hide. Call it after giving the window a
+    /// size, before <see cref="TakeScenePlacement"/>.
+    /// </summary>
+    internal void StepAside(IEnumerable<TepWinUIWindow> others)
+    {
+        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+        var (x, y) = WindowPlacement.StepAside(
+            (AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height),
+            others.Where(w => w != this && w.AppWindow.IsVisible).Select(w => (w.AppWindow.Position.X, w.AppWindow.Position.Y)).ToList(),
+            (int)Math.Round(TitleBarHeight * Math.Max(1, GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0)),
+            (work.X, work.Y, work.Width, work.Height));
+        if ((x, y) != (AppWindow.Position.X, AppWindow.Position.Y)) AppWindow.Move(new Windows.Graphics.PointInt32(x, y));
     }
 
     /// <summary>

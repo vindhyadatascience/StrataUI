@@ -81,6 +81,43 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    /// <summary>The title of the page that the window shows changed; null if the page has none.</summary>
+    public event Action<string?>? PageTitleChanged;
+    private string? _pageTitle;
+
+    private void SyncPageTitle()
+    {
+        var title = _store.RootHandle is { } root ? FindPageTitle(root, 0) : null;
+        if (title == _pageTitle) return;
+        _pageTitle = title;
+        PageTitleChanged?.Invoke(title);
+    }
+
+    /// <summary>
+    /// The <c>.navigationTitle</c> of what is shown, for the window: unlike the title that heads a page, also one inside
+    /// a nested stack, split view (its detail) or tab view (its selected tab). What covers the page doesn't count.
+    /// </summary>
+    private string? FindPageTitle(ulong handle, int depth)
+    {
+        if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node) || node.Opacity <= 0) return null;
+        if (!string.IsNullOrEmpty(node.NavigationTitle)) return node.NavigationTitle;
+        if (node.Kind == "navigationSplitView")
+        {
+            foreach (var column in new[] { DetailColumnOf(node), SplitColumn(node, "content", -1) })
+            {
+                if (column is { } shown && FindPageTitle(shown, depth + 1) is { } title) return title;
+            }
+            return null;
+        }
+        // The first child is what a presentation is over, and the page of the selected tab.
+        var isFirstOnly = node.Kind is "tabView" or "contextMenu" || PresentationKinds.Contains(node.Kind);
+        foreach (var child in isFirstOnly ? node.SafeChildren.Take(1) : node.SafeChildren)
+        {
+            if (FindPageTitle(child, depth + 1) is { } title) return title;
+        }
+        return null;
+    }
+
     private static ulong? SplitColumn(TepWinUIWidgetNode split, string role, int fallback)
     {
         // By role when the split names its columns.

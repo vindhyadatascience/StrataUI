@@ -240,6 +240,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                     auxWindow.ResizeClient(Math.Clamp(w, 280, 3840), Math.Clamp(h, 200, 2160));
                 }
                 if (cmd.IsLikeMain && _mainWindow?.MinimumSize is var (width, height)) auxWindow.SetMinimumSize(width, height);
+                auxWindow.StepAside(SessionWindows.Values);
                 auxWindow.TakeScenePlacement();
                 AuxiliaryWindows[cmd.Id] = auxWindow;
                 auxWindow.Closed += (_, _) => AuxiliaryWindows.Remove(cmd.Id);
