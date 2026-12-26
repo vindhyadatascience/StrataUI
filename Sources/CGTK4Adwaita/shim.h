@@ -3389,6 +3389,14 @@ static inline void tepui_window_set_moves_by_background(GtkWidget *win, gboolean
     }
 }
 
+/// Whether windows are drawn by the graphics processor, and not by the software renderer.
+static inline int tepui_draws_in_space(void) {
+    const char *renderer = g_getenv("GSK_RENDERER");
+    if (renderer && strcmp(renderer, "cairo") == 0) return 0;
+    GdkDisplay *display = gdk_display_get_default();
+    return display && gdk_display_prepare_gl(display, NULL) ? 1 : 0;
+}
+
 /// The size of the first display, which may be the only one.
 static inline void tepui_display_size(int *width, int *height) {
     GdkDisplay *display = gdk_display_get_default();

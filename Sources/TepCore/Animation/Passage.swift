@@ -136,6 +136,15 @@ final class LeavingView {
     }
 }
 
+/// How a view looked that is back before it had left.
+struct ReturningLook {
+    /// How far out it was.
+    let amount: Double?
+    let widgets: [ViewIdentity: WidgetDescriptor]
+    /// What comes into it later has nothing to do with this.
+    let time: Double
+}
+
 extension ViewNode {
     /// The children that are shown, with those that are leaving in their old places.
     var shownChildren: [ViewNode] {
@@ -202,11 +211,21 @@ extension Reconciler {
     }
 
     /// A view that is back before it had left starts from where that was.
-    func takeOver(from view: LeavingView, of parent: ViewNode) -> Double? {
+    func takeOver(from view: LeavingView, of parent: ViewNode) -> ReturningLook {
         let amount = view.node.collectWidgetNodes().first?.passage?.amount(at: animator.time)
+        var widgets: [ViewIdentity: WidgetDescriptor] = [:]
+        for widget in view.node.ownTransitions.flatMap(\.allWidgets) {
+            guard let last = widget.lastDescriptor else { continue }
+            widgets[widget.identity] = WidgetDescriptor(kind: last.kind, properties: widget.motion?.shown ?? last.properties)
+        }
         parent.leaving.removeAll { $0 === view }
         unmountNode(view.node)
-        return amount
+        return ReturningLook(amount: amount, widgets: widgets, time: animator.time)
+    }
+
+    /// Set while the view that is back is built.
+    func returning(at node: ViewNode) -> ReturningLook? {
+        sequence(first: node, next: \.parent).lazy.compactMap(\.returning).first { $0.time == self.animator.time }
     }
 
     /// The transition a new widget comes in with.
@@ -215,7 +234,7 @@ extension Reconciler {
         guard let name = values.transitionName, let animation = entranceAnimation(of: node, values.transitionTiming) else { return nil }
         let effect = TransitionEffect(name: name, isRemoval: false, isRightToLeft: node.isRightToLeft)
         guard effect != TransitionEffect() else { return nil }
-        let from = sequence(first: node, next: \.parent).lazy.compactMap(\.entersFrom).first ?? 1
+        let from = returning(at: node)?.amount ?? 1
         return Passage(effect: effect, animation: animation, start: animator.time, from: from)
     }
 

@@ -98,6 +98,29 @@ private struct Steps: CustomAnimation {
     }
 }
 
+/// Takes four seconds, and says that it is faster than it is.
+private struct Even: CustomAnimation {
+    var merges: Bool
+    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
+        time < 4 ? value.scaled(by: time / 4) : nil
+    }
+    func velocity<V: VectorArithmetic>(value: V, time: TimeInterval, context: AnimationContext<V>) -> V? { value.scaled(by: 7) }
+    func shouldMerge<V: VectorArithmetic>(
+        previous: Animation, value: V, time: TimeInterval, context: inout AnimationContext<V>
+    ) -> Bool { merges }
+}
+
+private struct Grows: View {
+    let animation: Animation
+    @State private var width = 100.0
+    var body: some View {
+        VStack {
+            Button("grow") { TepCore.withAnimation(animation) { width += 100 } }
+            Text("it").frame(width: width)
+        }
+    }
+}
+
 private extension VectorArithmetic {
     func scaled(by rhs: Double) -> Self {
         var result = self
@@ -143,6 +166,45 @@ struct OwnTransitionTests {
         let stage = Stage(VStack { Text("it").transition(Turning()) })
         #expect(near(stage.text("it")?.rotationDegrees, 0) && near(stage.text("it")?.opacity, 1))
         #expect(!stage.reconciler.animator.isRunning)
+    }
+
+    @Test("A view that is back before it has left goes on from how it looked")
+    func returning() {
+        let stage = Stage(Comes(transition: AnyTransition(Turning())))
+        stage.tap("toggle")
+        stage.wait(1.1)
+        stage.tap("toggle")
+        stage.wait(0.3)
+        #expect(near(stage.text("it")?.rotationDegrees, 27))
+        stage.tap("toggle")
+        #expect(near(stage.text("it")?.rotationDegrees, 27) && near(stage.text("it")?.opacity, 0.7))
+        stage.wait(0.5)
+        #expect(near(stage.text("it")?.rotationDegrees, 13.5) && near(stage.text("it")?.opacity, 0.85))
+        stage.wait(0.6)
+        #expect(near(stage.text("it")?.rotationDegrees, 0) && near(stage.text("it")?.opacity, 1))
+        #expect(stage.text("it")?.allowsHitTesting != false && !stage.reconciler.animator.isRunning)
+    }
+
+    @Test("An app's own animation can go on with the one it interrupts, and tells its speed")
+    func merging() {
+        let stage = Stage(Grows(animation: Animation(Even(merges: true))))
+        stage.tap("grow")
+        stage.wait(1)
+        #expect(near(stage.text("it")?.frame?.width, 125))
+        stage.tap("grow")
+        // From the start to the new end, as if that had always been the end.
+        #expect(near(stage.text("it")?.frame?.width, 150))
+        stage.wait(1)
+        #expect(near(stage.text("it")?.frame?.width, 200))
+        stage.wait(2.1)
+        #expect(near(stage.text("it")?.frame?.width, 300) && !stage.reconciler.animator.isRunning)
+
+        let other = Stage(Grows(animation: Animation(Even(merges: false))))
+        other.tap("grow")
+        other.wait(1)
+        other.tap("grow")
+        #expect(near(other.text("it")?.frame?.width, 125))
+        #expect(near(Animation(Even(merges: true)).speed(at: 1, speed: 0), 7))
     }
 
     @Test("A transition of an app can be made of others, and combined with them")
@@ -220,7 +282,35 @@ struct OwnTransitionTests {
 
         let stage = Stage(VStack { Text("it").projectionEffect(turned) })
         #expect(near(stage.text("it")?.rotationDegrees, 90) && near(stage.text("it")?.offsetX, 5))
+        #expect(stage.text("it")?.projection == nil)
     }
+
+    #if !os(Windows)
+    @Test("Shear and perspective reach the host as a matrix, and are animated")
+    func shear() {
+        struct Leans: View {
+            @State var isLeaning = false
+            var body: some View {
+                VStack {
+                    Button("lean") { TepCore.withAnimation(.linear(duration: 1)) { isLeaning = true } }
+                    Text("it").transformEffect(CGAffineTransform(a: 1, b: 0, c: isLeaning ? 1 : 0.5, d: 1, tx: 0, ty: 0))
+                }
+            }
+        }
+        let stage = Stage(Leans())
+        #expect(near(stage.text("it")?.projection.map { Double($0.m21) }, 0.5) && stage.text("it")?.rotationDegrees == nil)
+        stage.tap("lean")
+        stage.wait(0.5)
+        #expect(near(stage.text("it")?.projection.map { Double($0.m21) }, 0.75))
+        stage.wait(0.6)
+        #expect(near(stage.text("it")?.projection.map { Double($0.m21) }, 1))
+
+        var far = ProjectionTransform()
+        far.m13 = 0.01
+        let other = Stage(VStack { Text("it").projectionEffect(far) })
+        #expect(other.text("it")?.projection == far)
+    }
+    #endif
 
     @Test("An app's own animation is asked for each frame, with what it kept")
     func custom() {

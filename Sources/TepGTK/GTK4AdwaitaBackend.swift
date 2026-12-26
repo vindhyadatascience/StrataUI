@@ -99,6 +99,33 @@ public enum GTK4StyleRenderer {
     /// GTK gets those, not pixels, as only they grow with the desktop's setting for large text.
     static func typographicPoints(_ size: Double) -> Double { size * 0.75 }
 
+    /// Whether what is turned in space can be drawn. GTK's software renderer, which also makes the pictures of
+    /// `ImageRenderer`, fills its place with pink instead; then things only get narrower.
+    nonisolated(unsafe) static var drawsInSpace = true
+
+    /// As in CSS, a point is a row here, and the third column is for perspective.
+    static func cssTransforms(of matrix: ProjectionTransform) -> [String] {
+        if !matrix.isAffine, drawsInSpace {
+            let m = matrix.parts.map { String(format: "%.8f", $0) }
+            return ["matrix3d(\(m[0]), \(m[1]), 0, \(m[2]), \(m[3]), \(m[4]), 0, \(m[5]), 0, 0, 1, 0, \(m[6]), \(m[7]), 0, \(m[8]))"]
+        }
+        // GTK takes `matrix()` and `skew()` for ones in space. Turned, stretched and turned again is the same.
+        let flat = matrix.affine
+        let (a, b, c, d) = (Double(flat.a), Double(flat.b), Double(flat.c), Double(flat.d))
+        let turn = ((a + d) * (a + d) + (b - c) * (b - c)).squareRoot() / 2, stretch = ((a - d) * (a - d) + (b + c) * (b + c)).squareRoot() / 2
+        let first = atan2(b + c, a - d), second = atan2(b - c, a + d), degrees = 90 / Double.pi
+        return [
+            "translate(\(Double(flat.tx))px, \(Double(flat.ty))px)", "rotate(\((second + first) * degrees)deg)",
+            "scale(\(turn + stretch), \(turn - stretch))", "rotate(\((second - first) * degrees)deg)",
+        ]
+    }
+
+    private static func cssTurn(_ degrees: Double, around axis: String) -> String {
+        if drawsInSpace { return "perspective(600px) rotate\(axis)(\(degrees)deg)" }
+        let part = cos(degrees * .pi / 180)
+        return axis == "X" ? "scale(1, \(part))" : "scale(\(part), 1)"
+    }
+
     public static func cssRules(
         for properties: WidgetProperties,
         handle: WidgetHandle,
@@ -220,8 +247,8 @@ public enum GTK4StyleRenderer {
             let oy = properties.offsetY ?? 0
             transformParts.append("translate(\(ox)px, \(oy)px)")
         }
-        if let x = properties.rotationX, abs(x) > 0.0001 { transformParts.append("perspective(600px) rotateX(\(x)deg)") }
-        if let y = properties.rotationY, abs(y) > 0.0001 { transformParts.append("perspective(600px) rotateY(\(y)deg)") }
+        if let x = properties.rotationX, abs(x) > 0.0001 { transformParts.append(cssTurn(x, around: "X")) }
+        if let y = properties.rotationY, abs(y) > 0.0001 { transformParts.append(cssTurn(y, around: "Y")) }
         if let deg = properties.rotationDegrees, abs(deg) > 0.0001 {
             transformParts.append("rotate(\(deg)deg)")
         }
@@ -230,6 +257,7 @@ public enum GTK4StyleRenderer {
             let sy = properties.scaleY ?? 1.0
             transformParts.append("scale(\(sx), \(sy))")
         }
+        if let matrix = properties.projection { transformParts += cssTransforms(of: matrix) }
         if !transformParts.isEmpty {
             declarations.append("transform: \(transformParts.joined(separator: " "));")
             if let anchor = properties.transformAnchor {
@@ -1231,6 +1259,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 gtk_widget_set_default_direction(isRightToLeft ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR)
                 _ViewPictures.draw = { Self.picture(of: $0, proposedSize: $1, scale: $2) }
                 _WindowDragging.begin = { tepui_request_window_move() }
+                GTK4StyleRenderer.drawsInSpace = tepui_draws_in_space() != 0
                 self.sharedCSSProvider = tepui_shared_css_provider_new()
                 if let provider = self.sharedCSSProvider {
                     let isDark = tepui_is_dark_mode() != 0
@@ -1254,6 +1283,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     #if os(Linux) && canImport(CGTK4Adwaita)
     /// Draws a view off screen, with a backend of its own.
     private static func picture(of view: AnyView, proposedSize: ProposedViewSize, scale: Double) -> _ViewPicture? {
+        let drewInSpace = GTK4StyleRenderer.drawsInSpace
+        GTK4StyleRenderer.drawsInSpace = false
+        defer { GTK4StyleRenderer.drawsInSpace = drewInSpace }
         let backend = GTK4AdwaitaBackend()
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(view)

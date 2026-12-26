@@ -41,7 +41,7 @@ final class AnimatedField {
         length(\.width), length(\.height), length(\.minWidth), length(\.minHeight), length(\.maxWidth), length(\.maxHeight),
         color(\.backgroundColor, fades: true), color(\.borderColor, fades: true), color(\.shadowColor, fades: true),
         color(\.color), color(\.foregroundColor), color(\.tintColor), color(\.strokeColor),
-        padding, gradient, drawing,
+        padding, gradient, drawing, projection,
     ]
 
     /// `missing` is what no value means.
@@ -87,6 +87,14 @@ final class AnimatedField {
             result.paddingInsideBackground = from.paddingInsideBackground
             result.paddingInsideFrame = from.paddingInsideFrame
         }
+        return true
+    }
+
+    private static let projection = AnimatedField(isSame: { $0.projection == $1.projection }) { from, to, progress, result in
+        let a = from.projection ?? ProjectionTransform(), b = to.projection ?? ProjectionTransform()
+        var mixed = b
+        mixed.parts = zip(a.parts, b.parts).map { $0 + ($1 - $0) * progress }
+        result.projection = mixed
         return true
     }
 

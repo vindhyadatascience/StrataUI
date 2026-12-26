@@ -184,7 +184,13 @@ public struct _TransitionView<Content: View>: _BuiltinView {
             environment: environment, modifiers: modifiers, parent: node
         )])
         // From how it looks before it is there to how it looks when it is, in the same update.
-        if let entrance { reconciler.change(node, to: .identity, with: entrance) }
+        guard let entrance else { return }
+        if let returning = reconciler.returning(at: node) {
+            for widget in node.allWidgets {
+                if let look = returning.widgets[widget.identity] { reconciler.animator.resume(widget, from: look) }
+            }
+        }
+        reconciler.change(node, to: .identity, with: entrance)
     }
 }
 
@@ -205,7 +211,7 @@ public extension View {
 // MARK: - Geometry effects
 
 /// A change to how a view is drawn, as a matrix. The third column is for perspective.
-public struct ProjectionTransform: Equatable, Sendable {
+public struct ProjectionTransform: Hashable, Sendable {
     nonisolated public var m11: CGFloat = 1, m12: CGFloat = 0, m13: CGFloat = 0
     nonisolated public var m21: CGFloat = 0, m22: CGFloat = 1, m23: CGFloat = 0
     nonisolated public var m31: CGFloat = 0, m32: CGFloat = 0, m33: CGFloat = 1
@@ -216,6 +222,13 @@ public struct ProjectionTransform: Equatable, Sendable {
     }
 
     nonisolated public var isIdentity: Bool { self == ProjectionTransform() }
+
+    /// Row by row.
+    nonisolated package var parts: [Double] {
+        get { [m11, m12, m13, m21, m22, m23, m31, m32, m33].map(Double.init) }
+        set { (m11, m12, m13, m21, m22, m23, m31, m32, m33) = (newValue[0], newValue[1], newValue[2], newValue[3], newValue[4], newValue[5], newValue[6], newValue[7], newValue[8]) }
+    }
+
     nonisolated public var isAffine: Bool { m13 == 0 && m23 == 0 && m33 == 1 }
 
     nonisolated public func concatenating(_ rhs: ProjectionTransform) -> ProjectionTransform {
@@ -257,7 +270,7 @@ public struct ProjectionTransform: Equatable, Sendable {
     }
 
     /// Without the perspective.
-    nonisolated var affine: CGAffineTransform {
+    nonisolated package var affine: CGAffineTransform {
         let scale = abs(m33) > 1e-12 ? m33 : 1
         return CGAffineTransform(a: m11 / scale, b: m12 / scale, c: m21 / scale, d: m22 / scale, tx: m31 / scale, ty: m32 / scale)
     }
@@ -317,8 +330,18 @@ extension GeometryEffect {
 }
 
 public extension View {
-    /// Draws the view through this matrix. Perspective and shear are left out.
+    internal func _projected(_ transform: ProjectionTransform) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.projection = transform
+            $0.transformAnchor = .topLeading
+        }
+    }
+
+    /// Draws the view through this matrix. Windows leaves out perspective and shear.
     func projectionEffect(_ transform: ProjectionTransform) -> ModifierView<Self> {
+        #if !os(Windows)
+        if !transform.isAffine, transform.parts.allSatisfy(\.isFinite) { return _projected(transform) }
+        #endif
         let affine = transform.affine
         let isFinite = [affine.a, affine.b, affine.c, affine.d, affine.tx, affine.ty].allSatisfy(\.isFinite)
         return transformEffect(isFinite ? affine : .identity)
@@ -359,8 +382,9 @@ public struct AnimationContext<Value: VectorArithmetic> {
     }
 }
 
-/// An animation that an app computes. A change that interrupts another starts from where that is;
-/// `shouldMerge` and `velocity` aren't asked for. `animate` gives the part of `value` that is reached at a time,
+/// An animation that an app computes. A change that interrupts another starts from where that is, unless `shouldMerge`
+/// takes over from the other: then `animate` goes on with its time and state, from the same start to the new end.
+/// `velocity` is what a spring takes over. `animate` gives the part of `value` that is reached at a time,
 /// or nil when it is over.
 public protocol CustomAnimation: Hashable, Sendable {
     nonisolated func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V?
@@ -390,6 +414,24 @@ struct _OwnCurve: Hashable, Sendable {
     init(_ base: any CustomAnimation) { self.base = base }
 
     var started: _OwnCurve { _OwnCurve(base) }
+
+    /// This going on with what `other` kept, if the app wants that.
+    func merged(with other: Animation, at time: Double) -> _OwnCurve? {
+        var context = AnimationContext(state: other.own?.run.state ?? AnimationState())
+        guard base.shouldMerge(previous: other, value: 1.0, time: time, context: &context) else { return nil }
+        let result = started
+        result.run.state = context.state
+        return result
+    }
+
+    /// In changes a second. Nil if the app doesn't say.
+    func velocity(at time: Double) -> Double? { base.velocity(value: 1.0, time: time, context: AnimationContext(state: run.state)) }
+
+    /// Without keeping what the app keeps for it.
+    func peek(at time: Double) -> Double? {
+        var context = AnimationContext(state: run.state)
+        return base.animate(value: 1.0, time: time, context: &context)
+    }
 
     static func == (a: Self, b: Self) -> Bool { AnyHashable(a.base) == AnyHashable(b.base) }
     func hash(into hasher: inout Hasher) { hasher.combine(AnyHashable(base)) }

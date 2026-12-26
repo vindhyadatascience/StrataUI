@@ -5391,16 +5391,15 @@ private fun Modifier.applyTepWidgetModifiers(
         paddingInsideBackground || paddingInsideFrame -> applyPadding(applySemantics(applyDecorations(mod)))
         else -> applySemantics(applyDecorations(applyPadding(mod)))
     }
-    val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null || rotationX != 0f || rotationY != 0f
-    val turnX = rotationX
-    val turnY = rotationY
+    val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null || turn.rotationX != 0f || turn.rotationY != 0f
+    turn.projection?.let { mod = mod.tepProjected(it) }
     if (hasExplicitTransform || shiftX != 0f || shiftY != 0f) {
         mod = mod.graphicsLayer {
             val baseScaleX = scaleX ?: 1f
             val baseScaleY = scaleY ?: 1f
             rotationZ = rotationDegrees ?: 0f
-            this.rotationX = turnX
-            this.rotationY = turnY
+            this.rotationX = turn.rotationX
+            this.rotationY = turn.rotationY
             if (anchorX != null && anchorY != null) transformOrigin = TransformOrigin(anchorX, anchorY)
             this.scaleX = baseScaleX
             this.scaleY = baseScaleY

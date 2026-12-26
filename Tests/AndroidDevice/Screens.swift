@@ -52,6 +52,7 @@ struct Screens: View {
         case "scrollStops": ScrollStopsScreen()
         case "containerShapes": ContainerShapesScreen()
         case "rowDrops": RowDropsScreen()
+        case "projection": ProjectionScreen()
         case "chartTouch": ChartTouchScreen()
         case "sliders": SlidersScreen()
         case "reorder": ReorderScreen()

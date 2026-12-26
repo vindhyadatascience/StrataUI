@@ -236,7 +236,7 @@ extension ModifierContext {
         if own.padding != nil, self.positionSources != nil { return true }
         // What is outside of a moved, turned or scaled view stays where it is, and as it is.
         let isTransformed = own.rotationDegrees != nil || own.scaleX != nil || own.scaleY != nil
-            || own.rotationX != nil || own.rotationY != nil
+            || own.rotationX != nil || own.rotationY != nil || own.projection != nil
         if isTransformed || own.offsetX != nil || own.offsetY != nil || own.shiftX != nil || own.shiftY != nil {
             if self.frame != nil || self.backgroundColor != nil || self.borderColor != nil { return true }
         }
@@ -280,6 +280,7 @@ extension ModifierContext {
         move(\.cornerRadius)
         move(\.opacity)
         move(\.rotationDegrees)
+        move(\.projection)
         move(\.rotationX)
         move(\.blendMode)
         move(\.rotationY)

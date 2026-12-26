@@ -333,6 +333,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let sheetCornerRadius: Double?
     public let hidesScrollBackground: Bool?
     public let rotationX: Double?
+    /// A matrix of three by three, row by row.
+    public let projection: [Double]?
     public let rotationY: Double?
     public let buttonBorderShape: String?
     public let gridCellColumns: Int?
@@ -633,6 +635,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.sheetCornerRadius = p.sheetCornerRadius
         self.hidesScrollBackground = p.hidesScrollBackground
         self.rotationX = p.rotationX
+        self.projection = p.projection?.parts
         self.rotationY = p.rotationY
         self.buttonBorderShape = p.buttonBorderShape
         self.gridCellColumns = p.gridCellColumns

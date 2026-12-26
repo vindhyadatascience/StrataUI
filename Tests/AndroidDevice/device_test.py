@@ -1659,6 +1659,13 @@ def screens():
     check("the app's own picture is under the finger", most > 300, most)
     expect("a button is pressed by holding something over it", "presses 1 size 100 by 50")
 
+    show("projection", "projections")
+    stands_still()
+    picture = Picture()
+    picture.shows("a sheared view leans", "sheared", (0.2, 0.05, "red"), (0.2, 0.9, "white"), (1.8, 0.9, "red"), (1.8, 0.05, "white"))
+    # Its right side is half as far away from the left as without it, and half as high.
+    picture.shows("a view in perspective gets smaller with the distance", "far", (0.04, 0.9, "blue"), (0.46, 0.4, "blue"), (0.46, 0.65, "white"), (0.6, 0.1, "white"))
+
     show("scrollStops", "middle 0 single 0")
     left, top, right, bottom = bounds(find("middle tiles"))
     y = (top + bottom) // 2

@@ -253,6 +253,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// Degrees around the horizontal and the vertical axis, in perspective.
         public var rotationX: Double?
         public var rotationY: Double?
+        /// Draws the view through this, from its top left corner. For what isn't only moved, turned and scaled.
+        public var projection: ProjectionTransform?
         public var colorEffects: [_ColorEffect]?
         /// For a view in a `gridRow`: how many columns it covers, its column's alignment and its own.
         public var gridCellColumns: Int?

@@ -314,8 +314,7 @@ data class TepWidgetNode(
     val sheetBackground: TepColor? = null,
     val sheetCornerRadius: Float? = null,
     val hidesScrollBackground: Boolean = false,
-    val rotationX: Float = 0f,
-    val rotationY: Float = 0f,
+    val turn: TepTurn = TepTurn(),
     val buttonBorderShape: String? = null,
     val gridCellColumns: Int = 1,
     val gridColumnAlignment: String? = null,
@@ -838,8 +837,7 @@ class TepStore {
             sheetBackground = parseColor(obj.optJSONObject("sheetBackground")),
             sheetCornerRadius = if (obj.has("sheetCornerRadius")) obj.optDouble("sheetCornerRadius").toFloat() else null,
             hidesScrollBackground = obj.optBoolean("hidesScrollBackground", false),
-            rotationX = obj.optDouble("rotationX", 0.0).toFloat(),
-            rotationY = obj.optDouble("rotationY", 0.0).toFloat(),
+            turn = TepTurn(obj),
             buttonBorderShape = obj.optStringOrNull("buttonBorderShape"),
             gridCellColumns = obj.optInt("gridCellColumns", 1).coerceAtLeast(1),
             gridColumnAlignment = obj.optStringOrNull("gridColumnAlignment"),
@@ -975,6 +973,14 @@ data class TepBars(
         fun JSONObject.strings(name: String): List<String> =
             optJSONArray(name)?.let { array -> List(array.length()) { array.getString(it) } }.orEmpty()
     }
+}
+
+/** How a view is turned in space, in degrees, and a matrix of three by three that it is drawn through, row by row. */
+data class TepTurn(val rotationX: Float = 0f, val rotationY: Float = 0f, val projection: List<Float>? = null) {
+    constructor(obj: JSONObject) : this(
+        obj.optDouble("rotationX", 0.0).toFloat(), obj.optDouble("rotationY", 0.0).toFloat(),
+        obj.optJSONArray("projection")?.let { parts -> List(parts.length()) { parts.getDouble(it).toFloat() } },
+    )
 }
 
 /** Where a scroll view starts, where it stays as sizes change, and where content is that is smaller; from 0 to 1. Also what

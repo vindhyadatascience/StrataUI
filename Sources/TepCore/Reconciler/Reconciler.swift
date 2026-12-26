@@ -1270,7 +1270,7 @@ public final class Reconciler {
         node.parent = parent
         nodesByID[id] = node
         if let parent, let same = parent.leaving.first(where: { $0.node.identity == identity }) {
-            node.entersFrom = takeOver(from: same, of: parent)
+            node.returning = takeOver(from: same, of: parent)
         }
         if !waitingStates.isEmpty, let waiting = waitingStates.removeValue(forKey: identity), waiting.viewTypeID == viewTypeID {
             node.stateBackings = waiting.states
@@ -1419,6 +1419,7 @@ public struct ModifierContext {
         public var sheetBackground: ColorValue?
         public var sheetCornerRadius: Double?
         public var hidesScrollBackground: Bool?
+        var projection: ProjectionTransform?
         public var rotationX: Double?
         public var rotationY: Double?
         var listRowIndex: Int?
@@ -1590,6 +1591,7 @@ public struct ModifierContext {
             if let sheetBackground { properties.sheetBackground = sheetBackground }
             if let sheetCornerRadius { properties.sheetCornerRadius = sheetCornerRadius }
             if let hidesScrollBackground { properties.hidesScrollBackground = hidesScrollBackground }
+            if let projection { properties.projection = projection }
             if let rotationX { properties.rotationX = rotationX }
             if let rotationY { properties.rotationY = rotationY }
             if let listRowIndex { properties.listRowIndex = listRowIndex }

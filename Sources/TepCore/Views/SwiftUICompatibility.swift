@@ -1430,6 +1430,10 @@ public extension View {
     func transformEffect(_ transform: CGAffineTransform) -> ModifierView<Self> {
         let (a, b, c, d) = (Double(transform.a), Double(transform.b), Double(transform.c), Double(transform.d))
         let scaleX = (a * a + b * b).squareRoot()
+        #if !os(Windows)
+        // What was at a right angle no longer is: no turning and scaling does that.
+        if abs(a * c + b * d) > 1e-9 { return _projected(ProjectionTransform(transform)) }
+        #endif
         return ModifierView(content: self) {
             $0.offsetX = Double(transform.tx)
             $0.offsetY = Double(transform.ty)

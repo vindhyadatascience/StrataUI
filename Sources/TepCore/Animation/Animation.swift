@@ -118,6 +118,18 @@ public struct Animation: Equatable, Hashable, Sendable {
         return result
     }
 
+    var own: _OwnCurve? {
+        if case .own(let own) = curve { own } else { nil }
+    }
+
+    /// This in place of `other`, which has gone on for `time`, if it is the app's own and wants to go on with it.
+    func merged(with other: Animation, at time: Double) -> Animation? {
+        guard steps.isEmpty, let merged = own?.merged(with: other, at: time) else { return nil }
+        var result = self
+        result.curve = .own(merged)
+        return result
+    }
+
     nonisolated private func adding(_ step: Step) -> Animation {
         var result = self
         result.steps.append(step)
@@ -142,6 +154,11 @@ extension Animation {
 
     func speed(at time: Double, speed: Double) -> Double {
         let step = 1e-4
+        if let own, steps.isEmpty {
+            if let known = own.velocity(at: time) { return known }
+            guard let now = own.peek(at: time), let next = own.peek(at: time + step) else { return 0 }
+            return (next - now) / step
+        }
         guard let now = progress(at: time, speed: speed), let next = progress(at: time + step, speed: speed) else { return 0 }
         return (next - now) / step
     }
