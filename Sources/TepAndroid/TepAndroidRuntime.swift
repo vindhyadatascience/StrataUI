@@ -129,21 +129,20 @@ public final class TepAndroidSessionRegistry {
         return id
     }
 
-    /// Creates and mounts a reactive SwiftUI `App` into a new Android Compose session.
+    /// Shows a SwiftUI `App` in a new Android Compose session. There is one app for the process, which is made for the
+    /// first session and stays when all are closed.
     public func createAppSession<A: App>(
-        _ app: A = A(),
+        _ app: @autoclosure () -> A = A(),
         environment: EnvironmentValues = EnvironmentValues()
     ) -> UInt64 {
-        createSession(environment: environment) {
-            AppSceneView(app)
-        }
+        createSession(environment: environment) { _SharedApp.view(of: app) }
     }
 
     /// Creates an Android Compose session for the `App` registered via `TepAppLauncher.register(_:)`.
     public func createRegisteredAppSession(
         environment: EnvironmentValues = EnvironmentValues()
     ) -> UInt64 {
-        guard let factory = TepAppLauncher.registeredAppFactory else { return 0 }
+        guard let factory = TepAppLauncher._sharedAppFactory else { return 0 }
         return createSession(environment: environment) {
             factory()
         }
@@ -174,6 +173,7 @@ public final class TepAndroidSessionRegistry {
             let finish = { @MainActor in
                 guard let self else { return }
                 for session in self.sessions.values { session.backend.finish() }
+                _SharedApp.reset()
                 self.wakeHostsIfIdle()
             }
             if TepAppTermination.canQuit(orLater: finish) { finish() }
@@ -304,6 +304,7 @@ public final class TepAndroidSessionRegistry {
         guard let session = sessions[sessionID] else { return nil }
         within(sessionID) {
             TepUIThread.drainMainQueue()
+            _SharedApp.update()
             session.reconciler.flushIfNeeded()
         }
         guard let data = try? session.backend.drainEncodedBatchJSON(),
@@ -325,6 +326,7 @@ public final class TepAndroidSessionRegistry {
                 TepUIThread.drainMainQueue()
                 try session.backend.applyInboundEventJSON(data)
                 TepUIThread.drainMainQueue()
+                _SharedApp.update()
                 session.reconciler.flushIfNeeded()
             }
             let diffData = try session.backend.drainEncodedBatchJSON()
@@ -399,6 +401,7 @@ public final class TepAndroidSessionRegistry {
             TepUIThread.drainMainQueue()
             TepPlatformIncomingURLCenter.shared.deliver(url)
             TepUIThread.drainMainQueue()
+            _SharedApp.update()
             session.reconciler.flushIfNeeded()
         }
         guard let data = try? session.backend.drainEncodedBatchJSON(),
@@ -419,6 +422,7 @@ public final class TepAndroidSessionRegistry {
             TepUIThread.drainMainQueue()
             session.reconciler.setScenePhase(phase)
             TepUIThread.drainMainQueue()
+            _SharedApp.update()
             session.reconciler.flushIfNeeded()
         }
         if phase == .background,

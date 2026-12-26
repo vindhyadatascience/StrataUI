@@ -1578,9 +1578,12 @@ public struct AppSceneView<A: App>: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let app: A
+    private var shared: _SharedApp?
 
-    public init(_ app: A = A()) {
-        self.app = app
+    public init(_ app: A = A()) { self.init(app, shared: nil) }
+
+    init(_ app: A, shared: _SharedApp?) {
+        (self.app, self.shared) = (app, shared)
         TepApplicationDelegates.shared.finishLaunching()
     }
 
@@ -1617,7 +1620,8 @@ public struct AppSceneView<A: App>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        reconciler.installDynamicProperties(of: app, into: node, environment: environment)
+        shared?.follow(from: node)
+        reconciler.installDynamicProperties(of: app, into: shared?.node ?? node, environment: environment)
 
         let windowState: _AppSceneWindowState
         let isStarting = node.stateBackings[100] == nil
@@ -1790,6 +1794,8 @@ public extension App {
 public enum TepAppLauncher {
     public static var runner: (@MainActor (_ rootFactory: @escaping @MainActor () -> AnyView, _ title: String) -> Void)?
     public private(set) static var registeredAppFactory: (@MainActor () -> AnyView)?
+    /// The same app for each window.
+    public private(set) static var _sharedAppFactory: (@MainActor () -> AnyView)?
     public private(set) static var registeredAppTitle: String?
     /// What the app is called in its windows, unless they have titles. Set before the app starts.
     public static var appName: String?
@@ -1840,11 +1846,13 @@ public enum TepAppLauncher {
         registeredAppFactory = {
             AnyView(AppSceneView(appType.init()))
         }
+        _sharedAppFactory = { AnyView(_SharedApp.view { appType.init() }) }
     }
 
     public static func reset() {
         runner = nil
         registeredAppFactory = nil
+        _sharedAppFactory = nil
         registeredAppTitle = nil
     }
 }

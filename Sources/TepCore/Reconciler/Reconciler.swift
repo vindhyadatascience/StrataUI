@@ -62,6 +62,7 @@ public final class Reconciler {
         env.follow(windowSize)
         windowActivity = env.windowActivity ?? _WindowActivity()
         env.windowActivity = windowActivity
+        env.defaultEditModeStorage = _EditModeStorage()
         self.rootEnvironment = env
     }
 
