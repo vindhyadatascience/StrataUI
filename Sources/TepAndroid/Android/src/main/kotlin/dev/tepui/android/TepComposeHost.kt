@@ -60,6 +60,7 @@ import android.content.ClipDescription
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -4473,6 +4474,10 @@ private fun TepGroupNode(
                 onLongClick = { bridge.onLongPress(handle) },
             )
             node.gestureKind == "keyPress" -> {
+                // Views inside are composed later, and the last one goes first.
+                if (node.subtitle == "exitCommand" && LocalOnBackPressedDispatcherOwner.current != null) {
+                    BackHandler { bridge.onKeyPress(handle, "escape", 0, 1, null) }
+                }
                 val onKey = { keyEvent: KeyEvent ->
                     var handled = false
                     val native = keyEvent.nativeKeyEvent

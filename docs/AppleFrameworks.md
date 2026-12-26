@@ -253,7 +253,7 @@ Linux. On Android an app in the background can't clear the clipboard: the text g
 | `UIGestureRecognizerRepresentable`, `NSGestureRecognizerRepresentable` | work with the tap, pan, press, pinch and rotation recognizers. One of your own that reads touches: `DragGesture(minimumDistance: 0)` |
 | `UITraitBridgedEnvironmentKey` | an `EnvironmentKey` alone: there are no traits to bridge |
 | `sendAction(#selector(UIResponder.resignFirstResponder), …)` to hide the keyboard | `@FocusState`, set to `false` or `nil`. `#selector` needs Objective-C |
-| `.onCommand(#selector(…))` | `.onCopyCommand`, `.onCutCommand`, `.onPasteCommand`, `.onDeleteCommand`, `.onMoveCommand` or `.onExitCommand` for those; `.keyboardShortcut` or `.onKeyPress` for others. There are no selectors without the Objective-C runtime. |
+| `.onCommand(#selector(…))` | `.onCopyCommand`, `.onCutCommand`, `.onPasteCommand`, `.onDeleteCommand`, `.onMoveCommand` or `.onExitCommand` (also Back on Android) for those; `.keyboardShortcut` or `.onKeyPress` for others. There are no selectors without the Objective-C runtime. |
 | `UIViewRepresentable`, `NSViewRepresentable` | rebuild it in SwiftUI if you can, with `Canvas` for custom drawing |
 
 **App delegates.** `@UIApplicationDelegateAdaptor(AppDelegate.self) var delegate` and the AppKit one compile as they are,

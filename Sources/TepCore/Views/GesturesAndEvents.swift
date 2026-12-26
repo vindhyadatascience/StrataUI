@@ -301,6 +301,8 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
     let action: @MainActor (KeyPressEvent) -> KeyPressResult
     /// Copy, cut and paste: a text field inside gets the keys first.
     var isEditCommand = false
+    /// The way out of the view, which on Android the system's Back is too.
+    var isExitCommand = false
     var phases: KeyPressPhases = [.down, .repeat]
 
     func _reconcile(
@@ -312,6 +314,7 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.gestureKind = "keyPress"
         if isEditCommand { props.subtitle = "editCommand" }
+        if isExitCommand { props.subtitle = "exitCommand" }
         modifiers.applying(to: &props, environment: environment)
 
         let phases = phases, action = action
