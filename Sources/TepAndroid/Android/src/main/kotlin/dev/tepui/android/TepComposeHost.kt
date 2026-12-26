@@ -4492,7 +4492,11 @@ private fun TepGroupNode(
                     ),
                     propagateMinConstraints = node.children.firstOrNull()?.let { tepFillsRoomOf(node, it, store) } == true,
                 ) {
-                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child ->
+                        val room = tepRoomOf(node, child, store)
+                        if (room == null) TepRenderNode(child, store, bridge)
+                        else Box(room, propagateMinConstraints = true) { TepRenderNode(child, store, bridge) }
+                    }
                 }
             } else {
                 Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
@@ -6858,7 +6862,9 @@ internal fun tepFills(handle: Long, store: TepStore, horizontal: Boolean, depth:
         "group", "hStack", "vStack", "button", "navigationLink" -> node.children
         else -> return false
     }
-    return node.gestureKind != "geometry" && sizing.any { tepFills(it, store, horizontal, depth + 1) }
+    // The slot of a custom layout tells the size that its view wants. Other views that report theirs change nothing about it.
+    if (node.gestureKind == "geometry" && (node.kind != "group" || node.measuresIdealHeight)) return false
+    return sizing.any { tepFills(it, store, horizontal, depth + 1) }
 }
 
 /** Whether the only view of a group is as large as the group in each direction in which that has a size from outside. */
@@ -6867,6 +6873,14 @@ private fun tepFillsRoomOf(group: TepWidgetNode, child: Long, store: TepStore): 
     val down = tepFills(child, store, horizontal = false)
     return (across || down) && (across || (group.widthDp == null && group.minWidthDp == null && !group.fillMaxWidth)) &&
         (down || (group.heightDp == null && group.minHeightDp == null && !group.fillMaxHeight))
+}
+
+/** For a view that fills its group in one direction and has a size of its own in the other. */
+private fun tepRoomOf(group: TepWidgetNode, child: Long, store: TepStore): Modifier? = when {
+    tepFillsRoomOf(group, child, store) -> null
+    (group.widthDp != null || group.fillMaxWidth) && tepFills(child, store, horizontal = true) -> Modifier.fillMaxWidth()
+    (group.heightDp != null || group.fillMaxHeight) && tepFills(child, store, horizontal = false) -> Modifier.fillMaxHeight()
+    else -> null
 }
 
 private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =
@@ -7402,8 +7416,8 @@ private fun TepListRowBody(
         }
     }
     val nextNode = next?.let { store.nodes[it] }
-    val hidesSeparator = rowNode?.hidesSeparatorBelow == true || nextNode?.hidesSeparatorAbove == true
-    val separatorTint = (rowNode?.separatorTintBelow ?: nextNode?.separatorTintAbove)?.resolve(MaterialTheme.colorScheme)
+    val hidesSeparator = rowNode?.separators?.hidesBelow == true || nextNode?.separators?.hidesAbove == true
+    val separatorTint = (rowNode?.separators?.tintBelow ?: nextNode?.separators?.tintAbove)?.resolve(MaterialTheme.colorScheme)
     if (isInsetCard && next != null && !hidesSeparator) {
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp),

@@ -342,6 +342,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let offsetY: Double?
     public let aspectRatio: Double?
     public let aspectRatioContentMode: String?
+    public let measuresIdealHeight: Bool?
     public let fixedSizeHorizontal: Bool?
     public let fixedSizeVertical: Bool?
     public let webHTML: String?
@@ -634,6 +635,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.offsetY = p.offsetY
         self.aspectRatio = p.aspectRatio
         self.aspectRatioContentMode = p.aspectRatioContentMode
+        self.measuresIdealHeight = p.measuresIdealHeight
         self.fixedSizeHorizontal = p.fixedSizeHorizontal
         self.fixedSizeVertical = p.fixedSizeVertical
         self.webHTML = p.webHTML

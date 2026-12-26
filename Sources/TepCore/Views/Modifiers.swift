@@ -79,7 +79,7 @@ public struct ModifierView<Content: View>: _BuiltinView {
         var inner = modifiers
         let framesRatio = own.aspectRatio != nil && own.aspectRatioContentMode != "fill" && modifiers.frame?.width != nil
             && modifiers.frame?.height != nil && reconciler.backend.boxesFramesOfRatios
-        let needsBox = framesRatio || modifiers.needsOwnBox(around: own, hugging: (content as? any _HuggingContent)?._hugsContent == true)
+        let needsBox = framesRatio || modifiers.needsOwnBox(around: own)
         if needsBox {
             inner = showBox(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
         } else {
@@ -104,15 +104,6 @@ public struct ModifierView<Content: View>: _BuiltinView {
         } else {
             reconciler.replaceChildren(of: node, with: [childNode])
         }
-    }
-}
-
-extension ModifierView: _HuggingContent {
-    var _hugsContent: Bool {
-        guard let content = content as? any _HuggingContent, content._hugsContent else { return false }
-        var own = ModifierContext()
-        transform(&own)
-        return own.frame == nil
     }
 }
 

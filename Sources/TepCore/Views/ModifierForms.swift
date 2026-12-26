@@ -72,10 +72,6 @@ extension _StyledBackground: _DrawnTextProvider {
     nonisolated var _drawnText: [_DrawnText] { TepCore._drawnText(in: content) }
 }
 
-extension _StyledBackground: _HuggingContent {
-    var _hugsContent: Bool { plain._hugsContent }
-}
-
 extension View {
     public func background(ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
         background(BackgroundStyle(), ignoresSafeAreaEdges: edges)
