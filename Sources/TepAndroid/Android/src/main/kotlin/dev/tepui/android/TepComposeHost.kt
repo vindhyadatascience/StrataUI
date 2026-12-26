@@ -4437,16 +4437,17 @@ private fun TepGroupNode(
         val groupDensity = LocalDensity.current.density
         var lastGroupSize by remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
         val tapCount = node.doubleValue.toInt().coerceAtLeast(1)
-        val offeredWidth = remember(handle) { mutableStateOf<Double?>(null) }
+        val offered = remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
         if (node.gestureKind == "proposal") {
-            LaunchedEffect(handle, offeredWidth.value) { offeredWidth.value?.let { bridge.onSizeChanged(handle, it, 0.0) } }
+            LaunchedEffect(handle, offered.value) { offered.value?.let { (width, height) -> bridge.onSizeChanged(handle, width, height) } }
         }
         val gestureMod = when {
             // ViewThatFits: what the parent offers, not what the view takes. Not a BoxWithConstraints,
             // as menus and grids ask for intrinsic sizes, which that has none of.
             node.gestureKind == "proposal" -> modifier.layout { measurable, constraints ->
                 if (constraints.hasBoundedWidth && constraints.maxWidth > 0) {
-                    offeredWidth.value = kotlin.math.round(constraints.maxWidth / groupDensity).toDouble()
+                    fun dp(pixels: Int) = kotlin.math.round(pixels / groupDensity).toDouble()
+                    offered.value = dp(constraints.maxWidth) to if (constraints.hasBoundedHeight) dp(constraints.maxHeight) else 0.0
                 }
                 val placeable = measurable.measure(constraints)
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }

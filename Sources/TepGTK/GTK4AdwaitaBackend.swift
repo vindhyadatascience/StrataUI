@@ -3358,7 +3358,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func handleNativeGeometryChanged(_ handle: WidgetHandle, width: Double, height: Double) {
         guard width >= 0, height >= 0, (width > 0 || height > 0) else { return }
-        geometryHandlers[handle]?(CGSize(width: width, height: height))
+        // The height here is the view's own, and `ViewThatFits` asks for what it is offered.
+        let isProposal = liveWidgets[handle]?.properties.gestureKind == "proposal"
+        geometryHandlers[handle]?(CGSize(width: width, height: isProposal ? 0 : height))
     }
 
     @discardableResult

@@ -1747,8 +1747,8 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             return
         }
 
-        // The width the host offers this view (SwiftUI decides from the proposal): a "proposal"
-        // wrapper reports it. Until the first report, and on hosts that never report, the
+        // The size the host offers this view (SwiftUI decides from the proposal): a "proposal"
+        // wrapper reports it. Until the first report, and for a height the host doesn't know, the
         // viewport stands in.
         let state: _ViewThatFitsState
         if let existing = node.stateBackings[_ViewThatFitsState.slot] as? _ViewThatFitsState {
@@ -1766,10 +1766,11 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         let availH: Double = {
             if let h = modifiers.heightInFrame, h.isFinite { return h }
             if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
-            return Double(environment.viewportHeight)
+            return state.proposedHeight ?? Double(environment.viewportHeight)
         }()
 
         var chosenIndex = candidates.count - 1
+        var isTooTall = false
         for (idx, candidate) in candidates.enumerated() {
             let probeBackend = MockBackend(autoFlush: true)
             probeBackend.largeImageData = .never
@@ -1790,7 +1791,16 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
                 chosenIndex = idx
                 break
             }
+            if fitsH { isTooTall = true }
         }
+        // A stack can offer more height for a smaller view, which would then make room for the taller one again, forever.
+        let now = ContinuousClock.now
+        if let shown = state.shown, chosenIndex < shown, shown < candidates.count, let last = state.gaveWay, now - last < .milliseconds(250) {
+            chosenIndex = shown
+        } else if let shown = state.shown, chosenIndex > shown, isTooTall {
+            state.gaveWay = now
+        }
+        state.shown = chosenIndex
 
         let childID = node.identity.appending(.slot(chosenIndex))
         let childNode = reconciler.reconcile(
@@ -1801,11 +1811,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             modifiers: modifiers,
             parent: node
         )
-        guard axes.contains(.horizontal) else {
-            reconciler.replaceChildren(of: node, with: [childNode])
-            return
-        }
-        // A transparent wrapper whose host reports the width it is offered, not its own.
+        // A transparent wrapper whose host reports the size it is offered, not its own.
         var props = WidgetProperties()
         props.gestureKind = "proposal"
         _ = reconciler.upsertWidget(
@@ -1813,9 +1819,9 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             geometryChanged: { [weak node, weak state] size in
                 guard let node, let state else { return }
-                let width = Double(size.width)
-                if let previous = state.proposedWidth, abs(previous - width) < 0.5 { return }
-                state.proposedWidth = width
+                let (width, height) = (Double(size.width), size.height > 0 ? Double(size.height) : nil)
+                if let previous = state.proposedWidth, abs(previous - width) < 0.5, abs((state.proposedHeight ?? 0) - (height ?? 0)) < 0.5 { return }
+                (state.proposedWidth, state.proposedHeight) = (width, height)
                 node.markDirty()
             }
         )
@@ -1828,9 +1834,14 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
     }
 }
 
-/// The width a `ViewThatFits` was last offered, as its host reported it.
+/// The size a `ViewThatFits` was last offered, as its host reported it, and what it chose.
 @MainActor
 final class _ViewThatFitsState {
     static let slot = 95
     var proposedWidth: Double?
+    /// Nil if it is unlimited, or the host can't tell it from the view's own.
+    var proposedHeight: Double?
+    var shown: Int?
+    /// When it last went to a smaller view for want of height.
+    var gaveWay: ContinuousClock.Instant?
 }

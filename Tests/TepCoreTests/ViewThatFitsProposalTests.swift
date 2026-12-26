@@ -88,6 +88,33 @@ struct ViewThatFitsProposalTests {
         #expect(!isStacked())
     }
 
+    @Test("ViewThatFits decides from the height its host offers, and doesn't go back and forth")
+    func decidesFromTheReportedHeight() async throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ViewThatFits(in: .vertical) {
+            Text("tall").frame(height: 300)
+            Text("low").frame(height: 100)
+        })
+        func shown() -> [String] { backend.widgets.values.compactMap { $0.descriptor.properties.text } }
+        let wrapper = try #require(backend.widgets.values.first { $0.descriptor.properties.gestureKind == "proposal" })
+        func offer(_ height: CGFloat) {
+            backend.layOut(wrapper.handle, size: CGSize(width: 200, height: height))
+            reconciler.flushIfNeeded()
+        }
+        offer(200)
+        #expect(shown() == ["low"])
+        // A stack that has more room only because the view is low.
+        offer(320)
+        #expect(shown() == ["low"])
+        try await Task.sleep(for: .milliseconds(300))
+        offer(400)
+        #expect(shown() == ["tall"])
+        // Unlimited, as in a scroll view: the window decides.
+        offer(0)
+        #expect(shown() == ["tall"])
+    }
+
     private func isWide(_ row: some View, at width: CGFloat) throws -> Bool {
         let backend = MockBackend(autoFlush: true)
         let reconciler = Reconciler(backend: backend)

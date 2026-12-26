@@ -1551,6 +1551,12 @@ private struct LayoutScreen: View {
                 Text("far too wide for this").fixedSize().frame(width: 5000)
                 Text("fits")
             }
+            Color.clear.frame(width: 100, height: 40).overlay {
+                ViewThatFits(in: .vertical) {
+                    Text("too tall").frame(height: 60)
+                    Text("low enough").frame(height: 20)
+                }
+            }
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(0..<50) { Text(verbatim: "column \($0)").containerRelativeFrame(.horizontal, count: 2, spacing: 0) }

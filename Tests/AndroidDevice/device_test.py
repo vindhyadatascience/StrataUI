@@ -2102,6 +2102,7 @@ def screens_of_the_second_half():
     left, top, right, bottom = bounds(find("aspect"))
     check("aspectRatio sets the height", abs((right - left) / max(bottom - top, 1) - 3) < 0.05, (left, top, right, bottom))
     expect("ViewThatFits takes the first that fits", "fits")
+    expect("also by height, in what the view around it offers", "low enough")
     width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
     step = bounds(find("column 1"))[0] - bounds(find("column 0"))[0]
     check("containerRelativeFrame divides the container", abs(step - width / 2) < width * 0.03, step)
