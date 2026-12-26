@@ -84,6 +84,7 @@ struct Screens: View {
         case "phoneBars": PhoneBarsScreen()
         case "back": BackScreen()
         case "quickTyping": QuickTypingScreen()
+        case "returnKey": ReturnKeyScreen()
         case "openSheet": OpenSheetScreen()
         case "severalWindows": SeveralWindowsScreen()
         case "lostFocus": LostFocusScreen()

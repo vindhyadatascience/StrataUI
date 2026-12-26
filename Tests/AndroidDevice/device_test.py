@@ -1756,6 +1756,24 @@ def screens_of_the_second_half():
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
 
+    show("returnKey", "in none, sent 0")
+    touch(find("Plain"))
+    expect("a field has the focus", "in plain, sent 0")
+    shell("input text abc; input keyevent ENTER")
+    expect("Return ends it", "in none, sent 0")
+    touch(find("Name"))
+    time.sleep(1)
+    shell("input text Ada; input keyevent ENTER")
+    expect("or goes to the next field, if the app says so", "in town, sent 0")
+    shell("input text Bath; input keyevent ENTER")
+    expect("which gets what is typed next", "Bath")
+    touch(find("Chat"))
+    time.sleep(1)
+    shell("input text one; input keyevent ENTER; sleep 1; input text two; input keyevent ENTER")
+    expect("or stays", "in chat, sent 2")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+
     show("openSheet", "strokes 0, picks 0")
     left, _, right, _ = bounds(find("strokes 0, picks 0"))
     width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])

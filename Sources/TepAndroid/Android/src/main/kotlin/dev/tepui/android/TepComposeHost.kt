@@ -941,7 +941,7 @@ internal fun TepRenderNode(
                 autocorrectionDisabled = node.autocorrectionDisabled,
                 isMultiline = node.isMultiline,
             ).let { options -> tepImeAction(node.submitLabel)?.let { options.copy(imeAction = it) } ?: options }
-            val submit = KeyboardActions { bridge.onClick(handle) }
+            val submit = tepSubmit(handle, bridge)
             val singleLine = !node.isMultiline
             val maxLines = if (node.isMultiline) (node.lineLimit ?: Int.MAX_VALUE) else 1
             val tabMod = Modifier.tepMultilineTabTraversal(enabled = node.isMultiline)
@@ -1047,7 +1047,7 @@ internal fun TepRenderNode(
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colorScheme.onSurface),
                             cursorBrush = SolidColor(colorScheme.primary),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { bridge.onClick(handle) }),
+                            keyboardActions = tepSubmit(handle, bridge),
                             modifier = Modifier
                                 .weight(1f)
                                 .focusRequester(opened)
@@ -1230,7 +1230,7 @@ internal fun TepRenderNode(
                     keyboardType = KeyboardType.Password,
                     imeAction = tepImeAction(node.submitLabel) ?: ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions { bridge.onClick(handle) },
+                keyboardActions = tepSubmit(handle, bridge),
                 enabled = !node.isDisabled,
                 singleLine = true,
                 shape = tepFieldShape(node),
@@ -4564,7 +4564,8 @@ private fun Modifier.tepTextInputFocus(
     val textInputFocused = LocalTepTextInputFocused.current
     var lastReportedFocus by remember(handle) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(handle, isFocused) {
+    // Also when the app gives the focus back at once, as a chat does in onSubmit.
+    LaunchedEffect(handle, isFocused, lastReportedFocus) {
         if (isFocused && !lastReportedFocus) {
             runCatching { focusRequester.requestFocus() }
         } else if (!isFocused && lastReportedFocus) {
@@ -4582,6 +4583,16 @@ private fun Modifier.tepTextInputFocus(
                 bridge.onFocusChanged(handle, nowFocused)
             }
         }
+}
+
+/** Return ends the focus of a field with one line, as on iOS. What the app does in `onSubmit` comes after that. */
+@Composable
+private fun tepSubmit(handle: Long, bridge: TepEventBridge): KeyboardActions {
+    val focusManager = LocalFocusManager.current
+    return KeyboardActions {
+        focusManager.clearFocus()
+        bridge.onClick(handle)
+    }
 }
 
 @Composable
