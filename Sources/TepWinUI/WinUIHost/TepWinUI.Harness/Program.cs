@@ -127,6 +127,7 @@ public sealed class HarnessApp : TepWinUIApplication
             window.Renderer.UnsupportedNodeRendered += node =>
                 _unsupported.Add($"Swift sent '{node.Kind}' (handle {node.Handle}{(node.NativeViewType is { } t ? $", {t}" : "")}) with no WinUI mapping");
         });
+        _window.Closed += (_, _) => _isClosed = true;
         Log($"initial tree synced: {_window.Store.Nodes.Count} nodes");
         // The same size in points on every display, and so the same size class and layouts.
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_window)) / 96.0;
@@ -153,6 +154,7 @@ public sealed class HarnessApp : TepWinUIApplication
     private static extern uint GetDpiForWindow(nint hwnd);
 
     private bool _coveredAtFirst;
+    private bool _isClosed;
     private readonly System.Diagnostics.Stopwatch _sinceActivated = new();
 
     internal static bool IsCloaked(Window window)
@@ -196,8 +198,9 @@ public sealed class HarnessApp : TepWinUIApplication
             ctx.Expect(!IsCloaked(_window!) && _window is not TepWinUIWindow { WasShownUndrawn: true }, "scenes.first-frame: the window should be on the screen once its content is drawn");
             await CaptureAsync(root, "initial");
             await scenario.Check(ctx);
+            if (_isClosed) _window = null; // The scenario was about closing it.
             foreach (var row in (_window?.Renderer.RowsLeftBehind() ?? []).Take(5)) ctx.Expect(false, $"rows: an update did not reach {row}");
-            await CaptureAsync(root, "after-interaction");
+            if (_window is not null) await CaptureAsync(root, "after-interaction");
         }
         catch (Exception ex)
         {

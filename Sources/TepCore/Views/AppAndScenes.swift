@@ -666,6 +666,11 @@ public final class TepHostWindow {
     public var onTraitsChange: @MainActor (TepWindowTraits) -> Void = { _ in }
     /// Whether the app ends with this window, though it has others: the app's first scene is a `Window`.
     public internal(set) var endsApp = false
+    /// Whether the app's main window was closed while others keep the app going. The app and its state are in that
+    /// one, so it is only off the screen, without its views.
+    public private(set) var isShut = false
+    /// Set by the app whose main window this is: shows the views of its scene, or none if the window is shut.
+    var onShut: (@MainActor () -> Void)?
     public private(set) var traits = TepWindowTraits() {
         didSet { if traits != oldValue { onTraitsChange(traits) } }
     }
@@ -730,7 +735,7 @@ public final class TepHostWindow {
         default size: CGSize, frame: CGSize, display: DisplayProxy, measure: @escaping @MainActor (ProposedViewSize) -> CGSize
     ) -> (size: CGSize?, x: CGFloat?, y: CGFloat?) {
         let placement = makePlacement.map { makePlacement in
-            let windows = Self.open.filter { $0 !== self }.map { WindowProxy(id: $0.sceneID, phase: .active) }
+            let windows = Self.open.filter { $0 !== self && !$0.isShut }.map { WindowProxy(id: $0.sceneID, phase: .active) }
             return makePlacement(WindowLayoutRoot(measure: measure), WindowPlacementContext(defaultDisplay: display, windows: windows))
         }
         let own = placement.map { CGSize(width: $0.width ?? size.width, height: $0.height ?? size.height) }
@@ -748,7 +753,7 @@ public final class TepHostWindow {
     }
 
     /// For the window's scene, if it has an ID.
-    var sceneID: String?
+    public internal(set) var sceneID: String?
 
     /// For a host that is told when a person starts and stops resizing the window.
     public func isResizing(_ resizing: Bool) {
@@ -786,8 +791,33 @@ public final class TepHostWindow {
     /// Before such a window is shown again.
     public func startOver() { onStartOver?() }
 
+    /// For a host to call instead of closing the window while others keep the app going. False if no app is in it,
+    /// so that it can close.
+    public func shut() -> Bool {
+        guard let onShut else { return false }
+        guard !isShut else { return true }
+        isShut = true
+        forgetContent()
+        onShut()
+        setHidden(true)
+        return true
+    }
+
+    /// Shows it again if it is shut, with new views.
+    func reopen() {
+        guard isShut else { return present() }
+        isShut = false
+        onShut?()
+        setHidden(false)
+    }
+
     public func didClose() {
         Self.open.removeAll { $0 === self }
+        onShut = nil
+        forgetContent()
+    }
+
+    private func forgetContent() {
         documentURL = nil
         onCloses = nil
         onStartOver = nil
@@ -1369,14 +1399,14 @@ private final class _AppSceneWindowState {
 
     func updateOpenWindows() {
         var scenes = Set(shown.values.map(\.scene))
-        if let id = primary.id { scenes.insert(id) }
+        if let id = primary.id, mainWindow?.isShut != true { scenes.insert(id) }
         if openWindows.scenes != scenes { openWindows.scenes = scenes }
     }
 
     func open(id: String?, value: AnyHashable? = nil, inPlaceOf origin: TepHostWindow? = nil) {
         guard let reg = registration(id: id, value: value) else { return }
         if value == nil, reg.id == primary.id, primary.isSingle {
-            if let mainWindow { return mainWindow.present() }
+            if let mainWindow { return mainWindow.reopen() }
             if TepPlatformWindowManager.shared.onOpenWindow == nil { return dismissSheets() }
         }
         let canonicalID = windowID(of: reg, value: value)
@@ -1652,6 +1682,11 @@ public struct AppSceneView<A: App>: _BuiltinView {
         // One that was only chosen to be shown first is not what the app is.
         environment.hostWindow?.endsApp = collected.primaryIsSingle && collected.primaryRank < 5
         environment.hostWindow?.sceneID = collected.primaryID
+        environment.hostWindow?.onShut = { [weak windowState] in
+            windowState?.updateOpenWindows()
+            windowState?.node?.markDirty()
+        }
+        let isShut = environment.hostWindow?.isShut == true
         if isStarting {
             windowState.updateOpenWindows()
             let others = collected.auxiliaryByID.values.filter { $0.launch == .presented && $0.id != collected.primaryID }
@@ -1703,7 +1738,9 @@ public struct AppSceneView<A: App>: _BuiltinView {
         windowState.size = (collected.primaryWidth, collected.primaryHeight)
         windowState.updates.values.forEach { $0() }
         let basePrimary = collected.alerts.reduce(collected.primaryView ?? AnyView(EmptyView())) { $1($0) }
-        let primaryHost: AnyView = menus.isEmpty
+        let primaryHost: AnyView = isShut
+            ? AnyView(EmptyView())
+            : menus.isEmpty
             ? basePrimary
             : AnyView(_CommandMenuHost(menus: menus, content: basePrimary))
 

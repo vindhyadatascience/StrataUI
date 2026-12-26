@@ -94,6 +94,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         TepWinUINativeBridge.Preload(NativeLibraryName);
         ApplyAppAccent(Resources);
+        TepWinUINativeBridge.EnableMultiWindow();
         ConnectLinks();
         SyncAccessibility();
         TepCanvasText.AnswerSwift();
@@ -196,7 +197,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
 
         var store = new TepWinUIStore();
         var bridge = new TepWinUINativeBridge(sessionId, store);
-        bridge.EnableMultiWindow();
+        TepWinUINativeBridge.EnableMultiWindow(); // for an app that isn't a TepWinUIApplication
         bridge.HostCommandReceived += HandleHostCommand;
         var window = new TepWinUIWindow(title, store, bridge);
         _mainWindow ??= window;
@@ -209,6 +210,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             bridge.Dispose();
             SessionWindows.Remove(sessionId);
             if (_mainWindow == window) _mainWindow = null;
+            FrontOrder.Remove(window);
             QueuePhase();
         };
         beforeInitialSync?.Invoke(window);
@@ -216,6 +218,8 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
         FollowPhase(window.DispatcherQueue);
         return window;
     }
+
+    internal static IReadOnlyCollection<TepWinUIWindow> OpenWindows => SessionWindows.Values;
 
     private static void HandleHostCommand(TepWinUIHostCommand cmd)
     {
@@ -225,7 +229,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             {
                 if (AuxiliaryWindows.TryGetValue(cmd.Id, out var existing))
                 {
-                    existing.Activate();
+                    ShowInFront(existing);
                     return;
                 }
                 var auxTitle = string.IsNullOrWhiteSpace(cmd.Title) ? cmd.Id : cmd.Title;
@@ -235,10 +239,11 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                     // The scene's size is in points: scale it for the display.
                     auxWindow.ResizeClient(Math.Clamp(w, 280, 3840), Math.Clamp(h, 200, 2160));
                 }
+                if (cmd.IsLikeMain && _mainWindow?.MinimumSize is var (width, height)) auxWindow.SetMinimumSize(width, height);
                 auxWindow.TakeScenePlacement();
                 AuxiliaryWindows[cmd.Id] = auxWindow;
                 auxWindow.Closed += (_, _) => AuxiliaryWindows.Remove(cmd.Id);
-                auxWindow.Activate();
+                ShowInFront(auxWindow);
                 break;
             }
             case "dismiss" when !string.IsNullOrEmpty(cmd.Id):
@@ -253,7 +258,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 titled.ShowTitle(cmd.Title);
                 break;
             case "activate" when SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var presented):
-                presented.Activate();
+                ShowInFront(presented);
                 break;
             case "close" when SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var closing):
                 // Not while the answer is still being handled by the session that goes with it.
@@ -267,7 +272,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 break;
             case "show" when SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var shown):
                 shown.AppWindow.Show();
-                shown.Activate();
+                ShowInFront(shown);
                 break;
             case "window" when cmd.Window is not null && SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var changed):
                 changed.Apply(cmd.Window, _mainWindow);
@@ -294,7 +299,7 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
             }
             case "chooseFiles" when cmd.Files is not null:
             {
-                var owner = SessionWindows.GetValueOrDefault(cmd.SessionId ?? 0) ?? _mainWindow;
+                var owner = SessionWindows.GetValueOrDefault(cmd.SessionId ?? 0) ?? WindowInFront();
                 TepFileDialogs.Show(
                     owner is null ? 0 : WinRT.Interop.WindowNative.GetWindowHandle(owner), cmd.Files, TepWinUINativeBridge.AnswerFiles);
                 break;
