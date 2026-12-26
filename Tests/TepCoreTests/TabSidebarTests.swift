@@ -65,13 +65,11 @@ struct TabSidebarTests {
         #expect(tabs.options == ["Home", "Songs", "Albums", "About", "Search"])
         #expect(tabs.tabBarMinimizes == "onScrollDown")
         #expect(shows("sidebar true true", backend))
-        #if !os(Windows) // strata-9r6d.56
         #expect(tabs.tabSections == ["", "Library", "", " ", ""])
         #expect(tabs.tabParts == ["header", "footer", "bottomBar", "actions:1"])
         #expect(shows("Header", backend) && shows("Bottom", backend))
         backend.tap(try only(.button, backend).handle)
         #expect(model.added == 1)
-        #endif
     }
 
     @Test("An app that starts with a tab bar has one, without what belongs in a sidebar")

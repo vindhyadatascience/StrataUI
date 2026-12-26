@@ -314,6 +314,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let tabGlyphs: [String]?
     public let tabFluentIcons: [String]?
     public let tabViewStyle: String?
+    public let tabBadges: [String]?
+    public let tabSections: [String]?
+    public let tabParts: [String]?
+    public let prefersTabSidebar: Bool?
     public let pageDots: String?
     public let selectedIndex: Int?
     public let isPresented: Bool?
@@ -512,6 +516,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.tabGlyphs = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentGlyph }
         self.tabFluentIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentIconSpec ?? "" }
         self.tabViewStyle = p.tabViewStyleName
+        self.tabBadges = p.tabBadges
+        self.tabSections = p.tabSections
+        self.tabParts = p.tabParts
+        self.prefersTabSidebar = p.prefersTabSidebar
         self.pageDots = p.pageDots
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented

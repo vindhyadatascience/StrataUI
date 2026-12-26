@@ -95,6 +95,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_tabsidebar_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_textpictures_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
@@ -249,6 +251,7 @@ public static class Scenarios
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
+        ["tabsidebar"] = new Scenario("tabsidebar", tepui_demo_create_winui_tabsidebar_session, CheckTabSidebarAsync),
         ["textpictures"] = new Scenario("textpictures", tepui_demo_create_winui_textpictures_session, CheckTextPicturesAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
@@ -359,13 +362,20 @@ public static class Scenarios
         using var mouse = ctx.TakeMouse();
         if (mouse is null) { ctx.Expect(false, "gestures: the harness window is not in the foreground, so the mouse was not used"); return; }
 
+        // On a scaled display the mouse stops at the next pixel, so a point more or less is right.
+        void ExpectDragged()
+        {
+            var said = ctx.Find<TextBlock>(t => t.Text.StartsWith("Drag: ", StringComparison.Ordinal))?.Text ?? "";
+            var way = said.StartsWith("Drag: secondary ", StringComparison.Ordinal) ? said["Drag: secondary ".Length..].Split(',').Select(int.Parse).ToArray() : [];
+            ctx.Expect(way is [>= 39 and <= 41, >= 9 and <= 11], $"gestures.secondary-drag: a drag by 40,10 with the right button, not '{said}'");
+        }
         await mouse.MoveAsync(from);
         await mouse.RightAsync(down: true);
         await mouse.MoveAsync(new(from.X + 20, from.Y + 5));
         ctx.ExpectText("Drag: moving");
         await mouse.MoveAsync(new(from.X + 40, from.Y + 10));
         await mouse.RightAsync(down: false);
-        ctx.ExpectText("Drag: secondary 40,10");
+        ExpectDragged();
         ctx.Expect(!ctx.PopupHasText("Menu item"), "gestures.secondary-drag: the end of a drag should open no menu");
 
         await mouse.MoveAsync(from);
@@ -373,7 +383,7 @@ public static class Scenarios
         await mouse.RightAsync(down: false);
         await Task.Delay(300);
         ctx.Expect(ctx.PopupHasText("Menu item"), "gestures.secondary-drag: a right click should still open the menu");
-        ctx.ExpectText("Drag: secondary 40,10");
+        ExpectDragged();
         await ctx.LightDismissAsync();
 
         var wheel = ctx.BoundsOfText("Turn here")!.Value;
@@ -1994,6 +2004,22 @@ public static class Scenarios
             window.Move(was);
             await Task.Delay(100);
         }
+
+        // A maximized one gets its own size back, and stays under the mouse.
+        var presenter = (Microsoft.UI.Windowing.OverlappedPresenter)window.Presenter;
+        var size = window.Size;
+        presenter.Maximize();
+        await Task.Delay(500);
+        var wide = ctx.BoundsOfText("Move me")!.Value;
+        var onGrip = new Windows.Foundation.Point(wide.Left + wide.Width / 2, wide.Top + wide.Height / 2);
+        await mouse.MoveAsync(onGrip);
+        await mouse.LeftAsync(down: true);
+        await mouse.MoveAsync(new(onGrip.X + 8, onGrip.Y + 8));
+        await Task.Delay(300);
+        NativeInput.GetCursorPos(out var at);
+        ctx.Expect(presenter.State == Microsoft.UI.Windowing.OverlappedPresenterState.Restored && window.Size == size, $"scenes.window-drag: a maximized window should get its size back ({presenter.State}, {(ctx.Window as TepWinUIWindow)?.MoveReport})");
+        ctx.Expect(at.X >= window.Position.X && at.X <= window.Position.X + window.Size.Width && at.Y >= window.Position.Y && at.Y <= window.Position.Y + window.Size.Height, "scenes.window-drag: the restored window should be under the mouse");
+        await mouse.LeftAsync(down: false);
     }
 
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>
@@ -3460,6 +3486,72 @@ public static class Scenarios
         ctx.Expect(Pictured() is not null && ctx.TextBlockWith("No picture") is null, "text.picture: and get it back");
     }
 
+    /// <summary>TepTabSidebarDemoView: titles and views around the tabs of a sidebar, and hiding a tab.</summary>
+    private static async Task CheckTabSidebarAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("start");
+        var nav = ctx.Find<NavigationView>(_ => true);
+        if (nav is null) { ctx.Expect(false, "tabs.sections: no NavigationView"); return; }
+        string Rows() => string.Join(", ", nav.MenuItems.Select(m => m switch
+        {
+            NavigationViewItemSeparator => "-",
+            NavigationViewItemHeader { Content: Grid row } => $"[{((TextBlock)row.Children[0]).Text}+{row.Children.Count - 1}]",
+            NavigationViewItem tab => tab.Content as string,
+            _ => m.GetType().Name,
+        }));
+        NavigationViewItem Tab(string title) => nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Content as string == title);
+        bool Shows(string text) => ctx.TextBlockWith(text) is { } block && IsShown(block);
+
+        ctx.Expect(nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left, $"tabs.sections: a wide window should have a sidebar ({nav.ActualWidth:F0} wide, {nav.PaneDisplayMode})");
+        ctx.Expect(Rows() == "Home, [Library+1], Songs, Albums, -, About", $"tabs.sections: titles above the tabs, and a line after a section ({Rows()})");
+        ctx.Expect(Shows("Pane header") && Shows("Pane footer"), "tabs.sections: views above and below the tabs");
+        if (ctx.BoundsOfText("Pane header") is { } above && ctx.BoundsOfText("Pane footer") is { } below && ctx.BoundsOfText("Page home, added 0") is { } page)
+        {
+            var (first, last) = (ctx.BoundsOf(Tab("Home")), ctx.BoundsOf(Tab("About")));
+            ctx.Expect(above.Bottom <= first.Top && below.Top >= last.Bottom, "tabs.sections: they are around the tabs, not over them");
+            ctx.Expect(above.Right <= page.Left && below.Right <= page.Left, "tabs.sections: they are in the sidebar");
+        }
+        else ctx.Expect(false, "tabs.sections: header, footer and page should be shown");
+        ctx.Expect(Tab("Songs").InfoBadge is { Value: 4 } && Tab("Home").InfoBadge is null, "tabs.sections: the badge is on its own tab, also while another one shows");
+        await ctx.InvokeButtonAsync("Add");
+        await ctx.ExpectSoonAsync("Page home, added 1", "tabs.sections: the action of a section should run");
+        nav.SelectedItem = Tab("About");
+        await ctx.ExpectSoonAsync("Page about", "tabs.sections: a tab after a section should show its own page");
+        ctx.Expect(ReferenceEquals(nav.SelectedItem, Tab("About")), "tabs.sections: and stay chosen");
+
+        // Folded, there is room for icons only.
+        nav.IsPaneOpen = false;
+        await Task.Delay(400);
+        ctx.Expect(!Shows("Pane header") && !Shows("Pane footer") && !Shows("Library"), "tabs.sections: a folded sidebar shows only its tabs");
+        nav.IsPaneOpen = true;
+        await Task.Delay(400);
+        ctx.Expect(Shows("Pane header") && Shows("Library"), "tabs.sections: and all again when it opens");
+
+        // A narrow one is a tab bar, which has only the tabs.
+        nav.Width = 600;
+        await Task.Delay(400);
+        ctx.Expect(nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Top && Rows() == "Home, Songs, Albums, About" && !Shows("Pane header"), $"tabs.sections: a tab bar has only the tabs ({nav.PaneDisplayMode}: {Rows()})");
+        nav.Width = double.NaN;
+        await Task.Delay(400);
+        ctx.Expect(Rows() == "Home, [Library+1], Songs, Albums, -, About" && Shows("Pane header"), $"tabs.sections: the sidebar comes back whole ({Rows()})");
+
+        // tabs.editing: people hide a tab.
+        await ctx.InvokeButtonAsync("Edit");
+        await Task.Delay(800);
+        await ctx.CaptureAsync("editing");
+        List<FrameworkElement> Boxes() => ctx.AllIncludingPopups().Where(e => e is ToggleSwitch or CheckBox).Cast<FrameworkElement>().Distinct().ToList();
+        var boxes = Boxes();
+        ctx.Expect(boxes.Count == 2, $"tabs.editing: a box for each tab that can be changed ({boxes.Count})");
+        if (boxes.Count != 2) return;
+        if (boxes[0] is ToggleSwitch toggle) toggle.IsOn = false; else ((CheckBox)boxes[0]).IsChecked = false;
+        await Task.Delay(300);
+        ctx.Expect(Boxes().Count == 2, "tabs.editing: what is hidden can be shown again");
+        await ctx.InvokePopupButtonAsync("Done");
+        await Task.Delay(800);
+        ctx.Expect(Rows() == "Home, [Library+1], Albums, -, About" && ReferenceEquals(nav.SelectedItem, Tab("About")), $"tabs.editing: a hidden tab goes, and the chosen one stays ({Rows()})");
+    }
+
     /// <summary>TepStyledTextDemoView: the parts of a text have their own styles, and a link is the view's to open.</summary>
     private static async Task CheckStyledTextAsync(HarnessContext ctx)
     {
@@ -4701,6 +4793,42 @@ public static class Scenarios
             await Task.Delay(500);
             picture = WindowPicture.Of(ctx.Window);
             Is("resized", width - 6, 20, 0x0000FF);
+        }
+        await CheckLayersAreSharpAsync(ctx);
+    }
+
+    /// <summary>An edge on a whole pixel stays on it in a layer, however far its effects reach. At a scale of 100 % it always does.</summary>
+    private static async Task CheckLayersAreSharpAsync(HarnessContext ctx)
+    {
+        static string Fill(int x, int y, int width, int height) =>
+            $$"""{ "fill": { "color": { "semantic": "custom", "red": 1, "green": 0, "blue": 0, "opacity": 1 }, "path": [ { "rect": { "_0": { "origin": { "x": {{x}}, "y": {{y}} }, "size": { "width": {{width}}, "height": {{height}} } } } } ] } }""";
+        const string layer = """{ "layer": { "_0": { "effects": [ { "shadow": { "_0": { "radius": 1.5, "x": 0, "y": 0, "color": { "semantic": "custom", "red": 1, "green": 1, "blue": 1, "opacity": 1 }, "isAbove": false, "isAlone": false, "isInverse": false } } } ] } } }""";
+        foreach (var layers in new[] { 1, 2, 3 })
+        {
+            var store = new TepWinUIStore();
+            var window = new TepWinUIWindow("Sharp", store, new SentMessages());
+            // A white shadow on white, so that only the red is seen. The rows of layers are 40 apart.
+            var commands = string.Join(", ", Enumerable.Range(0, layers).Select(i => $"{layer}, {Fill(20, 20 + 40 * i, 40, 20)}, {{ \"endLayer\": {{}} }}"));
+            var colors = string.Join(", ", Enumerable.Repeat("\"#FFFFFFFF\", \"#FFFF0000\"", layers));
+            store.ApplyMutationBatchJson($$"""
+                { "abiVersion": 1, "mutations": [
+                    { "op": "create", "handle": 1, "widget": { "kind": "canvas", "width": 200, "height": 200, "canvasColors": [ "#FFFFFFFF", {{colors}} ],
+                        "canvasCommands": [ {{Fill(0, 0, 200, 200)}}, {{commands}} ] } },
+                    { "op": "setRoot", "handle": 1 }] }
+                """);
+            window.Activate();
+            await Task.Delay(800);
+            DependencyObject top = window.Content;
+            while (VisualTreeHelper.GetParent(top) is { } above) top = above;
+            var canvas = VisualTreeDump.Walk(top).OfType<Canvas>().First(c => c.ActualWidth == 200);
+            var scale = canvas.XamlRoot.RasterizationScale;
+            var place = canvas.TransformToVisual(null).TransformPoint(default);
+            var (left, top0) = (Math.Round(place.X * scale), Math.Round(place.Y * scale));
+            var picture = WindowPicture.Of(window);
+            var (outside, inside) = (picture.At(left + 20 * scale - 1, top0 + 30 * scale), picture.At(left + 20 * scale, top0 + 30 * scale));
+            ctx.Expect(outside == 0xFFFFFF && inside == 0xFF0000,
+                $"canvas.layers: with {layers} layers at a scale of {scale}, the edge should be white and red, not {outside:X6} and {inside:X6}");
+            window.Close();
         }
     }
 

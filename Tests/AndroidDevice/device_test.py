@@ -3,7 +3,7 @@
 
     device_test.py app.apk [--serial SERIAL] [--out DIR]
 """
-import argparse, os, re, shutil, subprocess, sys, threading, time
+import argparse, os, re, shutil, subprocess, symtable, sys, threading, time
 import xml.etree.ElementTree as ET
 
 parser = argparse.ArgumentParser()
@@ -13,6 +13,15 @@ parser.add_argument("--serial")
 parser.add_argument("--out", default="device-test")
 parser.add_argument("--screens", action="store_true", help="only the screens of Screens.swift")
 options = parser.parse_args()
+
+# A variable of a function hides the function of the same name in all of it, which shows only once it is called there.
+with open(__file__) as source:
+    table = symtable.symtable(source.read(), __file__, "exec")
+functions = {child.get_name() for child in table.get_children() if child.get_type() == "function"}
+for child in table.get_children():
+    hidden = functions & {symbol.get_name() for symbol in child.get_symbols() if symbol.is_local() and not symbol.is_parameter()}
+    assert not hidden, f"{child.get_name()}() has variables named like functions: {hidden}"
+
 os.makedirs(options.out, exist_ok=True)
 ADB = shutil.which("adb") or os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
 PACKAGE = options.package
@@ -64,7 +73,7 @@ def nodes():
 
 def find(text, seconds=15):
     """The first view whose text, or description, is or matches `text`."""
-    start, readings = time.time(), 0
+    began, readings = time.time(), 0
     screen = list(latest)
     while True:
         screen = screen or nodes()
@@ -75,7 +84,7 @@ def find(text, seconds=15):
                 return node
         screen = []
         # Reading the screen can take longer than all of `seconds` when the device is busy.
-        waited = time.time() - start
+        waited = time.time() - began
         if waited > seconds and (readings >= 3 or waited > seconds + 60):
             return None
 
@@ -248,6 +257,18 @@ def follow(link):
     shell(f"am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '{link}'")
 
 
+def end_in_background():
+    """As Android does when it needs the memory."""
+    shell("input keyevent HOME")
+    # Does nothing until Android counts the app as in the background, which takes a slow emulator a while.
+    end = time.time() + 30
+    while pid():
+        if time.time() > end:
+            raise RuntimeError("Android didn't end the app")
+        time.sleep(2)
+        shell(f"am kill {PACKAGE}")
+
+
 def pid():
     return shell(f"pidof {PACKAGE}", check=False).strip()
 
@@ -342,14 +363,7 @@ def run():
     expect("Back leaves the list", "file from the app")
 
     before = pid()
-    shell("input keyevent HOME")
-    # Does nothing until Android counts the app as in the background, which takes a slow emulator a while.
-    end = time.time() + 30
-    while pid():
-        if time.time() > end:
-            raise RuntimeError("Android didn't end the app")
-        time.sleep(2)
-        shell(f"am kill {PACKAGE}")
+    end_in_background()
     start()
     expect("@SceneStorage and settings outlive the end of the process", "saved 2 2 2 2 2")
     expect("@State doesn't", "taps 0")
@@ -1618,8 +1632,8 @@ def screens():
     x = (letter[0] + letter[2]) // 2
     shell(f"input tap {x} {(letter[1] + letter[3]) // 2}")
     expect("a tap on a label scrolls to its section", "Names in M")
-    start, end = bounds(find("M")), bounds(find("T"))
-    shell(f"input swipe {x} {(start[1] + start[3]) // 2} {x} {(end[1] + end[3]) // 2} 600")
+    first, last = bounds(find("M")), bounds(find("T"))
+    shell(f"input swipe {x} {(first[1] + first[3]) // 2} {x} {(last[1] + last[3]) // 2} 600")
     expect("and a drag to others", "Names in T")
     tap("Index")
     stop = time.time() + 10
@@ -1684,6 +1698,14 @@ def screens():
     expect("a tap reaches the view behind an overlay arrangement", "behind 1, hinge none")
     tap("Front")
     expect("and the one in front", "behind 11, hinge none")
+
+    show("drafts", "letter .*")
+    tap("Write more")
+    expect("a document is changed", "letter empty more")
+    end_in_background()
+    start()
+    show("drafts", "letter .*")
+    check("its unsaved text is there after Android ended the app", find("letter empty more", seconds=5) is not None)
 
     show("windowTabs", "shows Ape of Ape Bee Cat")
     carry("Ape", "Cat")
