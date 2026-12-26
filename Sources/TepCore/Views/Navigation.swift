@@ -449,7 +449,7 @@ enum _NavigationPages {
         }
         if let onDisappear = node.onDisappear {
             node.onDisappear = nil // set again when the page is next updated
-            onDisappear()
+            node.reconciler?.perform(.disappearance, onDisappear)
         }
     }
 
