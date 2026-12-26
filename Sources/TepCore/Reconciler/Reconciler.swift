@@ -1122,6 +1122,16 @@ public final class Reconciler {
                 }
             }
         }
+        if let row = descriptor.properties.rowDrop {
+            let own = dropReceived, ownGeometry = geometryChanged
+            dropReceived = { [weak self] items in
+                own?(items) ?? false || row.receive(items, at: self?.backend.eventLocation ?? .zero)
+            }
+            geometryChanged = {
+                row.size = $0
+                ownGeometry?($0)
+            }
+        }
         backend.setDropReceived(batching(dropReceived), for: handle)
         backend.setGestureEvent(batching(gestureEvent), for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
@@ -1452,6 +1462,7 @@ public struct ModifierContext {
         var pointerStyle: String?
         public var dragPayload: String?
         var movableRow: _MovableRow?
+        var rowDrop: _RowDrop?
         public var keyboardType: String?
         public var autocapitalization: String?
         public var rotationDegrees: Double?
@@ -1621,6 +1632,10 @@ public struct ModifierContext {
             if let dragPayload { properties.dragPayload = dragPayload }
             if let movableRow {
                 properties.movableRow = movableRow
+                properties.acceptsDrop = true
+            }
+            if let rowDrop {
+                properties.rowDrop = rowDrop
                 properties.acceptsDrop = true
             }
             if let keyboardType { properties.keyboardType = keyboardType }

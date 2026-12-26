@@ -53,7 +53,11 @@ value to the new one a frame at a time, and hosts only show the frames.
 Drag and drop:
 
 - **Other apps** get a text: a `String` or `URL` as it is, of other items their description. What they drop is read as the wanted type if its representation can read text or the file.
-- **Not there yet:** a picture other than the view's own (`preview:`), how the pictures of several items lie together, `DropSession.size`, and buttons that open when something is held over them (`springLoadingBehavior`). `DragSession.location` is where the drag began.
+- **`preview:`:** `draggable(_:preview:)` and `onDrag(_:preview:)` show the app's own view under the finger or the pointer on Android and Linux. Windows shows the dragged view itself.
+- **Between rows:** `dropDestination(for:action:)` and `onInsert(of:perform:)` on a `ForEach` in a list or a table tell the place: the upper half of a row is before it, the lower half after it. While there are no rows there is nothing to drop on; put a `dropDestination` on the list for that. A `TableRow` can have `draggable`, `itemProvider`, `dropDestination` and `contextMenu`; its menu opens from what is in the cells.
+- **`springLoadingBehavior(.enabled)`:** a button is pressed when something is held over it for 0.7 seconds. Other views don't open by themselves.
+- **`WindowDragGesture`:** moves the window on Linux. On Android an app can't move its window, and Windows doesn't do it yet.
+- **Not there yet:** how the pictures of several items lie together, and drops on the buttons of a tab bar.
 - **`reorderable()`:** an item dropped on a child with a `dropDestination` of its own is combined with it, wherever on the child it falls; without one it takes the child's place.
 
 WinUI notes:

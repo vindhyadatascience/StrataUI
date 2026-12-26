@@ -353,6 +353,8 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         let onMove = environment.listOnMove
         let hasEditActions = onDelete != nil || onMove != nil
         let movable = movableRows(on: node, environment: environment)
+        let drops = environment.rowInsert == nil ? nil : node.stateBackings[110] as? _RowDrops ?? _RowDrops()
+        node.stateBackings[110] = drops
         let isEditing: Bool
         if hasEditActions {
             let nodeID = node.nodeID
@@ -379,6 +381,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         childEnv.listOnDelete = nil
         childEnv.listOnMove = nil
         childEnv.reorderCollection = nil // for the items of this one
+        childEnv.rowInsert = nil
 
         let total = data.count
         let built = _LazyRows.builtRows(of: total, in: node, reconciler: reconciler)
@@ -424,6 +427,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 modifiers.movableRow = row
                 modifiers.dragPayload = row.payload
             }
+            if let insert = environment.rowInsert { modifiers.rowDrop = drops?.row(for: AnyHashable(id), at: idx, insert) }
             let visibility = environment.scrollTargets.visibilityForRows
             if !visibility.isEmpty { childEnv.scrollTargets.visibilityForRows = [] }
             let menu = environment.rowMenu?(AnyHashable(id))

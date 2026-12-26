@@ -23,7 +23,7 @@ public enum ComposeMutation: Equatable, Sendable {
     /// The key press that was just sent goes no further.
     case keyHandled
     /// The answer to a drag that is about to begin: the text to drag, or nil not to.
-    case dragBegins(String?)
+    case dragBegins(String?, picture: WireDragPicture?)
     case sceneState(String)
     case requestFiles(WireFileRequest)
     case openWindow(sceneID: String, payload: String?)
@@ -423,7 +423,9 @@ public final class ComposeBackend: TepBackend {
     }
 
     public func dispatchDragBegan(payload: String, at location: CGPoint) {
-        pendingMutations.append(.dragBegins(_DragCenter.began(payload, at: location)))
+        let text = _DragCenter.began(payload, at: location), scale = 3.0
+        let picture = text == nil ? nil : _DragCenter.picture(scale: scale).flatMap { WireDragPicture($0, scale: scale) }
+        pendingMutations.append(.dragBegins(text, picture: picture))
     }
 
     public func dispatchHoverChange(handle: WidgetHandle, isHovering: Bool) {

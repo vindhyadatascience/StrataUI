@@ -1230,6 +1230,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let isRightToLeft = EnvironmentValues().layoutDirection == .rightToLeft
                 gtk_widget_set_default_direction(isRightToLeft ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR)
                 _ViewPictures.draw = { Self.picture(of: $0, proposedSize: $1, scale: $2) }
+                _WindowDragging.begin = { tepui_request_window_move() }
                 self.sharedCSSProvider = tepui_shared_css_provider_new()
                 if let provider = self.sharedCSSProvider {
                     let isDark = tepui_is_dark_mode() != 0
@@ -4975,7 +4976,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func colorRows(_ rows: [WidgetHandle]) {
         for (index, row) in rows.enumerated() {
             guard let look = liveWidgets[row]?.properties else { continue }
-            tepui_row_sync_movable(nativePointers[row], look.movableRow == nil ? 0 : 1)
+            tepui_row_sync_movable(nativePointers[row], look.movableRow == nil ? 0 : 1, look.rowDrop == nil ? 0 : 1)
             let name = GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber)
             if look.listRowBackground != nil || look.listRowInsets != nil || look.separatorTintBelow != nil {
                 tepui_row_add_css_class(nativePointers[row], name + "-row")
@@ -7911,6 +7912,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_attach_drag_source(ptr, dragPayload, { payload, x, y in
                 let payload = payload.map { String(cString: $0) } ?? ""
                 return tepui_copy_text(MainActor.assumeIsolated { _DragCenter.began(payload, at: CGPoint(x: x, y: y)) })
+            }, { scale, width, height in
+                guard let picture = MainActor.assumeIsolated({ _DragCenter.picture(scale: scale) }) else { return nil }
+                width?.pointee = Int32(picture.width)
+                height?.pointee = Int32(picture.height)
+                guard let pixels = malloc(picture.rgba.count) else { return nil }
+                picture.rgba.copyBytes(to: pixels.assumingMemoryBound(to: UInt8.self), count: picture.rgba.count)
+                return pixels.assumingMemoryBound(to: UInt8.self)
             }, { accepted in
                 MainActor.assumeIsolated { _DragCenter.ended(accepted: accepted != 0) }
             })
@@ -7920,7 +7928,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if props.acceptsDrop == true || dropHandlers[handle] != nil {
             syncDropTarget(for: handle, ptr: ptr)
         }
-        tepui_row_sync_movable(ptr, props.movableRow == nil ? 0 : 1)
+        tepui_row_sync_movable(ptr, props.movableRow == nil ? 0 : 1, props.rowDrop == nil ? 0 : 1)
 
         if props.windowTabs != nil { syncWindowTabs(of: handle, ptr: ptr) }
 

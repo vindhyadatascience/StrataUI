@@ -4097,6 +4097,7 @@ private fun TepTableNode(
                             bridge.onSelectionChanged(handle, globalRowIdx)
                         }
                     }
+                    .then(tepDragAndDrop(rowNode, rowHandle, store, bridge))
                     .padding(horizontal = 8.dp, vertical = 10.dp)
 
                 if (isCompactTable && rowNode.children.size > 1) {
@@ -7237,20 +7238,25 @@ private fun tepDragAndDrop(node: TepWidgetNode, handle: Long, store: TepStore, b
     val context = LocalContext.current
     var baseModifier: Modifier = Modifier
     node.dragPayload?.takeIf { it.isNotEmpty() }?.let { payload ->
-        baseModifier = baseModifier.tepDraggableSource(payload, store, bridge)
+        baseModifier = baseModifier.tepDraggableSource(payload, store, bridge, LocalView.current)
     }
     if (node.acceptsDrop) {
         val dropOrigin = remember(handle) { mutableStateOf(Offset.Zero) }
+        val dropSize = remember(handle) { mutableStateOf(IntSize.Zero) }
         val dropDensity = LocalDensity.current.density
         val isTarget = remember(handle) { mutableStateOf(false) }
         if (node.isMovable && isTarget.value) baseModifier = baseModifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
-        baseModifier = baseModifier.onGloballyPositioned { dropOrigin.value = it.positionInRoot() }
+        baseModifier = baseModifier.onGloballyPositioned {
+            dropOrigin.value = it.positionInRoot()
+            dropSize.value = it.size
+        }
         val dropTarget = remember(handle, context) {
             object : DragAndDropTarget {
                 private var last = Offset.Unspecified
 
                 override fun onEntered(event: DragAndDropEvent) {
                     isTarget.value = true
+                    bridge.onSizeChanged(handle, (dropSize.value.width / dropDensity).toDouble(), (dropSize.value.height / dropDensity).toDouble())
                     bridge.onHoverChanged(handle, true)
                 }
 

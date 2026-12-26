@@ -175,6 +175,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var dragPayload: String?
         /// An item that others can be dropped on to take its place. Hosts show which one that is.
         public var movableRow: _MovableRow?
+        /// A row that things can be dropped before and after, or on.
+        public var rowDrop: _RowDrop?
         public var acceptsDrop: Bool?
         public var selectedIndex: Int?
         /// For a `List` with a `Set` selection: which of its tagged rows are selected. Rows with a
