@@ -311,6 +311,12 @@ private struct _DocumentGroupHostView<Document>: View {
         var next: (@MainActor () -> Void)?
         /// The first document is asked for once: making it can take a while, or be cancelled.
         var hasAsked = false
+        /// Whether the document has changes from before the app was ended. Its place may not be there any more.
+        var isRestored = false
+        /// The name of this window's draft, once it can have one.
+        var draftID: String?
+        /// Goes up when the draft is written or removed: an older one that is ready later doesn't count.
+        var draftNumber = 0
     }
 
     @State private var session = Session()
@@ -320,6 +326,8 @@ private struct _DocumentGroupHostView<Document>: View {
     @Environment(\.fileDialogHandler) private var dialogs
     @Environment(\.hostWindow) private var hostWindow
     @Environment(\.openDocumentWindow) private var openDocumentWindow
+    @Environment(\._documentDrafts) private var drafts
+    @Environment(\.scenePhase) private var scenePhase
     /// The document to start with, instead of a new one.
     var opened: Placed?
     /// Where the wish for the first new document comes from.
@@ -351,6 +359,7 @@ private struct _DocumentGroupHostView<Document>: View {
         guard session.document == nil, !session.hasAsked else { return }
         if let opened {
             start(opened)
+        } else if restoreDraft() {
         } else if access.make != nil {
             session.hasAsked = true
             var isNow = true
@@ -366,7 +375,12 @@ private struct _DocumentGroupHostView<Document>: View {
         let _ = prepare()
         window
             .onAppear { connect() }
-            .onDisappear { TepPlatformIncomingURLCenter.shared.removeDocumentWindow(ObjectIdentifier(session)) }
+            .onDisappear {
+                TepPlatformIncomingURLCenter.shared.removeDocumentWindow(ObjectIdentifier(session))
+                if let id = session.draftID { drafts?.release(id) }
+                session.draftID = nil
+            }
+            .onChange(of: scenePhase) { if scenePhase == .background { keepDraft() } }
             .alert("Do you want to save the changes to this document?", isPresented: $asksToSave) {
                 Button("Save") { save(then: session.next ?? {}) }
                 Button("Don't Save", role: .destructive) { session.next?() }
@@ -379,6 +393,57 @@ private struct _DocumentGroupHostView<Document>: View {
             } message: {
                 Text(verbatim: failure ?? "")
             }
+    }
+
+    /// Shows the changes that an earlier run of the app had to leave. Whether there are any.
+    private func restoreDraft() -> Bool {
+        guard isEditable, let (id, draft) = drafts?.take() else { return false }
+        session.draftID = id
+        session.hasAsked = true
+        var isNow = true
+        access.read(draft.content, UTType(draft.details.type) ?? access.readable().first ?? .data) { result in
+            do {
+                let new: Placed = try result.get()
+                let url = draft.details.path.map { URL(fileURLWithPath: $0) }
+                new.place.move(to: url)
+                if let url, let origin = draft.details.origin { dialogs?._setOrigin(origin, of: url) }
+                start(new, isRestored: true)
+            } catch {
+                // It would fail the next time too.
+                removeDraft()
+                if access.make != nil { make(nil) { start($0); version += 1 } }
+                Task { fail(error) }
+            }
+            if !isNow { version += 1 }
+        }
+        isNow = false
+        return true
+    }
+
+    /// Before the system may end the app.
+    private func keepDraft() {
+        guard isEditable, let drafts, let document = session.document else { return }
+        session.draftNumber += 1
+        let number = session.draftNumber
+        checkChanges { hasChanges in
+            guard number == session.draftNumber else { return }
+            guard hasChanges else { return removeDraft() }
+            let url = session.fileURL, type = contentType(for: url)
+            access.write(document, type, nil) { result in
+                guard number == session.draftNumber, let data = try? result.get() else { return }
+                let id = session.draftID ?? drafts.newID()
+                session.draftID = id
+                try? drafts.keep(data, _DocumentDrafts.Details(
+                    name: url?.lastPathComponent ?? _suggestedFilename(nil, for: type), type: type.identifier,
+                    path: url?.path, origin: url.flatMap { dialogs?._origin(of: $0) }
+                ), as: id)
+            }
+        }
+    }
+
+    private func removeDraft() {
+        session.draftNumber += 1
+        if let id = session.draftID { drafts?.remove(id) }
     }
 
     private func connect() {
@@ -450,6 +515,7 @@ private struct _DocumentGroupHostView<Document>: View {
         if let new {
             start(new)
         } else {
+            removeDraft()
             session.document = nil
             session.place = URLDocumentConfiguration()
         }
@@ -466,13 +532,18 @@ private struct _DocumentGroupHostView<Document>: View {
         Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
     }
 
-    private func start(_ new: Placed) {
+    private func start(_ new: Placed, isRestored: Bool = false) {
+        if !isRestored { removeDraft() }
+        session.isRestored = isRestored
         session.document = new.document
         session.place = new.place
         session.number += 1
         session.savedData = nil
         undo.manager.removeAllActions()
-        if isEditable {
+        // One that is restored has changes, whatever its file has in it now.
+        if isRestored {
+            session.waiting = nil
+        } else if isEditable {
             let number = session.number
             let earlier = session.waiting ?? []
             session.waiting = earlier
@@ -549,8 +620,10 @@ private struct _DocumentGroupHostView<Document>: View {
                 access.write(document, type, nil) { saved in
                     guard let data = get(written) else { return }
                     dialogs.write(data, to: url) { result in
+                        // After a new start the app may not be allowed to write there any more.
+                        if session.isRestored, (try? result.get()) == nil { return save(elsewhere: true, then: next) }
                         guard get(result) != nil else { return }
-                        session.savedData = try? saved.get()
+                        hasSaved(try? saved.get())
                         session.place.move(to: url)
                         next()
                     }
@@ -567,12 +640,18 @@ private struct _DocumentGroupHostView<Document>: View {
             dialogs.save(data, request) { result in
                 guard let url = get(result) else { return }
                 session.place.move(to: url)
-                session.savedData = data
+                hasSaved(data)
                 tellWindow()
                 version += 1
                 next()
             }
         }
+    }
+
+    private func hasSaved(_ data: Data?) {
+        session.savedData = data
+        session.isRestored = false
+        removeDraft()
     }
 
     /// The value, or nil after telling the person what went wrong.

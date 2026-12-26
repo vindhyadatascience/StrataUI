@@ -58,6 +58,10 @@ public final class TepAndroidSessionRegistry {
     /// The window whose event or update is being handled.
     private var activeID: UInt64?
     var connectsToSystem = false
+    /// Android ends apps in the background without asking.
+    var drafts = _DocumentDrafts(
+        folder: URL(fileURLWithPath: ProcessInfo.processInfo.environment["XDG_DATA_HOME"] ?? NSHomeDirectory())
+            .appendingPathComponent("tepui-drafts", isDirectory: true))
     var clipboardReader: (@convention(c) (Int32) -> UnsafeMutablePointer<CChar>?)?
     var pictureDrawer: TepAndroidPictureDrawer? {
         didSet {
@@ -107,6 +111,7 @@ public final class TepAndroidSessionRegistry {
             let dialogs = AndroidFileDialogs(backend: backend)
             backend.fileDialogs = dialogs
             environment.fileDialogHandler = dialogs
+            environment._documentDrafts = drafts
             // The activity reports each phase, from when it shows.
             environment.scenePhase = .inactive
         }

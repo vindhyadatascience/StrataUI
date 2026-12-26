@@ -182,6 +182,9 @@ public protocol FileDialogHandler: AnyObject {
     var movesIntoFolders: Bool { get }
     /// Saves to a place that a dialog gave earlier.
     func write(_ data: Data, to url: URL, completion: @escaping @MainActor (Result<Void, any Error>) -> Void)
+    /// What the system calls the place of a file that the app has a copy of, to use it again after a new start.
+    func _origin(of url: URL) -> String?
+    func _setOrigin(_ origin: String, of url: URL)
 }
 
 public extension FileDialogHandler {
@@ -203,6 +206,9 @@ public extension FileDialogHandler {
             }
         }
     }
+
+    func _origin(of url: URL) -> String? { nil }
+    func _setOrigin(_ origin: String, of url: URL) {}
 
     func write(_ data: Data, to url: URL, completion: @escaping @MainActor (Result<Void, any Error>) -> Void) {
         completion(Result { try data.write(to: url, options: .atomic) })

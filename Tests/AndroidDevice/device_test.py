@@ -248,6 +248,18 @@ def follow(link):
     shell(f"am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '{link}'")
 
 
+def end_in_background():
+    """As Android does when it needs the memory."""
+    shell("input keyevent HOME")
+    # Does nothing until Android counts the app as in the background, which takes a slow emulator a while.
+    end = time.time() + 30
+    while pid():
+        if time.time() > end:
+            raise RuntimeError("Android didn't end the app")
+        time.sleep(2)
+        shell(f"am kill {PACKAGE}")
+
+
 def pid():
     return shell(f"pidof {PACKAGE}", check=False).strip()
 
@@ -342,14 +354,7 @@ def run():
     expect("Back leaves the list", "file from the app")
 
     before = pid()
-    shell("input keyevent HOME")
-    # Does nothing until Android counts the app as in the background, which takes a slow emulator a while.
-    end = time.time() + 30
-    while pid():
-        if time.time() > end:
-            raise RuntimeError("Android didn't end the app")
-        time.sleep(2)
-        shell(f"am kill {PACKAGE}")
+    end_in_background()
     start()
     expect("@SceneStorage and settings outlive the end of the process", "saved 2 2 2 2 2")
     expect("@State doesn't", "taps 0")
@@ -1684,6 +1689,14 @@ def screens():
     expect("a tap reaches the view behind an overlay arrangement", "behind 1, hinge none")
     tap("Front")
     expect("and the one in front", "behind 11, hinge none")
+
+    show("drafts", "letter .*")
+    tap("Write more")
+    expect("a document is changed", "letter empty more")
+    end_in_background()
+    start()
+    show("drafts", "letter .*")
+    check("its unsaved text is there after Android ended the app", find("letter empty more", seconds=5) is not None)
 
     show("windowTabs", "shows Ape of Ape Bee Cat")
     carry("Ape", "Cat")

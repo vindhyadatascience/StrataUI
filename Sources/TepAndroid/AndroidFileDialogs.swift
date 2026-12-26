@@ -83,8 +83,13 @@ final class AndroidFileDialogs: FileDialogHandler {
         }
     }
 
+    func _origin(of url: URL) -> String? { origins[url.path] }
+    func _setOrigin(_ origin: String, of url: URL) { origins[url.path] = origin }
+
     func write(_ data: Data, to url: URL, completion: @escaping @MainActor (Result<Void, any Error>) -> Void) {
         do {
+            // Copies from earlier days are gone.
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
             guard let origin = origins[url.path] else { return completion(.success(())) }
             ask({ completion($0.map { _ in }) }) { WireFileRequest(id: $0, kind: .write, path: url.path, uri: origin) }
