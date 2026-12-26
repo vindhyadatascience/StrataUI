@@ -45,13 +45,23 @@ public sealed class ResizePacer
     }
 
     /// <summary>
-    /// The app took this long over the sizes it was sent. An update that brought other views, as when
-    /// a layout changes at some width, doesn't tell how long the next step takes, unless each one does.
+    /// What a new size takes of the time in which the app first built a page: a guess for the first
+    /// step of a drag, until one has been measured.
     /// </summary>
-    public void Sent(TimeSpan cost, bool broughtViews = false)
+    private const double ShareOfANewPage = 0.25;
+
+    /// <summary>
+    /// The app took this long over the sizes it was sent. With the window's own size among them it tells
+    /// how long the next step takes. Without, it can be one small view's, and only tells if it took longer.
+    /// </summary>
+    /// <param name="broughtViews">Whether other views came of it, as when a layout changes at some width. That
+    /// says little about the next step, unless each one does it.</param>
+    /// <param name="newPage">Whether most views are new: what was measured before was another page's.</param>
+    public void Sent(TimeSpan cost, bool resizedWindow = true, bool broughtViews = false, bool newPage = false)
     {
-        if (!broughtViews || _broughtViews) _cost = cost;
-        _broughtViews = broughtViews;
+        if (newPage && !resizedWindow) _cost = cost * ShareOfANewPage;
+        else if (!broughtViews || resizedWindow && _broughtViews) _cost = resizedWindow || cost > _cost ? cost : _cost;
+        if (resizedWindow) _broughtViews = broughtViews;
     }
 
     /// <summary>
