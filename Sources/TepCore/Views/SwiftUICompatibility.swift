@@ -601,7 +601,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             node.stateBackings[_LayoutMeasureState.slot] = state
         }
         node.environment = environment
-        let extracted = _SubviewOwner.during(node) { _extractSubviewsCollection(from: content) }
+        let extracted = _SubviewOwner.during(node) { reconciler.tracked(node) { _extractSubviewsCollection(from: content) } }
         var childNodes: [ViewNode] = []
         childNodes.reserveCapacity(extracted.count)
         let ids = extracted.map(\.id)
