@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ColorFilter
@@ -4564,14 +4566,17 @@ private fun Modifier.tepTextInputFocus(
     val textInputFocused = LocalTepTextInputFocused.current
     var lastReportedFocus by remember(handle) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
-    // Also when the app gives the focus back at once, as a chat does in onSubmit.
-    LaunchedEffect(handle, isFocused, lastReportedFocus) {
+    LaunchedEffect(handle, isFocused) {
         if (isFocused && !lastReportedFocus) {
             runCatching { focusRequester.requestFocus() }
         } else if (!isFocused && lastReportedFocus) {
             // The app takes the focus away, and with it the keyboard.
             focusManager.clearFocus()
         }
+    }
+    // When the app gives the focus back at once, as a chat does in onSubmit.
+    LaunchedEffect(lastReportedFocus) {
+        if (isFocused && !lastReportedFocus) runCatching { focusRequester.requestFocus() }
     }
     return this
         .focusRequester(focusRequester)
@@ -4585,12 +4590,16 @@ private fun Modifier.tepTextInputFocus(
         }
 }
 
-/** Return ends the focus of a field with one line, as on iOS. What the app does in `onSubmit` comes after that. */
+/**
+ * Return on the screen's keyboard ends the focus of a field with one line, as on iOS. What the app does in `onSubmit`
+ * comes after that. With a real keyboard the focus stays, as on a Mac: Android would give it to the first view otherwise.
+ */
 @Composable
 private fun tepSubmit(handle: Long, bridge: TepEventBridge): KeyboardActions {
     val focusManager = LocalFocusManager.current
+    val inputMode = LocalInputModeManager.current
     return KeyboardActions {
-        focusManager.clearFocus()
+        if (inputMode.inputMode == InputMode.Touch) focusManager.clearFocus()
         bridge.onClick(handle)
     }
 }

@@ -1755,10 +1755,6 @@ def screens_of_the_second_half():
         back()
 
     show("returnKey", "in none, sent 0")
-    touch(find("Plain"))
-    expect("a field has the focus", "in plain, sent 0")
-    shell("input text abc; input keyevent ENTER")
-    expect("Return ends it", "in none, sent 0")
     touch(find("Name"))
     time.sleep(1)
     shell("input text Ada; input keyevent ENTER")
