@@ -1853,7 +1853,8 @@ if "mDreamingLockscreen=true" in shell("wm dismiss-keyguard; sleep 1; dumpsys wi
 rotation = shell("settings get system accelerometer_rotation; settings get system user_rotation").split()
 night = shell("cmd uimode night").split(":")[-1].strip()
 adb("uninstall", PACKAGE, check=False)
-adb("install", "-r", options.apk)
+# Up to minutes on a busy CI machine.
+adb("install", "-r", options.apk, timeout=400)
 adb("logcat", "-c", check=False)
 try:
     if options.screens:
