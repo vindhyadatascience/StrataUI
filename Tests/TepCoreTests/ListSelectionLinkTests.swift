@@ -116,6 +116,55 @@ struct ListSelectionLinkTests {
         #expect(row("wrong type")?.listRowIndex == nil)
     }
 
+    @Test("A tag inside a row's own view goes before its id, also under a modifier", arguments: [0, 1, 2, 3])
+    func tagInsideRow(form: Int) throws {
+        struct Row: View {
+            let name: String
+            var body: some View { HStack { Text(name) }.tag("tag \(name)") }
+        }
+        struct Menu: ViewModifier {
+            func body(content: Content) -> some View { content.contextMenu { Button("Open") {} } }
+        }
+        struct Rows: View {
+            let form: Int
+            let picked: (Set<String>) -> Void
+            @State var picks: Set<String> = []
+            var body: some View {
+                List(selection: $picks) {
+                    ForEach(["a", "b"], id: \.self) { name in
+                        switch form {
+                        case 0: Row(name: name)
+                        case 1: Row(name: name).contextMenu { Button("Open") {} }
+                        case 2: Row(name: name).modifier(Menu())
+                        default: Text(name).tag("tag \(name)").modifier(Menu())
+                        }
+                    }
+                }
+                .onChange(of: picks) { _, now in picked(now) }
+            }
+        }
+        final class Box { var picks: Set<String> = [] }
+        let box = Box()
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        defer { withExtendedLifetime(reconciler) {} }
+        reconciler.mount(Rows(form: form, picked: { box.picks = $0 }))
+        let list = try #require(backend.widgets.first { $0.value.descriptor.kind == .list }?.key)
+        // What the list has as its rows: the menu, where there is one.
+        func rows() -> [WidgetProperties] {
+            (backend.widgets[list]?.children ?? []).compactMap { backend.widgets[$0]?.descriptor.properties }
+        }
+        let indices = rows().compactMap(\.listRowIndex)
+        #expect(indices.count == 2)
+        #expect(rows().allSatisfy { $0.listRowIsSelected != true })
+        backend.selectOption(list, index: try #require(indices.first))
+        #expect(box.picks == ["tag a"])
+        #expect(rows().map { $0.listRowIsSelected == true } == [true, false])
+        backend.selectOption(list, index: try #require(indices.last))
+        #expect(box.picks == ["tag a", "tag b"])
+        #expect(rows().map { $0.listRowIsSelected == true } == [true, true])
+    }
+
     @Test("A value link in a selecting sidebar sets the selection and marks its row selected")
     func valueLinkSelects() {
         let backend = MockBackend()
