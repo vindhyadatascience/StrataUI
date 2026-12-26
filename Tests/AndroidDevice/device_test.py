@@ -324,6 +324,8 @@ def run():
 
     shell("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
     time.sleep(2)
+    if "mInputShown=true" in shell("dumpsys input_method"):  # it can come back with the rotation
+        back()
     # The keyboard field may have scrolled the first lines away.
     expect("@State outlives rotation", "switch true")
     shell("settings put system user_rotation 0")
@@ -414,7 +416,7 @@ def screens():
             continue
         # Without those that type, as the screen can't be read while a cursor blinks.
         parts = re.split(r"^(?=    show\()", inspect.getsource(half), flags=re.M)
-        kept = [part for part in parts if not re.search("input text|EditText", part)]
+        kept = [part for part in parts if not re.search(r'input text|EditText|tap\("draft"\)', part)]
         print(f"      ({len(parts) - len(kept)} screens with text fields are left out)", flush=True)
         exec("".join(kept) + f"\n{half.__name__}()", dict(globals()))
 
