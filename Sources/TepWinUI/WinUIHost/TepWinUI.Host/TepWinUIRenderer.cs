@@ -68,6 +68,9 @@ public sealed partial class TepWinUIRenderer
     /// <summary>How often the rows of a list or form and the items of a native sidebar were gone through, for tests.</summary>
     internal (int Lists, int Sidebars) RowPasses { get; private set; }
 
+    /// <summary>How often a view's alignment was written, for checks that a batch leaves the others alone.</summary>
+    internal int AlignmentWrites { get; private set; }
+
     private void OnNodeCreated(TepWinUIWidgetNode node)
     {
         _changed.Add(node.Handle);
@@ -659,12 +662,30 @@ public sealed partial class TepWinUIRenderer
     private static VerticalAlignment FillVertical(TepWinUIWidgetNode? node, FrameworkElement element) =>
         element is TextBlock or RichTextBlock && node is { FillMaxHeight: true } ? ToVertical(node.FrameVerticalAlignment) : VerticalAlignment.Stretch;
 
+    // Every element is aligned after every batch, nearly always as it is, and writing that takes much longer than reading
+    // it. A new one is written to all the same: the style that it gets when it is shown can have another alignment.
+    private void Align(FrameworkElement element, HorizontalAlignment alignment, bool isNew)
+    {
+        if (!isNew && element.HorizontalAlignment == alignment) return;
+        element.HorizontalAlignment = alignment;
+        AlignmentWrites++;
+    }
+
+    private void Align(FrameworkElement element, VerticalAlignment alignment, bool isNew)
+    {
+        if (!isNew && element.VerticalAlignment == alignment) return;
+        element.VerticalAlignment = alignment;
+        AlignmentWrites++;
+    }
+
     /// <summary>
     /// Mirrors SwiftUI stack layout: children sit at the stack's alignment on the cross axis
     /// (default center), except views that take all offered space, which stretch.
     /// </summary>
     private void ApplyChildAlignment(TepWinUIWidgetNode parent, IReadOnlyList<ulong> childHandles)
     {
+        var hasChanged = _changed.Has(parent.Handle);
+        bool IsNew(ulong child) => hasChanged || _changed.Has(child);
         // A button's label is offered the button's size: one that takes all the width (or
         // height) fills the button, as in SwiftUI, instead of sitting centered at its own size.
         if (LabelOf(parent) is ulong labelHandle &&
@@ -697,9 +718,9 @@ public sealed partial class TepWinUIRenderer
             {
                 if (!_elements.TryGetValue(childHandle, out var scrolled) || scrolled is not FrameworkElement content) continue;
                 if (parent.ScrollAxes is "horizontal" or "both")
-                    content.HorizontalAlignment = parent.ScrollAlignmentX switch { > 0.75 => HorizontalAlignment.Right, > 0.25 => HorizontalAlignment.Center, _ => HorizontalAlignment.Left };
+                    Align(content, parent.ScrollAlignmentX switch { > 0.75 => HorizontalAlignment.Right, > 0.25 => HorizontalAlignment.Center, _ => HorizontalAlignment.Left }, IsNew(childHandle));
                 if (parent.ScrollAxes is not "horizontal")
-                    content.VerticalAlignment = parent.ScrollAlignmentY switch { > 0.75 => VerticalAlignment.Bottom, > 0.25 => VerticalAlignment.Center, _ => VerticalAlignment.Top };
+                    Align(content, parent.ScrollAlignmentY switch { > 0.75 => VerticalAlignment.Bottom, > 0.25 => VerticalAlignment.Center, _ => VerticalAlignment.Top }, IsNew(childHandle));
             }
         }
         if (!alignX && !alignY) return;
@@ -723,8 +744,8 @@ public sealed partial class TepWinUIRenderer
                 // is Left) would otherwise keep it at its natural length inside that share.
                 if (greedyAlongAxis && childEl is FrameworkElement flexibleChild)
                 {
-                    if (horizontalStack) flexibleChild.HorizontalAlignment = FillHorizontal(childNode, flexibleChild);
-                    else flexibleChild.VerticalAlignment = FillVertical(childNode, flexibleChild);
+                    if (horizontalStack) Align(flexibleChild, FillHorizontal(childNode, flexibleChild), IsNew(childHandle));
+                    else Align(flexibleChild, FillVertical(childNode, flexibleChild), IsNew(childHandle));
                 }
                 TepStackLayoutPanel.SetMinLength(childEl, isSpacer ? childNode.MinLength ?? 0 : 0);
             }
@@ -742,15 +763,15 @@ public sealed partial class TepWinUIRenderer
             if (!_elements.TryGetValue(childHandle, out var childEl) || childEl is not FrameworkElement fe) continue;
             if (alignX)
             {
-                fe.HorizontalAlignment = IsGreedy(childHandle, horizontal: true)
+                Align(fe, IsGreedy(childHandle, horizontal: true)
                     ? FillHorizontal(_store.Nodes.GetValueOrDefault(childHandle), fe)
-                    : wraps ? boxX ?? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment);
+                    : wraps ? boxX ?? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment), IsNew(childHandle));
             }
             if (alignY)
             {
-                fe.VerticalAlignment = IsGreedy(childHandle, horizontal: false)
+                Align(fe, IsGreedy(childHandle, horizontal: false)
                     ? FillVertical(_store.Nodes.GetValueOrDefault(childHandle), fe)
-                    : wraps ? boxY ?? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
+                    : wraps ? boxY ?? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment), IsNew(childHandle));
             }
         }
 

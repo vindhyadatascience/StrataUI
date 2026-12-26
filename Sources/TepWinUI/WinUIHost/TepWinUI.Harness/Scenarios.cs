@@ -2406,8 +2406,12 @@ public static class Scenarios
         // onTapGesture through UI Automation (as Narrator would activate it).
         var tapHost = ctx.Find<TepWinUI.Host.TepTapGestureHost>(_ => true);
         ctx.Expect(tapHost is not null, "onTapGesture should render a TepTapGestureHost");
+        var writes = ctx.Renderer!.AlignmentWrites;
         if (tapHost is not null) await ctx.InvokeAsync(tapHost, "onTapGesture host");
         ctx.ExpectText("Taps: 1");
+        // layout.kept-alignment: another text in one view leaves the alignment of all others as it is.
+        writes = ctx.Renderer.AlignmentWrites - writes;
+        ctx.Expect(writes is > 0 and <= 10, $"layout.kept-alignment: only the changed views should be aligned anew, not all ({writes} written)");
 
         // Menu: opens as a drop-down, items run their actions, the menu closes afterwards.
         ctx.Expect(ctx.Find<DropDownButton>(_ => true) is not null, "Menu should render as a DropDownButton");

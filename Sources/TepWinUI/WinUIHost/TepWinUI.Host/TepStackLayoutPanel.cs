@@ -41,12 +41,13 @@ public sealed class TepStackLayoutPanel : Panel
         new PropertyMetadata(0.0, OnChildLayoutPropertyChanged));
 
     /// <summary>Whether the child shares the stack's leftover space along its axis.</summary>
+    // These are set anew after every batch, nearly always to what they are, and writing takes much longer than reading.
     public static bool GetFlexible(UIElement element) => (bool)element.GetValue(FlexibleProperty);
-    public static void SetFlexible(UIElement element, bool value) => element.SetValue(FlexibleProperty, value);
+    public static void SetFlexible(UIElement element, bool value) { if (GetFlexible(element) != value) element.SetValue(FlexibleProperty, value); }
 
     /// <summary>Smallest length a flexible child gets along the axis (<c>Spacer(minLength:)</c>).</summary>
     public static double GetMinLength(UIElement element) => (double)element.GetValue(MinLengthProperty);
-    public static void SetMinLength(UIElement element, double value) => element.SetValue(MinLengthProperty, value);
+    public static void SetMinLength(UIElement element, double value) { if (GetMinLength(element) != value) element.SetValue(MinLengthProperty, value); }
 
     public static readonly DependencyProperty FitsProperty = DependencyProperty.RegisterAttached(
         "Fits", typeof(bool), typeof(TepStackLayoutPanel),
@@ -58,11 +59,11 @@ public sealed class TepStackLayoutPanel : Panel
 
     /// <summary>Whether the child's length follows from what it is offered, without taking it all.</summary>
     public static bool GetFits(UIElement element) => (bool)element.GetValue(FitsProperty);
-    public static void SetFits(UIElement element, bool value) => element.SetValue(FitsProperty, value);
+    public static void SetFits(UIElement element, bool value) { if (GetFits(element) != value) element.SetValue(FitsProperty, value); }
 
     /// <summary>Whether a flexible child is a <c>Spacer</c>, which takes only what fitting children leave.</summary>
     public static bool GetIsSpacer(UIElement element) => (bool)element.GetValue(IsSpacerProperty);
-    public static void SetIsSpacer(UIElement element, bool value) => element.SetValue(IsSpacerProperty, value);
+    public static void SetIsSpacer(UIElement element, bool value) { if (GetIsSpacer(element) != value) element.SetValue(IsSpacerProperty, value); }
 
     public static readonly DependencyProperty MaxLengthProperty = DependencyProperty.RegisterAttached(
         "MaxLength", typeof(double), typeof(TepStackLayoutPanel),
@@ -70,7 +71,7 @@ public sealed class TepStackLayoutPanel : Panel
 
     /// <summary>The most a flexible child takes along the axis, if a view in it has a maximum: Spacers get the rest.</summary>
     public static double GetMaxLength(UIElement element) => (double)element.GetValue(MaxLengthProperty);
-    public static void SetMaxLength(UIElement element, double value) => element.SetValue(MaxLengthProperty, value);
+    public static void SetMaxLength(UIElement element, double value) { if (GetMaxLength(element) != value) element.SetValue(MaxLengthProperty, value); }
 
     public static readonly DependencyProperty KeepsLengthProperty = DependencyProperty.RegisterAttached(
         "KeepsLength", typeof(bool), typeof(TepStackLayoutPanel),
@@ -78,7 +79,7 @@ public sealed class TepStackLayoutPanel : Panel
 
     /// <summary>Whether the child is as long as it wants to be even where the stack is too short (<c>.fixedSize()</c>).</summary>
     public static bool GetKeepsLength(UIElement element) => (bool)element.GetValue(KeepsLengthProperty);
-    public static void SetKeepsLength(UIElement element, bool value) => element.SetValue(KeepsLengthProperty, value);
+    public static void SetKeepsLength(UIElement element, bool value) { if (GetKeepsLength(element) != value) element.SetValue(KeepsLengthProperty, value); }
 
     private static void OnChildLayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
