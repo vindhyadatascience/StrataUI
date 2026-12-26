@@ -86,7 +86,6 @@ struct ListSelectionLinkTests {
         #expect(selected() == ["d", "n1"])
     }
 
-    #if !os(Windows)
     @Test("Tagged rows of a list with a Set selection are selected together, by their tag before their id")
     func taggedRows() throws {
         struct Rows: View {
@@ -116,7 +115,6 @@ struct ListSelectionLinkTests {
         #expect(selected() == ["b", "e2"])
         #expect(row("wrong type")?.listRowIndex == nil)
     }
-    #endif
 
     @Test("A value link in a selecting sidebar sets the selection and marks its row selected")
     func valueLinkSelects() {
