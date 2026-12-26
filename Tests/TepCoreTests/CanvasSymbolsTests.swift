@@ -79,9 +79,9 @@ struct CanvasSymbolsTests {
             var body: some View {
                 VStack {
                     Button("Move") { x += 1 }
-                    let x = x
+                    let place = x
                     Canvas { context, _ in
-                        if let symbol = context.resolveSymbol(id: 0) { context.draw(symbol, at: CGPoint(x: x, y: 0), anchor: .topLeading) }
+                        if let symbol = context.resolveSymbol(id: 0) { context.draw(symbol, at: CGPoint(x: place, y: 0), anchor: .topLeading) }
                     } symbols: { Marker(tint: tint).tag(0) }.frame(width: 50, height: 50)
                 }
             }

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TepCore
+@testable import TepCore
 @testable import TepCharts
 
 /// What the chart engine draws, on every platform.
