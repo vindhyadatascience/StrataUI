@@ -1623,6 +1623,42 @@ def screens():
         # 10 inside it is one of 50.
         picture.shows(f"and again when it moves ({name})", name, (0.1, 0.1, "white"), (0.15, 0.15, "red"), (0.5, 0.06, "red"))
 
+    show("rowDrops", "got nothing")
+    first = bounds(find("row one"))
+    def drop(item, y, duration=1500):
+        """At the height `y` in the middle of the first row, on the screen."""
+        (left, top, right, bottom) = bounds(find(item))
+        shell(f"input draganddrop {(left + right) // 2} {(top + bottom) // 2} {(left + right) // 2} {y} {duration}")
+        latest.clear()
+    drop("own picture", first[1] + 8)
+    expect("a drop on the upper half of a row goes before it", "got new at 0")
+    drop("own picture", first[3] - 8)
+    expect("and on the lower half after it", "got new at 1")
+    drop("plank", first[3] - 8)
+    expect("a table's row can be dragged", "got the plank at 1")
+    plank = bounds(find("plank"))
+    drop("own picture", (plank[1] + plank[3]) // 2)
+    expect("and dropped on", "got new on it")
+    carry("own picture", "measure")
+    expect("a button isn't pressed by passing over it, and a drop session has the view's size", "presses 0 size 100 by 50")
+    button = bounds(find("Hold here"))
+    holding = threading.Thread(target=drop, args=("own picture", (button[1] + button[3]) // 2, 9000))
+    holding.start()
+    def reds():
+        """In every eighth row and column. What is dragged can be seen through."""
+        data, width, height = picture.data, picture.width, picture.height
+        starts = ((y * width + x) * 4 for y in range(0, height, 8) for x in range(0, width, 8))
+        return sum(data[i] > 200 and data[i + 1] < 150 and data[i + 2] < 150 for i in starts)
+    picture = Picture({"": [0, 0, 0, 0]})
+    most = reds()
+    for _ in range(3):
+        time.sleep(1.2)
+        picture.take()
+        most = max(most, reds())
+    holding.join()
+    check("the app's own picture is under the finger", most > 300, most)
+    expect("a button is pressed by holding something over it", "presses 1 size 100 by 50")
+
     show("scrollStops", "middle 0 single 0")
     left, top, right, bottom = bounds(find("middle tiles"))
     y = (top + bottom) // 2
@@ -1631,7 +1667,12 @@ def screens():
     left, top, right, bottom = bounds(find("single tiles"))
     y = (top + bottom) // 2
     for place in (100, 200):
-        shell(f"input swipe {(left + right) // 2 + 40} {y} {(left + right) // 2 - 40} {y} 40")
+        # On a slow device all that comes of such a short swipe can be a touch.
+        for _ in range(4):
+            shell(f"input swipe {(left + right) // 2 + 40} {y} {(left + right) // 2 - 40} {y} 40")
+            time.sleep(1.5)
+            if any((node.get("text") or "").endswith(f"single {place}") for node in nodes()):
+                break
         expect(f"a fling gets one view on, to {place}", f"middle [0-9]+ single {place}")
     for name, what, wanted in (("free", "a drag scrolls both ways at once", "true true"), ("locked", "or only one, if the app says so", "true false")):
         left, top, right, bottom = bounds(find(f"{name} pane"))

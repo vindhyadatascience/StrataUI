@@ -1,5 +1,9 @@
 package dev.tepui.android
 
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Point
+import android.graphics.Rect
 import android.app.Activity
 import android.content.ClipData
 import android.content.Context
@@ -739,7 +743,7 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
  * exporting cross-window `DRAG_FLAG_GLOBAL | DRAG_FLAG_GLOBAL_URI_READ` transfer flags.
  */
 @OptIn(ExperimentalFoundationApi::class)
-internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridge: TepEventBridge): Modifier =
+internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridge: TepEventBridge, view: View): Modifier =
     dragAndDropSource {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -781,15 +785,32 @@ internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridg
                 val answer = store.dragAnswer ?: TepDragAnswer(payload)
                 if (answer.text == null) return@awaitEachGesture
                 store.isDragging = true
-                startTransfer(
-                    DragAndDropTransferData(
-                        clipData = ClipData.newPlainText("tepui", answer.text),
-                        flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ,
-                    )
-                )
+                val clip = ClipData.newPlainText("tepui", answer.text)
+                val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
+                val shadow = answer.picture?.let { tepDragShadow(it, density) }
+                if (shadow == null || !view.startDragAndDrop(clip, shadow, null, flags)) {
+                    startTransfer(DragAndDropTransferData(clipData = clip, flags = flags))
+                }
             }
         }
     }
+
+/** The app's own picture, around the finger. */
+private fun tepDragShadow(picture: TepDragPicture, density: Float): View.DragShadowBuilder? {
+    val bitmap = decode(picture.image) ?: return null
+    val width = (picture.width * density).roundToInt().coerceAtLeast(1)
+    val height = (picture.height * density).roundToInt().coerceAtLeast(1)
+    return object : View.DragShadowBuilder() {
+        override fun onProvideShadowMetrics(size: Point, touch: Point) {
+            size.set(width, height)
+            touch.set(width / 2, height / 2)
+        }
+
+        override fun onDrawShadow(canvas: Canvas) {
+            canvas.drawBitmap(bitmap, null, Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+    }
+}
 
 /** Around everything: tells Swift when a drag of this app is over, wherever it ended. */
 @OptIn(ExperimentalFoundationApi::class)

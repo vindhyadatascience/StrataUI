@@ -512,7 +512,12 @@ class TepStore {
                 "requestFiles" -> send(TepHostCommand.RequestFiles(TepFileRequest(item.getJSONObject("files"))))
 
                 "keyHandled" -> keyWasHandled = true
-                "dragBegins" -> dragAnswer = TepDragAnswer(item.optStringOrNull("text"))
+                "dragBegins" -> dragAnswer = TepDragAnswer(
+                    item.optStringOrNull("text"),
+                    item.optJSONObject("dragPicture")?.let {
+                        TepDragPicture(it.getString("image"), it.getDouble("width").toFloat(), it.getDouble("height").toFloat())
+                    },
+                )
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text"), item.optStringOrNull("payload")))
                 "copyLocalText" -> send(TepHostCommand.CopyText(item.getString("text"), isLocal = true))
                 "expireClipboard" -> send(TepHostCommand.ExpireClipboard(item.getString("text").toLong()))
@@ -994,4 +999,7 @@ data class TepScrollAnchors(
 }
 
 /** The text to drag, or null if the view can't be dragged now. */
-internal class TepDragAnswer(val text: String?)
+internal class TepDragAnswer(val text: String?, val picture: TepDragPicture? = null)
+
+/** A PNG in base 64 to show under the finger, and its size in points. */
+internal class TepDragPicture(val image: String, val width: Float, val height: Float)

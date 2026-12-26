@@ -295,6 +295,14 @@ extension TabContent where Body: TabContent {
     public typealias TabValue = Body.TabValue
 }
 
+extension TabContent {
+    /// Nothing can be dropped on the buttons of a tab bar yet.
+    public func dropDestination<T: Transferable>(for payloadType: T.Type = T.self, action: @escaping ([T]) -> Void) -> Self {
+        _hasNoEffectYet()
+        return self
+    }
+}
+
 extension Tab: TabContent { public typealias TabValue = Value }
 extension ForEach: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }
 extension ModifierView: TabContent where Content: TabContent { public typealias TabValue = Content.TabValue }

@@ -9,11 +9,13 @@ public struct _TableRowEntry<Value: Identifiable> {
     var children: (@MainActor () -> [_TableRowEntry])?
     /// The app's. The table keeps it for rows without one.
     var isExpanded: Binding<Bool>?
+    var extras = _TableRowExtras()
 }
 
 /// One that shows.
 struct _ShownTableRow<Value> {
     let value: Value
+    let extras: _TableRowExtras
     let depth: Int
     /// Nil if it has no arrow.
     let isOpen: Bool?
@@ -34,10 +36,10 @@ extension _TableRowEntry {
         changed: @escaping @MainActor () -> Void = {}
     ) -> [_ShownTableRow<Value>] {
         sorted(entries).flatMap { entry -> [_ShownTableRow<Value>] in
-            guard let children = entry.children else { return [_ShownTableRow(value: entry.value, depth: depth, isOpen: nil, toggle: nil)] }
+            guard let children = entry.children else { return [_ShownTableRow(value: entry.value, extras: entry.extras, depth: depth, isOpen: nil, toggle: nil)] }
             let id = AnyHashable(entry.value.id), binding = entry.isExpanded
             let isOpen = binding?.wrappedValue ?? open?.ids.contains(id) ?? false
-            let row = _ShownTableRow(value: entry.value, depth: depth, isOpen: isOpen) {
+            let row = _ShownTableRow(value: entry.value, extras: entry.extras, depth: depth, isOpen: isOpen) {
                 if let binding { return binding.wrappedValue = !isOpen }
                 if isOpen { open?.ids.remove(id) } else { open?.ids.insert(id) }
                 changed()

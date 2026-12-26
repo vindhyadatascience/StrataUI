@@ -3340,19 +3340,38 @@ static inline int tepui_window_is_above(GtkWidget *win, GtkWidget *other) {
     return GTK_IS_WINDOW(win) && other && gtk_window_get_transient_for(GTK_WINDOW(win)) == GTK_WINDOW(other) ? 1 : 0;
 }
 
-static inline void tepui_on_background_drag(GtkGestureDrag *drag, double dx, double dy, gpointer data) {
-    GtkWidget *win = GTK_WIDGET(data);
+/// The window system goes on with the drag, and moves the window.
+static inline void tepui_drag_moves_window(GtkGestureDrag *drag) {
+    GtkWidget *widget = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(drag));
+    GtkWidget *win = widget ? GTK_WIDGET(gtk_widget_get_root(widget)) : NULL;
     double x = 0, y = 0;
-    if (!gtk_drag_check_threshold(win, 0, 0, (int)dx, (int)dy) || !gtk_gesture_drag_get_start_point(drag, &x, &y)) return;
+    if (!win || !GTK_IS_WINDOW(win) || !gtk_gesture_drag_get_start_point(drag, &x, &y)) return;
+    graphene_point_t start = GRAPHENE_POINT_INIT((float)x, (float)y);
+    if (widget != win && !gtk_widget_compute_point(widget, win, &start, &start)) return;
     GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(win));
     GdkDevice *device = gtk_gesture_get_device(GTK_GESTURE(drag));
     if (!GDK_IS_TOPLEVEL(surface) || !device) return;
     double sx = 0, sy = 0;
     gtk_native_get_surface_transform(GTK_NATIVE(win), &sx, &sy);
     gtk_gesture_set_state(GTK_GESTURE(drag), GTK_EVENT_SEQUENCE_CLAIMED);
-    gdk_toplevel_begin_move(GDK_TOPLEVEL(surface), device, GDK_BUTTON_PRIMARY, x + sx, y + sy,
+    gdk_toplevel_begin_move(GDK_TOPLEVEL(surface), device, GDK_BUTTON_PRIMARY, start.x + sx, start.y + sy,
                             gtk_event_controller_get_current_event_time(GTK_EVENT_CONTROLLER(drag)));
     gtk_event_controller_reset(GTK_EVENT_CONTROLLER(drag));
+}
+
+static inline void tepui_on_background_drag(GtkGestureDrag *drag, double dx, double dy, gpointer data) {
+    if (gtk_drag_check_threshold(GTK_WIDGET(data), 0, 0, (int)dx, (int)dy)) tepui_drag_moves_window(drag);
+}
+
+/// The drag that is being told of is to move its window, once it has been told.
+static inline void tepui_request_window_move(void) {
+    GdkDisplay *display = gdk_display_get_default();
+    if (display) g_object_set_data(G_OBJECT(display), "tepui-window-move", GINT_TO_POINTER(1));
+}
+
+static inline gboolean tepui_take_window_move(void) {
+    GdkDisplay *display = gdk_display_get_default();
+    return display && g_object_steal_data(G_OBJECT(display), "tepui-window-move") != NULL;
 }
 
 /// Lets people move the window by what is behind its controls, which take their own drags first.
@@ -6277,6 +6296,7 @@ static inline void tepui_on_drag_update(GtkGestureDrag *g, double offset_x, doub
         if (gtk_gesture_single_get_button(GTK_GESTURE_SINGLE(g)) != GDK_BUTTON_SECONDARY
             && (offset_x * offset_x + offset_y * offset_y >= 64)) tepui_first_gesture_recognized(GTK_GESTURE(g));
         c->fn(c->ctx, 0, c->startX, c->startY, offset_x, offset_y);
+        if (tepui_take_window_move() && gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(g))) tepui_drag_moves_window(g);
         g_object_unref(g);
     }
 }
@@ -6774,6 +6794,20 @@ static inline void tepui_simulate_window_key(GtkWidget *w, guint keyval, guint k
 /// The text to drag, to be freed, or NULL not to drag.
 typedef char *(*tepui_drag_begin_fn)(const char *payload, double x, double y);
 typedef void (*tepui_drag_end_fn)(int accepted);
+/// RGBA of the app's own picture, to be freed, or NULL for one of the view.
+typedef unsigned char *(*tepui_drag_picture_fn)(double scale, int *width, int *height);
+
+/// Takes the pixels.
+static inline GdkPaintable *tepui_paintable_of_pixels(unsigned char *rgba, int width, int height, double scale) {
+    GBytes *bytes = g_bytes_new_with_free_func(rgba, (gsize)width * height * 4, free, rgba);
+    GdkTexture *texture = gdk_memory_texture_new(width, height, GDK_MEMORY_R8G8B8A8, bytes, (gsize)width * 4);
+    g_bytes_unref(bytes);
+    GtkSnapshot *snapshot = gtk_snapshot_new();
+    graphene_size_t size = GRAPHENE_SIZE_INIT((float)(width / scale), (float)(height / scale));
+    gtk_snapshot_append_texture(snapshot, texture, &GRAPHENE_RECT_INIT(0, 0, size.width, size.height));
+    g_object_unref(texture);
+    return gtk_snapshot_free_to_paintable(snapshot, &size);
+}
 
 static inline char *tepui_copy_text(const char *text) { return text ? strdup(text) : NULL; }
 
@@ -6784,9 +6818,17 @@ static inline GdkContentProvider *tepui_on_drag_prepare(GtkDragSource *src, doub
     char *text = begin ? begin(payload, x, y) : strdup(payload);
     if (!text) return NULL;
     g_object_set_data(G_OBJECT(src), "tepui-cancelled", NULL);
-    GdkPaintable *picture = gtk_widget_paintable_new(gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(src)));
-    gtk_drag_source_set_icon(src, picture, (int)x, (int)y);
-    g_object_unref(picture);
+    GtkWidget *widget = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(src));
+    tepui_drag_picture_fn draw = (tepui_drag_picture_fn)g_object_get_data(G_OBJECT(src), "tepui-picture");
+    int width = 0, height = 0;
+    double scale = gtk_widget_get_scale_factor(widget);
+    unsigned char *rgba = draw ? draw(scale, &width, &height) : NULL;
+    GdkPaintable *picture = rgba ? tepui_paintable_of_pixels(rgba, width, height, scale) : gtk_widget_paintable_new(widget);
+    if (picture) {
+        // The app's own picture is around the pointer.
+        gtk_drag_source_set_icon(src, picture, rgba ? (int)(width / scale / 2) : (int)x, rgba ? (int)(height / scale / 2) : (int)y);
+        g_object_unref(picture);
+    }
     GdkContentProvider *content = gdk_content_provider_new_typed(G_TYPE_STRING, text);
     free(text);
     return content;
@@ -6819,7 +6861,9 @@ static inline void tepui_detach_drag_source(GtkWidget *w) {
     }
 }
 
-static inline void tepui_attach_drag_source(GtkWidget *w, const char *payload, tepui_drag_begin_fn begin, tepui_drag_end_fn end) {
+static inline void tepui_attach_drag_source(
+    GtkWidget *w, const char *payload, tepui_drag_begin_fn begin, tepui_drag_picture_fn picture, tepui_drag_end_fn end
+) {
     if (!w) return;
     const char *old = (const char *)g_object_get_data(G_OBJECT(w), "tepui-drag-payload");
     if (old && payload && strcmp(old, payload) == 0) return;
@@ -6830,6 +6874,7 @@ static inline void tepui_attach_drag_source(GtkWidget *w, const char *payload, t
     char *copy = strdup(payload);
     g_signal_connect_data(G_OBJECT(src), "prepare", G_CALLBACK(tepui_on_drag_prepare), copy, tepui_free_str_closure, (GConnectFlags)0);
     g_object_set_data(G_OBJECT(src), "tepui-begin", (gpointer)begin);
+    g_object_set_data(G_OBJECT(src), "tepui-picture", (gpointer)picture);
     g_object_set_data(G_OBJECT(src), "tepui-end", (gpointer)end);
     g_signal_connect(G_OBJECT(src), "drag-cancel", G_CALLBACK(tepui_on_item_drag_cancel), NULL);
     g_signal_connect(G_OBJECT(src), "drag-end", G_CALLBACK(tepui_on_item_drag_end), NULL);
@@ -6962,8 +7007,8 @@ static inline gboolean tepui_on_row_drop(GtkDropTarget *t, const GValue *value, 
     return c->drop_fn(c->ctx, text ? text : "");
 }
 
-/// All of a list's row takes part in moving, and not only what is in it.
-static inline void tepui_row_sync_movable(GtkWidget *content, gboolean is_movable) {
+/// All of a list's row takes part in moving, or only takes drops, and not only what is in it.
+static inline void tepui_row_sync_movable(GtkWidget *content, gboolean is_movable, gboolean takes_drops) {
     GtkWidget *row = content ? gtk_widget_get_parent(content) : NULL;
     if (!row || !GTK_IS_LIST_BOX_ROW(row)) return;
     GtkEventController *source = (GtkEventController *)g_object_get_data(G_OBJECT(row), "tepui-row-source");
@@ -6971,21 +7016,26 @@ static inline void tepui_row_sync_movable(GtkWidget *content, gboolean is_movabl
     if (is_movable && !source) {
         source = GTK_EVENT_CONTROLLER(gtk_drag_source_new());
         g_signal_connect(source, "prepare", G_CALLBACK(tepui_on_row_drag_prepare), NULL);
-        target = GTK_EVENT_CONTROLLER(gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY));
-        g_signal_connect(target, "drop", G_CALLBACK(tepui_on_row_drop), NULL);
         gtk_widget_add_controller(row, source);
-        gtk_widget_add_controller(row, target);
     } else if (!is_movable && source) {
         gtk_widget_remove_controller(row, source);
+        source = NULL;
+    }
+    takes_drops = takes_drops || is_movable;
+    if (takes_drops && !target) {
+        target = GTK_EVENT_CONTROLLER(gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY));
+        g_signal_connect(target, "drop", G_CALLBACK(tepui_on_row_drop), NULL);
+        gtk_widget_add_controller(row, target);
+    } else if (!takes_drops && target) {
         gtk_widget_remove_controller(row, target);
-        source = target = NULL;
+        target = NULL;
     }
     g_object_set_data(G_OBJECT(row), "tepui-row-source", source);
     g_object_set_data(G_OBJECT(row), "tepui-row-target", target);
     const char *names[] = { "tepui-drag-source", "tepui-drop-target" };
     for (int i = 0; i < 2; i++) {
         GtkEventController *own = (GtkEventController *)g_object_get_data(G_OBJECT(content), names[i]);
-        if (own) gtk_event_controller_set_propagation_phase(own, is_movable ? GTK_PHASE_NONE : GTK_PHASE_BUBBLE);
+        if (own) gtk_event_controller_set_propagation_phase(own, (i ? takes_drops : is_movable) ? GTK_PHASE_NONE : GTK_PHASE_BUBBLE);
     }
 }
 
