@@ -1769,8 +1769,9 @@ def screens_of_the_second_half():
     time.sleep(1)
     check("Back closes it", find("the panel", seconds=1) is None and find("strokes 2, picks 1") is not None)
 
-    # A tablet's size, as only that has room for several windows.
-    shell("wm size 1600x2400; wm density 320")
+    show("severalWindows", "sheets")
+    # Now at a tablet's size, which has room for several windows. The app finds that out when it starts.
+    shell(f"am force-stop {PACKAGE}; wm size 1600x2400; wm density 320")
     try:
         time.sleep(3)
         show("severalWindows", "real windows")
@@ -1789,7 +1790,7 @@ def screens_of_the_second_half():
         tap("Leave 2")
         expect("the last one leaves the first window", "real windows")
     finally:
-        shell("wm size reset; wm density reset")
+        shell(f"am force-stop {PACKAGE}; wm size reset; wm density reset")
         time.sleep(3)
 
     show("rowDrops", "got nothing")
