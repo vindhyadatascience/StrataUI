@@ -2866,6 +2866,11 @@ public struct TepResizeDemoView: View {
         }
     }
 
+    private func pause(_ isSlow: Bool) -> String {
+        if isSlow { Thread.sleep(forTimeInterval: 0.05) }
+        return ""
+    }
+
     public init() {}
 
     public var body: some View {
@@ -2877,7 +2882,14 @@ public struct TepResizeDemoView: View {
             Button("Rows") { hasRows = true }
             HStack {
                 if window.width < narrowBelow {
-                    GeometryReader { geometry in Text(verbatim: "Below \(Int(geometry.size.width))") }
+                    GeometryReader { geometry in
+                        HStack(spacing: 0) {
+                            Text(verbatim: "Below \(Int(geometry.size.width))\(pause(isSlow))")
+                            // Its size follows from the outer one's, so it has a second one.
+                            HStack { GeometryReader { inner in Text(verbatim: "Part \(Int(inner.size.width))") } }
+                                .frame(width: geometry.size.width / 3)
+                        }
+                    }
                 } else {
                     GeometryReader { geometry in Text(verbatim: "Beside \(Int(geometry.size.width))") }
                 }

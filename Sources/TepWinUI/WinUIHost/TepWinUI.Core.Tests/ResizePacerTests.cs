@@ -41,6 +41,20 @@ public class ResizePacerTests
     }
 
     [Fact]
+    public void ALayoutThatChangesOnceDoesNotTellHowLongAStepTakes()
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(10));
+        pacer.Sent(Ms(200), broughtViews: true);
+        pacer.Resized(Ms(1000));
+        Assert.Equal(TimeSpan.Zero, pacer.Delay(Ms(1000)));
+        pacer.Sent(Ms(200), broughtViews: true); // it does if every step brings other views
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
+        pacer.Sent(Ms(10));
+        Assert.Equal(TimeSpan.Zero, pacer.Delay(Ms(1000)));
+    }
+
+    [Fact]
     public void StepsThatAreFarApartAreStillOneDrag()
     {
         var pacer = new ResizePacer();

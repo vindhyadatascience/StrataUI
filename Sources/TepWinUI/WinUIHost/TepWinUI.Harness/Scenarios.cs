@@ -174,6 +174,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_overlaysizes_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_paint_session();
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_short_sections_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -3358,6 +3360,77 @@ public static class Scenarios
         slow = await DragAsync(pauses: true);
         ctx.Expect(column == "Below 150", $"resize.switch: in the drag the new view should be seen and know its own size, not show '{column}'");
         ctx.Expect(slow <= 2, $"resize.switch: the drag should still wait for a rest, not be held up {slow} times");
+
+        // resize.new: the drag goes on right after the update that brings another view, before that is laid out.
+        await ctx.InvokeButtonAsync("Split");
+        await Task.Delay(300);
+        var columns = new List<string>();
+        void See(object? sender, object e)
+        {
+            var text = ctx.Find<TextBlock>(t => t.Text.StartsWith("Below "));
+            if (IsSeen(text) && columns.LastOrDefault() != text!.Text) columns.Add(text.Text);
+        }
+        root.LayoutUpdated += See;
+        var start = ctx.Window.AppWindow.Size;
+        var brought = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hidden = false;
+        string? part = null;
+        void Step()
+        {
+            if (brought.Task.IsCompleted || ctx.Find<TextBlock>(t => t.Text.StartsWith("Below ")) is null) return;
+            hidden = ((TepWinUI.Host.TepWinUIWindow)ctx.Window).Renderer.HasUnsizedViews;
+            part = ctx.Find<TextBlock>(t => t.Text.StartsWith("Part "))?.Text;
+            brought.SetResult();
+            ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(start.Width - 20, start.Height));
+        }
+        ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(start.Width - 10, start.Height));
+        // From another thread, so that one is always waiting for its turn when an update ends.
+        await Task.WhenAny(brought.Task, Task.Run(async () =>
+        {
+            for (var i = 0; i < 1000 && !brought.Task.IsCompleted; i++)
+            {
+                root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, Step);
+                await Task.Delay(2);
+            }
+        }));
+        await Task.Delay(800);
+        root.LayoutUpdated -= See;
+        ctx.Expect(columns.SequenceEqual(new[] { "Below 150" }), $"resize.new: the new view should only be seen at its own size, not as {string.Join(", then ", columns)}");
+
+        ctx.Expect(!hidden && part == "Part 50", $"resize.new: right after the update the views should all have their sizes and be shown, not {(hidden ? "hidden" : "shown")} with '{part}'");
+
+        // resize.goes-on: a step that comes during a long update doesn't wait until the new views have all their sizes.
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(ctx.Window);
+        var (letIn, seenThen) = (false, "no step came during an update");
+        // The real mouse stays with the person at the computer.
+        var isWaiting = 0;
+        var renderer = ((TepWinUI.Host.TepWinUIWindow)ctx.Window).Renderer;
+        var mouse = renderer.IsStepWaiting;
+        renderer.IsStepWaiting = () => Volatile.Read(ref isWaiting) == 1;
+        for (var attempt = 0; attempt < 6 && !letIn; attempt++)
+        {
+            await ctx.InvokeButtonAsync("Split");
+            await Task.Delay(400);
+            var from = ctx.Window.AppWindow.Size;
+            // The update begins once the drag has rested; the second step is from another thread, as a person's is.
+            ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(from.Width - 6, from.Height));
+            var wait = 150 + 20 * attempt;
+            await Task.Run(async () =>
+            {
+                await Task.Delay(wait);
+                Volatile.Write(ref isWaiting, 1);
+                SetWindowPos(handle, 0, 0, 0, from.Width - 12, from.Height, 0x0016);
+                Volatile.Write(ref isWaiting, 0);
+            });
+            var below = ctx.Find<TextBlock>(t => t.Text.StartsWith("Below "));
+            var then = ctx.Find<TextBlock>(t => t.Text.StartsWith("Part "))?.Text;
+            if (below is not null) seenThen = $"{below.Text}, {then}, {(IsSeen(below) ? "shown" : "hidden")}";
+            letIn = below is not null && then != "Part 50" && IsSeen(below);
+            await Task.Delay(800);
+            ctx.Expect(ctx.Find<TextBlock>(t => t.Text == "Part 50") is not null, "resize.goes-on: at rest the view should have its size");
+        }
+        renderer.IsStepWaiting = mouse;
+        ctx.Expect(letIn, $"resize.goes-on: the step should come before the new views' sizes, and show them as they are ({seenThen})");
 
         // resize.rows: rows that come as the window gets higher have their size in the drag too, most of them.
         var full = ctx.Window.AppWindow.Size;
