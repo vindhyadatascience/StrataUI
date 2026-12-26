@@ -220,9 +220,6 @@ func _sidebarParts(
     of entries: [_SelectionEntry], all: [_SelectionEntry], _ details: _TabDetails, _ customization: Binding<TabViewCustomization>?,
     properties: inout WidgetProperties
 ) -> [(name: String, view: AnyView)] {
-    #if os(Windows)
-    return []
-    #else
     var own = details.parts
     if let customization {
         let groups = _TabEditing.groups(of: all, customization.wrappedValue)
@@ -243,7 +240,6 @@ func _sidebarParts(
     }
     if titles.contains(where: { !$0.isEmpty }) { properties.tabSections = titles }
     return parts
-    #endif
 }
 
 /// Phones have their tabs below, and desktops above or beside the pages.

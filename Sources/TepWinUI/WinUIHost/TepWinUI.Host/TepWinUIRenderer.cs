@@ -106,6 +106,7 @@ public sealed partial class TepWinUIRenderer
         if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView nav)
         {
             _adaptiveTabViews.Remove(nav);
+            _tabPanes.Remove(nav);
             _splitSidebars.Remove(nav);
             _nativeSidebars.Remove(nav);
             _sidebarSelections.Remove(nav);
@@ -243,7 +244,7 @@ public sealed partial class TepWinUIRenderer
             case NavigationView navView:
                 if (parentNode.Kind == "tabView")
                 {
-                    navView.Content = childElements.FirstOrDefault();
+                    SetTabChildren(navView, parentNode, childElements);
                 }
                 else if (parentNode.SplitColumns is { } splitColumns)
                 {
@@ -363,19 +364,23 @@ public sealed partial class TepWinUIRenderer
 
     // TabViews whose style adapts to width (.automatic / .sidebarAdaptable).
     private readonly HashSet<NavigationView> _adaptiveTabViews = new();
-    private const double TabSidebarMinWidth = 720;
+    private const double TabSidebarMinWidth = 720, PreferredTabSidebarMinWidth = 480;
 
     /// <summary>
     /// An adaptive TabView is a sidebar when there's room and a tab bar when there isn't, as in
     /// SwiftUI. NavigationView's own Auto mode instead collapses to a hamburger below 641px and
     /// lays the content under the toggle (strata-637.21).
     /// </summary>
-    private void ApplyAdaptiveTabMode(NavigationView nav)
+    private void ApplyAdaptiveTabMode(NavigationView nav, ulong handle)
     {
         if (!_adaptiveTabViews.Contains(nav) || nav.ActualWidth <= 0) return;
-        var mode = nav.ActualWidth >= TabSidebarMinWidth ? NavigationViewPaneDisplayMode.Left : NavigationViewPaneDisplayMode.Top;
-        if (nav.PaneDisplayMode != mode) nav.PaneDisplayMode = mode;
+        var node = _store.Nodes.GetValueOrDefault(handle);
+        var least = node?.PrefersTabSidebar == true ? PreferredTabSidebarMinWidth : TabSidebarMinWidth;
+        var mode = nav.ActualWidth >= least ? NavigationViewPaneDisplayMode.Left : NavigationViewPaneDisplayMode.Top;
         nav.IsPaneToggleButtonVisible = mode == NavigationViewPaneDisplayMode.Left;
+        if (nav.PaneDisplayMode == mode) return;
+        nav.PaneDisplayMode = mode;
+        if (node is not null) SyncTabPane(nav, node);
     }
 
     /// <summary>
@@ -704,6 +709,13 @@ public sealed partial class TepWinUIRenderer
                 if (parent.ScrollAxes is not "horizontal")
                     content.VerticalAlignment = parent.ScrollAlignmentY switch { > 0.75 => VerticalAlignment.Bottom, > 0.25 => VerticalAlignment.Center, _ => VerticalAlignment.Top };
             }
+        }
+        if (parent.Kind == "tabView")
+        {
+            // The views around the tabs of a sidebar begin where the tabs do.
+            foreach (var part in childHandles.Skip(1))
+                if (_elements.TryGetValue(part, out var around) && around is FrameworkElement view)
+                    view.HorizontalAlignment = IsGreedy(part, horizontal: true) ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         }
         if (!alignX && !alignY) return;
 
@@ -1475,7 +1487,7 @@ public sealed partial class TepWinUIRenderer
                     IsSettingsVisible = false,
                     OpenPaneLength = 200,
                 };
-                nav.SizeChanged += (_, _) => ApplyAdaptiveTabMode(nav);
+                nav.SizeChanged += (_, _) => ApplyAdaptiveTabMode(nav, handle);
                 nav.SelectionChanged += (_, args) =>
                 {
                     if (!_isApplyingProperties &&
@@ -2080,40 +2092,9 @@ public sealed partial class TepWinUIRenderer
                     else
                     {
                         _adaptiveTabViews.Add(navView);
-                        ApplyAdaptiveTabMode(navView);
+                        ApplyAdaptiveTabMode(navView, node.Handle);
                     }
-                    if (node.Options is { Count: > 0 } options)
-                    {
-                        var glyphs = node.TabGlyphs;
-                        var fluentIcons = node.TabFluentIcons;
-                        var sig = string.Join("\u001F", options) + "|" + (glyphs is null ? "" : string.Join("\u001F", glyphs))
-                            + "|" + (fluentIcons is null ? "" : string.Join("\u001F", fluentIcons));
-                        if (!string.Equals(navView.Tag as string, sig, StringComparison.Ordinal))
-                        {
-                            navView.MenuItems.Clear();
-                            for (var i = 0; i < options.Count; i++)
-                            {
-                                var item = new NavigationViewItem
-                                {
-                                    Content = options[i],
-                                    Tag = i,
-                                };
-                                var glyph = glyphs is not null && i < glyphs.Count ? glyphs[i] : null;
-                                var fluentIcon = fluentIcons is not null && i < fluentIcons.Count ? fluentIcons[i] : null;
-                                if (!string.IsNullOrEmpty(glyph) || !string.IsNullOrEmpty(fluentIcon))
-                                {
-                                    item.Icon = SymbolIcon(fluentIcon, glyph);
-                                }
-                                navView.MenuItems.Add(item);
-                            }
-                            navView.Tag = sig;
-                        }
-                        if (node.SelectedIndex >= 0 && node.SelectedIndex < navView.MenuItems.Count &&
-                            !ReferenceEquals(navView.SelectedItem, navView.MenuItems[node.SelectedIndex]))
-                        {
-                            navView.SelectedItem = navView.MenuItems[node.SelectedIndex];
-                        }
-                    }
+                    SyncTabPane(navView, node);
                     break;
                 }
 

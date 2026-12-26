@@ -71,7 +71,6 @@ struct TabEditingTests {
         #expect(new == old)
     }
 
-    #if !os(Windows)
     @Test("The editor lists what can be changed, and hides and resets")
     func editor() throws {
         let model = Model(), (backend, reconciler) = mounted(model)
@@ -106,5 +105,4 @@ struct TabEditingTests {
         defer { reconciler.unmount() }
         #expect(backend.findWidgets { $0.descriptor.properties.title == "Edit" }.isEmpty)
     }
-    #endif
 }

@@ -2782,6 +2782,39 @@ public func tepui_demo_create_winui_textpictures_session() -> UInt64 {
     } ?? 0
 }
 
+/// A sidebar of tabs with titles, actions and views around them (`tabs.sections`), whose tabs people can hide (`tabs.editing`).
+public struct TepTabSidebarDemoView: View {
+    @State private var place = "home"
+    @State private var added = 0
+    @State private var customization = TabViewCustomization()
+
+    public init() {}
+
+    public var body: some View {
+        TabView(selection: $place) {
+            Tab("Home", systemImage: "house", value: "home") { Text("Page home, added \(added)") }
+            TabSection("Library") {
+                Tab("Songs", systemImage: "star", value: "songs") { Text("Page songs") }.badge(4).customizationID("songs")
+                Tab("Albums", systemImage: "heart", value: "albums") { Text("Page albums") }.customizationID("albums")
+            }
+            .sectionActions { Button("Add") { added += 1 } }
+            .customizationID("library")
+            Tab("About", systemImage: "info.circle", value: "about") { Text("Page about") }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .tabViewSidebarHeader { Text("Pane header") }
+        .tabViewSidebarFooter { Text("Pane footer") }
+        .tabViewCustomization($customization)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_tabsidebar_session")
+public func tepui_demo_create_winui_tabsidebar_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepTabSidebarDemoView() }
+    } ?? 0
+}
+
 /// An alert with a field, a warning sign and a box to tick (`present.alert.options`), and a window
 /// that asks before it closes (`present.close-question`).
 public struct TepDialogOptionsDemoView: View {
