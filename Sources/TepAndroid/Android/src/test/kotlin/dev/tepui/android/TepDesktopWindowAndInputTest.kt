@@ -74,7 +74,7 @@ class TepDesktopWindowAndInputTest {
     fun aWindowHasItsSceneAndValueAsAddress() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         fun intent(value: String?, isNew: Boolean = false) =
-            TepMultiWindowLauncher.buildAdjacentIntent(activity, Activity::class.java, "work space", value, isNew)
+            TepMultiWindowLauncher.intent(activity, "Garden", "create", "work space", value, isNew)
         val value = """{"name":"a&b = ü"}"""
         assertEquals("work space" to value, TepMultiWindowLauncher.scene(intent(value)))
         assertEquals("work space" to null, TepMultiWindowLauncher.scene(intent(null)))

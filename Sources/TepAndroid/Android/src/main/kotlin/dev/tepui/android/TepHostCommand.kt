@@ -97,13 +97,7 @@ internal fun TepHostCommand.run(context: Context) {
             context.startActivity(chooser)
         }
         is TepHostCommand.RequestFiles, is TepHostCommand.Sound -> Unit // The host does these, as they have an answer.
-        is TepHostCommand.OpenWindow -> {
-            val activity = context.findActivity()
-            val targetClass = (activity as? TepActivity)?.secondaryWindowActivityClass ?: activity?.javaClass
-            if (targetClass != null) {
-                TepMultiWindowLauncher.openAdjacentWindow(context, targetClass, sceneId, payload, isNew)
-            }
-        }
+        is TepHostCommand.OpenWindow -> (context.findActivity() as? TepActivity)?.openWindow(sceneId, payload, isNew)
         is TepHostCommand.Vibrate -> context.findActivity()?.window?.decorView?.tepVibrate(kind)
         is TepHostCommand.Finish -> context.findActivity()?.finishAndRemoveTask()
         is TepHostCommand.Present -> context.findActivity()?.let { activity ->

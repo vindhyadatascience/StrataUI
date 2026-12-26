@@ -234,20 +234,18 @@ object TepFullscreenController {
  * Opens the app's other windows: on tablets, foldables and desktops. The scene and its value are the address of the
  * window's task, so Android brings the window forward if there is one, and has them when it opens an ended app again.
  */
-object TepMultiWindowLauncher {
+internal object TepMultiWindowLauncher {
+    const val LIBRARY = "dev.tepui.library"
+    const val FACTORY = "dev.tepui.factory"
     private const val SCHEME = "tepui-window"
 
-    fun buildAdjacentIntent(
-        context: Context,
-        targetActivity: Class<out Activity>,
-        sceneId: String,
-        payload: String? = null,
-        isNew: Boolean = false,
-    ): Intent = Intent(context, targetActivity).apply {
+    fun intent(
+        context: Context, library: String, factory: String, sceneId: String, value: String?, isNew: Boolean,
+    ): Intent = Intent(context, TepWindowActivity::class.java).putExtra(LIBRARY, library).putExtra(FACTORY, factory).apply {
         addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
         if (isNew) addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         data = Uri.Builder().scheme(SCHEME).authority("scene").appendPath(sceneId)
-            .apply { if (payload != null) appendQueryParameter("value", payload) }.build()
+            .apply { if (value != null) appendQueryParameter("value", value) }.build()
     }
 
     /** The scene that a window was opened for, and its value as JSON. */
@@ -258,17 +256,4 @@ object TepMultiWindowLauncher {
 
     /** Whether the screen has room for several: from 600 dp on, as Android itself decides about split screens. */
     fun opensWindows(context: Context): Boolean = context.resources.configuration.smallestScreenWidthDp >= 600
-
-    fun openAdjacentWindow(
-        context: Context,
-        targetActivity: Class<out Activity>,
-        sceneId: String,
-        payload: String? = null,
-        isNew: Boolean = false,
-    ): Boolean = runCatching {
-        context.startActivity(buildAdjacentIntent(context, targetActivity, sceneId, payload, isNew))
-        true
-    }.onFailure {
-        Log.w("TepUI", "Could not open adjacent window for scene=$sceneId", it)
-    }.getOrDefault(false)
 }
