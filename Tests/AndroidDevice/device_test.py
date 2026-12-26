@@ -1751,7 +1751,7 @@ def screens_of_the_second_half():
     height = int(re.findall(r"\d+x(\d+)", shell("wm size"))[-1])
     check("it has its lowest height at first", height * 0.6 < panel[1], panel)
     x = panel[0]
-    shell(f"input swipe {x} {panel[1]} {x} {height // 2} 600")
+    shell(f"input swipe {x} {panel[1]} {x} {height * 6 // 10} 600")
     time.sleep(1)
     tap("Draw")
     expect("also at the next height", "strokes 2, picks 1")
@@ -1759,10 +1759,10 @@ def screens_of_the_second_half():
     check("it goes to that when it is pulled up", height * 0.4 < middle[1] < height * 0.6, middle)
     shell(f"input swipe {x} {middle[1]} {x} {height // 12} 600")
     time.sleep(1)
-    top, density = bounds(find("the panel")), int(re.findall(r"\d+", shell("wm density"))[-1]) // 160
+    top, density = bounds(find("the panel")), int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
     check("and to the last", top[1] < height * 0.25, top)
     # Just above its edge, which is 48 dp above the text. Higher up there is the status bar.
-    shell(f"input tap {x} {top[1] - 52 * density}")
+    shell(f"input tap {x} {top[1] - round(52 * density)}")
     time.sleep(1)
     check("above the page's limit, a touch beside it only lowers it", bounds(find("the panel"))[1] > height * 0.4, bounds(find("the panel")))
     back()
