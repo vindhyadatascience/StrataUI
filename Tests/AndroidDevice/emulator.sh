@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs a command with an emulator of its own: emulator.sh <system image> <command...>
 # such as emulator.sh "system-images;android-28;default;x86_64" python3 device_test.py app.apk
-# The command finds the emulator's name in $ANDROID_SERIAL.
+# The command finds the emulator's name in $ANDROID_SERIAL. Another port, such as PORT=5582, lets two run at the same time.
 set -euo pipefail
 IMAGE=$1; shift
 TOOLS=$(ls -d "$ANDROID_HOME"/cmdline-tools/latest/bin "$ANDROID_HOME"/cmdline-tools/*/bin 2>/dev/null | head -1)
@@ -11,9 +11,10 @@ if [ ! -d "$ANDROID_HOME/$(tr ';' / <<<"$IMAGE")" ] || [ ! -x "$ANDROID_HOME/emu
     (yes || true) | "$TOOLS/sdkmanager" --install emulator platform-tools "$IMAGE" >/dev/null
 fi
 echo no | "$TOOLS/avdmanager" create avd --name tepui --package "$IMAGE" --device pixel_5 --path "$ANDROID_AVD_HOME/tepui.avd" >/dev/null
-export ANDROID_SERIAL=emulator-5580
+PORT=${PORT:-5580}
+export ANDROID_SERIAL=emulator-$PORT
 launch() {
-    "$ANDROID_HOME/emulator/emulator" -avd tepui -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot \
+    "$ANDROID_HOME/emulator/emulator" -avd tepui -port "$PORT" -no-window -no-audio -no-boot-anim -no-snapshot \
         -gpu swiftshader_indirect -memory 3072 -partition-size 4096 >"$ANDROID_AVD_HOME/log.txt" 2>&1 &
     EMULATOR=$!
 }

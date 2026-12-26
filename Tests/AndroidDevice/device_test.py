@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives the app of ContentView.swift on a device or emulator through adb.
 
-    device_test.py app.apk [--serial SERIAL] [--out DIR]
+    device_test.py app.apk [--serial SERIAL] [--out DIR] [--half 1|2]
 """
 import argparse, os, re, shutil, subprocess, symtable, sys, threading, time
 import xml.etree.ElementTree as ET
@@ -12,6 +12,7 @@ parser.add_argument("--package", default="com.example.device_test")
 parser.add_argument("--serial")
 parser.add_argument("--out", default="device-test")
 parser.add_argument("--screens", action="store_true", help="only the screens of Screens.swift")
+parser.add_argument("--half", type=int, choices=[1, 2], help="half of the checks, to run each on its own device at the same time")
 options = parser.parse_args()
 
 # A variable of a function hides the function of the same name in all of it, which shows only once it is called there.
@@ -393,6 +394,13 @@ def is_emulator():
 
 
 def screens():
+    if options.half != 2:
+        screens_of_the_first_half()
+    if options.half != 1:
+        screens_of_the_second_half()
+
+
+def screens_of_the_first_half():
     show("controls", "values .*")
     touch(control("Spinner"))
     tap("Pear")
@@ -1151,6 +1159,9 @@ def screens():
         tap("Look")
         expect("what was copied since doesn't go with a secret", "found no image, false, typed")
 
+
+def screens_of_the_second_half():
+    shell("settings put global animator_duration_scale 0")
     show("alignmentCases", "alignment cases")
     stands_still()
     picture = Picture()
@@ -1926,7 +1937,7 @@ adb("uninstall", PACKAGE, check=False)
 adb("install", "-r", options.apk, timeout=400)
 adb("logcat", "-c", check=False)
 try:
-    if options.screens:
+    if options.screens or options.half == 2:
         start()
         screens()
     else:
