@@ -733,7 +733,7 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     public var text: String?
     /// Optional extra payload for `openWindow`.
     public var payload: String?
-    /// For `setFullscreen`.
+    /// For `setFullscreen`, and whether `openWindow` opens another one.
     public var boolValue: Bool?
     /// For `requestFiles`.
     public var files: WireFileRequest?
@@ -822,13 +822,14 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.widget = nil
             self.children = nil
             self.files = request
-        case .openWindow(let sceneID, let payload):
+        case .openWindow(let sceneID, let payload, let isNew):
             self.op = "openWindow"
             self.handle = nil
             self.widget = nil
             self.children = nil
             self.text = sceneID
             self.payload = payload
+            self.boolValue = isNew ? true : nil
         case .sound(let request):
             self.op = "sound"
             self.handle = nil
@@ -841,8 +842,8 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.widget = nil
             self.children = nil
             self.text = kind
-        case .finish:
-            self.op = "finish"
+        case .finish, .present:
+            self.op = if case .finish = mutation { "finish" } else { "present" }
             self.handle = nil
             self.widget = nil
             self.children = nil
@@ -912,6 +913,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case foldingFeature
         /// The angle of the device's hinge in degrees, in `doubleValue`.
         case hinge
+        /// Whether the window is the one that people work in, in `boolValue`.
+        case windowActive
     }
 
     public let type: EventType
@@ -1122,6 +1125,8 @@ public extension ComposeBackend {
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))
             }
+        case .windowActive:
+            onWindowActive?(event.boolValue ?? true)
         case .hinge:
             _Hinge.isAt(degrees: event.doubleValue)
         case .foldingFeature:

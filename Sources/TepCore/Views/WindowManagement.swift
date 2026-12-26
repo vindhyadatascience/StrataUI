@@ -453,6 +453,42 @@ public struct PresentedWindowContent<Data: Codable & Hashable, Content: View>: V
 protocol _ValueWindowContent {
     static var valueType: Any.Type { get }
     func showing(_ value: AnyHashable) -> AnyView?
+    var firstValue: AnyHashable? { get }
+}
+
+/// The scene that a window was opened for, and its value as JSON.
+public struct _SceneToShow: Sendable {
+    let id: String
+    let value: String?
+
+    public init(id: String, value: String?) { (self.id, self.value) = (id, value) }
+
+    func value(as type: Any.Type?) -> AnyHashable? {
+        func decode<T: Decodable>(_ type: T.Type, _ json: String) -> AnyHashable? {
+            (try? JSONDecoder().decode(type, from: Data(json.utf8))) as? AnyHashable
+        }
+        guard let value, let type = type as? any Decodable.Type else { return nil }
+        return decode(type, value)
+    }
+
+    /// The same for the same value each time.
+    static func json(of value: AnyHashable) -> String? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return (value.base as? any Encodable).flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) }
+    }
+}
+
+private struct SceneToShowKey: EnvironmentKey {
+    static let defaultValue: _SceneToShow? = nil
+}
+
+extension EnvironmentValues {
+    /// For hosts. Nil for the window that the app starts with.
+    public var _sceneToShow: _SceneToShow? {
+        get { self[SceneToShowKey.self] }
+        set { self[SceneToShowKey.self] = newValue }
+    }
 }
 
 extension PresentedWindowContent: _ValueWindowContent {
@@ -462,6 +498,8 @@ extension PresentedWindowContent: _ValueWindowContent {
         guard let value = value.base as? Data else { return nil }
         return AnyView(Self(value: { value }, content: content))
     }
+
+    var firstValue: AnyHashable? { start.value.map(AnyHashable.init) }
 }
 
 public extension WindowGroup {

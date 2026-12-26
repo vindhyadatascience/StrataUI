@@ -26,12 +26,14 @@ public enum ComposeMutation: Equatable, Sendable {
     case dragBegins(String?, picture: WireDragPicture?)
     case sceneState(String)
     case requestFiles(WireFileRequest)
-    case openWindow(sceneID: String, payload: String?)
+    case openWindow(sceneID: String, payload: String?, isNew: Bool)
     case setFullscreen(Bool)
     case keepScreenOn(Bool)
     case haptic(String)
     case sound(TepSoundRequest)
     case finish
+    /// Brings the window forward.
+    case present
 }
 
 /// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
@@ -141,6 +143,7 @@ public final class ComposeBackend: TepBackend {
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
     public var onFoldingFeatureChanged: (@MainActor (TepFoldingFeature) -> Void)?
+    var onWindowActive: (@MainActor (Bool) -> Void)?
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 
@@ -211,6 +214,7 @@ public final class ComposeBackend: TepBackend {
 
     /// Has the host close the app's window.
     func finish() { pendingMutations.append(.finish) }
+    func present() { pendingMutations.append(.present) }
 
     /// Has the host put text on the system's clipboard.
     func copyText(_ text: String, imageFile: String? = nil) {
@@ -250,9 +254,9 @@ public final class ComposeBackend: TepBackend {
         pendingMutations.append(.sceneState(values))
     }
 
-    /// Asks the Android host to launch a secondary adjacent window for `sceneID` with an optional payload.
-    public func openWindow(sceneID: String, payload: String? = nil) {
-        pendingMutations.append(.openWindow(sceneID: sceneID, payload: payload))
+    /// Has the host open a window for a scene and its value, or bring that one forward unless it `isNew`.
+    public func openWindow(sceneID: String, payload: String? = nil, isNew: Bool = false) {
+        pendingMutations.append(.openWindow(sceneID: sceneID, payload: payload, isNew: isNew))
     }
 
     /// Asks the Android host to enter or exit desktop fullscreen mode (API 35+ `requestFullscreenMode` with compat fallback).

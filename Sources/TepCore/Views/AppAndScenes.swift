@@ -613,6 +613,10 @@ public final class TepPlatformWindowManager {
     public var onOpenWindow: (@MainActor (TepWindowOpenRequest) -> Bool)?
     /// Return `true` if the platform host closed a native OS window matching `id`.
     public var onDismissWindow: (@MainActor (String) -> Bool)?
+    /// For a host whose windows each show the app's scenes for themselves, as Android's activities do: opens one for the
+    /// scene with this ID and value, as JSON, also if there is one already when `isNew`. Each has a `TepHostWindow` with
+    /// `close`, and `_sceneToShow`.
+    public var onOpenScene: (@MainActor (_ id: String, _ value: String?, _ isNew: Bool) -> Bool)?
     /// While `onDismissWindow` is called: whether the window closes without asking.
     public private(set) var dismissesWithoutAsking = false
     private init() {}
@@ -634,8 +638,11 @@ public final class TepPlatformWindowManager {
         TepAnimationContext.shared.currentTransaction?.dismissBehavior ?? .interactive
     }
 
+    var opensWindows: Bool { onOpenWindow != nil || onOpenScene != nil }
+
     public func reset() {
         onOpenWindow = nil
+        onOpenScene = nil
         onDismissWindow = nil
     }
 }
@@ -749,6 +756,8 @@ public final class TepHostWindow {
 
     /// For the window's scene, if it has an ID.
     var sceneID: String?
+    /// What it was opened with.
+    var sceneValue: AnyHashable?
 
     /// For a host that is told when a person starts and stops resizing the window.
     public func isResizing(_ resizing: Bool) {
@@ -814,6 +823,8 @@ public struct _AuxiliarySceneRegistration {
     /// Of a window group whose windows each show a value.
     var valueType: Any.Type?
     var makeViewForValue: (@MainActor (AnyHashable) -> AnyView?)?
+    /// Of the window that the app starts with.
+    var firstValue: (@MainActor () -> AnyHashable?)?
     var launch = SceneLaunchBehavior.automatic
     /// Of the command that opens it. Nil unless the app said something, which can be that there is none.
     var shortcut: KeyboardShortcut??
@@ -848,6 +859,16 @@ struct _CollectedScenes {
         (primaryRank, primaryID, primaryTitle, primaryIsSingle) = (rank, id, title, isSingle)
         if let menus { primaryCommandMenus = menus }
         (primaryWidth, primaryHeight) = (width, height)
+    }
+
+    /// Takes the scene that a window was opened for.
+    mutating func show(_ scene: _AuxiliarySceneRegistration, value: AnyHashable?) {
+        primaryView = nil
+        offer(
+            rank: 0, id: scene.id, title: scene.title, isSingle: scene.kind != "windowGroup", menus: scene.menus,
+            width: scene.defaultWidth, height: scene.defaultHeight
+        ) { value.flatMap { scene.makeViewForValue?($0) } ?? scene.makeView() }
+        alerts = []
     }
 }
 
@@ -910,7 +931,8 @@ extension WindowGroup: _SceneContentProvider {
                 makeView: { AnyView(contentBuilder()) },
                 menus: commandMenus,
                 valueType: (Content.self as? any _ValueWindowContent.Type)?.valueType,
-                makeViewForValue: { (contentBuilder() as? any _ValueWindowContent)?.showing($0) }
+                makeViewForValue: { (contentBuilder() as? any _ValueWindowContent)?.showing($0) },
+                firstValue: { (contentBuilder() as? any _ValueWindowContent)?.firstValue }
             )
         }
     }
@@ -1148,6 +1170,7 @@ extension _EnvironmentScene: _SceneContentProvider, _SceneTitleProvider {
                 menus: (removesMenus ? [] : scene.menus) + menus,
                 valueType: scene.valueType,
                 makeViewForValue: forValue,
+                firstValue: scene.firstValue,
                 launch: launch ?? scene.launch,
                 shortcut: scene.shortcut ?? shortcut,
                 isUnlisted: scene.isUnlisted || removesMenus
@@ -1263,10 +1286,10 @@ private final class _AppSceneWindowState {
         environment.openWindow = actions.open
         environment.pushWindow = actions.push
         environment.dismissWindow = actions.dismiss
-        environment.supportsMultipleWindows = TepPlatformWindowManager.shared.onOpenWindow != nil
+        environment.supportsMultipleWindows = TepPlatformWindowManager.shared.opensWindows
         environment.openWindows = openWindows
         environment.openSettings = openSettings
-        environment.openDocumentWindow = documentOpener
+        if TepPlatformWindowManager.shared.onOpenScene == nil { environment.openDocumentWindow = documentOpener }
         environment.undoManager = (environment.hostWindow ?? .shared).documentCommands.undo.manager
     }
 
@@ -1352,8 +1375,7 @@ private final class _AppSceneWindowState {
     private func windowID(of reg: _AuxiliarySceneRegistration, value: AnyHashable?) -> String {
         if let value {
             if let window = shown.first(where: { $0.value.scene == reg.id && $0.value.value == value })?.key { return window }
-            let json = (value.base as? any Encodable).flatMap { try? JSONEncoder().encode($0) }
-            return "\(reg.id) \(json.map { String(decoding: $0, as: UTF8.self) } ?? String(describing: value.base))"
+            return "\(reg.id) \(_SceneToShow.json(of: value) ?? String(describing: value.base))"
         }
         guard reg.kind == "windowGroup" else { return reg.id }
         return (1...).lazy.map { $0 == 1 ? reg.id : "\(reg.id) (\($0))" }.first { !nativeOpenWindowIDs.contains($0) } ?? reg.id
@@ -1379,6 +1401,16 @@ private final class _AppSceneWindowState {
             if let mainWindow { return mainWindow.present() }
             if TepPlatformWindowManager.shared.onOpenWindow == nil { return dismissSheets() }
         }
+        let opener = reg.kind == "settings" ? nil : TepPlatformWindowManager.shared.onOpenScene
+        let isNew = value == nil && reg.kind == "windowGroup"
+        if !isNew {
+            let windows = opener == nil ? [mainWindow].compactMap(\.self) : TepHostWindow.open
+            if let window = windows.first(where: { $0.sceneID == reg.id && $0.sceneValue == value }) { return window.present() }
+        }
+        if let opener {
+            let json = value.flatMap(_SceneToShow.json)
+            if value == nil || json != nil, opener(reg.id, json, isNew) { return }
+        }
         let canonicalID = windowID(of: reg, value: value)
         shown[canonicalID] = (reg.id, value)
         defer { updateOpenWindows() }
@@ -1395,6 +1427,7 @@ private final class _AppSceneWindowState {
                         onDismiss: { [weak self] in self?.close(canonicalID) },
                         addActions: { [weak self] in
                             $0.hostWindow?.sceneID = reg.id
+                            $0.hostWindow?.sceneValue = value
                             self?.addActions(to: &$0, window: canonicalID)
                         },
                         onUpdate: { [weak self] in self?.updates[canonicalID] = $0 },
@@ -1446,10 +1479,17 @@ private final class _AppSceneWindowState {
         for (window, what) in shown where (scene == nil || what.scene == scene) && (value == nil || what.value == value) {
             close(window)
         }
-        if value == nil, scene == primary.id { closeMain() }
+        if TepPlatformWindowManager.shared.onOpenScene != nil {
+            for window in TepHostWindow.open
+            where window !== mainWindow && (scene == nil || window.sceneID == scene) && (value == nil || window.sceneValue == value) {
+                window.close?(TepPlatformWindowManager.dismissBehavior == .destructive)
+            }
+        }
+        let isMain = value == nil ? scene == primary.id : (scene ?? primary.id) == primary.id && mainWindow?.sceneValue == value
+        if isMain { closeMain() }
     }
 
-    private func closeMain() {
+    func closeMain() {
         mainWindow?.close?(TepPlatformWindowManager.dismissBehavior == .destructive)
     }
 
@@ -1592,7 +1632,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
     private func windowCommands(
         of collected: _CollectedScenes, hasMenus: Bool, state: _AppSceneWindowState
     ) -> [CommandMenuDescriptor] {
-        let listsAll = hasMenus && TepPlatformWindowManager.shared.onOpenWindow != nil
+        let listsAll = hasMenus && TepPlatformWindowManager.shared.opensWindows
         let scenes = collected.auxiliaryByID.values
             .filter { $0.kind != "settings" && !$0.isUnlisted }
             .sorted { ($0.title, $0.id) < ($1.title, $1.id) }
@@ -1643,12 +1683,20 @@ public struct AppSceneView<A: App>: _BuiltinView {
         defer { _CommandsEnvironment.current = outer }
 
         let nodeID = node.nodeID
-        let collected: _CollectedScenes = ObservationBridge.track {
+        var collected: _CollectedScenes = ObservationBridge.track {
             var bucket = _CollectedScenes()
             app.body._collectAllScenes(into: &bucket)
             return bucket
         } onChange: { [weak reconciler] in
             reconciler?.enqueueDirtyNodeFromAnyThread(nodeID)
+        }
+        if let wanted = environment._sceneToShow, let scene = collected.auxiliaryByID[wanted.id] {
+            let value = wanted.value(as: scene.valueType)
+            collected.show(scene, value: value)
+            environment.hostWindow?.sceneValue = value
+            sceneEnv.dismiss = DismissAction { [weak windowState] in windowState?.closeMain() }
+        } else if isStarting {
+            environment.hostWindow?.sceneValue = collected.primaryID.flatMap { collected.auxiliaryByID[$0]?.firstValue?() }
         }
         windowState.registrations = collected.auxiliaryByID
         windowState.primary = (collected.primaryID, collected.primaryIsSingle)
@@ -1692,7 +1740,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
                 )
             )
         }
-        windowState.addStandardMenus = { [weak windowState] own in
+        windowState.addStandardMenus = { [weak windowState, collected] own in
             guard let windowState else { return own }
             var menus = own + settingsMenus
             if !own.isEmpty { menus.append(_UndoMenuItems.descriptor) }

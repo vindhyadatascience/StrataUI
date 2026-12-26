@@ -73,3 +73,100 @@ struct SharedAppTests {
         #expect(shows(third) == "2 counted, 1 books, 0 own" && LibraryApp.made == 1 && Library.made == 1)
     }
 }
+
+// MARK: - Several windows
+
+extension SharedAppTests {
+    private struct Atlas: App {
+        @State private var visits = 0
+        var body: some Scene {
+            WindowGroup("Maps", id: "maps", for: Int.self) { $map in
+                MapPage(map: map, visits: $visits)
+            } defaultValue: { 1 }
+            Window("Legend", id: "legend") { MapPage(map: 0, visits: $visits) }
+            WindowGroup("Notes", id: "notes") { MapPage(map: -1, visits: $visits) }
+            Settings { Text("The settings") }
+        }
+    }
+
+    private struct MapPage: View {
+        let map: Int
+        @Binding var visits: Int
+        @Environment(\.openWindow) private var openWindow
+        @Environment(\.dismissWindow) private var dismissWindow
+        @Environment(\.openSettings) private var openSettings
+        @Environment(\.dismiss) private var dismiss
+        @Environment(\.supportsMultipleWindows) private var hasSeveral
+        @Environment(\.appearsActive) private var isActive
+        var body: some View {
+            Text("map \(map) counted \(visits)\(hasSeveral ? ", several" : "")\(isActive ? "" : ", behind")")
+            Button("Visit") { visits += 1 }
+            Button("One") { openWindow(value: 1) }
+            Button("Two") { openWindow(value: 2) }
+            Button("Legend") { openWindow(id: "legend") }
+            Button("Notes") { openWindow(id: "notes") }
+            Button("Settings") { openSettings() }
+            Button("Close two") { dismissWindow(id: "maps", value: 2) }
+            Button("Close this") { dismiss() }
+        }
+    }
+
+    private func start(_ scene: String? = nil, _ value: String? = nil, several: Bool = true) -> UInt64 {
+        registry.prepareWindow(scene: scene, value: value, opensWindows: several)
+        let session = registry.createAppSession(Atlas())
+        _ = registry.drainBatchJSON(sessionID: session)
+        return session
+    }
+
+    @Test("A window shows the scene and value it was opened for, and is opened once for each value")
+    func windowsOfScenes() throws {
+        _SharedApp.reset()
+        var open: [UInt64] = []
+        defer {
+            open.forEach(registry.destroySession)
+            TepPlatformWindowManager.shared.reset()
+            _SharedApp.reset()
+        }
+        let first = start()
+        open.append(first)
+        #expect(shows(first) == "map 1 counted 0, several")
+        var answer = try tap("Two", in: first)
+        #expect(answer.contains(#""op":"openWindow""#) && answer.contains(#""payload":"2""#) && answer.contains(#""text":"maps""#))
+        #expect(!answer.contains(#""boolValue":true"#))
+        // The first window has the first value.
+        #expect(try tap("One", in: first).contains(#""op":"present""#))
+        #expect(try tap("Notes", in: first).contains(#""boolValue":true"#))
+        #expect(try tap("Settings", in: first).contains("The settings"))
+
+        let two = start("maps", "2"), legend = start("legend")
+        open += [two, legend]
+        #expect(shows(two) == "map 2 counted 0, several" && shows(legend) == "map 0 counted 0, several")
+        _ = try tap("Visit", in: legend)
+        _ = registry.drainBatchJSON(sessionID: two)
+        #expect(shows(two) == "map 2 counted 1, several")
+        // Those that are open come forward, also from another window.
+        answer = try tap("Two", in: legend)
+        #expect(!answer.contains("openWindow") && registry.drainBatchJSON(sessionID: two)?.contains(#""op":"present""#) == true)
+        #expect(try !tap("Legend", in: two).contains("openWindow"))
+
+        #expect(registry.dispatchEventJSON(sessionID: two, eventJSON: #"{"type":"windowActive","handle":0,"boolValue":false}"#)?.contains("behind") == true)
+        #expect(try !tap("Close two", in: legend).contains(#""op":"finish""#))
+        #expect(registry.drainBatchJSON(sessionID: two)?.contains(#""op":"finish""#) == true)
+        #expect(try tap("Close this", in: legend).contains(#""op":"finish""#))
+        registry.destroySession(id: two)
+        #expect(try tap("Two", in: first).contains("openWindow"))
+    }
+
+    @Test("On a phone other scenes are sheets")
+    func phone() throws {
+        _SharedApp.reset()
+        let session = start(several: false)
+        defer {
+            registry.destroySession(id: session)
+            _SharedApp.reset()
+        }
+        #expect(shows(session) == "map 1 counted 0")
+        let answer = try tap("Two", in: session)
+        #expect(!answer.contains("openWindow") && answer.contains("map 2 counted 0"))
+    }
+}

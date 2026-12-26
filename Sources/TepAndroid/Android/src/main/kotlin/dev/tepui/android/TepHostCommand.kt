@@ -1,6 +1,7 @@
 package dev.tepui.android
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -22,11 +23,12 @@ sealed interface TepHostCommand {
     data class ExpireClipboard(val milliseconds: Long) : TepHostCommand
     data class ShareText(val text: String) : TepHostCommand
     data class RequestFiles(val request: TepFileRequest) : TepHostCommand
-    data class OpenWindow(val sceneId: String, val payload: String? = null) : TepHostCommand
+    data class OpenWindow(val sceneId: String, val payload: String? = null, val isNew: Boolean = false) : TepHostCommand
     data class SetFullscreen(val enabled: Boolean) : TepHostCommand
     data class Vibrate(val kind: String) : TepHostCommand
     data class Sound(val request: TepSoundRequest) : TepHostCommand
     data object Finish : TepHostCommand
+    data object Present : TepHostCommand
 }
 
 /** Takes what was copied off the clipboard at its time. Only an app in front may do so: else once it is there again. */
@@ -99,11 +101,15 @@ internal fun TepHostCommand.run(context: Context) {
             val activity = context.findActivity()
             val targetClass = (activity as? TepActivity)?.secondaryWindowActivityClass ?: activity?.javaClass
             if (targetClass != null) {
-                TepMultiWindowLauncher.openAdjacentWindow(context, targetClass, sceneId, payload)
+                TepMultiWindowLauncher.openAdjacentWindow(context, targetClass, sceneId, payload, isNew)
             }
         }
         is TepHostCommand.Vibrate -> context.findActivity()?.window?.decorView?.tepVibrate(kind)
         is TepHostCommand.Finish -> context.findActivity()?.finishAndRemoveTask()
+        is TepHostCommand.Present -> context.findActivity()?.let { activity ->
+            activity.getSystemService(ActivityManager::class.java)?.appTasks
+                ?.firstOrNull { it.taskInfo.id == activity.taskId }?.moveToFront()
+        }
         is TepHostCommand.SetFullscreen -> {
             context.findActivity()?.let { TepFullscreenController.setFullscreen(it, enabled) }
         }

@@ -68,6 +68,8 @@ interface TepEventBridge {
     fun setAccessibility(settings: Int) {}
     /** Whether the window is in front, for `scenePhase`. */
     fun setScenePhase(phase: TepScenePhase) {}
+    /** Whether the window is the one of the screen's that people work in. */
+    fun onWindowActive(isActive: Boolean) {}
     /** The angle of the device's hinge, from 0 (closed) to 180. */
     fun onHingeAngle(degrees: Double) {}
 
@@ -104,6 +106,16 @@ class TepJniBridge(
 
         @JvmStatic
         private external fun nativeRestoreScene(values: String)
+
+        @JvmStatic
+        private external fun nativePrepareWindow(scene: String?, value: String?, opensWindows: Boolean)
+
+        /**
+         * What the session created next shows: a scene and its value, from [TepMultiWindowLauncher.scene], or the app's
+         * first window. [opensWindows]: whether the app can have several. [TepActivity] does this.
+         */
+        fun prepareWindow(scene: Pair<String, String?>?, opensWindows: Boolean) =
+            nativePrepareWindow(scene?.first, scene?.second, opensWindows)
 
         /**
          * Gives the session created next the `@SceneStorage` values that [TepStore.sceneState] had
@@ -554,6 +566,10 @@ class TepJniBridge(
 
     override fun onSoundFinished(id: Long, isWhole: Boolean) {
         sendEvent(JSONObject().put("type", "soundFinished").put("handle", id).put("boolValue", isWhole))
+    }
+
+    override fun onWindowActive(isActive: Boolean) {
+        sendEvent(JSONObject().put("type", "windowActive").put("handle", 0L).put("boolValue", isActive))
     }
 
     override fun onHingeAngle(degrees: Double) {

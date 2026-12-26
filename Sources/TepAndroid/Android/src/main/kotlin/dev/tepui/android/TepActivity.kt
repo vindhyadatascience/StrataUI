@@ -56,7 +56,7 @@ abstract class TepActivity : ComponentActivity() {
         var bridge: TepJniBridge? = null
             private set
 
-        fun start(context: Context, libraryName: String, factory: String, sceneState: String?): TepJniBridge =
+        fun start(context: Context, libraryName: String, factory: String, sceneState: String?, activity: Activity): TepJniBridge =
             bridge ?: run {
                 // Before Swift starts, as it reads its environment once.
                 TepJniBridge.configureEnvironment(context)
@@ -65,6 +65,7 @@ abstract class TepActivity : ComponentActivity() {
                     .forEach { TepJniBridge.extractAssetBundleIfNeeded(context, it) }
                 TepJniBridge.loadNativeLibraries(libraryName)
                 sceneState?.let(TepJniBridge::restoreScene)
+                TepJniBridge.prepareWindow(TepMultiWindowLauncher.scene(activity.intent), TepMultiWindowLauncher.opensWindows(activity))
                 TepJniBridge(TepJniBridge.createSession(factory), store).also {
                     it.syncInitialTree()
                     bridge = it
@@ -89,7 +90,7 @@ abstract class TepActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
         val bridge = session.start(
-            applicationContext, libraryName, sessionFactory, savedInstanceState?.getString(SCENE_STATE),
+            applicationContext, libraryName, sessionFactory, savedInstanceState?.getString(SCENE_STATE), this,
         )
         // Not when Android recreates the activity, or opens it again from the recent apps: the link is an old one then.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openLink(intent)
@@ -142,6 +143,11 @@ abstract class TepActivity : ComponentActivity() {
         if (hasFocus) TepClipboardExpiry.check(this)
         // Keys that are let go in another window aren't told.
         if (!hasFocus) holds(0)
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        session.bridge?.onWindowActive(isTopResumedActivity)
     }
 
     override fun onDestroy() {

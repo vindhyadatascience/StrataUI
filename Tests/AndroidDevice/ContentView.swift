@@ -17,8 +17,12 @@ private class AppDelegate: NSObject, UIApplicationDelegate {
 
 public struct DelegateApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var seeds = 0
     public init() {}
-    public var body: some Scene { WindowGroup { Root() } }
+    public var body: some Scene {
+        WindowGroup { Root() }
+        WindowGroup(id: "plot", for: Int.self) { $number in PlotWindow(number: number ?? 0, seeds: $seeds) }
+    }
 }
 
 /// The main page, until a link asks for one of Screens.swift.

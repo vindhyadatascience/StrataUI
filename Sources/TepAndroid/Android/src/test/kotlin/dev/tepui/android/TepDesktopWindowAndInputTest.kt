@@ -71,20 +71,16 @@ class TepDesktopWindowAndInputTest {
     }
 
     @Test
-    fun multiWindowLauncherSetsAdjacentTaskFlagsAndExtras() {
+    fun aWindowHasItsSceneAndValueAsAddress() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val intent = TepMultiWindowLauncher.buildAdjacentIntent(
-            context = activity,
-            targetActivity = Activity::class.java,
-            sceneId = "workspace-2",
-            payload = "state-token",
-        )
-        val expectedFlags = Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
-            Intent.FLAG_ACTIVITY_NEW_TASK or
-            Intent.FLAG_ACTIVITY_MULTIPLE_TASK
-        assertEquals(expectedFlags, intent.flags and expectedFlags)
-        assertEquals("workspace-2", intent.getStringExtra(TepMultiWindowLauncher.EXTRA_SCENE_ID))
-        assertEquals("state-token", intent.getStringExtra(TepMultiWindowLauncher.EXTRA_PAYLOAD))
+        fun intent(value: String?, isNew: Boolean = false) =
+            TepMultiWindowLauncher.buildAdjacentIntent(activity, Activity::class.java, "work space", value, isNew)
+        val value = """{"name":"a&b = ü"}"""
+        assertEquals("work space" to value, TepMultiWindowLauncher.scene(intent(value)))
+        assertEquals("work space" to null, TepMultiWindowLauncher.scene(intent(null)))
+        assertEquals(null, TepMultiWindowLauncher.scene(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("app://scene/x"))))
+        assertEquals(0, intent(value).flags and Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        assertTrue(intent(null, isNew = true).flags and Intent.FLAG_ACTIVITY_MULTIPLE_TASK != 0)
     }
 
     @Test

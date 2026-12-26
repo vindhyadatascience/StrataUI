@@ -51,6 +51,8 @@ public final class TepAndroidSessionRegistry {
         public let id: UInt64
         public let backend: ComposeBackend
         public let reconciler: Reconciler
+        /// Nil for a picture.
+        var window: TepHostWindow?
     }
 
     private var nextID: UInt64 = 1
@@ -84,6 +86,7 @@ public final class TepAndroidSessionRegistry {
     }
     let canvasTexts = HostTextMeasurer()
     private var restoredScene: String?
+    private var sceneToShow: _SceneToShow?
     var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
 
     private init() {}
@@ -120,13 +123,27 @@ public final class TepAndroidSessionRegistry {
             self.restoredScene = nil
         }
         environment._barLabels = .icons
+        environment._sceneToShow = sceneToShow
+        sceneToShow = nil
+        let window = TepHostWindow(setTitle: { _ in }, present: { [weak self] in
+            backend.present()
+            self?.wakeHostsIfIdle()
+        })
+        window.close = { [weak self] _ in
+            // On a phone there is one window, and it stays.
+            guard TepPlatformWindowManager.shared.onOpenScene != nil else { return }
+            backend.finish()
+            self?.wakeHostsIfIdle()
+        }
+        environment.hostWindow = window
         let reconciler = Reconciler(backend: backend, environment: environment)
         backend.onFoldingFeatureChanged = { [weak reconciler] feature in
             reconciler?.setFoldingFeature(feature)
         }
+        backend.onWindowActive = { [weak reconciler] in reconciler?.setWindowActive($0) }
         if TepPlatformScreen.keepsOn { backend.keepScreenOn(true) }
         reconciler.mount(rootView())
-        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler)
+        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler, window: window)
         return id
     }
 
@@ -417,6 +434,17 @@ public final class TepAndroidSessionRegistry {
         restoredScene = values
     }
 
+    /// What the window that is made next shows, and whether the app can have several: not on a phone's screen, where
+    /// other scenes are sheets.
+    public func prepareWindow(scene: String?, value: String?, opensWindows: Bool) {
+        sceneToShow = scene.map { _SceneToShow(id: $0, value: value) }
+        guard opensWindows else { return TepPlatformWindowManager.shared.onOpenScene = nil }
+        TepPlatformWindowManager.shared.onOpenScene = { [weak self] id, value, isNew in
+            guard let self else { return false }
+            return send { $0.openWindow(sceneID: id, payload: value, isNew: isNew) }
+        }
+    }
+
     public func setScenePhaseJSON(sessionID: UInt64, phase: ScenePhase) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         within(sessionID) {
@@ -437,6 +465,7 @@ public final class TepAndroidSessionRegistry {
     public func destroySession(id: UInt64) {
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
+            session.window?.didClose()
         }
     }
 }
@@ -555,6 +584,15 @@ public func tepui_android_set_scene_phase(_ sessionID: UInt64, _ phase: Int32) -
 public func tepui_android_restore_scene(_ values: UnsafePointer<CChar>?) {
     guard let values = values.map({ String(cString: $0) }) else { return }
     _ = TepUIThread.withUIThread { TepAndroidSessionRegistry.shared.restoreScene(values) }
+}
+
+/// Called before each window is made. `scene` is null for the app's first.
+@_cdecl("tepui_android_prepare_window")
+public func tepui_android_prepare_window(_ scene: UnsafePointer<CChar>?, _ value: UnsafePointer<CChar>?, _ opensWindows: Int32) {
+    let scene = scene.map { String(cString: $0) }, value = value.map { String(cString: $0) }
+    _ = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.prepareWindow(scene: scene, value: value, opensWindows: opensWindows != 0)
+    }
 }
 
 @_cdecl("tepui_android_set_clipboard_reader")

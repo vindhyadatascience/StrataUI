@@ -526,12 +526,14 @@ class TepStore {
                     TepHostCommand.OpenWindow(
                         sceneId = item.optString("text", ""),
                         payload = item.optStringOrNull("payload"),
+                        isNew = item.optBoolean("boolValue", false),
                     ),
                 )
                 "keepScreenOn" -> keepsScreenOn = item.optBoolean("boolValue", false)
                 "haptic" -> send(TepHostCommand.Vibrate(item.getString("text")))
                 "sound" -> send(TepHostCommand.Sound(TepSoundRequest(item.getJSONObject("sound"))))
                 "finish" -> send(TepHostCommand.Finish)
+                "present" -> send(TepHostCommand.Present)
                 "setFullscreen" -> send(TepHostCommand.SetFullscreen(item.optBoolean("boolValue", false)))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
