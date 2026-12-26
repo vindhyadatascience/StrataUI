@@ -303,6 +303,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let hidesSeparatorBelow: Bool?
     public let separatorTintAbove: WireRGBA?
     public let separatorTintBelow: WireRGBA?
+    public let sectionIndexLabel: String?
+    public let hidesSectionIndex: Bool?
     public let listRowSpacing: Double?
     public let accessibilityTraits: [String]?
     public let accessibilitySortPriority: Double?
@@ -595,6 +597,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.hidesSeparatorBelow = p.hidesSeparatorBelow
         self.separatorTintAbove = p.separatorTintAbove.map(WireRGBA.init)
         self.separatorTintBelow = p.separatorTintBelow.map(WireRGBA.init)
+        self.sectionIndexLabel = p.sectionIndexLabel
+        self.hidesSectionIndex = p.hidesSectionIndex
         self.listRowSpacing = p.listRowSpacing
         self.accessibilitySortPriority = p.accessibilitySortPriority
         self.layoutDirection = p.layoutDirection?.rawValue

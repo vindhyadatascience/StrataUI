@@ -196,6 +196,7 @@ public sealed class HarnessApp : TepWinUIApplication
             ctx.Expect(!IsCloaked(_window!), "scenes.first-frame: the window should be on the screen once its content is drawn");
             await CaptureAsync(root, "initial");
             await scenario.Check(ctx);
+            foreach (var row in (_window?.Renderer.RowsLeftBehind() ?? []).Take(5)) ctx.Expect(false, $"rows: an update did not reach {row}");
             await CaptureAsync(root, "after-interaction");
         }
         catch (Exception ex)

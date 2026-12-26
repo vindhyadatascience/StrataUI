@@ -325,11 +325,15 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
             props.sidebarWidth = width
         }
         modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props),
-            action: goBack
-        )
+        // A new one comes before its columns. Later there is one update, when what depends on them is known: with one
+        // here too, both would differ from the one before, and hosts would get two though nothing has changed.
+        if node.widgetHandle == nil {
+            _ = reconciler.upsertWidget(
+                on: node,
+                descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props),
+                action: goBack
+            )
+        }
 
         var children: [ViewNode] = []
 
@@ -372,11 +376,6 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
             children.append(sidebarNode)
             if props.sidebarWidth == nil, let childWidth = Self.firstSidebarWidth(in: sidebarNode) {
                 props.sidebarWidth = childWidth
-                _ = reconciler.upsertWidget(
-                    on: node,
-                    descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props),
-                    action: goBack
-                )
             }
         }
 

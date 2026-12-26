@@ -477,6 +477,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         }
         rowEnvironment.listOfRows = rowEnvironment.listSelection
         rowEnvironment.listOfSectionRows = rowEnvironment.listSelection
+        rowEnvironment.listSectionMargins = nil // for sections, not for what they are in
         rowEnvironment.listOfTags = nil
         #if !os(Windows) // there a tagged row is a link, which selects only itself
         if case .multiple = selectionMode { rowEnvironment.listOfTags = rows }
@@ -773,13 +774,25 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
             reconciler.replaceChildren(of: node, with: [child])
             return
         }
+        let isInListOrForm = node.isInListOrForm
+        let margins = isInListOrForm ? environment.listSectionMargins : nil
+        environment.listSectionMargins = nil
+        // One with a height has its content at the bottom, next to the rows.
+        let headerHeight = isInListOrForm ? environment.defaultMinListHeaderHeight : nil
+        let framesTitle = headerHeight != nil && headerView == nil && header?.isEmpty == false
         var props = WidgetProperties()
-        props.title = header
+        props.title = framesTitle ? nil : header
         props.isExpanded = isExpanded
-        props.sectionHasHeaderView = headerView != nil ? true : nil
+        props.sectionHasHeaderView = headerView != nil || framesTitle ? true : nil
         props.sectionHasFooterView = footerView != nil && Footer.self != EmptyView.self ? true : nil
         props.isCollapsible = isExpandedBinding != nil ? true : nil
         modifiers.applying(to: &props, environment: environment)
+        if let margins {
+            let own = props.padding ?? .zero
+            props.padding = EdgeInsets(
+                top: own.top + margins.top, leading: own.leading + margins.leading,
+                bottom: own.bottom + margins.bottom, trailing: own.trailing + margins.trailing)
+        }
         let binding = isExpandedBinding
         let boolHandler: (@MainActor (Bool) -> Void)? = if let binding {
             { @MainActor newValue in binding.wrappedValue = newValue }
@@ -795,10 +808,15 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         var attached: [ViewNode] = []
         var edgeEnvironment = environment
         edgeEnvironment.rowBackground = nil // headers and footers aren't rows
-        if let headerView {
+        let shownHeader: AnyView? = if let headerHeight, let header = framesTitle ? AnyView(Text(verbatim: header ?? "").fontWeight(.semibold)) : headerView.map({ AnyView($0) }) {
+            AnyView(header.frame(minHeight: headerHeight, alignment: .bottomLeading))
+        } else {
+            headerView.map { AnyView($0) }
+        }
+        if let shownHeader {
             let headerID = node.identity.appending(.slot(1))
             let headerNode = reconciler.reconcile(
-                view: headerView,
+                view: shownHeader,
                 existing: node.childrenByIdentity[headerID],
                 identity: headerID,
                 environment: edgeEnvironment,

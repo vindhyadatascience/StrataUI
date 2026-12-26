@@ -390,13 +390,31 @@ final class StateBacking<Value>: LastingState {
     /// The views that read this through a binding. Those between them and the one it belongs to can be left alone.
     private var readers: [UInt64: WeakNode] = [:]
 
+    private weak var owner: ViewNode?
+    /// Whether the value is one from before, for an update that comes before the last change.
+    private var isTakenBack = false
+
     private struct WeakNode { weak var node: ViewNode? }
+
+    private struct Write: _StateWrite {
+        let backing: StateBacking
+        let old: Value, new: Value
+
+        func undo() { (backing.value, backing.isTakenBack) = (old, true) }
+        /// What an update has set meanwhile, as in `onChange`, stays.
+        func redo() { if backing.isTakenBack { backing.value = new } }
+        func followed(by later: any _StateWrite) -> any _StateWrite {
+            Write(backing: backing, old: old, new: (later as? Write)?.new ?? new)
+        }
+    }
 
     init(initialValue: Value) {
         self.value = initialValue
     }
 
     func set(_ newValue: Value) {
+        owner?.reconciler?.note(Write(backing: self, old: value, new: newValue), of: self)
+        isTakenBack = false
         value = newValue
         onDidSet?()
         for (id, reader) in readers {
@@ -410,6 +428,7 @@ final class StateBacking<Value>: LastingState {
     }
 
     func attach(to node: ViewNode) {
+        owner = node
         onDidSet = { [weak node] in node?.markDirty() }
     }
 }

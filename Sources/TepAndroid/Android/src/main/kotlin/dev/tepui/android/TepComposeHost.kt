@@ -2446,6 +2446,9 @@ internal fun TepRenderNode(
             TepRevealRow(listState, node, store)
             TepHoldList(listState, node.scrollAnchors.startY, node.scrollAnchors.heldY, store.kept(handle, "listAnchor") { TepListHold() })
             val hasSections = node.children.any { store.nodes[it]?.kind == "section" }
+            val sectionIndex = if (node.listIndex.isHidden) emptyList() else node.children.mapIndexedNotNull { place, child ->
+                store.nodes[child]?.takeIf { it.kind == "section" }?.listIndex?.label?.takeIf { it.isNotEmpty() }?.let { it to place }
+            }
             val listColor = if (node.hidesScrollBackground) Color.Transparent else colorScheme.surfaceContainerLow
             val listContent: @Composable (Modifier) -> Unit = { listMod ->
                 CompositionLocalProvider(
@@ -2464,7 +2467,8 @@ internal fun TepRenderNode(
                     LazyColumn(
                         state = listState,
                         userScrollEnabled = !node.scrollDisabled,
-                        modifier = Modifier.fillMaxWidth().unboundedHeightToWindow().onSizeChanged { viewport.value = it },
+                        modifier = Modifier.fillMaxWidth().padding(end = if (sectionIndex.isEmpty()) 0.dp else tepSectionIndexWidth)
+                            .unboundedHeightToWindow().onSizeChanged { viewport.value = it },
                         verticalArrangement = Arrangement.spacedBy(
                             node.listSectionSpacing?.dp?.takeIf { hasSections } ?: node.listRowSpacing?.dp?.takeIf { !hasSections }
                                 ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp,
@@ -2483,11 +2487,15 @@ internal fun TepRenderNode(
                             }
                         }
                     }
-                    TepLazyVerticalScrollbar(
-                        listState = listState,
-                        totalItemCount = node.children.size,
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                    )
+                    if (sectionIndex.isEmpty()) {
+                        TepLazyVerticalScrollbar(
+                            listState = listState,
+                            totalItemCount = node.children.size,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        )
+                    } else {
+                        TepSectionIndex(sectionIndex, listState, Modifier.matchParentSize().wrapContentWidth(Alignment.End))
+                    }
                 }
                 }
             }
@@ -6383,7 +6391,7 @@ internal fun parseAnimationDurationMs(animationName: String?): Int {
     if (match != null) {
         val sec = match.groupValues[1].toDoubleOrNull()
         if (sec != null && sec > 0.0) {
-            return (sec * 1000.0).toInt().coerceIn(50, 10_000)
+            return (sec * 1000.0).toInt().coerceAtLeast(50)
         }
     }
     return if (animationName.contains("spring", ignoreCase = true)) 500 else 350

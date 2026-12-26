@@ -759,6 +759,7 @@ class TepStoreTest {
         assertEquals(0, parseAnimationDurationMs(null))
         assertEquals(400, parseAnimationDurationMs("easeInOut(0.4)"))
         assertEquals(1000, parseAnimationDurationMs("linear(1.0)"))
+        assertEquals(40_000, parseAnimationDurationMs("linear(40.0)"))
         assertEquals(600, parseAnimationDurationMs("spring(0.6,0.2)"))
         assertEquals(500, parseAnimationDurationMs("spring"))
         assertEquals(350, parseAnimationDurationMs("default"))

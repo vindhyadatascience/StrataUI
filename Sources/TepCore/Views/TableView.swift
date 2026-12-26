@@ -273,8 +273,9 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         case comparators(Binding<[KeyPathComparator<RowValue>]>)
     }
 
-    public var rows: [RowValue] { makeRows() }
-    private let makeRows: @MainActor () -> [RowValue]
+    /// Without those below rows that only the table itself opens.
+    public var rows: [RowValue] { _TableRowEntry.shown(makeRows(), open: nil).map(\.value) }
+    private let makeRows: @MainActor () -> [_TableRowEntry<RowValue>]
     public let columns: [TableColumn<RowValue>]
     private let selectionMode: SelectionMode
     private let sort: SortMode
@@ -292,7 +293,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
     ) {
         nonisolated(unsafe) let rows = rows
-        self.makeRows = { rows }
+        self.makeRows = { rows.map { _TableRowEntry(value: $0) } }
         self.selectionMode = selection.map { .single($0) } ?? .none
         self.sort = sortOrder.map { .descriptors($0) } ?? .none
         self.columnCustomization = columnCustomization
@@ -311,7 +312,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
     ) {
         nonisolated(unsafe) let rows = rows
-        self.makeRows = { rows }
+        self.makeRows = { rows.map { _TableRowEntry(value: $0) } }
         self.selectionMode = .multiple(selection)
         self.sort = sortOrder.map { .descriptors($0) } ?? .none
         self.columnCustomization = columnCustomization
@@ -325,7 +326,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         customization: Binding<TableColumnCustomization<RowValue>>?, columns: [TableColumn<RowValue>]
     ) where Rows.TableRowValue == RowValue {
         nonisolated(unsafe) let content = content
-        self.makeRows = { content._tableRowValues }
+        self.makeRows = { content._tableRows }
         self.selectionMode = selection
         self.sort = sort
         self.columnCustomization = customization
@@ -334,15 +335,14 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         self.columns = columns
     }
 
-    private var effectiveRows: [RowValue] {
-        let rows = rows
+    private func sorted(_ rows: [_TableRowEntry<RowValue>]) -> [_TableRowEntry<RowValue>] {
         guard case .descriptors(let binding) = sort, case let descriptors = binding.wrappedValue, !descriptors.isEmpty else {
             return rows
         }
         return rows.sorted { lhs, rhs in
             for desc in descriptors {
-                if desc.isOrderedBefore(lhs, rhs) { return true }
-                if desc.isOrderedBefore(rhs, lhs) { return false }
+                if desc.isOrderedBefore(lhs.value, rhs.value) { return true }
+                if desc.isOrderedBefore(rhs.value, lhs.value) { return false }
             }
             return false
         }
@@ -373,12 +373,16 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         if environment.selectionMenu != nil { _hasNoEffectYet("contextMenu(forSelectionType:menu:primaryAction:) of a Table") }
-        let orderedRows = effectiveRows
         let window = (node.stateBackings[tableWindowSlot] as? TableWindowState) ?? {
             let state = TableWindowState()
             node.stateBackings[tableWindowSlot] = state
             return state
         }()
+        let entries = makeRows()
+        // Then all rows have room for an arrow.
+        let isOutline = entries.contains { $0.children != nil }
+        let shownRows = _TableRowEntry.shown(entries, open: window.open, sorted: sorted) { [weak node] in node?.markDirty() }
+        let orderedRows = shownRows.map(\.value)
         let range = materializedRange(windowStart: window.start, windowSize: window.size, total: orderedRows.count)
         window.start = range.lowerBound
         let customization = columnCustomization?.wrappedValue
@@ -419,7 +423,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         }
         modifiers.applying(to: &props, environment: environment)
 
-        let visibleRows = Array(orderedRows[range])
+        let visibleRows = shownRows[range]
 
         // selectionChanged carries a row index into the whole (sorted) table: single selection
         // selects it, multiple selection toggles it.
@@ -525,7 +529,8 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         var rowNodes: [ViewNode] = []
         rowNodes.reserveCapacity(visibleRows.count)
 
-        for row in visibleRows {
+        for shown in visibleRows {
+            let row = shown.value
             let rowID = node.identity.appending(.explicit(AnyHashableSendable(row.id)))
             let isRowSelected: Bool
             let onSelect: (@MainActor () -> Void)?
@@ -551,6 +556,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
 
             let rowView = _TableRowView(
                 row: row,
+                outline: isOutline ? (shown.depth, shown.isOpen, shown.toggle) : nil,
                 columns: shownColumns,
                 isSelected: isRowSelected,
                 onSelect: onSelect
@@ -576,6 +582,7 @@ private final class TableWindowState {
     var start = 0
     /// How many rows the backend asked for; 0 if it has not.
     var size = 0
+    let open = _OpenTableRows()
 }
 
 /// `ViewNode.stateBackings` key for a Table's window (outside the `@State` slot range).
@@ -586,6 +593,7 @@ private struct _TableRowView<RowValue>: _BuiltinView {
     var body: Never { fatalError() }
 
     let row: RowValue
+    let outline: (depth: Int, isOpen: Bool?, toggle: (@MainActor () -> Void)?)?
     let columns: [TableColumn<RowValue>]
     let isSelected: Bool
     let onSelect: (@MainActor () -> Void)?
@@ -610,7 +618,10 @@ private struct _TableRowView<RowValue>: _BuiltinView {
         for (idx, col) in columns.enumerated() {
             let cellID = node.identity.appending(.slot(idx))
             let cellNode = reconciler.reconcile(
-                view: reconciler.tracked(node) { col.cell(for: row) },
+                view: reconciler.tracked(node) {
+                    guard idx == 0, let outline else { return col.cell(for: row) }
+                    return AnyView(_TableOutlineCell(depth: outline.depth, isOpen: outline.isOpen, toggle: outline.toggle, cell: col.cell(for: row)))
+                },
                 existing: node.childrenByIdentity[cellID],
                 identity: cellID,
                 environment: environment,

@@ -259,14 +259,23 @@ public sealed partial class TepWinUIRenderer
             nav.FooterMenuItems.Clear();
             foreach (var item in footer) nav.FooterMenuItems.Add(item);
         }
-        if (!ReferenceEquals(nav.SelectedItem, selected))
-        {
-            var wasApplying = _isApplyingProperties;
-            _isApplyingProperties = true;
-            try { nav.SelectedItem = selected; }
-            finally { _isApplyingProperties = wasApplying; }
-        }
+        _sidebarSelections[nav] = selected;
+        ShowSidebarSelection(nav);
         return true;
+    }
+
+    // The item that the app has selected in a native sidebar.
+    private readonly Dictionary<NavigationView, NavigationViewItem?> _sidebarSelections = new();
+
+    /// <summary>A click selects an item by itself, whether or not the app then does.</summary>
+    private void ShowSidebarSelection(NavigationView nav)
+    {
+        var selected = _sidebarSelections.GetValueOrDefault(nav);
+        if (ReferenceEquals(nav.SelectedItem, selected)) return;
+        var wasApplying = _isApplyingProperties;
+        _isApplyingProperties = true;
+        try { nav.SelectedItem = selected; }
+        finally { _isApplyingProperties = wasApplying; }
     }
 
     /// <summary>Keeps native sidebars in step with their rows (selection, titles, badges).</summary>
@@ -275,6 +284,12 @@ public sealed partial class TepWinUIRenderer
         foreach (var nav in _splitSidebars.Keys.ToList())
         {
             var wasNative = _nativeSidebars.Contains(nav);
+            if (!_changed.Within(_splitSidebars[nav], _store.Nodes))
+            {
+                if (wasNative) ShowSidebarSelection(nav);
+                continue;
+            }
+            RowPasses = (RowPasses.Lists, RowPasses.Sidebars + 1);
             if (ApplyNativeSidebar(nav) || !wasNative) continue;
             // The rows outgrew navigation items: show the list itself again.
             if (_elements.TryGetValue(_splitSidebars[nav], out var list))

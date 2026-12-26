@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 public protocol TableRowContent<TableRowValue> {
     associatedtype TableRowValue: Identifiable
-    @MainActor var _tableRowValues: [TableRowValue] { get }
+    @MainActor var _tableRows: [_TableRowEntry<TableRowValue>] { get }
 }
 
 /// A row for one value. It is a view only so that `ForEach` and `Section` can hold it.
@@ -19,7 +19,7 @@ public struct TableRow<Value: Identifiable>: View, TableRowContent {
     }
 
     public var body: some View { EmptyView() }
-    public var _tableRowValues: [Value] { [value] }
+    public var _tableRows: [_TableRowEntry<Value>] { [_TableRowEntry(value: value)] }
 
     public func itemProvider(_ action: (() -> NSItemProvider?)?) -> Self {
         _ = action
@@ -41,12 +41,12 @@ public struct TableRow<Value: Identifiable>: View, TableRowContent {
 }
 
 extension ForEach: TableRowContent where Content: TableRowContent {
-    public var _tableRowValues: [Content.TableRowValue] { data.flatMap { content($0)._tableRowValues } }
+    public var _tableRows: [_TableRowEntry<Content.TableRowValue>] { data.flatMap { content($0)._tableRows } }
 }
 
 /// The rows are shown; a table has no place for the header and footer yet.
 extension Section: TableRowContent where Content: TableRowContent {
-    public var _tableRowValues: [Content.TableRowValue] { content._tableRowValues }
+    public var _tableRows: [_TableRowEntry<Content.TableRowValue>] { content._tableRows }
 }
 
 public extension ForEach {
@@ -60,15 +60,15 @@ public extension ForEach {
 
 /// What a `TableRowBuilder` makes of several rows.
 public struct _TableRows<TableRowValue: Identifiable>: TableRowContent {
-    let values: @MainActor () -> [TableRowValue]
-    public var _tableRowValues: [TableRowValue] { values() }
+    let rows: @MainActor () -> [_TableRowEntry<TableRowValue>]
+    public var _tableRows: [_TableRowEntry<TableRowValue>] { rows() }
 }
 
 @resultBuilder
 public enum TableRowBuilder<Value: Identifiable> {
     public static func buildExpression<Rows: TableRowContent>(_ rows: Rows) -> _TableRows<Value> where Rows.TableRowValue == Value {
         nonisolated(unsafe) let rows = rows
-        return _TableRows { rows._tableRowValues }
+        return _TableRows { rows._tableRows }
     }
 
     public static func buildBlock(_ parts: _TableRows<Value>...) -> _TableRows<Value> { joined(parts) }
@@ -80,7 +80,7 @@ public enum TableRowBuilder<Value: Identifiable> {
 
     private static func joined(_ parts: [_TableRows<Value>]) -> _TableRows<Value> {
         nonisolated(unsafe) let parts = parts
-        return _TableRows { parts.flatMap { $0.values() } }
+        return _TableRows { parts.flatMap { $0.rows() } }
     }
 }
 
@@ -145,7 +145,7 @@ public extension Table {
     ) where Data.Element == RowValue {
         nonisolated(unsafe) let rows = Array(data)
         self.init(
-            content: _TableRows { rows }, selection: selection.map { .single($0) } ?? .none,
+            content: _TableRows { rows.map { _TableRowEntry(value: $0) } }, selection: selection.map { .single($0) } ?? .none,
             sort: .comparators(sortOrder), customization: columnCustomization, columns: columns())
     }
 
@@ -158,36 +158,12 @@ public extension Table {
     ) where Data.Element == RowValue {
         nonisolated(unsafe) let rows = Array(data)
         self.init(
-            content: _TableRows { rows }, selection: .multiple(selection),
+            content: _TableRows { rows.map { _TableRowEntry(value: $0) } }, selection: .multiple(selection),
             sort: .comparators(sortOrder), customization: columnCustomization, columns: columns())
-    }
-}
-
-/// A row with rows below it that show while it is expanded.
-public struct DisclosureTableRow<Label: TableRowContent, Content: TableRowContent>: View, TableRowContent
-    where Label.TableRowValue == Content.TableRowValue {
-    nonisolated(unsafe) let label: Label
-    nonisolated(unsafe) let content: () -> Content
-    /// It is a view only so that `ForEach` can hold it.
-    public var body: some View { EmptyView() }
-    let isExpanded: Binding<Bool>?
-
-    /// The table has no arrow to open the row with yet: without a binding, the rows below it always show.
-    nonisolated public init<Value: Identifiable>(
-        _ value: Value, isExpanded: Binding<Bool>? = nil, @TableRowBuilder<Value> content: @escaping () -> Content
-    ) where Label == TableRow<Value>, Value == Content.TableRowValue {
-        if isExpanded == nil { _hasNoEffectYet("DisclosureTableRow") }
-        self.label = TableRow(value)
-        self.content = content
-        self.isExpanded = isExpanded
-    }
-
-    public var _tableRowValues: [Label.TableRowValue] {
-        label._tableRowValues + (isExpanded?.wrappedValue ?? true ? content()._tableRowValues : [])
     }
 }
 
 public struct EmptyTableRowContent<Value: Identifiable>: TableRowContent {
     nonisolated public init() {}
-    public var _tableRowValues: [Value] { [] }
+    public var _tableRows: [_TableRowEntry<Value>] { [] }
 }

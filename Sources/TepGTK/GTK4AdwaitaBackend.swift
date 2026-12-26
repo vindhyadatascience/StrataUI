@@ -7791,6 +7791,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
                 tepui_label_set_alignment(ptr, labelCode)
             }
+            if descriptor.kind == .text {
+                let down: Float = switch align.vertical.kind {
+                case .top, .firstTextBaseline: 0
+                case .center: 0.5
+                case .bottom, .lastTextBaseline: 1
+                }
+                tepui_label_set_yalign(ptr, down)
+            }
             // Expanded axes (and naturally horizontally-filling controls when only height is constrained)
             // must use GTK_ALIGN_FILL (0) so the widget stretches across the free space.
             let place = stackPlaces[handle]

@@ -169,7 +169,10 @@ class Picture:
         if places:
             self.places = places
             return
-        latest[:] = latest or nodes()
+        # The screen can't be read while something on it still moves.
+        end = time.time() + 20
+        while not latest and time.time() < end:
+            latest[:] = nodes()
         self.places = {node.get("content-desc"): bounds(node) for node in latest}
 
     def take(self):
@@ -1576,6 +1579,51 @@ def screens():
         check(f"a color keeps to its view in a larger frame: {name}", *all_about(name, (*inside, (230, 51, 51)), (*outside, (255, 255, 255))))
     for words in ("is 200 by 40", "has 200 by 40"):
         check(f"a color reports the size it was given: {words}", find(words, seconds=5) is not None)
+
+    show("tableOutline", "chosen none")
+    check("a table's rows are closed at first", not any(n.get("text") == "Roses" for n in nodes()))
+    tap("Expand")
+    expect("the arrow opens a row", "Roses")
+    garden, roses, notes = (bounds(find(t)) for t in ("Garden", "Roses", "Notes"))
+    check("rows below it come after it, further in", garden[3] <= roses[1] < notes[1] and roses[0] > garden[0] == notes[0], (garden, roses, notes))
+    expect("opening a row doesn't choose it", "chosen none")
+    tap("Roses")
+    expect("a row below another can be chosen", "chosen Roses")
+    tap("Collapse")
+    end = time.time() + 10
+    while any(n.get("text") == "Roses" for n in nodes()) and time.time() < end:
+        time.sleep(0.5)
+    check("the arrow closes it again", not any(n.get("text") == "Roses" for n in nodes()) and find("Notes") is not None)
+
+    show("listIndex", "Names in A")
+    letter, row = bounds(find("M")), bounds(find("A name 1"))
+    check("a list's index is beside its rows", letter[0] > row[2], (letter, row))
+    x = (letter[0] + letter[2]) // 2
+    shell(f"input tap {x} {(letter[1] + letter[3]) // 2}")
+    expect("a tap on a label scrolls to its section", "Names in M")
+    start, end = bounds(find("M")), bounds(find("T"))
+    shell(f"input swipe {x} {(start[1] + start[3]) // 2} {x} {(end[1] + end[3]) // 2} 600")
+    expect("and a drag to others", "Names in T")
+    tap("Index")
+    stop = time.time() + 10
+    while any(n.get("text") == "B" for n in nodes()) and time.time() < stop:
+        time.sleep(0.5)
+    check("the index can be hidden", not any(n.get("text") == "B" for n in nodes()) and find("Names in T") is not None)
+
+    show("listSections", "First")
+    names = ("First", "one", "Second", "two", "Third", "three", "Fourth", "four")
+    first, one, second, two, third, three, fourth, four = (bounds(find(n)) for n in names)
+    dp = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    near = lambda a, b: abs(a - b * dp) < 3 * dp
+    check("a section has its own margins at the sides", near(second[0] - first[0], 60) and near(two[0] - one[0], 60), (first, one, second, two))
+    check("and above and below", near((third[1] - two[3]) - (second[1] - one[3]), 50) and near((fourth[1] - three[3]) - (second[1] - one[3]), 50),
+          (one, second, two, third, three, fourth))
+    tap("Higher")
+    time.sleep(1.5)
+    latest.clear()
+    moved = [bounds(find(n)) for n in names]
+    check("headers get the least height", moved[2][3] - moved[1][3] >= 90 * dp > second[3] - one[3], (moved, one, second))
+    check("next to their rows", abs((moved[3][1] - moved[2][3]) - (two[1] - second[3])) < 8 * dp, (moved, second, two))
 
     show("chartLabels", "chart labels")
     legend, day, visits = (bounds(find(t)) for t in ("Our legend", "Weekday", "Visits"))

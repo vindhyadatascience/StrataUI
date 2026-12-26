@@ -4596,6 +4596,40 @@ public func tepui_demo_create_winui_short_sections_session() -> UInt64 {
     } ?? 0
 }
 
+/// A list and a form beside a number that changes, and a row that changes too.
+public struct TepKeptRowsDemoView: View {
+    @State private var count = 0
+    @State private var stars = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack {
+            Text("Count: \(count)")
+            Button("Count") { count += 1 }
+            List {
+                Button {} label: { Text("Labelled") }
+                Group { Button("Pushed") {}.buttonStyle(.bordered) }
+                    .contextMenu { Button("More") {} }
+                Button("Stars: \(stars)") { stars += 1 }
+            }
+            Form {
+                Button("In a form") {}
+                    .contextMenu { Button("More") {} }
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_kept_rows_session")
+public func tepui_demo_create_winui_kept_rows_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepKeptRowsDemoView()
+        }
+    } ?? 0
+}
+
 /// Copies to and pastes from the system's clipboard.
 public struct TepClipboardDemoView: View {
     @Environment(\.clipboard) private var clipboard

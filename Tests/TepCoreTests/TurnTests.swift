@@ -65,14 +65,11 @@ struct TurnTests {
         TepUIThread.renderingOnce {
             withAnimation {
                 change()
-                #expect(log.seen.isEmpty)
             }
-            #expect(log.seen == ["false 2 -"])
             change()
-            #expect(log.seen.count == 1)
-            withAnimation { #expect(log.seen.count == 2) }
+            #expect(log.seen.isEmpty)
         }
-        #expect(log.seen.count == 2 && backend.findFirst(kind: .button) != nil)
+        #expect(log.seen == ["false 2 -", "false 2 -"] && backend.findFirst(kind: .button) != nil)
         reconciler.unmount()
     }
 

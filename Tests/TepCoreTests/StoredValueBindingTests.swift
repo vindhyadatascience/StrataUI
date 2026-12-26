@@ -148,4 +148,21 @@ struct StoredValueBindingTests {
         try press("write", test)
         #expect(texts(test) == ["a!", "b"] && store.string(forKey: "key") == "a! b" && bodies["middle"] == 1, "\(bodies)")
     }
+
+    @Test("An unwrapped one of an optional follows its value")
+    func optional() throws {
+        struct OptionalOwner: View {
+            let count: Int
+            @AppStorage("key") private var name: String?
+            var body: some View { VStack { if let name = Binding($name) { Middle(value: name) } else { Text("none") } } }
+        }
+        let store = InMemoryPreferencesStore(initial: ["key": "a"])
+        let test = mounted(Top { OptionalOwner(count: $0) }.environment(\.preferencesStore, store))
+        try press("next", test)
+        try press("write", test)
+        #expect(texts(test) == ["a!"] && store.string(forKey: "key") == "a!")
+        store.removeValue(forKey: "key")
+        try press("next", test)
+        #expect(texts(test) == ["none"])
+    }
 }

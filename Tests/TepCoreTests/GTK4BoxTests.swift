@@ -6,6 +6,24 @@ import Testing
 @testable import TepGTK
 
 extension GTK4LiveBackendTests {
+    @Test("Text is where its frame's alignment says, also from top to bottom")
+    func textInHigherFrames() throws {
+        guard GTK4AdwaitaBackend(enableLiveDisplay: true).isLiveDisplayActive else { return }
+        /// The first and last of 90 lines with something on them.
+        func inked(_ view: some View) throws -> ClosedRange<Int> {
+            let picture = try #require(_ViewPictures.draw?(AnyView(view.frame(width: 100, height: 90)), .unspecified, 1))
+            let lines = (0..<picture.height).filter { y in (0..<picture.width).contains { picture.rgba[(y * picture.width + $0) * 4 + 3] > 100 } }
+            return try #require(lines.first)...(try #require(lines.last))
+        }
+        let text = Text("Hhg")
+        #expect(try inked(text.frame(height: 90, alignment: .top)).upperBound < 25)
+        #expect(try inked(text.frame(height: 90, alignment: .bottomLeading)).lowerBound > 65)
+        #expect(try inked(text.frame(minHeight: 90, alignment: .bottom)).lowerBound > 65)
+        #expect(try inked(text.frame(maxHeight: .infinity, alignment: .bottom)).lowerBound > 65)
+        let middle = try inked(text.frame(height: 90))
+        #expect(middle.lowerBound > 25 && middle.upperBound < 65)
+    }
+
     @Test("A color behind a view keeps to it in a larger frame, and fills it where the view does")
     func colorsInFrames() throws {
         guard GTK4AdwaitaBackend(enableLiveDisplay: true).isLiveDisplayActive else { return }
