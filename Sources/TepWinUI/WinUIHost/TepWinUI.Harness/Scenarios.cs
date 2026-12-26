@@ -3344,6 +3344,38 @@ public static class Scenarios
         ctx.Expect(column == "Below 150", $"resize.switch: in the drag the new view should be seen and know its own size, not show '{column}'");
         ctx.Expect(slow <= 2, $"resize.switch: the drag should still wait for a rest, not be held up {slow} times");
 
+        // resize.new: the drag goes on right after the update that brings another view, before that is laid out.
+        await ctx.InvokeButtonAsync("Split");
+        await Task.Delay(300);
+        var columns = new List<string>();
+        void See(object? sender, object e)
+        {
+            var text = ctx.Find<TextBlock>(t => t.Text.StartsWith("Below "));
+            if (IsSeen(text) && columns.LastOrDefault() != text!.Text) columns.Add(text.Text);
+        }
+        root.LayoutUpdated += See;
+        var start = ctx.Window.AppWindow.Size;
+        var brought = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Step()
+        {
+            if (brought.Task.IsCompleted || ctx.Find<TextBlock>(t => t.Text.StartsWith("Below ")) is null) return;
+            brought.SetResult();
+            ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(start.Width - 20, start.Height));
+        }
+        ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(start.Width - 10, start.Height));
+        // From another thread, so that one is always waiting for its turn when an update ends.
+        await Task.WhenAny(brought.Task, Task.Run(async () =>
+        {
+            for (var i = 0; i < 1000 && !brought.Task.IsCompleted; i++)
+            {
+                root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, Step);
+                await Task.Delay(2);
+            }
+        }));
+        await Task.Delay(800);
+        root.LayoutUpdated -= See;
+        ctx.Expect(columns.SequenceEqual(new[] { "Below 150" }), $"resize.new: the new view should only be seen at its own size, not as {string.Join(", then ", columns)}");
+
         // resize.rows: rows that come as the window gets higher have their size in the drag too, most of them.
         var full = ctx.Window.AppWindow.Size;
         ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(full.Width, full.Height - 450));

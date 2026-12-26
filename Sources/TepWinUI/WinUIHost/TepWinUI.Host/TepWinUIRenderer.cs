@@ -816,7 +816,7 @@ public sealed partial class TepWinUIRenderer
         foreach (var element in _unsized.Values.ToList()) element.UpdateLayout();
         QueuePositionReport();
         // In a drag only first sizes go on before it rests; the views don't stay hidden for the others.
-        var goesOn = _sizeFlushQueued && (_firstSizesQueued || _pacer.Delay(_clock.Elapsed) == TimeSpan.Zero);
+        var goesOn = _sizeFlushQueued && _pendingSizes.Count > 0 && (_firstSizesQueued || _pacer.Delay(_clock.Elapsed) == TimeSpan.Zero);
         if (goesOn && ++_sizeRounds < MostSizeRounds) return;
         _sizeRounds = 0;
         foreach (var element in _unsized.Values)
@@ -888,23 +888,45 @@ public sealed partial class TepWinUIRenderer
     private void SendFirstSizes()
     {
         _firstSizesQueued = false;
-        var sizes = _pendingSizes
-            .Where(p => _store.Nodes.ContainsKey(p.Key) && IsFirstSize(p.Key, p.Value))
-            .Select(p => (p.Key, p.Value.Width, p.Value.Height))
-            .ToList();
+        var sizes = PendingFirstSizes();
         _firstSizesWait = sizes.Count > 0 && !_pacer.TakesFirstSizes(_clock.Elapsed);
         if (sizes.Count > 0 && !_firstSizesWait)
         {
-            foreach (var (handle, width, height) in sizes)
-            {
-                _pendingSizes.Remove(handle);
-                _sentSizes[handle] = new Size(width, height);
-            }
-            var started = _clock.Elapsed;
-            _events.SendLayoutChanged(sizes, []);
-            _pacer.SentFirstSizes(_clock.Elapsed, _clock.Elapsed - started);
+            Send(sizes);
+            SendSizesOfNewViews();
         }
         ShowSized();
+    }
+
+    private List<(ulong Key, double Width, double Height)> PendingFirstSizes() => _pendingSizes
+        .Where(p => _store.Nodes.ContainsKey(p.Key) && IsFirstSize(p.Key, p.Value))
+        .Select(p => (p.Key, p.Value.Width, p.Value.Height))
+        .ToList();
+
+    private void Send(List<(ulong Key, double Width, double Height)> firstSizes)
+    {
+        foreach (var (handle, width, height) in firstSizes)
+        {
+            _pendingSizes.Remove(handle);
+            _sentSizes[handle] = new Size(width, height);
+        }
+        var started = _clock.Elapsed;
+        _events.SendLayoutChanged(firstSizes, []);
+        _pacer.SentFirstSizes(_clock.Elapsed, _clock.Elapsed - started);
+    }
+
+    /// <summary>
+    /// The views that the sizes just sent have brought get theirs now, whatever the pacer says: in a drag
+    /// the next step comes before their turn in the queue, and they would be seen cut off or empty.
+    /// </summary>
+    private void SendSizesOfNewViews()
+    {
+        for (var round = 1; round < MostSizeRounds; round++)
+        {
+            (CurrentRootElement as FrameworkElement)?.UpdateLayout();
+            if (PendingFirstSizes() is not { Count: > 0 } sizes) return;
+            Send(sizes);
+        }
     }
 
     private void FlushSizes()
@@ -935,9 +957,13 @@ public sealed partial class TepWinUIRenderer
         }
         _pendingWindowSize = null;
         isNews |= FlushLaidOutSizes();
-        ShowSized();
         // A drag that ends where it began says nothing about how long the app takes.
-        if (isNews) _pacer.Sent(_clock.Elapsed - started);
+        if (isNews)
+        {
+            _pacer.Sent(_clock.Elapsed - started);
+            SendSizesOfNewViews();
+        }
+        ShowSized();
     }
 
     private readonly Dictionary<ulong, Size> _pendingSizes = new();
