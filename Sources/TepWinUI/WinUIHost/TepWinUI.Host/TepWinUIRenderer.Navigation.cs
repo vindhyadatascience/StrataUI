@@ -201,6 +201,41 @@ public sealed partial class TepWinUIRenderer
         item.IsEnabled = !row.IsDisabled;
     }
 
+    /// <summary>
+    /// The items made for a native sidebar, shown or not. NavigationView goes on using one that was taken out,
+    /// and once .NET has collected it, setting the pane's mode or opening it throws. So none is dropped: one that
+    /// isn't shown is used for the next new row.
+    /// </summary>
+    private sealed class SidebarItems
+    {
+        private readonly List<NavigationViewItem> _rows = new();
+        private readonly List<NavigationViewItemHeader> _headers = new();
+
+        public Dictionary<ulong, NavigationViewItem> Rows(IReadOnlyCollection<ulong> handles)
+        {
+            var known = _rows.Where(i => handles.Contains((ulong)i.Tag)).ToDictionary(i => (ulong)i.Tag);
+            var free = new Queue<NavigationViewItem>(_rows.Where(i => !handles.Contains((ulong)i.Tag)));
+            foreach (var handle in handles.Where(h => !known.ContainsKey(h)))
+            {
+                if (!free.TryDequeue(out var item)) _rows.Add(item = new NavigationViewItem());
+                item.Tag = handle;
+                known[handle] = item;
+            }
+            return known;
+        }
+
+        public NavigationViewItemHeader Header(string title, List<object> shown)
+        {
+            var free = _headers.Where(h => !shown.Contains(h)).ToList();
+            var header = free.FirstOrDefault(h => Equals(h.Content, title)) ?? free.FirstOrDefault();
+            if (header is null) _headers.Add(header = new NavigationViewItemHeader());
+            if (!Equals(header.Content, title)) header.Content = title;
+            return header;
+        }
+    }
+
+    private readonly Dictionary<NavigationView, SidebarItems> _sidebarItems = new();
+
     /// <summary>Shows the split's sidebar as navigation items when it can; false keeps the list.</summary>
     private bool ApplyNativeSidebar(NavigationView nav)
     {
@@ -217,9 +252,8 @@ public sealed partial class TepWinUIRenderer
         }
         if (_nativeSidebars.Add(nav) || nav.PaneCustomContent is not null) nav.PaneCustomContent = null;
 
-        var existing = nav.MenuItems.OfType<NavigationViewItem>()
-            .Where(i => i.Tag is ulong)
-            .ToDictionary(i => (ulong)i.Tag);
+        if (!_sidebarItems.TryGetValue(nav, out var made)) made = _sidebarItems[nav] = new SidebarItems();
+        var items = made.Rows(entries.OfType<SidebarRow>().Concat(parts!.Value.Footer).Select(r => r.Handle).ToHashSet());
         var wanted = new List<object>();
         NavigationViewItem? selected = null;
         foreach (var entry in entries)
@@ -227,12 +261,11 @@ public sealed partial class TepWinUIRenderer
             switch (entry)
             {
                 case SidebarHeader header:
-                    var reuse = nav.MenuItems.OfType<NavigationViewItemHeader>()
-                        .FirstOrDefault(h => Equals(h.Content, header.Title) && !wanted.Contains(h));
-                    wanted.Add(reuse ?? new NavigationViewItemHeader { Content = header.Title });
+                    wanted.Add(made.Header(header.Title, wanted));
                     break;
                 case SidebarRow row:
-                    if (!existing.TryGetValue(row.Handle, out var item)) item = new NavigationViewItem { Tag = row.Handle };
+                    var item = items[row.Handle];
+                    item.SelectsOnInvoked = true;
                     ApplySidebarRow(item, row);
                     if (row.IsSelected) selected = item;
                     wanted.Add(item);
@@ -246,11 +279,11 @@ public sealed partial class TepWinUIRenderer
         }
 
         // Buttons, not places: a footer item runs its action and never takes the selection.
-        var shown = nav.FooterMenuItems.OfType<NavigationViewItem>().ToDictionary(i => (ulong)i.Tag);
         var footer = new List<object>();
-        foreach (var row in parts!.Value.Footer)
+        foreach (var row in parts.Value.Footer)
         {
-            if (!shown.TryGetValue(row.Handle, out var item)) item = new NavigationViewItem { Tag = row.Handle, SelectsOnInvoked = false };
+            var item = items[row.Handle];
+            item.SelectsOnInvoked = false;
             ApplySidebarRow(item, row);
             footer.Add(item);
         }
