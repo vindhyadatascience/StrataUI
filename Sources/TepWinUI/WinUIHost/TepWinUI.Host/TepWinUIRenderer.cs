@@ -208,6 +208,10 @@ public sealed partial class TepWinUIRenderer
                 pages.Page = childElements.FirstOrDefault();
                 break;
 
+            case TepInspectorLayout inspector:
+                inspector.SetParts(childElements, DetachFromParent);
+                break;
+
             case Panel panel:
             {
                 var desired = new List<UIElement>(childElements.Count + 1);
@@ -295,6 +299,7 @@ public sealed partial class TepWinUIRenderer
     {
         _greedyMemo.Clear();
         SyncDividers();
+        SyncInspectors();
         SyncRatios();
         foreach (var node in _store.Nodes.Values)
         {
@@ -325,6 +330,17 @@ public sealed partial class TepWinUIRenderer
         PerformScrolls();
         FinishAnimatedBatch();
         _changed.Clear();
+    }
+
+    /// <summary>The width of an inspector is set on what it shows.</summary>
+    private void SyncInspectors()
+    {
+        foreach (var node in _store.Nodes.Values)
+        {
+            if (node.Kind != "inspector" || !TryGetContentElement(node.Handle, out var element) || element is not TepInspectorLayout inspector) continue;
+            inspector.Rule.Background = DividerBrush();
+            inspector.SetPanelWidth(node.SafeChildren.Skip(1).Select(c => _store.Nodes.GetValueOrDefault(c)?.SidebarWidth).FirstOrDefault());
+        }
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
@@ -538,6 +554,8 @@ public sealed partial class TepWinUIRenderer
     private bool ContentIsGreedy(TepWinUIWidgetNode node, bool horizontal, int depth)
     {
         if (node.Kind is "progress" or "gauge") return horizontal && IsBar(node); // or a spinner
+        // With its panel, a view with an inspector takes all the room; without it, what the view takes.
+        if (node.Kind == "inspector" && node.SafeChildren.Count > 0) return node.SafeChildren.Count > 1 || IsGreedy(node.SafeChildren[0], horizontal, depth + 1);
         if (node.Kind == "divider") return horizontal != _uprightDividers.Contains(node.Handle);
         // A horizontal ScrollView is as tall as its content, as in SwiftUI; only its scrolling axis fills.
         if (node.Kind == "scrollView" && node.ScrollAxes == "horizontal" && !horizontal) return false;
@@ -684,8 +702,8 @@ public sealed partial class TepWinUIRenderer
         }
         var wraps = parent.Kind is "group" or "searchBar" or "contextMenu" or "swipeActions" || IsPresentationKind(parent.Kind); // child fills the wrapper
         // A split view's columns center their content like a window, unless it takes all the space.
-        var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" || wraps;
-        var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" || wraps;
+        var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" or "inspector" || wraps;
+        var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" or "inspector" || wraps;
         if (parent.Kind == "navigationStack")
         {
             foreach (var childHandle in childHandles)
@@ -1431,8 +1449,10 @@ public sealed partial class TepWinUIRenderer
 
             case "gridRow":
             case "hSplitView":
-            case "inspector":
                 return new StackPanel { Orientation = Orientation.Horizontal };
+
+            case "inspector":
+                return new TepInspectorLayout();
 
             case "contentUnavailable":
                 return CreateContentUnavailable();

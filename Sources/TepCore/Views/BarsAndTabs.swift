@@ -193,10 +193,7 @@ extension View {
     }
 
     private func _sidebarPart(_ name: String, _ part: AnyView) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.tabDetails) { $0.parts[name] = part }
+        transformEnvironment(\.tabDetails) { $0.parts[name] = part }
     }
 }
 
@@ -445,10 +442,7 @@ extension View {
 
     /// The width of an inspector, on its content.
     public func inspectorColumnWidth(_ width: CGFloat) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return navigationSplitViewColumnWidth(width)
+        navigationSplitViewColumnWidth(width)
     }
 
     /// Inspectors have the ideal width, and can't be dragged to another.

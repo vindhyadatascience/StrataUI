@@ -101,6 +101,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_searchbutton_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_inspector_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_textpictures_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
@@ -258,6 +260,7 @@ public static class Scenarios
         ["tabsidebar"] = new Scenario("tabsidebar", tepui_demo_create_winui_tabsidebar_session, CheckTabSidebarAsync),
         ["titlemenu"] = new Scenario("titlemenu", tepui_demo_create_winui_titlemenu_session, CheckTitleMenuAsync),
         ["searchbutton"] = new Scenario("searchbutton", tepui_demo_create_winui_searchbutton_session, CheckSearchButtonAsync),
+        ["inspector"] = new Scenario("inspector", tepui_demo_create_winui_inspector_session, CheckInspectorAsync),
         ["textpictures"] = new Scenario("textpictures", tepui_demo_create_winui_textpictures_session, CheckTextPicturesAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
@@ -3493,6 +3496,35 @@ public static class Scenarios
     }
 
     /// <summary>TepTabSidebarDemoView: titles and views around the tabs of a sidebar, and hiding a tab.</summary>
+    private static async Task CheckInspectorAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        var window = ctx.Root.XamlRoot.Size;
+        void IsLaidOut(double panel, string when)
+        {
+            // Compared in the window: the root view can be smaller than it without the panel.
+            double? Left(string text) => ctx.TextBlockWith(text) is { } block ? block.TransformToVisual(null).TransformPoint(default).X : null;
+            var page = ctx.TextBlockWith("The page");
+            if (Left("The page") is not { } left || page is null) { ctx.Expect(false, $"containers.inspector-width: {when}: the page should show"); return; }
+            var middle = left + page.ActualWidth / 2;
+            var expected = (window.Width - (panel > 0 ? panel + 1 : 0)) / 2;
+            ctx.Expect(Math.Abs(middle - expected) < 1.5, $"containers.inspector-width: {when}: the page is in the middle of the rest ({middle:F0} vs {expected:F0})");
+            if (panel == 0) ctx.Expect(!ctx.HasText("The panel"), $"containers.inspector-width: {when}: no panel");
+            else ctx.Expect(Left("The panel") is { } at && Math.Abs(at - (window.Width - panel)) < 1.5, $"containers.inspector-width: {when}: the panel is {panel} wide, at the end ({Left("The panel"):F0} of {window.Width:F0})");
+        }
+        IsLaidOut(0, "at first");
+        await ctx.InvokeButtonAsync("Panel");
+        await Task.Delay(300);
+        IsLaidOut(220, "with its panel");
+        await ctx.CaptureAsync("panel");
+        await ctx.InvokeButtonAsync("Width");
+        await Task.Delay(300);
+        IsLaidOut(360, "with another width");
+        await ctx.InvokeButtonAsync("Panel");
+        await Task.Delay(300);
+        IsLaidOut(0, "with the panel gone");
+    }
+
     private static async Task CheckSearchButtonAsync(HarnessContext ctx)
     {
         await Task.Delay(300);

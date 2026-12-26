@@ -821,6 +821,32 @@ public struct TepSearchDemoView: View {
     }
 }
 
+/// A page with a panel beside it, whose width can change (`containers.inspector-width`).
+struct TepInspectorDemoView: View {
+    @State private var isShown = false
+    @State private var isWide = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("The page")
+            Button("Panel") { isShown.toggle() }
+            Button("Width") { isWide.toggle() }
+        }
+        .inspector(isPresented: $isShown) {
+            Text("The panel")
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .inspectorColumnWidth(isWide ? 360 : 220)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_inspector_session")
+public func tepui_demo_create_winui_inspector_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepInspectorDemoView() }
+    } ?? 0
+}
+
 /// A search field that is a button until it is used (`search.minimized`), and tells what is selected in it
 /// (`search.selection`).
 struct TepSearchButtonDemoView: View {
