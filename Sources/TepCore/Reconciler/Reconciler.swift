@@ -31,6 +31,7 @@ public final class Reconciler {
     private var waitingStates: [ViewIdentity: (viewTypeID: ObjectIdentifier, states: [Int: AnyObject])] = [:]
     /// While such rows are unmounted: the views whose state was kept.
     private(set) var keptIdentities: [ViewIdentity]?
+    private var flushAfterTurn = false
     private var flushAfterBatch = false
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
@@ -416,7 +417,8 @@ public final class Reconciler {
             batchDepth -= 1
             if batchDepth == 0, flushAfterBatch {
                 flushAfterBatch = false
-                scheduleFlushIfNeeded()
+                // Not after the tasks that are running: a dialog can wait for this event in one of them.
+                scheduleFlushIfNeeded(isAfterTasks: true)
             }
         }
         return handler()
@@ -440,10 +442,18 @@ public final class Reconciler {
         }
     }
 
-    private func scheduleFlushIfNeeded() {
+    private func scheduleFlushIfNeeded(isAfterTasks: Bool = false) {
         guard batchDepth == 0 else {
             flushAfterBatch = true
             return
+        }
+        if TepUIThread.isInTurn, !isAfterTasks {
+            guard !flushAfterTurn else { return }
+            flushAfterTurn = true
+            return TepUIThread.afterTurn { [weak self] in
+                self?.flushAfterTurn = false
+                self?.scheduleFlushIfNeeded(isAfterTasks: true)
+            }
         }
         guard !flushScheduled else { return }
         flushScheduled = true

@@ -1496,6 +1496,8 @@ def screens():
         scale = shell("settings get global animator_duration_scale").strip()
         shell("settings put global animator_duration_scale 0")
         time.sleep(1)
+    tap("Pair")
+    expect("two changes in a task are shown together", "pair 1 1, 0 halves")
     tap("Tick")
     ticks = find(r"ticks: \d+", seconds=30)
     count = int(ticks.get("text").split()[-1]) if ticks is not None else 0

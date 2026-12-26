@@ -63,8 +63,38 @@ public enum TepUIThread {
     public static func drainMainQueue() {
         // Touch DispatchQueue.main once so libdispatch initializes its main queue handle.
         _ = DispatchQueue.main
-        tepui_runtime_drain_main_queue()
+        renderingOnce { runWaitingTasks() }
     }
+
+    /// Replaced by tests, which run on that queue themselves.
+    @MainActor static var runWaitingTasks: () -> Void = { tepui_runtime_drain_main_queue() }
+
+    /// Whether tasks are running whose changes are rendered together after them.
+    @MainActor private(set) static var isInTurn = false
+    @MainActor private static var waiting: [@MainActor () -> Void] = []
+
+    /// Runs waiting tasks, and renders once after them, as SwiftUI does at the end of a turn of the run loop: a task that
+    /// sets one state after the other must not be seen halfway.
+    @MainActor
+    static func renderingOnce(_ tasks: () -> Void) {
+        guard !isInTurn else { return tasks() }
+        isInTurn = true
+        tasks()
+        isInTurn = false
+        renderWaiting()
+    }
+
+    /// Shows what the tasks have changed so far. Changes with another animation are an update of their own, as in SwiftUI,
+    /// so this also comes before and after a `withAnimation` in a task.
+    @MainActor
+    static func renderWaiting() {
+        let renders = waiting
+        waiting = []
+        for render in renders { render() }
+    }
+
+    @MainActor
+    static func afterTurn(_ render: @escaping @MainActor () -> Void) { waiting.append(render) }
 
     /// Registers (or clears when `callback == nil`) the C-ABI wake-up callback fired from a
     /// background watcher thread whenever async work lands on Swift's main queue. A host has one,
