@@ -31,6 +31,7 @@ public sealed class ResizePacer
     private TimeSpan? _resizedAt;
     private TimeSpan _step;
     private TimeSpan _cost;
+    private bool _wasSlow;
     private bool _broughtViews;
     private TimeSpan _firstCost;
     private TimeSpan _firstAt;
@@ -60,7 +61,13 @@ public sealed class ResizePacer
     public void Sent(TimeSpan cost, bool resizedWindow = true, bool broughtViews = false, bool newPage = false)
     {
         if (newPage && !resizedWindow) _cost = cost * ShareOfANewPage;
-        else if (!broughtViews || resizedWindow && _broughtViews) _cost = resizedWindow || cost > _cost ? cost : _cost;
+        else if (!broughtViews || resizedWindow && _broughtViews)
+        {
+            // The first step of a drag takes longer than those after it, so one that is a little slow doesn't decide.
+            var getsAnother = resizedWindow && !_wasSlow && cost > Quick && cost <= Quick * 2;
+            if (resizedWindow) _wasSlow = cost > Quick;
+            _cost = getsAnother ? Quick : resizedWindow || cost > _cost ? cost : _cost;
+        }
         if (resizedWindow) _broughtViews = broughtViews;
     }
 

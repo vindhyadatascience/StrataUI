@@ -1029,6 +1029,7 @@ public sealed partial class TepWinUIRenderer
         }
         ReleaseRatios();
         var started = _clock.Elapsed;
+        var paused = GC.GetTotalPauseDuration();
         var known = _sentSizes.Keys.ToHashSet();
         var resizedWindow = false;
         if (_pendingWindowSize is { } windowSize && windowSize != _sentWindowSize)
@@ -1042,7 +1043,8 @@ public sealed partial class TepWinUIRenderer
         // A drag that ends where it began says nothing about how long the app takes.
         if (isNews)
         {
-            var cost = _clock.Elapsed - started;
+            // A collection that fell into this step says nothing about the next one.
+            var cost = _clock.Elapsed - started - (GC.GetTotalPauseDuration() - paused);
             var broughtViews = SendSizesOfNewViews(null, started);
             var newPage = _sentSizes.Keys.Count(view => !known.Contains(view)) * 2 > _sentSizes.Count;
             _pacer.Sent(cost, resizedWindow, broughtViews, newPage);

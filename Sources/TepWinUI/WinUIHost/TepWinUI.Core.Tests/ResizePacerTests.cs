@@ -123,6 +123,31 @@ public class ResizePacerTests
     }
 
     [Fact]
+    public void AFirstStepThatIsALittleSlowGetsAnother()
+    {
+        var pacer = new ResizePacer();
+        pacer.Resized(Ms(1000));
+        pacer.Sent(Ms(45));
+        Assert.Equal(TimeSpan.Zero, pacer.Delay(Ms(1000)));
+        pacer.Sent(Ms(24)); // and the drag goes on
+        pacer.Sent(Ms(45));
+        Assert.Equal(TimeSpan.Zero, pacer.Delay(Ms(1000)));
+        pacer.Sent(Ms(45)); // two in a row are no exception
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
+        pacer.Sent(Ms(45)); // nor is the one at the drag's end
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
+    }
+
+    [Fact]
+    public void AStepThatIsMuchTooSlowGetsNoOther()
+    {
+        var pacer = new ResizePacer();
+        pacer.Resized(Ms(1000));
+        pacer.Sent(Ms(61));
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
+    }
+
+    [Fact]
     public void ASmallUpdateDoesNotTellHowLongAStepTakes()
     {
         var pacer = new ResizePacer();
