@@ -16,7 +16,7 @@ and a `.toolbar` button; the detail column shows "Pick a category" or "Showing <
 | `split.sidebar-native` | A sidebar of label rows is the platform's own navigation list, with the chosen row selected. | harness `sidebar` (`NavigationView.MenuItems`) | not checked | not checked |
 | `split.sidebar-footer` | Buttons in `.safeAreaInset(edge: .bottom)` on the sidebar's list, and buttons and menus in its toolbar, stay at the bottom of the sidebar; each runs its action once, or opens its menu, and never takes the selection. | harness `sidebar` (`FooterMenuItems`, icons in the compact rail) | not checked | not checked |
 | `split.sidebar-rail` | The platform's own button folds the sidebar, to its symbols where the platform has that, and it stays as the person left it when the window changes size. `.toolbar(removing: .sidebarToggle)` takes the button away. | harness `sidebar` | not checked | not checked |
-| `split.sidebar-kept` | A sidebar that turns from navigation items to a list and back any number of times stays usable, also after .NET has collected memory in between. | harness `sidebar` | | |
+| `split.sidebar-kept` | A sidebar that turns from navigation items to a list and back any number of times stays usable, also after .NET has collected memory in between. | harness `sidebar` | not checked | not checked |
 
 Entry points: `tepui_demo_create_winui_split_session`, `tepui_demo_create_winui_sidebar_session`, `tepui_demo_create_android_split_session`.
 
