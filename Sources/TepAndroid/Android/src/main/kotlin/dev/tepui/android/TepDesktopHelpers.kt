@@ -19,12 +19,7 @@ import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -530,8 +525,7 @@ internal fun TepVerticalScrollbar(
     if (scrollState.maxValue <= 0 || scrollState.maxValue == Int.MAX_VALUE) return
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
+    var isHovered by remember { mutableStateOf(false) }
     var recentlyActive by remember { mutableStateOf(false) }
     val flashes = LocalTepScrollBarFlashes.current
     LaunchedEffect(flashes) {
@@ -565,16 +559,13 @@ internal fun TepVerticalScrollbar(
         modifier = modifier
             .width(10.dp)
             .fillMaxHeight()
-            .hoverable(interactionSource)
             .padding(vertical = 4.dp, horizontal = 2.dp)
             .onSizeChanged { trackHeightPx = it.height.toFloat().coerceAtLeast(1f) }
-            .pointerInput(scrollState, trackHeightPx) {
-                detectVerticalDragGestures { change, dragAmount ->
-                    change.consume()
-                    recentlyActive = true
-                    val deltaScroll = (dragAmount / usableTrackPx) * scrollState.maxValue
-                    scope.launch { scrollState.scrollBy(deltaScroll) }
-                }
+            .tepBarInput(onHover = { isHovered = it }) { moved ->
+                val dragAmount = moved.y
+                recentlyActive = true
+                val deltaScroll = (dragAmount / usableTrackPx) * scrollState.maxValue
+                scope.launch { scrollState.scrollBy(deltaScroll) }
             },
     ) {
         Box(
@@ -600,8 +591,7 @@ internal fun TepHorizontalScrollbar(
     if (scrollState.maxValue <= 0 || scrollState.maxValue == Int.MAX_VALUE) return
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
+    var isHovered by remember { mutableStateOf(false) }
     var recentlyActive by remember { mutableStateOf(false) }
     val flashes = LocalTepScrollBarFlashes.current
     LaunchedEffect(flashes) {
@@ -635,16 +625,13 @@ internal fun TepHorizontalScrollbar(
         modifier = modifier
             .height(10.dp)
             .fillMaxWidth()
-            .hoverable(interactionSource)
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .pointerInput(scrollState, trackWidthPx) {
-                detectHorizontalDragGestures { change, dragAmount ->
-                    change.consume()
-                    recentlyActive = true
-                    val deltaScroll = (dragAmount / usableTrackPx) * scrollState.maxValue
-                    scope.launch { scrollState.scrollBy(deltaScroll) }
-                }
+            .tepBarInput(onHover = { isHovered = it }) { moved ->
+                val dragAmount = moved.x
+                recentlyActive = true
+                val deltaScroll = (dragAmount / usableTrackPx) * scrollState.maxValue
+                scope.launch { scrollState.scrollBy(deltaScroll) }
             },
     ) {
         Box(
@@ -678,8 +665,7 @@ internal fun TepLazyVerticalScrollbar(
     if (totalItemCount <= 0 || visibleCount <= 0 || totalItemCount <= visibleCount || !canScroll) return
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
+    var isHovered by remember { mutableStateOf(false) }
     var recentlyActive by remember { mutableStateOf(false) }
     val flashes = LocalTepScrollBarFlashes.current
     LaunchedEffect(flashes) {
@@ -715,18 +701,15 @@ internal fun TepLazyVerticalScrollbar(
         modifier = modifier
             .width(10.dp)
             .fillMaxHeight()
-            .hoverable(interactionSource)
             .padding(vertical = 4.dp, horizontal = 2.dp)
             .onSizeChanged { trackHeightPx = it.height.toFloat().coerceAtLeast(1f) }
-            .pointerInput(listState, totalItemCount, trackHeightPx) {
-                detectVerticalDragGestures { change, dragAmount ->
-                    change.consume()
-                    recentlyActive = true
-                    val indexDelta = (dragAmount / usableTrackPx) * maxScrollIndex
-                    val target = (listState.firstVisibleItemIndex + indexDelta.roundToInt())
-                        .coerceIn(0, (totalItemCount - 1).coerceAtLeast(0))
-                    scope.launch { listState.scrollToItem(target) }
-                }
+            .tepBarInput(onHover = { isHovered = it }) { moved ->
+                val dragAmount = moved.y
+                recentlyActive = true
+                val indexDelta = (dragAmount / usableTrackPx) * maxScrollIndex
+                val target = (listState.firstVisibleItemIndex + indexDelta.roundToInt())
+                    .coerceIn(0, (totalItemCount - 1).coerceAtLeast(0))
+                scope.launch { listState.scrollToItem(target) }
             },
     ) {
         Box(

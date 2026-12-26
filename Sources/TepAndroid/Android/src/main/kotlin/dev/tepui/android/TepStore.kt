@@ -979,12 +979,13 @@ data class TepScrollAnchors(
     val heldX: Double? = null, val heldY: Double? = null,
     val alignX: Double? = null, val alignY: Double? = null,
     val snapX: Double? = null, val snapY: Double? = null, val snapsByOne: Boolean = false,
-    val barFlashes: Int = 0,
+    val barFlashes: Int = 0, val locksAxis: Boolean = false,
 ) {
     constructor(obj: JSONObject) : this(
         obj.place("scrollAnchorX"), obj.place("scrollAnchorY"), obj.place("scrollSizeAnchorX"), obj.place("scrollSizeAnchorY"),
         obj.place("scrollAlignmentX"), obj.place("scrollAlignmentY"),
         obj.place("scrollSnapX"), obj.place("scrollSnapY"), obj.optBoolean("scrollSnapsByOne", false), obj.optInt("scrollBarFlashes", 0),
+        obj.optBoolean("scrollLocksAxis", false),
     )
 
     private companion object {

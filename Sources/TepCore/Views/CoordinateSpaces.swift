@@ -9,6 +9,8 @@ public final class PositionSource: Hashable, @unchecked Sendable {
     /// Of a scroll view, once something asked for it.
     var size: CGSize?
     var onSizeUse: (@MainActor () -> Void)?
+    /// Of the window the view is in.
+    var windowSize: CGSize?
     /// The named spaces around the view, by name.
     var spaces: [String: PositionSource] = [:]
     /// Whether anything asked for a position. Until then the host does not report it.

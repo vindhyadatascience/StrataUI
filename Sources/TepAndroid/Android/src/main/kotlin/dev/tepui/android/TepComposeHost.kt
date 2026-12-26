@@ -2389,6 +2389,7 @@ internal fun TepRenderNode(
                     Box(
                         modifier = Modifier
                             .align(BiasAlignment((node.scrollAnchors.alignX ?: 0.0).toFloat() * 2 - 1, (node.scrollAnchors.alignY ?: 0.0).toFloat() * 2 - 1))
+                            .tepFreeDrag(hScroll, vScroll, node.scrollAnchors.locksAxis, isEnabled = !node.scrollDisabled)
                             .unboundedHeightToContent().verticalScroll(vScroll, enabled = !node.scrollDisabled)
                             .unboundedWidthToContent().horizontalScroll(hScroll, enabled = !node.scrollDisabled)
                             .onPlaced { snapTargets.content = it }

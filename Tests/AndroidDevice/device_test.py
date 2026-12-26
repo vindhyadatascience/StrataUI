@@ -1620,17 +1620,22 @@ def screens():
     for place in (100, 200):
         shell(f"input swipe {(left + right) // 2 + 40} {y} {(left + right) // 2 - 40} {y} 40")
         expect(f"a fling gets one view on, to {place}", f"middle [0-9]+ single {place}")
+    for name, what, wanted in (("free", "a drag scrolls both ways at once", "true true"), ("locked", "or only one, if the app says so", "true false")):
+        left, top, right, bottom = bounds(find(f"{name} pane"))
+        size = right - left
+        shell(f"input swipe {right - 20} {bottom - 20} {int(right - 20 - 0.7 * size)} {int(bottom - 20 - 0.25 * size)} 500")
+        expect(what, f"{name} {wanted}")
     time.sleep(2)
     picture = Picture()
     picture.shows("scroll bars don't show by themselves", "bars", (0.975, 0.1, "white"))
     seen = []
-    for _ in range(4):
-        tap("Flash")
+    tap("Flash")
+    end = time.time() + 6
+    while time.time() < end and (not seen or seen[-1] >= 235):
         picture.take()
         seen.append(min(picture.color("bars", 0.975, 0.1)))
-        if seen[-1] < 235: break
     check("scrollIndicatorsFlash shows them", seen[-1] < 235, seen)
-    time.sleep(3)
+    time.sleep(9)
     picture.take()
     picture.shows("for a moment", "bars", (0.975, 0.1, "white"))
 

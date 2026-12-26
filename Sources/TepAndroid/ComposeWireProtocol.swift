@@ -325,6 +325,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let scrollSnapY: Double?
     public let scrollSnapsByOne: Bool?
     public let scrollBarFlashes: Int?
+    public let scrollLocksAxis: Bool?
     public let isScrollTargetLayout: Bool?
     public let navigationSubtitle: String?
     public let barBackground: WireRGBA?
@@ -624,6 +625,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.scrollSnapY = p.scrollSnapAnchor.map { Double($0.y) }
         self.scrollSnapsByOne = p.scrollSnapsByOne
         self.scrollBarFlashes = p.scrollBarFlashes
+        self.scrollLocksAxis = p.scrollLocksAxis
         self.isScrollTargetLayout = p.isScrollTargetLayout
         self.navigationSubtitle = p.navigationSubtitle
         self.barBackground = p.barBackground.map(WireRGBA.init)

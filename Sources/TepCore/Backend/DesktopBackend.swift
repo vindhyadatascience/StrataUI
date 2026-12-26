@@ -349,6 +349,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var scrollSnapAnchor: UnitPoint?
         /// Whether one gesture gets to the next view at most.
         public var scrollSnapsByOne: Bool?
+        /// Whether a drag in a scroll view that scrolls both ways keeps to the direction it starts in.
+        public var scrollLocksAxis: Bool?
         /// How often the app has asked a scroll view or list to show its bars for a moment.
         public var scrollBarFlashes: Int?
         public var isScrollTargetLayout: Bool?

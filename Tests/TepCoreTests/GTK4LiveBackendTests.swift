@@ -5640,6 +5640,37 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A view keeps the container's margins")
+    func containerMargins() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        final class Seen { var frames: [String: CGRect] = [:] }
+        let seen = Seen(), reconciler = Reconciler(backend: backend)
+        func bar(_ name: String) -> some View {
+            Color.red.frame(height: 20).onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { seen.frames[name] = $0 }
+        }
+        reconciler.mount(VStack(spacing: 0) {
+            bar("whole")
+            bar("kept").contentMargins(for: .container)
+            bar("inset").contentMargins(for: .container).padding(.horizontal, 10)
+            bar("far").contentMargins(for: .container).padding(.horizontal, 40)
+        })
+        // The window of these tests doesn't tell its size.
+        reconciler.setViewportSize(CGSize(width: 300, height: 220))
+        await backend.withLiveTestWindow(width: 300, height: 220) {
+            for _ in 0..<40 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            guard let whole = seen.frames["whole"] else { Issue.record("not laid out"); return }
+            for (name, distance) in [("kept", 16.0), ("inset", 16), ("far", 40)] {
+                let frame = seen.frames[name] ?? .zero
+                #expect(abs(frame.minX - whole.minX - distance) < 1 && abs(whole.maxX - frame.maxX - distance) < 1, "\(name) \(frame) of \(whole)")
+            }
+        }
+    }
+
     @Test("Scroll bars show for a moment when the app asks")
     func flashingBars() async throws {
         final class Asked { var again: () -> Void = {} }

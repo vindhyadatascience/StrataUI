@@ -771,6 +771,12 @@ class TepStoreTest {
     }
 
     @Test
+    fun aDragLocksUnlessItIsDiagonal() {
+        assertTrue(tepLocksAxis(androidx.compose.ui.geometry.Offset(3f, -30f)))
+        assertTrue(!tepLocksAxis(androidx.compose.ui.geometry.Offset(-20f, 30f)))
+    }
+
+    @Test
     fun aFlingStopsAtTheNearestPlaceOrTheNextOne() {
         val places = listOf(0f, 100f, 200f, 300f, 400f)
         assertEquals(300f, tepSnapPlace(places, 20f, 310f, 2000f, false))

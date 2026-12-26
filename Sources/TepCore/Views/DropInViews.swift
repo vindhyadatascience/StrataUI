@@ -1532,6 +1532,7 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         let source = node.positionSource ?? PositionSource()
         node.positionSource = source
         source.spaces = environment.coordinateSpaces
+        source.windowSize = environment.sizeOfWindow
         source.onChange = { [weak node] in node?.markDirty() }
         source.onFirstUse = { [weak node] in node?.markDirty() }
         source.isBuilding = true
