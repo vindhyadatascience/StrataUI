@@ -327,17 +327,30 @@ public enum GTK4StyleRenderer {
         if shortcut.modifiers.contains(.option) {
             prefix += "<Alt>"
         }
-        let keyName: String
-        switch shortcut.key {
-        case "\r", "\n": keyName = "Return"
-        case "\u{1B}": keyName = "Escape"
-        case " ": keyName = "space"
-        case "\t": keyName = "Tab"
-        case "\u{7F}": keyName = "BackSpace"
-        default: keyName = shortcut.key.lowercased()
-        }
-        return "\(prefix)\(keyName)"
+        // As on macOS, a plus also works without Shift, where it shares its key with the equals sign.
+        if shortcut.key == "+" { return ["plus", "equal", "KP_Add"].map { prefix + $0 }.joined(separator: "|") }
+        return prefix + keyName(shortcut.key)
     }
+
+    /// GTK's name of a key. It doesn't take the character for most of them, and has no shortcut then.
+    static func keyName(_ key: String) -> String {
+        guard key.unicodeScalars.count == 1, let scalar = key.lowercased().unicodeScalars.first else { return key.lowercased() }
+        if let name = keyNames[scalar] { return name }
+        // F1 to F35.
+        if (0xF704...0xF726).contains(scalar.value) { return "F\(scalar.value - 0xF703)" }
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        if let name = gdk_keyval_name(gdk_unicode_to_keyval(scalar.value)) { return String(cString: name) }
+        #endif
+        return String(scalar)
+    }
+
+    private static let keyNames: [Unicode.Scalar: String] = [
+        "\r": "Return", "\n": "Return", "\u{1B}": "Escape", " ": "space", "\t": "Tab", "\u{7F}": "BackSpace",
+        "\u{F700}": "Up", "\u{F701}": "Down", "\u{F702}": "Left", "\u{F703}": "Right", "\u{F728}": "Delete", "\u{F729}": "Home",
+        "\u{F72B}": "End", "\u{F72C}": "Page_Up", "\u{F72D}": "Page_Down", "\u{F739}": "Clear",
+        ",": "comma", ".": "period", "/": "slash", "\\": "backslash", "-": "minus", "=": "equal", "+": "plus", "?": "question",
+        ";": "semicolon", ":": "colon", "'": "apostrophe", "\"": "quotedbl", "`": "grave", "[": "bracketleft", "]": "bracketright",
+    ]
 
     /// Resolved column/row track layout for `LazyVGrid` / `LazyHGrid`.
     public struct LazyGridTrackPlan: Equatable, Sendable {
@@ -1053,14 +1066,24 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let ctrlPressed = (state & 0x4) != 0
         let altPressed = (state & 0x8) != 0
         guard ctrlPressed && !altPressed else { return false }
+        // The app's own shortcuts come first, such as those that zoom its drawing.
+        func isTaken(_ keys: Set<String>) -> Bool {
+            liveWidgets.values.contains {
+                guard let shortcut = $0.properties.keyboardShortcut, keys.contains(shortcut.key) else { return false }
+                return !shortcut.modifiers.isDisjoint(with: [.command, .control]) && !shortcut.modifiers.contains(.option)
+            }
+        }
         switch keyval {
         case 0x002b, 0x003d, 0xffab: // +, =, KP_Add
+            if isTaken(["+", "="]) { return false }
             zoomIn()
             return true
         case 0x002d, 0x005f, 0xffad: // -, _, KP_Subtract
+            if isTaken(["-", "_"]) { return false }
             zoomOut()
             return true
         case 0x0030, 0xffb0: // 0, KP_0
+            if isTaken(["0"]) { return false }
             resetZoom()
             return true
         default:
