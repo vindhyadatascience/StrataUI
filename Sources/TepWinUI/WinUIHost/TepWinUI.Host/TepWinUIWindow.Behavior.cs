@@ -105,7 +105,8 @@ public sealed partial class TepWinUIWindow
         if (AppWindow.Presenter is not OverlappedPresenter presenter) { MoveReport = "asked, but it has no frame"; return; }
         GetCursorPos(out var start);
         var from = AppWindow.Position;
-        if (presenter.State == OverlappedPresenterState.Maximized)
+        var wasMaximized = presenter.State == OverlappedPresenterState.Maximized;
+        if (wasMaximized)
         {
             // It gets its own size back, with the mouse as far along its top as before.
             var along = (start.X - from.X) / (double)Math.Max(1, AppWindow.Size.Width);
@@ -128,7 +129,13 @@ public sealed partial class TepWinUIWindow
         void Follow(object? sender, object e)
         {
             if (!IsMouseDown()) { Stop("the button was up"); return; }
-            if (GetAsyncKeyState(0x1B) < 0) { AppWindow.Move(from); Stop("Escape"); return; }
+            if (GetAsyncKeyState(0x1B) < 0)
+            {
+                AppWindow.Move(from);
+                if (wasMaximized) presenter.Maximize();
+                Stop("Escape");
+                return;
+            }
             GetCursorPos(out var now);
             var to = new Windows.Graphics.PointInt32(from.X + now.X - start.X, from.Y + now.Y - start.Y);
             if (to == AppWindow.Position) return;

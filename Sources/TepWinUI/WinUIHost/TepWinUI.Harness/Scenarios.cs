@@ -359,13 +359,20 @@ public static class Scenarios
         using var mouse = ctx.TakeMouse();
         if (mouse is null) { ctx.Expect(false, "gestures: the harness window is not in the foreground, so the mouse was not used"); return; }
 
+        // On a scaled display the mouse stops at the next pixel, so a point more or less is right.
+        void ExpectDragged()
+        {
+            var said = ctx.Find<TextBlock>(t => t.Text.StartsWith("Drag: ", StringComparison.Ordinal))?.Text ?? "";
+            var way = said.StartsWith("Drag: secondary ", StringComparison.Ordinal) ? said["Drag: secondary ".Length..].Split(',').Select(int.Parse).ToArray() : [];
+            ctx.Expect(way is [>= 39 and <= 41, >= 9 and <= 11], $"gestures.secondary-drag: a drag by 40,10 with the right button, not '{said}'");
+        }
         await mouse.MoveAsync(from);
         await mouse.RightAsync(down: true);
         await mouse.MoveAsync(new(from.X + 20, from.Y + 5));
         ctx.ExpectText("Drag: moving");
         await mouse.MoveAsync(new(from.X + 40, from.Y + 10));
         await mouse.RightAsync(down: false);
-        ctx.ExpectText("Drag: secondary 40,10");
+        ExpectDragged();
         ctx.Expect(!ctx.PopupHasText("Menu item"), "gestures.secondary-drag: the end of a drag should open no menu");
 
         await mouse.MoveAsync(from);
@@ -373,7 +380,7 @@ public static class Scenarios
         await mouse.RightAsync(down: false);
         await Task.Delay(300);
         ctx.Expect(ctx.PopupHasText("Menu item"), "gestures.secondary-drag: a right click should still open the menu");
-        ctx.ExpectText("Drag: secondary 40,10");
+        ExpectDragged();
         await ctx.LightDismissAsync();
 
         var wheel = ctx.BoundsOfText("Turn here")!.Value;
@@ -1994,6 +2001,22 @@ public static class Scenarios
             window.Move(was);
             await Task.Delay(100);
         }
+
+        // A maximized one gets its own size back, and stays under the mouse.
+        var presenter = (Microsoft.UI.Windowing.OverlappedPresenter)window.Presenter;
+        var size = window.Size;
+        presenter.Maximize();
+        await Task.Delay(500);
+        var wide = ctx.BoundsOfText("Move me")!.Value;
+        var onGrip = new Windows.Foundation.Point(wide.Left + wide.Width / 2, wide.Top + wide.Height / 2);
+        await mouse.MoveAsync(onGrip);
+        await mouse.LeftAsync(down: true);
+        await mouse.MoveAsync(new(onGrip.X + 8, onGrip.Y + 8));
+        await Task.Delay(300);
+        NativeInput.GetCursorPos(out var at);
+        ctx.Expect(presenter.State == Microsoft.UI.Windowing.OverlappedPresenterState.Restored && window.Size == size, $"scenes.window-drag: a maximized window should get its size back ({presenter.State}, {(ctx.Window as TepWinUIWindow)?.MoveReport})");
+        ctx.Expect(at.X >= window.Position.X && at.X <= window.Position.X + window.Size.Width && at.Y >= window.Position.Y && at.Y <= window.Position.Y + window.Size.Height, "scenes.window-drag: the restored window should be under the mouse");
+        await mouse.LeftAsync(down: false);
     }
 
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>
