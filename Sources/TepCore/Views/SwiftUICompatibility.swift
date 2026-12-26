@@ -2873,7 +2873,7 @@ public extension View {
     }
 
     /// Scrolls when the app changes the position, and tells when the user has scrolled and to which
-    /// view of a `scrollTargetLayout`. On Windows it doesn't follow the user, and points are ignored.
+    /// view of a `scrollTargetLayout`.
     func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> some View {
         _ScrollPositionView(content: self, position: position, anchor: anchor, needsGeometry: true, target: { position in
             let target: _ScrollDestination? = position.id.map { .id($0) } ?? position.edge.map { .edge($0) } ?? position.point.map { .point($0) }
@@ -2882,7 +2882,7 @@ public extension View {
     }
 
     /// Scrolls when the app changes the id, and sets it to the view of a `scrollTargetLayout` that is
-    /// at the anchor, or else nearest to the start, as the user scrolls. On Windows it isn't set.
+    /// at the anchor, or else nearest to the start, as the user scrolls.
     func scrollPosition<ID: Hashable>(id: Binding<ID?>, anchor: UnitPoint? = nil) -> some View {
         _ScrollPositionView(content: self, position: id, anchor: anchor, target: { id in
             id.map { (.id(AnyHashableSendable($0)), anchor) }

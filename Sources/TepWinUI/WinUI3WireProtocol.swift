@@ -104,6 +104,13 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let menuIndicatorHidden: Bool?
     public let scrollIndicatorsHidden: Bool?
     public let scrollDisabled: Bool?
+    public let scrollSnap: String?
+    public let scrollSnapX: Double?
+    public let scrollSnapY: Double?
+    public let scrollSnapsByOne: Bool?
+    public let scrollLocksAxis: Bool?
+    public let scrollBarFlashes: Int?
+    public let isScrollTargetLayout: Bool?
     public let sectionHasHeaderView: Bool?
     public let isCollapsible: Bool?
     public let buttonRole: String?
@@ -333,6 +340,13 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.menuIndicatorHidden = p.menuIndicatorHidden
         self.scrollIndicatorsHidden = p.scrollIndicatorsHidden
         self.scrollDisabled = p.scrollDisabled
+        self.scrollSnap = p.scrollSnap
+        self.scrollSnapX = p.scrollSnapAnchor.map { Double($0.x) }
+        self.scrollSnapY = p.scrollSnapAnchor.map { Double($0.y) }
+        self.scrollSnapsByOne = p.scrollSnapsByOne
+        self.scrollLocksAxis = p.scrollLocksAxis
+        self.scrollBarFlashes = p.scrollBarFlashes
+        self.isScrollTargetLayout = p.isScrollTargetLayout
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.isCollapsible = p.isCollapsible
         self.buttonRole = p.buttonRole

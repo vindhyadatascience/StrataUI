@@ -21,7 +21,25 @@ public sealed partial class TepWinUIRenderer
     private void SyncPositioned(TepWinUIWidgetNode node)
     {
         if (!node.ReportsPosition) _positioned.Remove(node.Handle);
-        else _positioned.TryAdd(node.Handle, null);
+        else
+        {
+            _positioned.TryAdd(node.Handle, null);
+            if (node.Kind == "scrollView" && _elements.TryGetValue(node.Handle, out var element) && element is ScrollViewer scroller)
+                ReportScrollViewSize(scroller, node.Handle);
+        }
+    }
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScrollViewer, object> _sizedScrollViews = new();
+
+    /// <summary>What shows in a scroll view, and how much of it, takes the scroll view's size as well as the places.</summary>
+    private void ReportScrollViewSize(ScrollViewer scroller, ulong handle)
+    {
+        if (!_sizedScrollViews.TryAdd(scroller, scroller)) return;
+        scroller.SizeChanged += (_, e) => Report(e.NewSize);
+        // Asked for by a view that came later.
+        if (scroller.ActualWidth > 0) Report(new Size(scroller.ActualWidth, scroller.ActualHeight));
+
+        void Report(Size size) => QueueSizeReport(scroller, handle, new Size(Math.Round(size.Width), Math.Round(size.Height)));
     }
 
     private void SyncPositionReports()
@@ -61,6 +79,26 @@ public sealed partial class TepWinUIRenderer
         return moved;
     }
 
+    private int _framesToLook;
+
+    /// <summary>
+    /// A scroll view says that it has scrolled before its content is in the new place, and nothing says when it is.
+    /// So the next frames are looked at too.
+    /// </summary>
+    private void LookForMoves()
+    {
+        QueuePositionReport();
+        if (_framesToLook == 0) CompositionTarget.Rendering += OnFrame;
+        _framesToLook = 4;
+    }
+
+    private void OnFrame(object? sender, object e)
+    {
+        QueuePositionReport();
+        // Not only until something has moved: while it scrolls on, that can be the step before the last.
+        if (--_framesToLook == 0) CompositionTarget.Rendering -= OnFrame;
+    }
+
     /// <summary>Scrolling is no layout, so the scroll views around a view tell of it.</summary>
     private void FollowScrolling(FrameworkElement view)
     {
@@ -68,7 +106,7 @@ public sealed partial class TepWinUIRenderer
         {
             if (at is not ScrollViewer scroller || _followed.TryGetValue(scroller, out _)) continue;
             _followed.Add(scroller, scroller);
-            scroller.ViewChanged += (_, _) => QueuePositionReport();
+            scroller.ViewChanged += (_, _) => LookForMoves();
         }
     }
 }

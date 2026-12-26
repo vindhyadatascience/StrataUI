@@ -93,10 +93,7 @@ private struct ScrollVisibilityView<Content: View>: View {
 public extension View {
     /// Calls `action` as at least `threshold` of this view scrolls into the `ScrollView` around it, and out.
     func onScrollVisibilityChange(threshold: Double = 0.5, _ action: @escaping @MainActor (Bool) -> Void) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ScrollVisibilityView(content: self, threshold: threshold, action: action)
+        ScrollVisibilityView(content: self, threshold: threshold, action: action)
     }
 }
 
@@ -209,10 +206,7 @@ public extension View {
     func onScrollPhaseChange(
         _ action: @escaping @MainActor (_ oldPhase: ScrollPhase, _ newPhase: ScrollPhase, _ context: ScrollPhaseChangeContext) -> Void
     ) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ScrollPhaseChangeView(content: self, action: action)
+        ScrollPhaseChangeView(content: self, action: action)
     }
 }
 
@@ -246,9 +240,6 @@ public extension View {
         of transform: @escaping (ScrollGeometry) -> T,
         action: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> Void
     ) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return ScrollGeometryChangeView(content: self, transform: transform, action: action)
+        ScrollGeometryChangeView(content: self, transform: transform, action: action)
     }
 }

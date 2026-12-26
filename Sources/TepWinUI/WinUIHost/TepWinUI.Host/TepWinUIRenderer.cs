@@ -2035,6 +2035,10 @@ public sealed partial class TepWinUIRenderer
                             scroller.VerticalScrollMode = ScrollMode.Auto;
                             break;
                     }
+                    // Windows keeps a finger's drag to the direction it starts in, unless told not to.
+                    (scroller.IsHorizontalRailEnabled, scroller.IsVerticalRailEnabled) = (node.ScrollLocksAxis, node.ScrollLocksAxis);
+                    SnapScroll(scroller, node);
+                    FlashBars(scroller, node.ScrollBarFlashes);
                     HoldScroll(scroller, node.ScrollAnchorX, node.ScrollAnchorY, node.ScrollSizeAnchorX, node.ScrollSizeAnchorY);
                     if (node.ScrollIndicatorsHidden)
                     {

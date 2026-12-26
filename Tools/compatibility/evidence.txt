@@ -703,7 +703,7 @@ gtk shown scenes.descriptors-and-media
 winui shown scenes: Visual Effect
 android works device: visualEffect moves by the view's own size
 shared works visualEffect gets the size and place
-gap winui .scrollTransition does nothing (strata-roi.17)
+winui works scrollstops: scroll.transition
 [ImageRenderer]
 shared works BlendMode modifier and ImageRenderer
 gtk works test: ImageRenderer draws the view
