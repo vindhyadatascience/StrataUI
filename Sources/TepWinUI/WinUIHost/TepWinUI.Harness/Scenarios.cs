@@ -1928,6 +1928,20 @@ public static class Scenarios
         await ctx.ExpectSoonAsync("Got chip at 1", "lists.insert: the text should arrive at the place of the line");
         ctx.Expect(Line(one.Row) is null, "lists.insert: the line should go with the drag");
 
+        // motion.drag-preview: a drag that shows the app's red picture around the pointer.
+        var drawn = ctx.BoundsOfText("Pictured")!.Value;
+        from = new(drawn.Left + drawn.Width / 2, drawn.Top + drawn.Height / 2);
+        await mouse.MoveAsync(from);
+        await mouse.LeftAsync(down: true);
+        for (var i = 1; i <= 4; i++) await mouse.MoveAsync(new(from.X, from.Y + 3 * i));
+        var over = At(two.Row, 0.75);
+        await mouse.MoveAsync(over);
+        await Task.Delay(300);
+        var seen = await mouse.ColorAtAsync(new(over.X - 30, over.Y - 8));
+        ctx.Expect(seen.R > seen.G + 60 && seen.R > seen.B + 60, $"motion.drag-preview: the red picture should be around the pointer, not {seen}");
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Got pictured at 2", "motion.drag-preview: what has a preview should arrive too");
+
         // scenes.window-drag: a view that moves its window.
         var window = ctx.Window.AppWindow;
         var (was, grip) = (window.Position, ctx.BoundsOfText("Move me")!.Value);
