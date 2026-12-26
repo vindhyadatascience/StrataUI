@@ -104,11 +104,19 @@ struct ViewThatFitsProposalTests {
         }
         offer(200)
         #expect(shown() == ["low"])
-        // A stack that has more room only because the view is low.
+        // A quick change back is as good as a slow one.
+        offer(400)
+        #expect(shown() == ["tall"])
+        try await Task.sleep(for: .milliseconds(300))
+        offer(200)
+        #expect(shown() == ["low"])
+        // A stack that has more room only because the view is low: the taller one comes once, and not again.
+        offer(320)
+        #expect(shown() == ["tall"])
+        offer(200)
+        #expect(shown() == ["low"])
         offer(320)
         #expect(shown() == ["low"])
-        try await Task.sleep(for: .milliseconds(300))
-        // Also when the view is evaluated again later.
         reconciler.setColorScheme(.dark)
         reconciler.flushIfNeeded()
         #expect(shown() == ["low"])
@@ -117,6 +125,24 @@ struct ViewThatFitsProposalTests {
         // Unlimited, as in a scroll view: the window decides.
         offer(0)
         #expect(shown() == ["tall"])
+    }
+
+    @Test("A height matters only to a ViewThatFits that asks for it")
+    func ignoresTheOtherAxis() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ViewThatFits(in: .horizontal) {
+            Text("tall").frame(width: 100, height: 300)
+            Text("low")
+        })
+        let wrapper = try #require(backend.widgets.values.first { $0.descriptor.properties.gestureKind == "proposal" })
+        backend.layOut(wrapper.handle, size: CGSize(width: 200, height: 400))
+        reconciler.flushIfNeeded()
+        let before = reconciler.renderPassCount
+        backend.layOut(wrapper.handle, size: CGSize(width: 200, height: 50))
+        reconciler.flushIfNeeded()
+        #expect(reconciler.renderPassCount == before)
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "tall" })
     }
 
     private func isWide(_ row: some View, at width: CGFloat) throws -> Bool {

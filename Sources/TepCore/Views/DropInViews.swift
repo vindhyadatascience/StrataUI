@@ -1793,7 +1793,13 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             }
             if fitsH { isTooTall = true }
         }
-        if let shown = state.shown, chosenIndex > shown, isTooTall { state.gaveWay = .now }
+        // A stack can offer more only because a lower view is shown. If the taller one gives way again at once, it is so, and
+        // the height that brought it back doesn't count from then on.
+        if let shown = state.shown, chosenIndex < shown {
+            state.wentBack = (.now, state.proposedHeight ?? 0)
+        } else if let shown = state.shown, chosenIndex > shown, isTooTall, let last = state.wentBack, .now - last.at < .milliseconds(250) {
+            state.misleadingHeight = last.height
+        }
         state.shown = chosenIndex
 
         let childID = node.identity.appending(.slot(chosenIndex))
@@ -1814,11 +1820,9 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             geometryChanged: { [weak node, weak state] size in
                 guard let node, let state else { return }
                 let width = Double(size.width)
-                var height = size.height > 0 ? Double(size.height) : nil
-                // A stack can offer more only because a lower view is shown now. The taller one wouldn't get that, and the
-                // choice would go back and forth.
-                if let last = state.gaveWay, .now - last < .milliseconds(250), let before = state.proposedHeight, height ?? .infinity > before {
-                    height = before
+                var height = axes.contains(.vertical) && size.height > 0 ? Double(size.height) : nil
+                if let misleading = state.misleadingHeight {
+                    if abs(misleading - (height ?? 0)) < 0.5 { height = state.proposedHeight } else { state.misleadingHeight = nil }
                 }
                 if let previous = state.proposedWidth, abs(previous - width) < 0.5, abs((state.proposedHeight ?? 0) - (height ?? 0)) < 0.5 { return }
                 (state.proposedWidth, state.proposedHeight) = (width, height)
@@ -1842,6 +1846,7 @@ final class _ViewThatFitsState {
     /// Nil if it is unlimited, or the host can't tell it from the view's own.
     var proposedHeight: Double?
     var shown: Int?
-    /// When it last went to a smaller view for want of height.
-    var gaveWay: ContinuousClock.Instant?
+    /// When it last went back to an earlier view, and with which height (0 is unlimited).
+    var wentBack: (at: ContinuousClock.Instant, height: Double)?
+    var misleadingHeight: Double?
 }
