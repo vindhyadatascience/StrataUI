@@ -5,6 +5,7 @@
 """
 import argparse, os, re, shutil, subprocess, symtable, sys, threading, time
 import xml.etree.ElementTree as ET
+from collections import Counter
 
 parser = argparse.ArgumentParser()
 parser.add_argument("apk")
@@ -291,7 +292,10 @@ def run():
     end = time.time() + 15
     while not any(node.get("focused") == "true" and "EditText" in node.get("class", "") for node in nodes()):
         if time.time() > end:
-            raise RuntimeError(f"the text field didn't get the focus among {seen_on_screen('focus')}")
+            # The screen can't be read while something on it keeps telling of changes.
+            events = shell("timeout 8 uiautomator events", check=False)
+            told = Counter(re.findall(r"EventType: (\w+);.*?PackageName: ([\w.]+);.*?ContentChangeTypes: (\[.*?\]).*?ClassName: ([\w.]+)", events))
+            raise RuntimeError(f"the text field didn't get the focus among {seen_on_screen('focus')}; events: {told.most_common(6)}")
     typed = "Abcdefghijklmnopqrstuvwxyz0123456789"
     shell(f"input text {typed}")
     expect("every letter typed arrives", f"hello {typed}")
