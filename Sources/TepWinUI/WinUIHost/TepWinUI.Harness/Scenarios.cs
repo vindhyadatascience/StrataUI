@@ -95,6 +95,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_textpictures_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -245,6 +247,7 @@ public static class Scenarios
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
+        ["textpictures"] = new Scenario("textpictures", tepui_demo_create_winui_textpictures_session, CheckTextPicturesAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
@@ -3249,6 +3252,63 @@ public static class Scenarios
         await ctx.CaptureAsync("asked");
     }
 
+    /// <summary>TepTextPicturesDemoView: images among the words of a text.</summary>
+    private static async Task CheckTextPicturesAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("start");
+        // text.picture: an image stands on the line of the words, in its own size, and isn't read out.
+        static List<Run> PicturedRuns(RichTextBlock block) => block.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines)
+            .SelectMany(i => i is Hyperlink link ? link.Inlines.OfType<Run>() : i is Run run ? [run] : Enumerable.Empty<Run>()).ToList();
+        RichTextBlock? PicturedWith(string part) => ctx.Find<RichTextBlock>(t => PicturedRuns(t).Any(r => r.Text.Contains(part)));
+        RichTextBlock? Pictured() => PicturedWith(" picture");
+        var framed = Pictured();
+        var picture = framed is null ? null : VisualTreeDump.Walk(framed).OfType<Image>().FirstOrDefault();
+        ctx.Expect(picture is { ActualWidth: 40, ActualHeight: 20 }, $"text.picture: 80 by 40 pixels at scale 2 are 40 by 20 points, not {picture?.ActualWidth} by {picture?.ActualHeight}");
+        ctx.Expect(picture?.Source is Microsoft.UI.Xaml.Media.Imaging.BitmapImage { PixelWidth: 80 }, "text.picture: the image should be loaded");
+        ctx.Expect(framed is not null && FrameworkElementAutomationPeer.CreatePeerForElement(framed).GetName() == "A  picture", "text.picture: only the words are read out");
+        if (framed is not null && picture is not null)
+        {
+            var bottom = ctx.BoundsOf(picture).Bottom - ctx.BoundsOf(framed).Top;
+            var line = framed.BaselineOffset;
+            ctx.Expect(Math.Abs(bottom - line) < 1.5, $"text.picture: its lower edge should be on the baseline ({bottom:F1}, baseline {line:F1})");
+        }
+
+        // Links and background colors after an image: the color is under its own words.
+        if (PicturedWith("highlighted") is { } mark)
+        {
+            var words = PicturedRuns(mark).First(r => r.Text.Contains("highlighted"));
+            var (from, to) = (words.ContentStart.GetCharacterRect(LogicalDirection.Forward).X, words.ContentEnd.GetCharacterRect(LogicalDirection.Backward).X);
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(mark);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            var scale = mark.XamlRoot.RasterizationScale;
+            var yellow = Enumerable.Range(0, bitmap.PixelWidth).Where(x => Enumerable.Range(0, bitmap.PixelHeight).Any(y =>
+                pixels[(y * bitmap.PixelWidth + x) * 4 + 3] > 200 && pixels[(y * bitmap.PixelWidth + x) * 4 + 2] > 180 &&
+                pixels[(y * bitmap.PixelWidth + x) * 4 + 1] > 150 && pixels[(y * bitmap.PixelWidth + x) * 4] < 120)).ToList();
+            ctx.Expect(yellow.Count > 0 && Math.Abs(yellow[0] / scale - from) < 3 && Math.Abs(yellow[^1] / scale - to) < 3,
+                $"text.picture: the background should be under its words ({from:F0} to {to:F0}), not from {yellow.FirstOrDefault() / scale:F0} to {yellow.LastOrDefault() / scale:F0}");
+            var press = FrameworkElementAutomationPeer.CreatePeerForElement(mark).GetChildren()?
+                .Select(p => p.GetPattern(PatternInterface.Invoke)).OfType<IInvokeProvider>().FirstOrDefault();
+            ctx.Expect(press is not null, "text.picture: assistive technology can reach a link after an image");
+            press?.Invoke();
+            await ctx.ExpectSoonAsync("Opened https://example.com/pictured", "text.picture: the link should open");
+        }
+        else ctx.Expect(false, "text.picture: the marked text should be shown");
+        DependencyObject? shrunk = PicturedWith("get smaller");
+        while (shrunk is not null and not TepShrinkHost) shrunk = VisualTreeHelper.GetParent(shrunk);
+        ctx.Expect(shrunk is TepShrinkHost { Scale: < 0.95 and >= 0.5 }, $"text.picture: one line should get smaller to fit ({(shrunk as TepShrinkHost)?.Scale:F2})");
+        ctx.Expect(PicturedWith("Heading")?.FontWeight.Weight >= 600, $"text.picture: a section's header looks like one ({PicturedWith("Heading")?.FontWeight.Weight})");
+
+        // A text can lose its image, and get it back.
+        await ctx.InvokeButtonAsync("Switch");
+        await Task.Delay(200);
+        ctx.Expect(Pictured() is null && ctx.TextBlockWith("No picture") is not null, "text.picture: a text can lose its image");
+        await ctx.InvokeButtonAsync("Switch");
+        await Task.Delay(200);
+        ctx.Expect(Pictured() is not null && ctx.TextBlockWith("No picture") is null, "text.picture: and get it back");
+    }
+
     /// <summary>TepStyledTextDemoView: the parts of a text have their own styles, and a link is the view's to open.</summary>
     private static async Task CheckStyledTextAsync(HarnessContext ctx)
     {
@@ -3332,20 +3392,6 @@ public static class Scenarios
         ctx.Expect(ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Add item") is not null, "text.symbol: a button is named by its words");
         ctx.Expect(Spoken(Ending("One symbol")!) == "One symbol", "text.symbol: read out before the switch");
 
-        // text.picture: an image stands on the line of the words, in its own size, and isn't read out.
-        RichTextBlock? Pictured() => ctx.Find<RichTextBlock>(_ => true);
-        var framed = Pictured();
-        var picture = framed is null ? null : VisualTreeDump.Walk(framed).OfType<Image>().FirstOrDefault();
-        ctx.Expect(picture is { ActualWidth: 40, ActualHeight: 20 }, $"text.picture: 80 by 40 pixels at scale 2 are 40 by 20 points, not {picture?.ActualWidth} by {picture?.ActualHeight}");
-        ctx.Expect(picture?.Source is Microsoft.UI.Xaml.Media.Imaging.BitmapImage { PixelWidth: 80 }, "text.picture: the image should be loaded");
-        ctx.Expect(framed is not null && FrameworkElementAutomationPeer.CreatePeerForElement(framed).GetName() == "A  picture", "text.picture: only the words are read out");
-        if (framed is not null && picture is not null)
-        {
-            var bottom = ctx.BoundsOf(picture).Bottom - ctx.BoundsOf(framed).Top;
-            var line = framed.BaselineOffset;
-            ctx.Expect(Math.Abs(bottom - line) < 1.5, $"text.picture: its lower edge should be on the baseline ({bottom:F1}, baseline {line:F1})");
-        }
-
         // The same words, in one style and back.
         ctx.Expect(Runs(Block("Same words")!).Count == 2, "text.runs: two parts at first");
         await ctx.InvokeButtonAsync("Switch");
@@ -3354,12 +3400,10 @@ public static class Scenarios
         ctx.Expect(same.Text == "Same words" && Runs(same).All(r => r.FontWeight.Weight == same.FontWeight.Weight), $"text.runs: the style goes when its part does ('{same.Text}')");
         var without = Ending("No symbol");
         ctx.Expect(without is not null && Spoken(without) == "No symbol", "text.symbol: its name goes when it does");
-        ctx.Expect(Pictured() is null && Block("No picture") is not null, "text.picture: a text can lose its image");
         await ctx.InvokeButtonAsync("Switch");
         await Task.Delay(200);
         same = Block("Same words")!;
         ctx.Expect(Runs(same).Count == 2 && Runs(same)[1].FontWeight.Weight == 700, "text.runs: and comes back with it");
-        ctx.Expect(Pictured() is not null && Block("No picture") is null, "text.picture: and get it back");
     }
 
     /// <summary>

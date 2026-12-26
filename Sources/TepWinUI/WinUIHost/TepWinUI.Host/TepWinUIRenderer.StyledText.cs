@@ -114,8 +114,7 @@ public sealed partial class TepWinUIRenderer
         {
             if (block is RichTextBlock && PictureIn(run) is { } picture)
             {
-                inlines.Add(picture);
-                start++;
+                inlines.Add(picture); // no character for the highlighters
                 continue;
             }
             var part = StyledRun(run, fontSize);
