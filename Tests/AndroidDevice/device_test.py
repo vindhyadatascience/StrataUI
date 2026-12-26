@@ -1725,6 +1725,18 @@ def screens():
         finally:
             shell("wm size reset; wm density reset")
 
+    show("symbolEffects", "Effects start")
+    stands_still()
+    picture = Picture()
+    picture.shows("symbols are there before their effects", "grows", (0.5, 0.5, "red"), (0.72, 0.5, "white"))
+    tap("Effects start")
+    expect("their effects start", "Effects end")
+    stands_still()
+    picture.take()
+    picture.shows("an effect scales a symbol", "grows", (0.5, 0.5, "red"), (0.72, 0.5, "red"))
+    picture.shows("another hides one", "hides", (0.5, 0.5, "white"))
+    picture.shows("a symbol is upright after its turn", "turns", (0.5, 0.5, "red"), (0.72, 0.5, "white"))
+
     show("projection", "projections")
     stands_still()
     picture = Picture()

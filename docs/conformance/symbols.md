@@ -12,6 +12,7 @@ Material icon name. A variant without its own entry resolves to its base symbol 
 | `symbols.size` | A symbol with no `.font` is sized to go with body text. | harness `styles` (16, beside 14-point text) | platform default | platform default |
 | `symbols.fill` | `.fill` symbols draw the filled form. | harness `symbols` | harness `symbols` (Freedesktop icon lookup) | verified (`heart.fill`, `star.fill`, `circle.fill`, `bookmark.fill`) |
 | `symbols.in-text` | `Text(Image(systemName:)) + Text(" words")`: the symbol is drawn in the line, in its own color and at the size of its text, and only the words are read out. An image by name, path or data stands on the baseline in its own size. | harness `styledtext` (`Run` in an icon font), `textpictures` | drawn, not checked by the harness | drawn, not checked by the harness |
+| `symbols.effects` | `.symbolEffect` bounces, pulses, wiggles, turns, breathes, scales or hides the symbols inside, with the times and amounts measured of SwiftUI on macOS 27.3. Only `Image` moves, not the icon of a `Label`. The whole symbol moves at once, as there are no layers. With reduced motion only scaling and hiding are left, without movement. | shared tests `SymbolEffectTests`; not seen on Windows | shared tests `SymbolEffectTests` | device screen `symbolEffects` |
 
 Entry points: `tepui_demo_create_winui_symbols_session`, `tepui_demo_create_android_symbols_session`.
 

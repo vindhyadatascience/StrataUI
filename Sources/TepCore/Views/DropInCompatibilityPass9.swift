@@ -3249,54 +3249,6 @@ public struct AccessibilityActionKind: Equatable, Hashable, Sendable {
     nonisolated public static let magicTap = AccessibilityActionKind(named: "magicTap")
 }
 
-public struct SymbolEffectOptions: Equatable, Hashable, Sendable {
-    public let name: String
-
-    nonisolated public init(_ name: String) { self.name = name }
-
-    nonisolated public static let `default` = SymbolEffectOptions("default")
-    nonisolated public static let repeating = SymbolEffectOptions("repeating")
-    nonisolated public static let nonRepeating = SymbolEffectOptions("nonRepeating")
-
-    nonisolated public static func `repeat`(_ count: Int) -> SymbolEffectOptions {
-        SymbolEffectOptions("repeat(\(count))")
-    }
-
-    nonisolated public static func speed(_ speed: Double) -> SymbolEffectOptions {
-        SymbolEffectOptions("speed(\(speed))")
-    }
-
-    nonisolated public var repeating: SymbolEffectOptions { .repeating }
-    nonisolated public var nonRepeating: SymbolEffectOptions { .nonRepeating }
-    nonisolated public func speed(_ speed: Double) -> SymbolEffectOptions { .speed(speed) }
-    nonisolated public func `repeat`(_ count: Int) -> SymbolEffectOptions { .repeat(count) }
-}
-
-public struct SymbolEffectDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-
-    nonisolated public init(_ name: String) { self.name = name }
-
-    nonisolated public static let bounce = SymbolEffectDescriptor("bounce")
-    nonisolated public static let pulse = SymbolEffectDescriptor("pulse")
-    nonisolated public static let variableColor = SymbolEffectDescriptor("variableColor")
-    nonisolated public static let scale = SymbolEffectDescriptor("scale")
-    nonisolated public static let appear = SymbolEffectDescriptor("appear")
-    nonisolated public static let disappear = SymbolEffectDescriptor("disappear")
-    nonisolated public static let wiggle = SymbolEffectDescriptor("wiggle")
-    nonisolated public static let breathe = SymbolEffectDescriptor("breathe")
-    nonisolated public static let rotate = SymbolEffectDescriptor("rotate")
-
-    nonisolated public var up: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).up") }
-    nonisolated public var down: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).down") }
-    nonisolated public var wholeSymbol: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).wholeSymbol") }
-    nonisolated public var byLayer: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).byLayer") }
-    nonisolated public var iterative: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).iterative") }
-    nonisolated public var cumulative: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).cumulative") }
-    nonisolated public var reversing: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).reversing") }
-    nonisolated public var nonReversing: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).nonReversing") }
-}
-
 public extension View {
     nonisolated func accessibilityAction(
         _ actionKind: AccessibilityActionKind = .default,
@@ -3304,26 +3256,6 @@ public extension View {
     ) -> ModifierView<Self> {
         let kind = AccessibilityActionEntry.Kind(rawValue: actionKind.name)
         return _accessibilityAction(kind ?? .named, name: kind == nil ? actionKind.name : "") { _ in handler() }
-    }
-
-    nonisolated func symbolEffect<U: Equatable>(
-        _ effect: SymbolEffectDescriptor,
-        options: SymbolEffectOptions = .default,
-        value: U
-    ) -> Self {
-        _ = (effect, options, value)
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func symbolEffect(
-        _ effect: SymbolEffectDescriptor,
-        options: SymbolEffectOptions = .default,
-        isActive: Bool = true
-    ) -> Self {
-        _ = (effect, options, isActive)
-        _hasNoEffectYet()
-        return self
     }
 
     nonisolated func fontDesign(_ design: Font.Design?) -> some View {
