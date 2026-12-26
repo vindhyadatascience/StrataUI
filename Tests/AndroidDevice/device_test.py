@@ -1659,6 +1659,15 @@ def screens():
     check("the app's own picture is under the finger", most > 300, most)
     expect("a button is pressed by holding something over it", "presses 1 size 100 by 50")
 
+    show("arrangements", "Front")
+    room, front, back = (bounds(find(name)) for name in ("room", "front", "back"))
+    check("an arrangement gives a view the part that it asks for", abs((back[1] - room[1]) - (room[3] - room[1]) * 0.25) < 4 and abs(back[3] - room[3]) < 4, f"{room} {front} {back}")
+    tap("Overlay")
+    tap("Back")
+    expect("a tap reaches the view behind an overlay arrangement", "behind 1, hinge none")
+    tap("Front")
+    expect("and the one in front", "behind 11, hinge none")
+
     show("windowTabs", "shows Ape of Ape Bee Cat")
     carry("Ape", "Cat")
     expect("a window's tab is moved by holding it", "shows Ape of Bee Cat Ape")

@@ -455,7 +455,7 @@ device, so your code has a condition around them already. Put `#if os(iOS)` or t
 | `Widget`, `WidgetBundle`, `ControlWidget` and their configurations | WidgetKit | see [widgets](#notifications-widgets-and-system-features) |
 | `FetchRequest`, `SectionedFetchRequest`, `managedObjectContext` | Core Data | [SwiftData](SwiftData.md) |
 | `UIHostingSceneDelegate`, `NSHostingSceneRepresentation` | scenes in a UIKit or AppKit app | the `App` protocol |
-| `sceneAccessory`, `CameraCaptureAccessory`, `DeviceHinge` | parts of some iPhones | a layout that follows the size of the window |
+| `sceneAccessory`, `CameraCaptureAccessory` | parts of some iPhones | leave out |
 | `FrameResizePosition`, `FrameResizeDirection` | pointers at the edge of a view, on macOS | `pointerStyle` with another style |
 | `isUserAuthenticationEnabled` | Apple's sign-in to the device | a service, see [Signing in](#signing-in-and-keeping-secrets) |
 

@@ -470,6 +470,7 @@ public enum _LayoutContainerFastPath: Sendable {
     case hStack(alignment: VerticalAlignment, spacing: Double?)
     case vStack(alignment: HorizontalAlignment, spacing: Double?)
     case zStack(alignment: Alignment)
+    case grid(GridLayout)
 }
 
 public extension Layout {
@@ -504,6 +505,7 @@ private func _fastPath<L: Layout>(for layout: L) -> _LayoutContainerFastPath? {
     if let z = layout as? ZStackLayout {
         return .zStack(alignment: z.alignment)
     }
+    if let grid = layout as? GridLayout { return .grid(grid) }
     return nil
 }
 
@@ -555,6 +557,11 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             case .zStack(let alignment) where alignment.isCustom:
                 return _GuidedStack(axis: .depth(alignment), content: content)
                     .reconciled(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            case .grid(let layout):
+                return Grid(
+                    alignment: layout.alignment, horizontalSpacing: layout.horizontalSpacing.map(Double.init),
+                    verticalSpacing: layout.verticalSpacing.map(Double.init)
+                ) { content }._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             default: break
             }
             var props = WidgetProperties()
@@ -571,6 +578,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             case .zStack(let alignment):
                 kind = .zStack
                 props.alignment = alignment
+            case .grid: return
             }
             modifiers.applying(to: &props, environment: environment)
             _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: kind, properties: props))

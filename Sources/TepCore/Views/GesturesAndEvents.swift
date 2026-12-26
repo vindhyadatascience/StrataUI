@@ -245,6 +245,8 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
         source.spaces = environment.coordinateSpaces
         source.windowSize = environment.sizeOfWindow
         source.containerShape = environment.containerShape
+        let hasNewFold = source.fold != environment.foldingFeature
+        (source.fold, source.layoutDirection) = (environment.foldingFeature, environment.layoutDirection)
         if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
 
         let transform = transform
@@ -287,6 +289,7 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
             parent: node
         )
         reconciler.attachChildren([childNode], to: node)
+        if hasNewFold { source.onChange?() }
     }
 }
 

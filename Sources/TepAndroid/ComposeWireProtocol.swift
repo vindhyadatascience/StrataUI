@@ -908,6 +908,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case soundFinished
         /// Foldable display hinge update (`textValue` = posture, `startX` = hingeStartDp, `x` = hingeEndDp).
         case foldingFeature
+        /// The angle of the device's hinge in degrees, in `doubleValue`.
+        case hinge
     }
 
     public let type: EventType
@@ -1118,6 +1120,8 @@ public extension ComposeBackend {
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))
             }
+        case .hinge:
+            _Hinge.isAt(degrees: event.doubleValue)
         case .foldingFeature:
             let posture = event.textValue.flatMap(TepFoldPosture.init(rawValue:)) ?? .flat
             dispatchFoldingFeature(

@@ -1542,6 +1542,7 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         source.spaces = environment.coordinateSpaces
         source.windowSize = environment.sizeOfWindow
         source.containerShape = environment.containerShape
+        (source.fold, source.layoutDirection) = (environment.foldingFeature, environment.layoutDirection)
         source.onChange = { [weak node] in node?.markDirty() }
         source.onFirstUse = { [weak node] in node?.markDirty() }
         source.isBuilding = true

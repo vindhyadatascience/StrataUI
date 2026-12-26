@@ -13,6 +13,9 @@ public final class PositionSource: Hashable, @unchecked Sendable {
     var windowSize: CGSize?
     /// Of the container around the view.
     var containerShape: _ContainerShape?
+    /// The fold of the display that the window is on.
+    var fold = TepFoldingFeature.flat
+    var layoutDirection = LayoutDirection.leftToRight
     /// The named spaces around the view, by name.
     var spaces: [String: PositionSource] = [:]
     /// Whether anything asked for a position. Until then the host does not report it.
