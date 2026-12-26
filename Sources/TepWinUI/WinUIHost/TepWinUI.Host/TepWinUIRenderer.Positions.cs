@@ -60,8 +60,7 @@ public sealed partial class TepWinUIRenderer
     private void QueuePositionReport()
     {
         if (_sizeFlushQueued || _layoutRoot is not { } root || MovedViews().Count == 0) return;
-        _sizeFlushQueued = true;
-        root.DispatcherQueue.TryEnqueue(SizePriority, FlushSizes);
+        QueueFlush(root.DispatcherQueue);
     }
 
     /// <summary>The views that are not where the app has them.</summary>

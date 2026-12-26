@@ -914,12 +914,19 @@ public sealed partial class TepWinUIRenderer
     {
         _pendingSizes[handle] = size;
         if (IsFirstSize(handle, size) && _pacer.Delay(_clock.Elapsed) > TimeSpan.Zero) QueueFirstSizes(element.DispatcherQueue);
+        QueueFlush(element.DispatcherQueue);
+    }
+
+    private void QueueFlush(Microsoft.UI.Dispatching.DispatcherQueue queue)
+    {
         if (_sizeFlushQueued) return;
         _sizeFlushQueued = true;
+        _flushQueuedAt = _clock.Elapsed;
+        _flushHurried = false;
         // Low priority runs after layout and rendering work queued at normal priority, so
         // the sizes a load passes through on its way to settling are mostly overwritten here
         // rather than each sent (and each re-rendering the app) on its own.
-        element.DispatcherQueue.TryEnqueue(SizePriority, FlushSizes);
+        queue.TryEnqueue(SizePriority, FlushSizes);
     }
 
     /// <summary>
@@ -947,9 +954,12 @@ public sealed partial class TepWinUIRenderer
         _pendingWindowSize = size;
         _sendWindowSize = send;
         if (_firstSizesWait) QueueFirstSizes(queue);
-        if (_sizeFlushQueued) return;
-        _sizeFlushQueued = true;
-        queue.TryEnqueue(SizePriority, FlushSizes);
+        if (_sizeFlushQueued && !_flushHurried && _pacer.IsOverdue(_flushQueuedAt, _clock.Elapsed))
+        {
+            _flushHurried = true;
+            queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, FlushSizes);
+        }
+        QueueFlush(queue);
     }
 
     private bool _firstSizesQueued;
@@ -1094,6 +1104,8 @@ public sealed partial class TepWinUIRenderer
 
     private readonly Dictionary<ulong, Size> _pendingSizes = new();
     private bool _sizeFlushQueued;
+    private bool _flushHurried;
+    private TimeSpan _flushQueuedAt;
 
     private readonly Dictionary<ulong, Size> _sentSizes = new();
 

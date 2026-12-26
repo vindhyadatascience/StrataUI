@@ -3981,6 +3981,31 @@ public static class Scenarios
             ctx.Expect(Math.Abs(Reader().Width - expected) <= 1, $"resize: the reader should have its last width, {expected}, not {Reader().Width}");
             return during;
         }
+        // A drag back and forth in which something always waits for its turn before the sizes.
+        async Task<int> DragWithoutPauseAsync()
+        {
+            var before = Reader().Count;
+            var size = ctx.Window.AppWindow.Size;
+            var stride = (int)Math.Round(6.5 * root.XamlRoot.RasterizationScale);
+            var goesOn = true;
+            void Work()
+            {
+                if (!goesOn) return;
+                root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, Work);
+                Thread.Sleep(1);
+            }
+            Work();
+            for (var step = 1; step <= 80; step++)
+            {
+                ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - stride * (step % 20), size.Height));
+                await Task.Delay(16);
+                root.UpdateLayout(); // comes with each step of a person's drag; here it would wait with the sizes
+            }
+            var during = Reader().Count - before;
+            goesOn = false;
+            await Task.Delay(800);
+            return during;
+        }
         // resize.first: each layout pass is followed by a frame, so what is visible after one is seen.
         var layouts = new List<string>();
         bool IsSeen(TextBlock? text)
@@ -4012,6 +4037,8 @@ public static class Scenarios
         await DragAsync();
         var quick = await DragAsync();
         ctx.Expect(quick >= 5, $"resize.quick: a quick view should follow the drag, not change {quick} times");
+        var busy = await DragWithoutPauseAsync();
+        ctx.Expect(busy >= 3, $"resize.busy: a quick view should also follow a drag that leaves the window no pause, not change {busy} times");
         await ctx.InvokeButtonAsync("Slow");
         await Task.Delay(300);
         await DragAsync(); // the host finds out how long the view takes
