@@ -114,6 +114,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollanchors_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_scrollstops_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_nativepage_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sidebar_session();
@@ -235,6 +237,7 @@ public static class Scenarios
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
         ["scrollanchors"] = new Scenario("scrollanchors", tepui_demo_create_winui_scrollanchors_session, CheckScrollAnchorsAsync),
+        ["scrollstops"] = new Scenario("scrollstops", tepui_demo_create_winui_scrollstops_session, CheckScrollStopsAsync),
         ["nativepage"] = new Scenario("nativepage", tepui_demo_create_winui_nativepage_session, CheckNativePageAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
@@ -2836,6 +2839,93 @@ public static class Scenarios
     }
 
     /// <summary>TepScrollAnchorsDemoView: the roles of .defaultScrollAnchor, and a page that keeps its place under another.</summary>
+    private static async Task CheckScrollStopsAsync(HarnessContext ctx)
+    {
+        ScrollViewer? Around(string label)
+        {
+            DependencyObject? at = ctx.TextBlockWith(label);
+            while (at is not null and not ScrollViewer) at = VisualTreeHelper.GetParent(at);
+            return at as ScrollViewer;
+        }
+        await Task.Delay(400);
+        var found = new[] { "Page 0", "View 0", "Center 0", "One 0", "Own 0", "Lazy 0", "Flashed 0", "Quiet 0", "Both ways", "One way", "Followed 0", "Faded 0" }.Select(Around).ToList();
+        if (found.Any(f => f is null)) { ctx.Expect(false, "scroll.stops: a scroll view is missing"); return; }
+        var (flashed, quiet, free, locked) = (found[6]!, found[7]!, found[8]!, found[9]!);
+
+        // scroll.stops: the content comes to rest at a page or view, onward in the direction it was scrolled.
+        // Each list: where it is scrolled to, and where it should stop then. The views show 220 of rows of 50.
+        async Task Stops(int index, string name, params (double To, double Stop)[] steps)
+        {
+            var view = found[index]!;
+            foreach (var (to, stop) in steps)
+            {
+                view.ChangeView(null, to, null, disableAnimation: true);
+                await Task.Delay(900);
+                ctx.Expect(Math.Abs(view.VerticalOffset - stop) < 1.5, $"scroll.stops: {name}, scrolled to {to}, should stop at {stop}, not {view.VerticalOffset:F0} (view {view.ViewportHeight:F0})");
+            }
+        }
+        await Task.WhenAll(
+            Stops(0, "pages", (30, 220), (400, 440), (420, 220)),
+            Stops(1, "views", (12, 50), (240, 250), (238, 200)),
+            Stops(2, "centered views", (12, 15), (240, 215)),
+            Stops(3, "one at a time", (12, 50), (240, 100), (20, 50)),
+            Stops(4, "the app's own", (100, 70), (120, 140)),
+            Stops(5, "lazy rows", (12, 50), (60020, 60000), (59990, 59950)));
+        ctx.ExpectText("Own at 140");
+        await ctx.CaptureAsync("stopped");
+        // Pages follow the size of the scroll view.
+        await ctx.InvokeButtonAsync("Taller");
+        await Task.Delay(400);
+        await Stops(0, "taller pages", (300, 260), (300, 520));
+
+        // scroll.position: a .scrollPosition scrolls to a point, and tells which view is first as the person scrolls.
+        await ctx.InvokeButtonAsync("To 500");
+        await Task.Delay(700);
+        ctx.Expect(Math.Abs(found[10]!.VerticalOffset - 500) < 1.5, $"scroll.position: the app asked for 500, not {found[10]!.VerticalOffset:F0}");
+        found[10]!.ChangeView(null, 750, null, disableAnimation: true);
+        await Task.Delay(700);
+        ctx.ExpectText("At row 15");
+        ctx.ExpectText("Showing 15 to 17"); // in a view 150 high
+        // scroll.phases: scrolling starts and ends.
+        var phases = ctx.Find<TextBlock>(b => b.Text.StartsWith("Phases"))?.Text ?? "";
+        ctx.Expect(phases.EndsWith(" idle") && phases.Split(' ').Length > 2, $"scroll.phases: it should have scrolled and come to rest ('{phases}')");
+
+        // scroll.transition: a row fades as it leaves, and learns that it has left.
+        double Shows(string label)
+        {
+            var opacity = 1.0;
+            for (DependencyObject? at = ctx.TextBlockWith(label); at is not null and not ScrollViewer; at = VisualTreeHelper.GetParent(at))
+                if (at is UIElement element) opacity *= element.Opacity;
+            return opacity;
+        }
+        ctx.ExpectText("The first shows");
+        ctx.Expect(Shows("Faded 1") == 1, $"scroll.transition: a row in view should show fully, not {Shows("Faded 1"):F2}");
+        found[11]!.ChangeView(null, 125, null, disableAnimation: true);
+        await Task.Delay(700);
+        ctx.ExpectText("The first is away");
+        ctx.Expect(Math.Abs(Shows("Faded 2") - 0.6) < 0.05 && Shows("Faded 3") == 1, $"scroll.transition: half outside, a row should be at 0.6, not {Shows("Faded 2"):F2}, and the next one at 1, not {Shows("Faded 3"):F2}");
+
+        // scroll.axis-lock: a drag goes both ways unless the app wants it kept to one.
+        ctx.Expect(!free.IsHorizontalRailEnabled && !free.IsVerticalRailEnabled, "scroll.axis-lock: a drag should go both ways");
+        ctx.Expect(locked.IsHorizontalRailEnabled && locked.IsVerticalRailEnabled, "scroll.axis-lock: with .directional, a drag should keep to one direction");
+
+        // scroll.flash: the bars show for a moment when the app asks. Windows can be set to show them always.
+        if (!new Windows.UI.ViewManagement.UISettings().AutoHideScrollBars) return;
+        static double Bar(ScrollViewer view) =>
+            VisualTreeDump.Walk(view).OfType<Microsoft.UI.Xaml.Controls.Primitives.ScrollBar>().Where(b => b.Orientation == Orientation.Vertical)
+                .SelectMany(VisualTreeDump.Walk).OfType<FrameworkElement>()
+                .Where(e => e.Name is "VerticalRoot" or "VerticalPanningRoot" && e.Visibility == Visibility.Visible)
+                .Select(e => e.Opacity).DefaultIfEmpty(0).Max();
+        await Task.Delay(2500);
+        var before = Bar(flashed);
+        await ctx.InvokeButtonAsync("Flash");
+        await Task.Delay(350);
+        var (during, other) = (Bar(flashed), Bar(quiet));
+        await ctx.CaptureAsync("flash");
+        await Task.Delay(3000);
+        ctx.Expect(before == 0 && during == 1 && other == 0 && Bar(flashed) == 0, $"scroll.flash: the bar should show for a moment ({before}, {during}, then {Bar(flashed)}; the other {other})");
+    }
+
     private static async Task CheckScrollAnchorsAsync(HarnessContext ctx)
     {
         ScrollViewer? Around(string label)

@@ -102,10 +102,7 @@ public extension View {
     func onScrollTargetVisibilityChange<ID: Hashable>(
         idType: ID.Type, threshold: Double = 0.5, _ action: @escaping @MainActor ([ID]) -> Void
     ) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return TargetVisibilityView(content: self, threshold: threshold) { ids in action(ids.compactMap { $0.base as? ID }) }
+        TargetVisibilityView(content: self, threshold: threshold) { ids in action(ids.compactMap { $0.base as? ID }) }
     }
 }
 
@@ -356,9 +353,6 @@ extension Reconciler {
 public extension View {
     /// Where scroll views stop. The modifier nearest to the scroll view counts.
     nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         var own: any ScrollTargetBehavior = behavior
         while let any = own as? AnyScrollTargetBehavior { own = any.base }
         let snap: _ScrollSnap? = if own is PagingScrollTargetBehavior {
@@ -485,18 +479,12 @@ public extension View {
 
     /// The bars of the scroll views and lists in this view show for a moment when it appears.
     nonisolated func scrollIndicatorsFlash(onAppear: Bool) -> some View {
-        #if os(Windows)
-        if onAppear { _hasNoEffectYet() }
-        #endif
-        return _FlashingScrollBars(content: self, trigger: 0, flashesFirst: onAppear)
+        _FlashingScrollBars(content: self, trigger: 0, flashesFirst: onAppear)
     }
 
     /// The same each time `value` changes.
     nonisolated func scrollIndicatorsFlash(trigger value: some Equatable) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return _FlashingScrollBars(content: self, trigger: value, flashesFirst: false)
+        _FlashingScrollBars(content: self, trigger: value, flashesFirst: false)
     }
 
     /// Nothing blurs or fades at the edges of scroll views here, so there is nothing to hide.
@@ -570,7 +558,7 @@ public extension View {
     /// Whether a drag in a scroll view that scrolls both ways keeps to the direction it starts in. It doesn't unless
     /// `lock` is `.directional`, as on an iPhone. On Linux nothing locks.
     func scrollGestureAxisLock(_ lock: ScrollGestureAxisLock) -> some View {
-        #if os(Windows) || os(Linux)
+        #if os(Linux)
         if lock == .directional { _hasNoEffectYet() }
         #endif
         return environment(\.scrollGestureAxisLock, lock)
