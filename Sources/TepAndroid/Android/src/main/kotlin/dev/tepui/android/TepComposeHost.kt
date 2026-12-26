@@ -388,6 +388,9 @@ fun TepComposeHost(
                 shift = keyEvent.isShiftPressed,
                 alt = keyEvent.isAltPressed,
                 isTextInputFocused = textInputFocused.value,
+                // Without Ctrl, with which a key types nothing.
+                typed = keyEvent.nativeKeyEvent.run { getUnicodeChar(metaState and android.view.KeyEvent.META_SHIFT_MASK) }
+                    .takeIf { it > 0 }?.let { String(Character.toChars(it)) },
             )
             if (matched != null) {
                 val targetNode = store.nodes[matched]
@@ -6320,19 +6323,21 @@ internal fun partitionCommandMenuHostChildren(
 }
 
 internal fun formatShortcutHint(key: String?, modifiers: List<String>): String? {
-    val raw = key?.trim().orEmpty()
-    if (raw.isEmpty()) return null
-    val formattedKey = when (raw) {
+    if (key.isNullOrEmpty()) return null
+    val formattedKey = when (val name = tepShortcutKeyName(key)) {
         "return" -> "Enter"
         "escape" -> "Esc"
-        "delete" -> "Del"
-        "space", " " -> "Space"
+        "delete" -> "Backspace"
+        "deleteforward" -> "Del"
+        "space" -> "Space"
         "tab" -> "Tab"
-        "upArrow" -> "↑"
-        "downArrow" -> "↓"
-        "leftArrow" -> "←"
-        "rightArrow" -> "→"
-        else -> if (raw.length == 1) raw.uppercase() else raw
+        "uparrow" -> "↑"
+        "downarrow" -> "↓"
+        "leftarrow" -> "←"
+        "rightarrow" -> "→"
+        "pageup" -> "Page Up"
+        "pagedown" -> "Page Down"
+        else -> name.replaceFirstChar { it.uppercase() }
     }
     return (modifiers + formattedKey).joinToString("+")
 }

@@ -1081,6 +1081,13 @@ def screens():
         expect("a key with Shift types a capital", "pressed /-down /-up B-down [Bb]-up")  # Shift can come up first.
         expect("the held modifier keys are told", "held shift none")
 
+    show("shortcuts", "used none")
+    if int(shell("getprop ro.build.version.sdk")) >= 31:
+        for keys in ("DPAD_UP", "LEFT_BRACKET", "EQUALS", "MINUS", "SHIFT_LEFT DPAD_LEFT"):
+            shell("input keycombination CTRL_LEFT " + keys)
+            time.sleep(0.5)
+        expect("shortcuts are on other keys than letters too", "used none up bracket larger smaller shifted")
+
     show("clipboardImages", "clipboard images")
     tap("Copy image")
     time.sleep(1)
