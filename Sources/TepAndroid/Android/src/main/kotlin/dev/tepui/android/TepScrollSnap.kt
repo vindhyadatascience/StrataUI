@@ -36,6 +36,16 @@ internal fun tepSnapPage(from: Float, velocity: Float, page: Int, isFling: Boole
     return (index * page).toFloat()
 }
 
+/** The place to stop at of those of the views: the nearest to where it would end, or with `byOne` the next one. */
+internal fun tepSnapPlace(places: List<Float>, from: Float, end: Float, velocity: Float, byOne: Boolean): Float? {
+    if (byOne && abs(velocity) > 400) {
+        val next = if (velocity > 0) places.filter { it > from + 1 }.minOrNull() else places.filter { it < from - 1 }.maxOrNull()
+        if (next != null) return next
+    }
+    val aim = if (byOne) from else end
+    return places.minByOrNull { abs(it - aim) }
+}
+
 /** A fling behavior that stops at pages or at the children of the target layout; null to scroll freely. */
 @Composable
 internal fun tepSnapFling(node: TepWidgetNode, state: ScrollState, isVertical: Boolean, targets: TepSnapTargets, store: TepStore): FlingBehavior? {
@@ -61,9 +71,15 @@ private class TepSnapFling(
 
     private fun places(): List<Float> {
         val content = targets.content?.takeIf { it.isAttached } ?: return emptyList()
+        val anchors = store.nodes[handle]?.scrollAnchors
+        val anchor = ((if (isVertical) anchors?.snapY else anchors?.snapX) ?: 0.0).toFloat()
         return layout(handle)?.children.orEmpty().mapNotNull { child ->
-            val origin = targets.placed[child]?.takeIf { it.isAttached }?.let { content.localPositionOf(it, Offset.Zero) }
-            origin?.let { if (isVertical) it.y else it.x }
+            targets.placed[child]?.takeIf { it.isAttached }?.let { view ->
+                val origin = content.localPositionOf(view, Offset.Zero)
+                val start = if (isVertical) origin.y else origin.x
+                val length = if (isVertical) view.size.height else view.size.width
+                (start + (length - state.viewportSize) * anchor).coerceIn(0f, state.maxValue.toFloat())
+            }
         }
     }
 
@@ -73,7 +89,7 @@ private class TepSnapFling(
             tepSnapPage(from, initialVelocity, state.viewportSize, abs(initialVelocity) > 400)
         } else {
             val end = from + decay.calculateTargetValue(0f, initialVelocity)
-            places().minByOrNull { abs(it - end) } ?: end
+            tepSnapPlace(places(), from, end, initialVelocity, store.nodes[handle]?.scrollAnchors?.snapsByOne == true) ?: end
         }
         val distance = wanted.coerceIn(0f, state.maxValue.toFloat()) - from
         var last = 0f

@@ -126,6 +126,35 @@ extension Material {
     public static let ultraThick = ultraThickMaterial
 }
 
+/// Whether materials look different in a window that isn't active. Here they never do.
+public struct MaterialActiveAppearance: Equatable, Sendable {
+    private let name: String
+    public static let automatic = MaterialActiveAppearance(name: "automatic")
+    public static let active = MaterialActiveAppearance(name: "active")
+    public static let inactive = MaterialActiveAppearance(name: "inactive")
+    public static let matchWindow = MaterialActiveAppearance(name: "matchWindow")
+}
+
+private struct MaterialActiveAppearanceKey: EnvironmentKey { static var defaultValue: MaterialActiveAppearance { .automatic } }
+
+extension EnvironmentValues {
+    public var materialActiveAppearance: MaterialActiveAppearance {
+        get { self[MaterialActiveAppearanceKey.self] }
+        set { self[MaterialActiveAppearanceKey.self] = newValue }
+    }
+}
+
+extension View {
+    nonisolated public func materialActiveAppearance(_ appearance: MaterialActiveAppearance) -> some View {
+        transformEnvironment(\.materialActiveAppearance) { $0 = appearance }
+    }
+}
+
+extension Material {
+    /// Every material looks active here.
+    nonisolated public func materialActiveAppearance(_ appearance: MaterialActiveAppearance) -> Material { self }
+}
+
 // MARK: Gradients by name
 
 extension ShapeStyle where Self == LinearGradient {

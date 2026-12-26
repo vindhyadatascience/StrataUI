@@ -59,7 +59,7 @@ extension EnvironmentValues {
         set { ownViewportHeight = newValue }
     }
 
-    private var sizeOfWindow: CGSize {
+    var sizeOfWindow: CGSize {
         guard let windowSize else { return CGSize(width: 1024, height: 768) }
         WindowSize.wasRead = true
         return windowSize.size

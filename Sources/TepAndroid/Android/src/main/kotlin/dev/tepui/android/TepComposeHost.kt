@@ -2351,7 +2351,7 @@ internal fun TepRenderNode(
             // Else it is only as high as what is in it, where nothing asks for more.
             val scrollModifier = if ((node.scrollAnchors.alignY ?: 0.0) > 0) baseModifier.fillMaxHeight() else baseModifier
             val snapTargets = remember { TepSnapTargets() }
-            CompositionLocalProvider(LocalTepScrollViewport provides viewport, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }) {
+            CompositionLocalProvider(LocalTepScrollViewport provides viewport, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }, LocalTepScrollBarFlashes provides node.scrollAnchors.barFlashes) {
             when (node.scrollAxes) {
             "horizontal" -> {
                 val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
@@ -2389,6 +2389,7 @@ internal fun TepRenderNode(
                     Box(
                         modifier = Modifier
                             .align(BiasAlignment((node.scrollAnchors.alignX ?: 0.0).toFloat() * 2 - 1, (node.scrollAnchors.alignY ?: 0.0).toFloat() * 2 - 1))
+                            .tepFreeDrag(hScroll, vScroll, node.scrollAnchors.locksAxis, isEnabled = !node.scrollDisabled)
                             .unboundedHeightToContent().verticalScroll(vScroll, enabled = !node.scrollDisabled)
                             .unboundedWidthToContent().horizontalScroll(hScroll, enabled = !node.scrollDisabled)
                             .onPlaced { snapTargets.content = it }
@@ -2456,6 +2457,7 @@ internal fun TepRenderNode(
                     LocalTepInList provides true,
                     LocalTepInHorizontalRow provides false,
                     LocalTepList provides handle,
+                    LocalTepScrollBarFlashes provides node.scrollAnchors.barFlashes,
                     LocalTepInInsetList provides isInsetCard,
                     LocalTepListColor provides listColor,
                     LocalTepAlternatesRows provides node.alternatesRows,
@@ -4095,6 +4097,7 @@ private fun TepTableNode(
                             bridge.onSelectionChanged(handle, globalRowIdx)
                         }
                     }
+                    .then(tepDragAndDrop(rowNode, rowHandle, store, bridge))
                     .padding(horizontal = 8.dp, vertical = 10.dp)
 
                 if (isCompactTable && rowNode.children.size > 1) {
@@ -4198,6 +4201,8 @@ private fun TepWindowTabsHost(
     val tabs = windowTabs.tabs
     val selectedIndex = tabs.indexOfFirst { it.key == windowTabs.selected }
     val hasSelection = selectedIndex >= 0
+    val moving = rememberTabMoving()
+    val canMove = windowTabs.canMove && !node.isDisabled
     val keyShortcutModifier = Modifier.onPreviewKeyEvent { keyEvent ->
         if (keyEvent.type != KeyEventType.KeyDown || node.isDisabled || !keyEvent.isCtrlPressed || keyEvent.isAltPressed || keyEvent.isMetaPressed) {
             return@onPreviewKeyEvent false
@@ -4209,6 +4214,15 @@ private fun TepWindowTabsHost(
                     val current = if (hasSelection) selectedIndex else 0
                     val next = (current + step + tabs.size) % tabs.size
                     bridge.onTextChanged(handle, "select ${tabs[next].key}")
+                    true
+                } else {
+                    false
+                }
+            }
+            Key.PageUp, Key.PageDown -> {
+                val to = selectedIndex + if (keyEvent.key == Key.PageUp) -1 else 1
+                if (canMove && hasSelection && keyEvent.isShiftPressed && to in tabs.indices) {
+                    bridge.onTextChanged(handle, "move ${tabs[selectedIndex].key} $to")
                     true
                 } else {
                     false
@@ -4241,12 +4255,14 @@ private fun TepWindowTabsHost(
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        tabs.forEach { tab ->
+                        tabs.forEachIndexed { index, tab -> key(tab.key) {
                             val isSelected = tab.key == windowTabs.selected
+                            val move = { to: Int -> bridge.onTextChanged(handle, "move ${tab.key} $to") }
                             val tabContentColor = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant
                             CompositionLocalProvider(LocalContentColor provides tabContentColor) {
                                 Box(
                                     modifier = Modifier
+                                        .then(if (canMove) Modifier.tepMovableTab(tab.key, tabs, moving, move) else Modifier)
                                         .height(44.dp)
                                         .widthIn(min = 84.dp)
                                         .drawBehind {
@@ -4282,6 +4298,7 @@ private fun TepWindowTabsHost(
                                                         bridge.onTextChanged(handle, "select ${tab.key}")
                                                     },
                                                 )
+                                                .then(if (canMove) Modifier.tepTabMoveActions(index, tabs.size, move) else Modifier)
                                                 .padding(
                                                     start = 16.dp,
                                                     end = if (tab.isClosable) 4.dp else 16.dp,
@@ -4321,7 +4338,7 @@ private fun TepWindowTabsHost(
                                     }
                                 }
                             }
-                        }
+                        } }
                         if (windowTabs.canAdd) {
                             IconButton(
                                 onClick = { if (!node.isDisabled) bridge.onClick(handle) },
@@ -5388,16 +5405,15 @@ private fun Modifier.applyTepWidgetModifiers(
         paddingInsideBackground || paddingInsideFrame -> applyPadding(applySemantics(applyDecorations(mod)))
         else -> applySemantics(applyDecorations(applyPadding(mod)))
     }
-    val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null || rotationX != 0f || rotationY != 0f
-    val turnX = rotationX
-    val turnY = rotationY
+    val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null || turn.rotationX != 0f || turn.rotationY != 0f
+    turn.projection?.let { mod = mod.tepProjected(it) }
     if (hasExplicitTransform || shiftX != 0f || shiftY != 0f) {
         mod = mod.graphicsLayer {
             val baseScaleX = scaleX ?: 1f
             val baseScaleY = scaleY ?: 1f
             rotationZ = rotationDegrees ?: 0f
-            this.rotationX = turnX
-            this.rotationY = turnY
+            this.rotationX = turn.rotationX
+            this.rotationY = turn.rotationY
             if (anchorX != null && anchorY != null) transformOrigin = TransformOrigin(anchorX, anchorY)
             this.scaleX = baseScaleX
             this.scaleY = baseScaleY
@@ -7235,20 +7251,25 @@ private fun tepDragAndDrop(node: TepWidgetNode, handle: Long, store: TepStore, b
     val context = LocalContext.current
     var baseModifier: Modifier = Modifier
     node.dragPayload?.takeIf { it.isNotEmpty() }?.let { payload ->
-        baseModifier = baseModifier.tepDraggableSource(payload, store, bridge)
+        baseModifier = baseModifier.tepDraggableSource(payload, store, bridge, LocalView.current)
     }
     if (node.acceptsDrop) {
         val dropOrigin = remember(handle) { mutableStateOf(Offset.Zero) }
+        val dropSize = remember(handle) { mutableStateOf(IntSize.Zero) }
         val dropDensity = LocalDensity.current.density
         val isTarget = remember(handle) { mutableStateOf(false) }
         if (node.isMovable && isTarget.value) baseModifier = baseModifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
-        baseModifier = baseModifier.onGloballyPositioned { dropOrigin.value = it.positionInRoot() }
+        baseModifier = baseModifier.onGloballyPositioned {
+            dropOrigin.value = it.positionInRoot()
+            dropSize.value = it.size
+        }
         val dropTarget = remember(handle, context) {
             object : DragAndDropTarget {
                 private var last = Offset.Unspecified
 
                 override fun onEntered(event: DragAndDropEvent) {
                     isTarget.value = true
+                    bridge.onSizeChanged(handle, (dropSize.value.width / dropDensity).toDouble(), (dropSize.value.height / dropDensity).toDouble())
                     bridge.onHoverChanged(handle, true)
                 }
 

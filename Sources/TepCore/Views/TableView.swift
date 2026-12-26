@@ -556,6 +556,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
 
             let rowView = _TableRowView(
                 row: row,
+                extras: shown.extras,
                 outline: isOutline ? (shown.depth, shown.isOpen, shown.toggle) : nil,
                 columns: shownColumns,
                 isSelected: isRowSelected,
@@ -593,6 +594,7 @@ private struct _TableRowView<RowValue>: _BuiltinView {
     var body: Never { fatalError() }
 
     let row: RowValue
+    let extras: _TableRowExtras
     let outline: (depth: Int, isOpen: Bool?, toggle: (@MainActor () -> Void)?)?
     let columns: [TableColumn<RowValue>]
     let isSelected: Bool
@@ -606,6 +608,8 @@ private struct _TableRowView<RowValue>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.isSelected = isSelected
+        var modifiers = modifiers
+        extras.apply(to: &modifiers, node: node, environment: environment)
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -619,8 +623,11 @@ private struct _TableRowView<RowValue>: _BuiltinView {
             let cellID = node.identity.appending(.slot(idx))
             let cellNode = reconciler.reconcile(
                 view: reconciler.tracked(node) {
-                    guard idx == 0, let outline else { return col.cell(for: row) }
-                    return AnyView(_TableOutlineCell(depth: outline.depth, isOpen: outline.isOpen, toggle: outline.toggle, cell: col.cell(for: row)))
+                    var cell = col.cell(for: row)
+                    if idx == 0, let outline {
+                        cell = AnyView(_TableOutlineCell(depth: outline.depth, isOpen: outline.isOpen, toggle: outline.toggle, cell: cell))
+                    }
+                    return extras.menu?(cell) ?? cell
                 },
                 existing: node.childrenByIdentity[cellID],
                 identity: cellID,

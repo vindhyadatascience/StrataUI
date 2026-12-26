@@ -17,7 +17,7 @@ internal sealed class TepModifiedViewPanel : Grid
     public static readonly DependencyProperty ReportsSizeProperty =
         DependencyProperty.RegisterAttached("ReportsSize", typeof(bool), typeof(TepModifiedViewPanel), new PropertyMetadata(false));
 
-    private UIElement? View => Children.Count == 0 ? null : IsViewLast ? Children[^1] : Children[0];
+    private UIElement? ViewIn(UIElement[] children) => children.Length == 0 ? null : IsViewLast ? children[^1] : children[0];
 
     // What the others were last offered, and the view's size by then: a view can take more than it asked for.
     private readonly Dictionary<UIElement, Size> _offers = new();
@@ -28,24 +28,26 @@ internal sealed class TepModifiedViewPanel : Grid
     {
         _offers.Clear();
         _available = available;
-        if (View is not { } view) return default;
+        var children = this.ChildrenNow();
+        if (ViewIn(children) is not { } view) return default;
         view.Measure(available);
         var size = _settled is { } last && last.Available == available && last.Desired == view.DesiredSize ? last.Final : view.DesiredSize;
-        foreach (var other in Children)
+        foreach (var other in children)
             if (other != view) Offer(other, size);
         return view.DesiredSize;
     }
 
     protected override Size ArrangeOverride(Size final)
     {
-        if (View is not { } view) return final;
+        var children = this.ChildrenNow();
+        if (ViewIn(children) is not { } view) return final;
         view.Arrange(new Rect(0, 0, final.Width, final.Height));
         var margin = (view as FrameworkElement)?.Margin ?? default;
         var box = new Rect(view.ActualOffset.X - margin.Left, view.ActualOffset.Y - margin.Top,
             view.RenderSize.Width + margin.Left + margin.Right, view.RenderSize.Height + margin.Top + margin.Bottom);
         var size = new Size(box.Width, box.Height);
         _settled = (_available, view.DesiredSize, size);
-        foreach (var other in Children)
+        foreach (var other in children)
         {
             if (other == view) continue;
             Offer(other, size);
@@ -62,28 +64,48 @@ internal sealed class TepModifiedViewPanel : Grid
     {
         if (_offers.TryGetValue(other, out var last) && Math.Abs(last.Width - size.Width) < 0.5 && Math.Abs(last.Height - size.Height) < 0.5) return;
         _offers[other] = size;
-        other.Measure(new Size(Math.Max(size.Width, Fixed(other, horizontal: true)), Math.Max(size.Height, Fixed(other, horizontal: false))));
+        var least = Fixed(other);
+        other.Measure(new Size(Math.Max(size.Width, least.Width), Math.Max(size.Height, least.Height)));
     }
 
-    /// <summary>The length that the fixed frames in a view come to; texts and views that fill have none.</summary>
-    private static double Fixed(UIElement element, bool horizontal)
+    /// <summary>
+    /// The size that the fixed frames in a view come to; texts and views that fill have none.
+    /// Not a Size, which can't be negative: a margin can.
+    /// </summary>
+    private static (double Width, double Height) Fixed(UIElement element)
     {
-        if (element is not FrameworkElement { Visibility: Visibility.Visible } fe) return 0;
-        var margins = horizontal ? fe.Margin.Left + fe.Margin.Right : fe.Margin.Top + fe.Margin.Bottom;
-        var length = horizontal ? fe.Width : fe.Height;
-        if (!double.IsNaN(length)) return length + margins;
-        double inner = fe switch
+        if (element is not FrameworkElement { Visibility: Visibility.Visible } fe) return default;
+        var (width, height, margin) = (fe.Width, fe.Height, fe.Margin);
+        if (double.IsNaN(width) || double.IsNaN(height))
         {
-            _ when (bool)fe.GetValue(ReportsSizeProperty) => 0,
-            TepModifiedViewPanel { View: { } view } => Fixed(view, horizontal),
-            TepStackLayoutPanel stack when horizontal == (stack.Orientation == Orientation.Horizontal) =>
-                stack.Children.Sum(c => Fixed(c, horizontal)) + stack.Spacing * Math.Max(0, stack.Children.Count(c => c.Visibility == Visibility.Visible) - 1),
-            Panel panel => panel.Children.Select(c => Fixed(c, horizontal)).DefaultIfEmpty(0).Max(),
-            Border { Child: { } child } border => Fixed(child, horizontal) +
-                (horizontal ? border.Padding.Left + border.Padding.Right : border.Padding.Top + border.Padding.Bottom),
-            _ => 0,
-        };
-        return Math.Max(inner, horizontal ? fe.MinWidth : fe.MinHeight) + margins;
+            var inner = FixedInside(fe);
+            if (double.IsNaN(width)) width = Math.Max(inner.Width, fe.MinWidth);
+            if (double.IsNaN(height)) height = Math.Max(inner.Height, fe.MinHeight);
+        }
+        return (width + margin.Left + margin.Right, height + margin.Top + margin.Bottom);
+    }
+
+    private static (double Width, double Height) FixedInside(FrameworkElement element)
+    {
+        if ((bool)element.GetValue(ReportsSizeProperty)) return default;
+        if (element is Border { Child: { } child } border)
+        {
+            var (inner, padding) = (Fixed(child), border.Padding);
+            return (inner.Width + padding.Left + padding.Right, inner.Height + padding.Top + padding.Bottom);
+        }
+        if (element is not Panel panel) return default;
+        var children = panel.ChildrenNow();
+        if (panel is TepModifiedViewPanel modified && modified.ViewIn(children) is { } view) return Fixed(view);
+        double widest = 0, tallest = 0, widths = 0, heights = 0;
+        foreach (var each in children)
+        {
+            var size = Fixed(each);
+            (widest, tallest) = (Math.Max(widest, size.Width), Math.Max(tallest, size.Height));
+            (widths, heights) = (widths + size.Width, heights + size.Height);
+        }
+        if (panel is not TepStackLayoutPanel stack) return (widest, tallest);
+        var spacing = stack.Spacing * Math.Max(0, children.Count(c => c.Visibility == Visibility.Visible) - 1);
+        return stack.Orientation == Orientation.Horizontal ? (widths + spacing, tallest) : (widest, heights + spacing);
     }
 
     private static double Fraction(HorizontalAlignment alignment) => alignment switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 0.5 };

@@ -321,6 +321,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let imageScale: Double?
     public let blendMode: String?
     public let scrollSnap: String?
+    public let scrollSnapX: Double?
+    public let scrollSnapY: Double?
+    public let scrollSnapsByOne: Bool?
+    public let scrollBarFlashes: Int?
+    public let scrollLocksAxis: Bool?
     public let isScrollTargetLayout: Bool?
     public let navigationSubtitle: String?
     public let barBackground: WireRGBA?
@@ -328,6 +333,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let sheetCornerRadius: Double?
     public let hidesScrollBackground: Bool?
     public let rotationX: Double?
+    /// A matrix of three by three, row by row.
+    public let projection: [Double]?
     public let rotationY: Double?
     public let buttonBorderShape: String?
     public let gridCellColumns: Int?
@@ -576,7 +583,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload
         self.acceptsDrop = p.acceptsDrop
-        self.isMovable = p.movableRow == nil ? nil : true
+        self.isMovable = p.movableRow == nil && p.rowDrop == nil ? nil : true
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.windowTabs = p.windowTabs
         self.acceleratorKey = p.keyboardShortcut?.key
@@ -616,6 +623,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.imageScale = p.imageScale
         self.blendMode = p.blendMode
         self.scrollSnap = p.scrollSnap
+        self.scrollSnapX = p.scrollSnapAnchor.map { Double($0.x) }
+        self.scrollSnapY = p.scrollSnapAnchor.map { Double($0.y) }
+        self.scrollSnapsByOne = p.scrollSnapsByOne
+        self.scrollBarFlashes = p.scrollBarFlashes
+        self.scrollLocksAxis = p.scrollLocksAxis
         self.isScrollTargetLayout = p.isScrollTargetLayout
         self.navigationSubtitle = p.navigationSubtitle
         self.barBackground = p.barBackground.map(WireRGBA.init)
@@ -623,6 +635,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.sheetCornerRadius = p.sheetCornerRadius
         self.hidesScrollBackground = p.hidesScrollBackground
         self.rotationX = p.rotationX
+        self.projection = p.projection?.parts
         self.rotationY = p.rotationY
         self.buttonBorderShape = p.buttonBorderShape
         self.gridCellColumns = p.gridCellColumns
@@ -690,6 +703,22 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     }
 }
 
+/// What is under the finger during a drag.
+public struct WireDragPicture: Codable, Equatable, Sendable {
+    /// A PNG in base 64.
+    public let image: String
+    /// In points.
+    public let width: Double
+    public let height: Double
+
+    init?(_ picture: _ViewPicture, scale: Double) {
+        guard let png = TepRasterImageEncoder.encodePNG(rgba: picture.rgba, width: picture.width, height: picture.height) else { return nil }
+        image = png.base64EncodedString()
+        width = Double(picture.width) / scale
+        height = Double(picture.height) / scale
+    }
+}
+
 public struct WireMutationOp: Codable, Equatable, Sendable {
     public let op: String
     public let handle: UInt64?
@@ -707,6 +736,8 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `requestFiles`.
     public var files: WireFileRequest?
     public var sound: WireSound?
+    /// For `dragBegins`; absent for a picture of the view itself.
+    public var dragPicture: WireDragPicture?
 
     public init(mutation: ComposeMutation) {
         switch mutation {
@@ -776,7 +807,8 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.handle = nil
             self.widget = nil
             self.children = nil
-        case .dragBegins(let text):
+        case .dragBegins(let text, let picture):
+            self.dragPicture = picture
             self.op = "dragBegins"
             self.handle = nil
             self.widget = nil

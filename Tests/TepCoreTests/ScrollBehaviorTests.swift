@@ -48,6 +48,13 @@ struct ScrollBehaviorTests {
         #expect(snap(TepCore.PagingScrollTargetBehavior()) == "paging")
         #expect(snap(TepCore.AnyScrollTargetBehavior(TepCore.ViewAlignedScrollTargetBehavior())) == "aligned")
         #expect(snap(Own()) == nil)
+        func locks(_ lock: TepCore.ScrollGestureAxisLock, _ axes: TepCore.Axis.Set) -> Bool? {
+            scrollViews(TepCore.ScrollView(axes) { TepCore.Text("a") }.scrollGestureAxisLock(lock)).first?.scrollLocksAxis
+        }
+        #expect(locks(.directional, [.horizontal, .vertical]) == true)
+        #expect(locks(.disabled, [.horizontal, .vertical]) == nil && locks(.directional, .vertical) == nil)
+        let one = scrollViews(TepCore.ScrollView { TepCore.Text("a") }.scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne, anchor: .center))).first
+        #expect(one?.scrollSnap == "aligned" && one?.scrollSnapAnchor == .center && one?.scrollSnapsByOne == true)
         let anchored = scrollViews(TepCore.ScrollView { TepCore.Text("a") }.defaultScrollAnchor(.bottom, for: .initialOffset))
         #expect(anchored.first?.scrollAnchor == .bottom)
     }

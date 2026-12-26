@@ -314,8 +314,7 @@ data class TepWidgetNode(
     val sheetBackground: TepColor? = null,
     val sheetCornerRadius: Float? = null,
     val hidesScrollBackground: Boolean = false,
-    val rotationX: Float = 0f,
-    val rotationY: Float = 0f,
+    val turn: TepTurn = TepTurn(),
     val buttonBorderShape: String? = null,
     val gridCellColumns: Int = 1,
     val gridColumnAlignment: String? = null,
@@ -512,7 +511,12 @@ class TepStore {
                 "requestFiles" -> send(TepHostCommand.RequestFiles(TepFileRequest(item.getJSONObject("files"))))
 
                 "keyHandled" -> keyWasHandled = true
-                "dragBegins" -> dragAnswer = TepDragAnswer(item.optStringOrNull("text"))
+                "dragBegins" -> dragAnswer = TepDragAnswer(
+                    item.optStringOrNull("text"),
+                    item.optJSONObject("dragPicture")?.let {
+                        TepDragPicture(it.getString("image"), it.getDouble("width").toFloat(), it.getDouble("height").toFloat())
+                    },
+                )
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text"), item.optStringOrNull("payload")))
                 "copyLocalText" -> send(TepHostCommand.CopyText(item.getString("text"), isLocal = true))
                 "expireClipboard" -> send(TepHostCommand.ExpireClipboard(item.getString("text").toLong()))
@@ -833,8 +837,7 @@ class TepStore {
             sheetBackground = parseColor(obj.optJSONObject("sheetBackground")),
             sheetCornerRadius = if (obj.has("sheetCornerRadius")) obj.optDouble("sheetCornerRadius").toFloat() else null,
             hidesScrollBackground = obj.optBoolean("hidesScrollBackground", false),
-            rotationX = obj.optDouble("rotationX", 0.0).toFloat(),
-            rotationY = obj.optDouble("rotationY", 0.0).toFloat(),
+            turn = TepTurn(obj),
             buttonBorderShape = obj.optStringOrNull("buttonBorderShape"),
             gridCellColumns = obj.optInt("gridCellColumns", 1).coerceAtLeast(1),
             gridColumnAlignment = obj.optStringOrNull("gridColumnAlignment"),
@@ -972,15 +975,28 @@ data class TepBars(
     }
 }
 
-/** Where a scroll view starts, where it stays as sizes change, and where content is that is smaller; from 0 to 1. */
+/** How a view is turned in space, in degrees, and a matrix of three by three that it is drawn through, row by row. */
+data class TepTurn(val rotationX: Float = 0f, val rotationY: Float = 0f, val projection: List<Float>? = null) {
+    constructor(obj: JSONObject) : this(
+        obj.optDouble("rotationX", 0.0).toFloat(), obj.optDouble("rotationY", 0.0).toFloat(),
+        obj.optJSONArray("projection")?.let { parts -> List(parts.length()) { parts.getDouble(it).toFloat() } },
+    )
+}
+
+/** Where a scroll view starts, where it stays as sizes change, and where content is that is smaller; from 0 to 1. Also what
+ * of a view stops at the same part of the scroll view, and how often its bars were asked to show. */
 data class TepScrollAnchors(
     val startX: Double? = null, val startY: Double? = null,
     val heldX: Double? = null, val heldY: Double? = null,
     val alignX: Double? = null, val alignY: Double? = null,
+    val snapX: Double? = null, val snapY: Double? = null, val snapsByOne: Boolean = false,
+    val barFlashes: Int = 0, val locksAxis: Boolean = false,
 ) {
     constructor(obj: JSONObject) : this(
         obj.place("scrollAnchorX"), obj.place("scrollAnchorY"), obj.place("scrollSizeAnchorX"), obj.place("scrollSizeAnchorY"),
         obj.place("scrollAlignmentX"), obj.place("scrollAlignmentY"),
+        obj.place("scrollSnapX"), obj.place("scrollSnapY"), obj.optBoolean("scrollSnapsByOne", false), obj.optInt("scrollBarFlashes", 0),
+        obj.optBoolean("scrollLocksAxis", false),
     )
 
     private companion object {
@@ -989,4 +1005,7 @@ data class TepScrollAnchors(
 }
 
 /** The text to drag, or null if the view can't be dragged now. */
-internal class TepDragAnswer(val text: String?)
+internal class TepDragAnswer(val text: String?, val picture: TepDragPicture? = null)
+
+/** A PNG in base 64 to show under the finger, and its size in points. */
+internal class TepDragPicture(val image: String, val width: Float, val height: Float)

@@ -197,10 +197,19 @@ public struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior, Sendable {
     }
 
     public let limitBehavior: LimitBehavior
+    let anchor: UnitPoint?
 
     nonisolated public init(limitBehavior: LimitBehavior = .automatic) {
-        self.limitBehavior = limitBehavior
+        self.init(limitBehavior: limitBehavior, anchor: nil)
     }
+
+    /// `anchor` of a view stops at the same place of the scroll view. Without one, views stop at the beginning.
+    nonisolated public init(limitBehavior: LimitBehavior, anchor: UnitPoint?) {
+        self.limitBehavior = limitBehavior
+        self.anchor = anchor
+    }
+
+    nonisolated public init(anchor: UnitPoint?) { self.init(limitBehavior: .automatic, anchor: anchor) }
 
     /// The scroll view does this itself. A behavior that calls it from its own gets the target back as it is.
     public func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {}
@@ -218,6 +227,24 @@ public extension ScrollTargetBehavior where Self == ViewAlignedScrollTargetBehav
     ) -> ViewAlignedScrollTargetBehavior {
         ViewAlignedScrollTargetBehavior(limitBehavior: limitBehavior)
     }
+
+    nonisolated static func viewAligned(
+        limitBehavior: ViewAlignedScrollTargetBehavior.LimitBehavior, anchor: UnitPoint?
+    ) -> ViewAlignedScrollTargetBehavior {
+        ViewAlignedScrollTargetBehavior(limitBehavior: limitBehavior, anchor: anchor)
+    }
+
+    nonisolated static func viewAligned(anchor: UnitPoint?) -> ViewAlignedScrollTargetBehavior {
+        ViewAlignedScrollTargetBehavior(anchor: anchor)
+    }
+}
+
+/// Where hosts have a scroll view stop by themselves.
+struct _ScrollSnap: Equatable {
+    /// "paging" or "aligned".
+    var kind: String
+    var anchor: UnitPoint?
+    var isByOne = false
 }
 
 /// Asks a behavior of the app's own where to go once a scroll view has come to rest.
@@ -334,7 +361,13 @@ public extension View {
         #endif
         var own: any ScrollTargetBehavior = behavior
         while let any = own as? AnyScrollTargetBehavior { own = any.base }
-        let snap: String? = if own is PagingScrollTargetBehavior { "paging" } else if own is ViewAlignedScrollTargetBehavior { "aligned" } else { nil }
+        let snap: _ScrollSnap? = if own is PagingScrollTargetBehavior {
+            _ScrollSnap(kind: "paging")
+        } else if let aligned = own as? ViewAlignedScrollTargetBehavior {
+            _ScrollSnap(kind: "aligned", anchor: aligned.anchor, isByOne: aligned.limitBehavior == .alwaysByOne)
+        } else {
+            nil
+        }
         return _ScrollTargetBehaviorView(
             content: ModifierView(content: self) { $0.scrollSnap = .some(snap) }, behavior: snap == nil ? own : nil
         )
@@ -450,21 +483,55 @@ public extension View {
         }
     }
 
-    nonisolated func scrollIndicatorsFlash(onAppear: Bool) -> Self {
+    /// The bars of the scroll views and lists in this view show for a moment when it appears.
+    nonisolated func scrollIndicatorsFlash(onAppear: Bool) -> some View {
+        #if os(Windows)
         if onAppear { _hasNoEffectYet() }
-        return self
+        #endif
+        return _FlashingScrollBars(content: self, trigger: 0, flashesFirst: onAppear)
     }
 
-    nonisolated func scrollIndicatorsFlash(trigger value: some Equatable) -> Self {
-        _ = value
+    /// The same each time `value` changes.
+    nonisolated func scrollIndicatorsFlash(trigger value: some Equatable) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return _FlashingScrollBars(content: self, trigger: value, flashesFirst: false)
     }
 
     /// Nothing blurs or fades at the edges of scroll views here, so there is nothing to hide.
     nonisolated func scrollEdgeEffectHidden(_ hidden: Bool = true, for edges: Edge.Set = .all) -> Self {
         _ = (hidden, edges)
         return self
+    }
+}
+
+private struct ScrollBarFlashesKey: EnvironmentKey { static var defaultValue: Int { 0 } }
+
+extension EnvironmentValues {
+    var scrollBarFlashes: Int {
+        get { self[ScrollBarFlashesKey.self] }
+        set { self[ScrollBarFlashesKey.self] = newValue }
+    }
+}
+
+struct _FlashingScrollBars<Content: View, Trigger: Equatable>: View {
+    nonisolated(unsafe) let content: Content
+    nonisolated(unsafe) let trigger: Trigger
+    let flashesFirst: Bool
+    @State private var count: Int
+
+    nonisolated init(content: Content, trigger: Trigger, flashesFirst: Bool) {
+        self.content = content
+        self.trigger = trigger
+        self.flashesFirst = flashesFirst
+        _count = State(initialValue: 0)
+    }
+
+    var body: some View {
+        content.transformEnvironment(\.scrollBarFlashes) { $0 += count }
+            .onAppear { if flashesFirst { count += 1 } }
+            .onChange(of: trigger) { count += 1 }
     }
 }
 
@@ -500,9 +567,22 @@ public extension View {
         return self
     }
 
-    nonisolated func scrollGestureAxisLock(_ lock: ScrollGestureAxisLock) -> Self {
-        if lock != .automatic { _hasNoEffectYet() }
-        return self
+    /// Whether a drag in a scroll view that scrolls both ways keeps to the direction it starts in. It doesn't unless
+    /// `lock` is `.directional`, as on an iPhone. On Linux nothing locks.
+    func scrollGestureAxisLock(_ lock: ScrollGestureAxisLock) -> some View {
+        #if os(Windows) || os(Linux)
+        if lock == .directional { _hasNoEffectYet() }
+        #endif
+        return environment(\.scrollGestureAxisLock, lock)
+    }
+}
+
+private struct ScrollGestureAxisLockKey: EnvironmentKey { static var defaultValue: ScrollGestureAxisLock { .automatic } }
+
+extension EnvironmentValues {
+    var scrollGestureAxisLock: ScrollGestureAxisLock {
+        get { self[ScrollGestureAxisLockKey.self] }
+        set { self[ScrollGestureAxisLockKey.self] = newValue }
     }
 }
 

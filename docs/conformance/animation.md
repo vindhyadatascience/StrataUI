@@ -25,16 +25,19 @@ value to the new one a frame at a time, and hosts only show the frames.
   and modifiers.
 - **Curves:** the eased ones, `timingCurve`, and springs that overshoot. `delay`, `speed`, `repeatCount`,
   `repeatForever`, and the completion of `withAnimation`. An animation that is interrupted goes on from
-  where it is, but not at the speed it had.
+  where it is; a spring also takes over the speed.
 - **`PhaseAnimator`** waits for each phase's animation; **`KeyframeAnimator`** follows its tracks.
 - **`.transition`:** the named ones and an app's own `Transition` or `AnyTransition.modifier(active:identity:)`,
   coming in and leaving, with the animation's own curve. On Windows the host shows them: it knows fading,
-  scaling and sliding, and fades an app's own. One that comes back before it has left starts from outside if it is
-  the app's own.
-- **`GeometryEffect`** and `projectionEffect` move, turn and scale; perspective and shear are left out. The size
-  is zero until the view has been laid out.
-- **`CustomAnimation`** gives the part of the way at each time. `velocity` and `shouldMerge` aren't asked for: what
-  interrupts another animation starts from where that is.
+  scaling and sliding, and fades an app's own. One that comes back before it has left goes on from how it looks.
+- **`GeometryEffect`**, `projectionEffect` and `transformEffect` move, turn and scale, and on Android and Linux also
+  shear and draw in perspective; Windows leaves those two out. The size is zero until the view has been laid out. A
+  finger on Android finds a view that is sheared or in perspective where it would be without that. Linux needs a
+  graphics processor for perspective and `rotation3DEffect`; without one, and in the pictures of `ImageRenderer`,
+  views only get narrower.
+- **`CustomAnimation`** gives the part of the way at each time. What interrupts another animation
+  starts from where that is, unless `shouldMerge` says that it goes on with the other's time and state. `velocity` is
+  what a spring takes over. Each is asked with a value of 1, the whole way, and not with the value that changes.
 - **Texts that count by themselves** need no timer of the app's: `Text(date, style: .timer / .relative / .offset)`,
   `Text(timerInterval:pauseTime:countsDown:showsHours:)`, `Text(.currentDate, format: .stopwatch(startingAt:))` and the
   other `SystemFormatStyle`s, `Text(.durationOffset(to:), format:)`, and any of them within another text; also
@@ -53,7 +56,11 @@ value to the new one a frame at a time, and hosts only show the frames.
 Drag and drop:
 
 - **Other apps** get a text: a `String` or `URL` as it is, of other items their description. What they drop is read as the wanted type if its representation can read text or the file.
-- **Not there yet:** a picture other than the view's own (`preview:`), how the pictures of several items lie together, `DropSession.size`, and buttons that open when something is held over them (`springLoadingBehavior`). `DragSession.location` is where the drag began.
+- **`preview:`:** `draggable(_:preview:)` and `onDrag(_:preview:)` show the app's own view under the finger or the pointer on Android and Linux. Windows shows the dragged view itself.
+- **Between rows:** `dropDestination(for:action:)` and `onInsert(of:perform:)` on a `ForEach` in a list or a table tell the place: the upper half of a row is before it, the lower half after it. While there are no rows there is nothing to drop on; put a `dropDestination` on the list for that. A `TableRow` can have `draggable`, `itemProvider`, `dropDestination` and `contextMenu`; its menu opens from what is in the cells.
+- **`springLoadingBehavior(.enabled)`:** a button is pressed when something is held over it for 0.7 seconds. Other views don't open by themselves.
+- **`WindowDragGesture`:** moves the window on Linux. On Android an app can't move its window, and Windows doesn't do it yet.
+- **Not there yet:** how the pictures of several items lie together, and drops on the buttons of a tab bar.
 - **`reorderable()`:** an item dropped on a child with a `dropDestination` of its own is combined with it, wherever on the child it falls; without one it takes the child's place.
 
 WinUI notes:

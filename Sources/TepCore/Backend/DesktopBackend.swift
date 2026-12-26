@@ -175,6 +175,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var dragPayload: String?
         /// An item that others can be dropped on to take its place. Hosts show which one that is.
         public var movableRow: _MovableRow?
+        /// A row that things can be dropped before and after, or on.
+        public var rowDrop: _RowDrop?
         public var acceptsDrop: Bool?
         public var selectedIndex: Int?
         /// For a `List` with a `Set` selection: which of its tagged rows are selected. Rows with a
@@ -251,6 +253,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// Degrees around the horizontal and the vertical axis, in perspective.
         public var rotationX: Double?
         public var rotationY: Double?
+        /// Draws the view through this, from its top left corner. For what isn't only moved, turned and scaled.
+        public var projection: ProjectionTransform?
         public var colorEffects: [_ColorEffect]?
         /// For a view in a `gridRow`: how many columns it covers, its column's alignment and its own.
         public var gridCellColumns: Int?
@@ -345,6 +349,14 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var scrollAlignment: UnitPoint?
         /// Where a scroll view stops: "paging", or "aligned" to the views in a stack with `isScrollTargetLayout`.
         public var scrollSnap: String?
+        /// The part of an "aligned" view that stops at the same part of the scroll view. Nil is its beginning.
+        public var scrollSnapAnchor: UnitPoint?
+        /// Whether one gesture gets to the next view at most.
+        public var scrollSnapsByOne: Bool?
+        /// Whether a drag in a scroll view that scrolls both ways keeps to the direction it starts in.
+        public var scrollLocksAxis: Bool?
+        /// How often the app has asked a scroll view or list to show its bars for a moment.
+        public var scrollBarFlashes: Int?
         public var isScrollTargetLayout: Bool?
         public var toggleStyleName: String?
         public var textFieldStyleName: String?

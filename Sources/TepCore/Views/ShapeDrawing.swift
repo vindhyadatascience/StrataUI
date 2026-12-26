@@ -5,7 +5,7 @@ import Foundation
 
 /// The outline of a shape and how to paint it.
 struct _ShapeDrawing {
-    var path: @MainActor (CGRect) -> Path
+    var path: @MainActor (CGRect, GeometryProxy) -> Path
     var fill: ColorValue?
     /// Instead of `fill`.
     var paint: _ShapePaint?
@@ -22,7 +22,7 @@ struct _ShapeDrawing {
         into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
     ) {
         GeometryReader { proxy in
-            let (commands, outside) = commands(in: proxy.size)
+            let (commands, outside) = commands(in: proxy)
             if outside == EdgeInsets() {
                 _CommandsView(commands: commands).frame(width: proxy.size.width, height: proxy.size.height)
             } else {
@@ -40,13 +40,14 @@ struct _ShapeDrawing {
 
     /// The commands, and how far the outline is outside of the frame.
     @MainActor
-    private func commands(in size: CGSize) -> ([CanvasDrawCommand], EdgeInsets) {
+    private func commands(in proxy: GeometryProxy) -> ([CanvasDrawCommand], EdgeInsets) {
+        let size = proxy.size
         guard size.width > 0, size.height > 0 else { return ([], EdgeInsets()) }
         let hasStroke = stroke != nil || strokePaint != nil
         // The line of an outline along the frame lies inside of it. (Apple's is half outside.)
         let edge = hasStroke ? min(lineWidth, Double(size.width), Double(size.height)) / 2 : 0
         let bounds = CGRect(x: edge, y: edge, width: Double(size.width) - 2 * edge, height: Double(size.height) - 2 * edge)
-        let path = path(bounds), outline = path.elements
+        let path = path(bounds, proxy), outline = path.elements
         guard !outline.isEmpty else { return ([], EdgeInsets()) }
         var result: [CanvasDrawCommand] = []
         if let paint {
@@ -203,7 +204,14 @@ struct _PathClipView<Content: View, S: Shape>: _BuiltinView {
         // For hosts that don't clip to paths.
         props.cornerRadius = shape.shapeCornerRadius
         if let size = node.laidOutSize {
-            props.clipPath = shape.outline(in: CGRect(x: 0, y: 0, width: size.width, height: size.height), environment).elements
+            let source = node.positionSource ?? PositionSource()
+            node.positionSource = source
+            source.spaces = environment.coordinateSpaces
+            source.onChange = { [weak node] in node?.markDirty() }
+            source.isBuilding = true
+            props.clipPath = shape.outline(following: environment)(CGRect(origin: .zero, size: size), GeometryProxy(size: size, source: source)).elements
+            source.isBuilding = false
+            if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
         }
         _ = reconciler.upsertWidget(
             on: node,

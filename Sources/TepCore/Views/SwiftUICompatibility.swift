@@ -601,7 +601,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             node.stateBackings[_LayoutMeasureState.slot] = state
         }
         node.environment = environment
-        let extracted = _SubviewOwner.during(node) { _extractSubviewsCollection(from: content) }
+        let extracted = _SubviewOwner.during(node) { reconciler.tracked(node) { _extractSubviewsCollection(from: content) } }
         var childNodes: [ViewNode] = []
         childNodes.reserveCapacity(extracted.count)
         let ids = extracted.map(\.id)
@@ -638,14 +638,14 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         state.resolveNaturalLimits()
 
         let availW: Double? = {
-            if let w = modifiers.frame?.width, w.isFinite { return w }
-            if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
+            if let w = modifiers.widthInFrame, w.isFinite { return w }
+            if let mw = modifiers.maxWidthInFrame, mw.isFinite { return mw }
             if let reported = state.containerWidth { return reported }
             return Double(environment.viewportWidth)
         }()
         let availH: Double? = {
-            if let h = modifiers.frame?.height, h.isFinite { return h }
-            if let mh = modifiers.frame?.maxHeight, mh.isFinite { return mh }
+            if let h = modifiers.heightInFrame, h.isFinite { return h }
+            if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
             return Double(environment.viewportHeight)
         }()
         let proposalW: CGFloat? = availW.map { CGFloat($0) }
@@ -1430,6 +1430,10 @@ public extension View {
     func transformEffect(_ transform: CGAffineTransform) -> ModifierView<Self> {
         let (a, b, c, d) = (Double(transform.a), Double(transform.b), Double(transform.c), Double(transform.d))
         let scaleX = (a * a + b * b).squareRoot()
+        #if !os(Windows)
+        // What was at a right angle no longer is: no turning and scaling does that.
+        if abs(a * c + b * d) > 1e-9 { return _projected(ProjectionTransform(transform)) }
+        #endif
         return ModifierView(content: self) {
             $0.offsetX = Double(transform.tx)
             $0.offsetY = Double(transform.ty)
@@ -2222,9 +2226,10 @@ public extension View {
         }
     }
 
-    /// The shape that a `ContainerRelativeShape` in this view has.
-    func containerShape<S: Shape>(_ shape: S) -> some View {
-        transformEnvironment(\.containerShape) { $0 = _ContainerShape(kind: shape.shapeKind, cornerRadius: shape.shapeCornerRadius) }
+    /// The shape that a `ContainerRelativeShape` or `ConcentricRectangle` in this view follows.
+    nonisolated func containerShape<S: Shape>(_ shape: S) -> some View {
+        let uneven = (shape as? UnevenRoundedRectangle)?.cornerRadii
+        return _ShapeContainer(content: self, shape: _ContainerShape(kind: shape.shapeKind, cornerRadius: shape.shapeCornerRadius, radii: uneven))
     }
 }
 

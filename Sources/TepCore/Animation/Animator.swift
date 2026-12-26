@@ -53,6 +53,11 @@ final class DataMotion<Value: VectorArithmetic> {
     }
 
     func change(to target: Value, with animation: Animation?, at time: Double) {
+        if let running, let merged = animation?.merged(with: running.animation, at: time - running.start) {
+            self.target = target
+            self.running = (running.from, merged, running.start, .zero)
+            return
+        }
         let from = value(at: time) ?? self.target
         var speed = Value.zero
         if running != nil, let next = value(at: time + 1e-4) {
@@ -134,6 +139,11 @@ final class Animator {
             let interrupted = tracks.first { $0.field === field }
             tracks.removeAll { $0.field === field }
             var probe = new.properties.values
+            if let interrupted, let merged = animation?.merged(with: interrupted.animation, at: time - interrupted.start),
+               field.blend(interrupted.from.values, new.properties.values, 0, &probe) {
+                tracks.append(WidgetMotion.Track(field: field, from: interrupted.from, animation: merged, start: interrupted.start))
+                continue
+            }
             if let animation, field.blend(before.values, new.properties.values, 0, &probe) {
                 var track = WidgetMotion.Track(field: field, from: before, animation: animation.started, start: time)
                 if let interrupted, let read = field.read, let from = read(before.values), let to = read(new.properties.values), to != from,
@@ -152,6 +162,12 @@ final class Animator {
         moving[node.nodeID] = node
         runIfNeeded()
         return advance(node, to: new)
+    }
+
+    /// The next change of `node` begins with this look.
+    func resume(_ node: ViewNode, from look: WidgetDescriptor) {
+        guard let now = node.lastDescriptor, now.kind == look.kind else { return }
+        node.motion = WidgetMotion(tracks: [], shown: look.properties)
     }
 
     private func stop(_ node: ViewNode) {

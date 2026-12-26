@@ -42,6 +42,8 @@ jobs:
           swift run tepui init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
           swift build --package-path "$RUNNER_TEMP/StarterApp"
       - name: A package that `tepui adopt` writes for an Xcode project builds on a Mac
+        # Before Swift 6.4, `swift build` makes no names for assets (`Color(.field)`) on a Mac; only Xcode does.
+        if: matrix.swift != '6.3'
         run: |
           cp -R Tests/AdoptFixture "$RUNNER_TEMP/Harvest"
           swift run tepui adopt "$RUNNER_TEMP/Harvest" --tepui-path "$PWD" --change-packages
@@ -193,6 +195,10 @@ jobs:
           $plugin = (Get-ChildItem $binDir -Filter "TepPreviewMacros*.exe" | Select-Object -First 1).FullName
           swiftc -typecheck -module-alias SwiftUI=TepUI -I "$binDir" -I (Join-Path $binDir "Modules") -I Sources/CTepRuntimeShims/include -load-plugin-executable "$plugin#TepPreviewMacros" Examples/DropInSwiftUISample/DropInSampleView.swift
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
       - name: Test WinUI 3 Host Core (xUnit)
         run: dotnet test Sources/TepWinUI/WinUIHost/TepWinUI.Core.Tests/TepWinUI.Core.Tests.csproj --verbosity normal
       - name: Live Swift DLL <-> TepWinUI.Core P/Invoke end-to-end integration test

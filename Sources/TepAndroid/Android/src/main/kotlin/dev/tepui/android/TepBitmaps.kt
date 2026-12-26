@@ -91,7 +91,7 @@ object TepImageDecoderRegistry {
 internal val Bitmap.pointsPerPixel: Float
     get() = if (density == Bitmap.DENSITY_NONE) 1f else DisplayMetrics.DENSITY_DEFAULT.toFloat() / density
 
-private fun decode(base64: String): Bitmap? = runCatching {
+internal fun decode(base64: String): Bitmap? = runCatching {
     val bytes = Base64.decode(base64, Base64.DEFAULT)
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: TepImageDecoderRegistry.decodeBytes(bytes)
 }.getOrNull()?.also { it.density = Bitmap.DENSITY_NONE }

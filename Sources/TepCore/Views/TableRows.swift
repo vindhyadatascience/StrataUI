@@ -13,30 +13,32 @@ public protocol TableRowContent<TableRowValue> {
 /// A row for one value. It is a view only so that `ForEach` and `Section` can hold it.
 public struct TableRow<Value: Identifiable>: View, TableRowContent {
     nonisolated(unsafe) let value: Value
+    nonisolated(unsafe) var extras = _TableRowExtras()
 
     nonisolated public init(_ value: Value) {
         self.value = value
     }
 
     public var body: some View { EmptyView() }
-    public var _tableRows: [_TableRowEntry<Value>] { [_TableRowEntry(value: value)] }
+    public var _tableRows: [_TableRowEntry<Value>] { [_TableRowEntry(value: value, extras: extras)] }
 
     public func itemProvider(_ action: (() -> NSItemProvider?)?) -> Self {
-        _ = action
-        _hasNoEffectYet()
-        return self
+        var row = self
+        if let action { row.extras.item = { action() } }
+        return row
     }
 
     public func draggable<T: Transferable>(_ payload: @autoclosure @escaping () -> T) -> Self {
-        _ = payload
-        _hasNoEffectYet()
-        return self
+        var row = self
+        row.extras.item = { payload() }
+        return row
     }
 
     public func contextMenu<M: View>(@ViewBuilder menuItems: () -> M) -> Self {
-        _ = menuItems
-        _hasNoEffectYet()
-        return self
+        let menu = menuItems()
+        var row = self
+        row.extras.menu = { cell in AnyView(cell.contextMenu { menu }) }
+        return row
     }
 }
 
@@ -47,15 +49,6 @@ extension ForEach: TableRowContent where Content: TableRowContent {
 /// The rows are shown; a table has no place for the header and footer yet.
 extension Section: TableRowContent where Content: TableRowContent {
     public var _tableRows: [_TableRowEntry<Content.TableRowValue>] { content._tableRows }
-}
-
-public extension ForEach {
-    /// Dropping between rows isn't there yet.
-    func onInsert(of supportedContentTypes: [UTType], perform action: @escaping (Int, [NSItemProvider]) -> Void) -> Self {
-        _ = (supportedContentTypes, action)
-        _hasNoEffectYet()
-        return self
-    }
 }
 
 /// What a `TableRowBuilder` makes of several rows.

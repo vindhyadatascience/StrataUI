@@ -994,6 +994,9 @@ public final class Reconciler {
             let visibility = node.environment.menuIndicatorVisibility
             if visibility == .hidden || (visibility == .automatic && descriptor.properties.buttonStyleName == "plain") { descriptor.properties.menuIndicatorHidden = true }
         }
+        if [.list, .scrollView].contains(descriptor.kind), node.environment.scrollBarFlashes > 0 {
+            descriptor.properties.scrollBarFlashes = node.environment.scrollBarFlashes
+        }
         if descriptor.kind == .list {
             descriptor.properties.minListRowHeight = node.environment.minListRowHeight
             if node.environment.hidesSectionIndex { descriptor.properties.hidesSectionIndex = true }
@@ -1117,6 +1120,16 @@ public final class Reconciler {
                     row.size = $0
                     ownGeometry?($0)
                 }
+            }
+        }
+        if let row = descriptor.properties.rowDrop {
+            let own = dropReceived, ownGeometry = geometryChanged
+            dropReceived = { [weak self] items in
+                own?(items) ?? false || row.receive(items, at: self?.backend.eventLocation ?? .zero)
+            }
+            geometryChanged = {
+                row.size = $0
+                ownGeometry?($0)
             }
         }
         backend.setDropReceived(batching(dropReceived), for: handle)
@@ -1257,7 +1270,7 @@ public final class Reconciler {
         node.parent = parent
         nodesByID[id] = node
         if let parent, let same = parent.leaving.first(where: { $0.node.identity == identity }) {
-            node.entersFrom = takeOver(from: same, of: parent)
+            node.returning = takeOver(from: same, of: parent)
         }
         if !waitingStates.isEmpty, let waiting = waitingStates.removeValue(forKey: identity), waiting.viewTypeID == viewTypeID {
             node.stateBackings = waiting.states
@@ -1406,6 +1419,7 @@ public struct ModifierContext {
         public var sheetBackground: ColorValue?
         public var sheetCornerRadius: Double?
         public var hidesScrollBackground: Bool?
+        var projection: ProjectionTransform?
         public var rotationX: Double?
         public var rotationY: Double?
         var listRowIndex: Int?
@@ -1422,7 +1436,7 @@ public struct ModifierContext {
         public var scrollDisabled: Bool?
         var scrollAnchor: UnitPoint??
         var scrollAnchorRoles: [ScrollAnchorRole: UnitPoint?]?
-        var scrollSnap: String??
+        var scrollSnap: _ScrollSnap??
         var blendMode: String?
         var isScrollTargetLayout: Bool?
         public var toggleStyleName: String?
@@ -1449,6 +1463,7 @@ public struct ModifierContext {
         var pointerStyle: String?
         public var dragPayload: String?
         var movableRow: _MovableRow?
+        var rowDrop: _RowDrop?
         public var keyboardType: String?
         public var autocapitalization: String?
         public var rotationDegrees: Double?
@@ -1576,6 +1591,7 @@ public struct ModifierContext {
             if let sheetBackground { properties.sheetBackground = sheetBackground }
             if let sheetCornerRadius { properties.sheetCornerRadius = sheetCornerRadius }
             if let hidesScrollBackground { properties.hidesScrollBackground = hidesScrollBackground }
+            if let projection { properties.projection = projection }
             if let rotationX { properties.rotationX = rotationX }
             if let rotationY { properties.rotationY = rotationY }
             if let listRowIndex { properties.listRowIndex = listRowIndex }
@@ -1618,6 +1634,10 @@ public struct ModifierContext {
             if let dragPayload { properties.dragPayload = dragPayload }
             if let movableRow {
                 properties.movableRow = movableRow
+                properties.acceptsDrop = true
+            }
+            if let rowDrop {
+                properties.rowDrop = rowDrop
                 properties.acceptsDrop = true
             }
             if let keyboardType { properties.keyboardType = keyboardType }

@@ -7,6 +7,13 @@ public protocol TransactionKey {
     static var defaultValue: Value { get }
 }
 
+/// Whether a scroll view moves along when its content changes size.
+public struct ScrollContentOffsetAdjustmentBehavior {
+    private let isAutomatic: Bool
+    public static var automatic: ScrollContentOffsetAdjustmentBehavior { ScrollContentOffsetAdjustmentBehavior(isAutomatic: true) }
+    public static var disabled: ScrollContentOffsetAdjustmentBehavior { ScrollContentOffsetAdjustmentBehavior(isAutomatic: false) }
+}
+
 public struct Transaction: Equatable, Hashable, @unchecked Sendable {
     public var animation: Animation?
     public var disablesAnimations: Bool
@@ -14,7 +21,11 @@ public struct Transaction: Equatable, Hashable, @unchecked Sendable {
     public var isContinuous = false
     /// Whether the speed of the changes is kept for the animation that follows. Animations here always keep it.
     public var tracksVelocity = false
+    /// A scroll position that the app sets ends what was still gliding here, whatever this says.
     public var scrollPositionUpdatePreservesVelocity = false
+    /// Hosts leave the offset alone as content changes its size, unless `defaultScrollAnchor` says otherwise, so there
+    /// is nothing to turn off.
+    public var scrollContentOffsetAdjustmentBehavior = ScrollContentOffsetAdjustmentBehavior.automatic
     private var completions: [(criteria: AnimationCompletionCriteria, run: @MainActor () -> Void)] = []
     private var customValues: [ObjectIdentifier: Any] = [:]
 

@@ -30,7 +30,7 @@ extension View {
     /// The window's documents as tabs in its title bar, above the menus. Give it to what fills the window. The app keeps the list and shows what is
     /// selected; each action is a wish, and the strip goes back to what the app says if nothing comes of it.
     ///
-    /// On Linux the strip is below the title bar, on Android above the content. Android can't move tabs yet.
+    /// On Linux the strip is below the title bar, on Android above the content. There a finger holds a tab to move it.
     public func windowTabs<ID: Hashable>(
         _ tabs: [WindowTab<ID>], selection: Binding<ID>,
         add: (@MainActor () -> Void)? = nil, close: (@MainActor (ID) -> Void)? = nil,

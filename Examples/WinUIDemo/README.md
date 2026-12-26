@@ -7,7 +7,7 @@ only [`Program.cs`](Program.cs): it names the Swift session export and opens a w
 
 ## Run it
 
-Requirements: the Swift 6.4 toolchain for Windows, the .NET 8 SDK, and Windows 10 1809 or later.
+Requirements: the Swift 6.4 toolchain for Windows, the .NET 10 SDK, and Windows 10 1809 or later.
 Nothing else needs installing: the app is unpackaged and bundles the Windows App SDK runtime.
 
 ```powershell

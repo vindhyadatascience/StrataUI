@@ -9,6 +9,10 @@ public final class PositionSource: Hashable, @unchecked Sendable {
     /// Of a scroll view, once something asked for it.
     var size: CGSize?
     var onSizeUse: (@MainActor () -> Void)?
+    /// Of the window the view is in.
+    var windowSize: CGSize?
+    /// Of the container around the view.
+    var containerShape: _ContainerShape?
     /// The named spaces around the view, by name.
     var spaces: [String: PositionSource] = [:]
     /// Whether anything asked for a position. Until then the host does not report it.
@@ -90,6 +94,8 @@ public struct CoordinateSpaceView<Content: View>: _BuiltinView {
 
     let content: Content
     let name: String
+    /// Made here, unless whoever made the view wants it too.
+    var source: PositionSource?
 
     func _reconcile(
         into node: ViewNode,
@@ -97,7 +103,7 @@ public struct CoordinateSpaceView<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let source = node.positionSource ?? PositionSource()
+        let source = source ?? node.positionSource ?? PositionSource()
         node.positionSource = source
         var environment = environment
         environment.coordinateSpaces[name] = source

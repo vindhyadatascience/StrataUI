@@ -62,7 +62,7 @@ public final class ViewNode {
     /// What goes on of this node's widget coming in or leaving.
     var passage: Passage?
     /// For a view that came back while it was leaving: how far out it was.
-    var entersFrom: Double?
+    var returning: ReturningLook?
     /// For a view with a transition of the app's own.
     var transitionPhase: TransitionPhase?
     /// For a `TimelineView`.
@@ -180,6 +180,9 @@ public final class ViewNode {
     }
 
     /// The outermost nodes here that have a widget.
+    /// All in it that have a widget, however deep.
+    var allWidgets: [ViewNode] { (widgetHandle == nil ? [] : [self]) + children.flatMap(\.allWidgets) }
+
     func collectWidgetNodes() -> [ViewNode] {
         if widgetHandle != nil { return [self] + viewsBesideAttached }
         return shownChildren.flatMap { $0.collectWidgetNodes() }

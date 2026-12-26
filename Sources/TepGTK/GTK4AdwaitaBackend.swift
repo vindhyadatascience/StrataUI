@@ -99,6 +99,33 @@ public enum GTK4StyleRenderer {
     /// GTK gets those, not pixels, as only they grow with the desktop's setting for large text.
     static func typographicPoints(_ size: Double) -> Double { size * 0.75 }
 
+    /// Whether what is turned in space can be drawn. GTK's software renderer, which also makes the pictures of
+    /// `ImageRenderer`, fills its place with pink instead; then things only get narrower.
+    nonisolated(unsafe) static var drawsInSpace = true
+
+    /// As in CSS, a point is a row here, and the third column is for perspective.
+    static func cssTransforms(of matrix: ProjectionTransform) -> [String] {
+        if !matrix.isAffine, drawsInSpace {
+            let m = matrix.parts.map { String(format: "%.8f", $0) }
+            return ["matrix3d(\(m[0]), \(m[1]), 0, \(m[2]), \(m[3]), \(m[4]), 0, \(m[5]), 0, 0, 1, 0, \(m[6]), \(m[7]), 0, \(m[8]))"]
+        }
+        // GTK takes `matrix()` and `skew()` for ones in space. Turned, stretched and turned again is the same.
+        let flat = matrix.affine
+        let (a, b, c, d) = (Double(flat.a), Double(flat.b), Double(flat.c), Double(flat.d))
+        let turn = ((a + d) * (a + d) + (b - c) * (b - c)).squareRoot() / 2, stretch = ((a - d) * (a - d) + (b + c) * (b + c)).squareRoot() / 2
+        let first = atan2(b + c, a - d), second = atan2(b - c, a + d), degrees = 90 / Double.pi
+        return [
+            "translate(\(Double(flat.tx))px, \(Double(flat.ty))px)", "rotate(\((second + first) * degrees)deg)",
+            "scale(\(turn + stretch), \(turn - stretch))", "rotate(\((second - first) * degrees)deg)",
+        ]
+    }
+
+    private static func cssTurn(_ degrees: Double, around axis: String) -> String {
+        if drawsInSpace { return "perspective(600px) rotate\(axis)(\(degrees)deg)" }
+        let part = cos(degrees * .pi / 180)
+        return axis == "X" ? "scale(1, \(part))" : "scale(\(part), 1)"
+    }
+
     public static func cssRules(
         for properties: WidgetProperties,
         handle: WidgetHandle,
@@ -220,8 +247,8 @@ public enum GTK4StyleRenderer {
             let oy = properties.offsetY ?? 0
             transformParts.append("translate(\(ox)px, \(oy)px)")
         }
-        if let x = properties.rotationX, abs(x) > 0.0001 { transformParts.append("perspective(600px) rotateX(\(x)deg)") }
-        if let y = properties.rotationY, abs(y) > 0.0001 { transformParts.append("perspective(600px) rotateY(\(y)deg)") }
+        if let x = properties.rotationX, abs(x) > 0.0001 { transformParts.append(cssTurn(x, around: "X")) }
+        if let y = properties.rotationY, abs(y) > 0.0001 { transformParts.append(cssTurn(y, around: "Y")) }
         if let deg = properties.rotationDegrees, abs(deg) > 0.0001 {
             transformParts.append("rotate(\(deg)deg)")
         }
@@ -230,6 +257,7 @@ public enum GTK4StyleRenderer {
             let sy = properties.scaleY ?? 1.0
             transformParts.append("scale(\(sx), \(sy))")
         }
+        if let matrix = properties.projection { transformParts += cssTransforms(of: matrix) }
         if !transformParts.isEmpty {
             declarations.append("transform: \(transformParts.joined(separator: " "));")
             if let anchor = properties.transformAnchor {
@@ -1147,6 +1175,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var tableBodies: [WidgetHandle: TableBody] = [:]
     private var appliedFocus: [WidgetHandle: Bool] = [:]
     private var appliedPointers: [WidgetHandle: String] = [:]
+    private var shownBarFlashes: [WidgetHandle: Int] = [:]
     private var positionTickIDs: [WidgetHandle: guint] = [:]
     private var lastDropdownOptions: [WidgetHandle: [String]] = [:]
     private var pickerKinds: [WidgetHandle: String] = [:]
@@ -1229,6 +1258,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let isRightToLeft = EnvironmentValues().layoutDirection == .rightToLeft
                 gtk_widget_set_default_direction(isRightToLeft ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR)
                 _ViewPictures.draw = { Self.picture(of: $0, proposedSize: $1, scale: $2) }
+                _WindowDragging.begin = { tepui_request_window_move() }
+                GTK4StyleRenderer.drawsInSpace = tepui_draws_in_space() != 0
                 self.sharedCSSProvider = tepui_shared_css_provider_new()
                 if let provider = self.sharedCSSProvider {
                     let isDark = tepui_is_dark_mode() != 0
@@ -1252,6 +1283,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     #if os(Linux) && canImport(CGTK4Adwaita)
     /// Draws a view off screen, with a backend of its own.
     private static func picture(of view: AnyView, proposedSize: ProposedViewSize, scale: Double) -> _ViewPicture? {
+        let drewInSpace = GTK4StyleRenderer.drawsInSpace
+        GTK4StyleRenderer.drawsInSpace = false
+        defer { GTK4StyleRenderer.drawsInSpace = drewInSpace }
         let backend = GTK4AdwaitaBackend()
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(view)
@@ -1434,6 +1468,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         appliedFocus.removeValue(forKey: handle)
         appliedPointers.removeValue(forKey: handle)
+        shownBarFlashes.removeValue(forKey: handle)
         if let body = tableBodies.removeValue(forKey: handle) {
             tepui_lazy_unwatch(body.rows)
             for widget in [body.above, body.below, body.scroller] { tepui_unref_widget(widget) }
@@ -2984,6 +3019,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// How far a scroll view or list is scrolled down.
+    /// How much a scroll view's vertical bar shows, for tests.
+    func liveBarOpacity(for handle: WidgetHandle) -> Double { tepui_scrolled_window_bar_opacity(nativePointers[handle]) }
+
     public func liveScrollOffset(for handle: WidgetHandle) -> Double {
         tepui_scrolled_window_get_offset(tableBodies[handle]?.scroller ?? nativePointers[handle])
     }
@@ -4970,7 +5008,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func colorRows(_ rows: [WidgetHandle]) {
         for (index, row) in rows.enumerated() {
             guard let look = liveWidgets[row]?.properties else { continue }
-            tepui_row_sync_movable(nativePointers[row], look.movableRow == nil ? 0 : 1)
+            tepui_row_sync_movable(nativePointers[row], look.movableRow == nil ? 0 : 1, look.rowDrop == nil ? 0 : 1)
             let name = GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber)
             if look.listRowBackground != nil || look.listRowInsets != nil || look.separatorTintBelow != nil {
                 tepui_row_add_css_class(nativePointers[row], name + "-row")
@@ -7554,7 +7592,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_scrolled_window_set_axes(ptr, 0, 1)
             }
             tepui_scrolled_window_hide_bars(ptr, props.scrollIndicatorsHidden == true ? 1 : 0)
-            tepui_scrolled_window_snap(ptr, props.scrollSnap == "paging" ? 1 : props.scrollSnap == "aligned" ? 2 : 0)
+            tepui_scrolled_window_snap(ptr, props.scrollSnap == "paging" ? 1 : props.scrollSnap == "aligned" ? 2 : 0,
+                Double(props.scrollSnapAnchor?.x ?? 0), Double(props.scrollSnapAnchor?.y ?? 0), props.scrollSnapsByOne == true ? 1 : 0)
             holdScroll(of: ptr, props)
         case .menu:
             let hasCustomLabel = (props.title ?? "").isEmpty && (childMap[handle]?.count ?? 0) >= 2
@@ -7707,6 +7746,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             gtk_widget_set_tooltip_text(ptr, help)
         } else if props.helpText != nil {
             gtk_widget_set_tooltip_text(ptr, nil)
+        }
+        if let flashes = props.scrollBarFlashes, flashes != shownBarFlashes.updateValue(flashes, forKey: handle) {
+            tepui_scrolled_window_flash_bars(ptr)
         }
         if props.pointerStyle != appliedPointers[handle] {
             appliedPointers[handle] = props.pointerStyle
@@ -7902,6 +7944,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_attach_drag_source(ptr, dragPayload, { payload, x, y in
                 let payload = payload.map { String(cString: $0) } ?? ""
                 return tepui_copy_text(MainActor.assumeIsolated { _DragCenter.began(payload, at: CGPoint(x: x, y: y)) })
+            }, { scale, width, height in
+                guard let picture = MainActor.assumeIsolated({ _DragCenter.picture(scale: scale) }) else { return nil }
+                width?.pointee = Int32(picture.width)
+                height?.pointee = Int32(picture.height)
+                guard let pixels = malloc(picture.rgba.count) else { return nil }
+                picture.rgba.copyBytes(to: pixels.assumingMemoryBound(to: UInt8.self), count: picture.rgba.count)
+                return pixels.assumingMemoryBound(to: UInt8.self)
             }, { accepted in
                 MainActor.assumeIsolated { _DragCenter.ended(accepted: accepted != 0) }
             })
@@ -7911,7 +7960,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if props.acceptsDrop == true || dropHandlers[handle] != nil {
             syncDropTarget(for: handle, ptr: ptr)
         }
-        tepui_row_sync_movable(ptr, props.movableRow == nil ? 0 : 1)
+        tepui_row_sync_movable(ptr, props.movableRow == nil ? 0 : 1, props.rowDrop == nil ? 0 : 1)
 
         if props.windowTabs != nil { syncWindowTabs(of: handle, ptr: ptr) }
 

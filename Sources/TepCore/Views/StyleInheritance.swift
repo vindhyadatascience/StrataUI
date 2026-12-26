@@ -16,7 +16,7 @@ struct _InheritedStyles {
     var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
     var scrollDisabled: Bool?
     var scrollAnchors = _ScrollAnchors()
-    var scrollSnap: String?
+    var scrollSnap: _ScrollSnap?
     var textContentType: String?
     var toggleStyleName: String?
     var customToggleStyle: _CustomToggleStyle?
@@ -236,7 +236,7 @@ extension ModifierContext {
         if own.padding != nil, self.positionSources != nil { return true }
         // What is outside of a moved, turned or scaled view stays where it is, and as it is.
         let isTransformed = own.rotationDegrees != nil || own.scaleX != nil || own.scaleY != nil
-            || own.rotationX != nil || own.rotationY != nil
+            || own.rotationX != nil || own.rotationY != nil || own.projection != nil
         if isTransformed || own.offsetX != nil || own.offsetY != nil || own.shiftX != nil || own.shiftY != nil {
             if self.frame != nil || self.backgroundColor != nil || self.borderColor != nil { return true }
         }
@@ -280,6 +280,7 @@ extension ModifierContext {
         move(\.cornerRadius)
         move(\.opacity)
         move(\.rotationDegrees)
+        move(\.projection)
         move(\.rotationX)
         move(\.blendMode)
         move(\.rotationY)
@@ -327,6 +328,7 @@ extension ModifierContext {
         move(\.pointerStyle)
         move(\.dragPayload)
         move(\.movableRow)
+        move(\.rowDrop)
         box.animationName = self.animationName
         return (box, rest)
     }

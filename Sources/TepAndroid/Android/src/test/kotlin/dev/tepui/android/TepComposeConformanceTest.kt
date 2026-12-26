@@ -3572,6 +3572,29 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aWindowTabIsMovedByHoldingItOrWithTheMouse() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "windowTabs", "windowTabs": { "tabs": [ { "key": "k1", "title": "Alpha", "isClosable": false }, { "key": "k2", "title": "Beta", "isClosable": false }, { "key": "k3", "title": "Gamma", "isClosable": false } ], "selected": "k1", "canAdd": false, "canMove": true } } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val alpha = composeRule.onNodeWithText("Alpha")
+        val far = with(composeRule.density) { 110.dp.toPx() }
+        alpha.performTouchInput { down(center); advanceEventTime(1000); moveBy(Offset(far / 2, 0f)); moveBy(Offset(far / 2, 0f)); up() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L to "move k1 1"), bridge.textChanges)
+
+        // Too short a way changes nothing.
+        alpha.performTouchInput { down(center); advanceEventTime(1000); moveBy(Offset(far / 5, 0f)); up() }
+        composeRule.waitForIdle()
+        assertEquals(1, bridge.textChanges.size)
+
+        composeRule.onNodeWithText("Gamma").performMouseInput { moveTo(center); press(); moveBy(Offset(-far, 0f)); moveBy(Offset(-far * 1.5f, 0f)); release() }
+        composeRule.waitForIdle()
+        assertEquals(1L to "move k3 0", bridge.textChanges.last())
+        assertEquals(2, bridge.textChanges.size)
+    }
+
+    @Test
     fun arrowKeysMarkSuggestionsWhileTheFieldKeepsTheFocus() {
         val store = TepStore()
         val bridge = RecordingBridge()

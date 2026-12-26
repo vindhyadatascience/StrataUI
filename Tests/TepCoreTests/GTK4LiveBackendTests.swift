@@ -5130,6 +5130,36 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A canvas fills and strokes with a mesh, as Apple's")
+    func meshShading() throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1), green = Color(red: 0, green: 1, blue: 0)
+        func mesh(_ side: Float, _ back: Color = .clear) -> MeshGradient {
+            MeshGradient(width: 2, height: 2, points: [[0, 0], [side, 0], [0, side], [side, side]], colors: [red, blue, red, blue], background: back, smoothsColors: false)
+        }
+        let box = Path(CGRect(x: 50, y: 20, width: 100, height: 60))
+        func look(_ draw: @escaping (GraphicsContext) -> Void) throws -> [[Int]] {
+            let view = Canvas { context, _ in draw(context) }.frame(width: 200, height: 100)
+            let picture = try #require(_ViewPictures.draw?(AnyView(view), .unspecified, 1))
+            return [5, 52, 100, 148, 195].map { x in
+                let at = (50 * picture.width + x) * 4
+                return (0..<4).map { Int(picture.rgba[picture.rgba.startIndex + at + $0]) }
+            }
+        }
+        func isNear(_ seen: [[Int]], _ expected: [[Int]]) -> Bool { zip(seen, expected).allSatisfy { zip($0, $1).allSatisfy { abs($0 - $1) < 6 } } }
+        let none = [0, 0, 0, 0]
+        let placed = try look { $0.fill(box, with: .style(mesh(1))) }
+        #expect(isNear(placed, [none, [249, 0, 7, 255], [126, 0, 128, 255], [4, 0, 252, 255], none]), "\(placed)")
+        let fixed = try look { $0.fill(box, with: .meshGradient(mesh(200))) }
+        #expect(isNear(fixed, [none, [188, 0, 68, 255], [127, 0, 128, 255], [66, 0, 190, 255], none]), "\(fixed)")
+        let backed = try look { $0.fill(box, with: .meshGradient(mesh(80, green))) }
+        #expect(isNear([backed[0], backed[2], backed[3]], [none, [0, 255, 0, 255], [0, 255, 0, 255]]), "\(backed)")
+        let line = Path { $0.move(to: CGPoint(x: 50, y: 50)); $0.addLine(to: CGPoint(x: 150, y: 50)) }
+        let stroked = try look { $0.stroke(line, with: .meshGradient(mesh(200)), lineWidth: 20) }
+        #expect(isNear(stroked, [none, [188, 0, 68, 255], [127, 0, 128, 255], [66, 0, 190, 255], none]), "\(stroked)")
+    }
+
     @Test("Views overlap in a stack with negative spacing, the later ones in front")
     func negativeSpacing() async throws {
         let backend = GTK4AdwaitaBackend()
@@ -5604,6 +5634,102 @@ struct GTK4LiveBackendTests {
                 await settle(30)
                 #expect(abs(backend.liveScrollOffset(for: scroller) - end) < 1, "\(offset): \(backend.liveScrollOffset(for: scroller))")
             }
+        }
+    }
+
+    @Test("Views stop with their anchor at the scroll view's, and one at a time if asked")
+    func scrollSnappingAnchors() async throws {
+        for (behavior, stops) in [
+            (ViewAlignedScrollTargetBehavior(anchor: .center), [(12.0, 15.0), (240, 215)]),
+            (ViewAlignedScrollTargetBehavior(anchor: .bottom), [(12, 30), (240, 230)]),
+            (ViewAlignedScrollTargetBehavior(limitBehavior: .alwaysByOne), [(12, 50), (240, 100), (20, 50)]),
+        ] {
+            let backend = GTK4AdwaitaBackend()
+            guard backend.isLiveDisplayActive else { return }
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(ScrollView {
+                VStack(spacing: 0) { ForEach(0..<40, id: \.self) { _ in Color.red.frame(height: 50) } }.scrollTargetLayout()
+            }.scrollTargetBehavior(behavior))
+            @MainActor func settle(_ frames: Int) async {
+                for _ in 0..<frames {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await backend.withLiveTestWindow(width: 300, height: 220) {
+                await settle(12)
+                let scroller = backend.liveWidgets.first { $0.value.kind == .scrollView }!.key
+                for (offset, end) in stops {
+                    backend.scrollLive(scroller, to: offset)
+                    await settle(30)
+                    #expect(abs(backend.liveScrollOffset(for: scroller) - end) < 1, "\(behavior) \(offset): \(backend.liveScrollOffset(for: scroller))")
+                }
+            }
+            reconciler.unmount()
+        }
+    }
+
+    @Test("A view keeps the container's margins")
+    func containerMargins() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        final class Seen { var frames: [String: CGRect] = [:] }
+        let seen = Seen(), reconciler = Reconciler(backend: backend)
+        func bar(_ name: String) -> some View {
+            Color.red.frame(height: 20).onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { seen.frames[name] = $0 }
+        }
+        reconciler.mount(VStack(spacing: 0) {
+            bar("whole")
+            bar("kept").contentMargins(for: .container)
+            bar("inset").contentMargins(for: .container).padding(.horizontal, 10)
+            bar("far").contentMargins(for: .container).padding(.horizontal, 40)
+        })
+        // The window of these tests doesn't tell its size.
+        reconciler.setViewportSize(CGSize(width: 300, height: 220))
+        await backend.withLiveTestWindow(width: 300, height: 220) {
+            for _ in 0..<40 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            guard let whole = seen.frames["whole"] else { Issue.record("not laid out"); return }
+            for (name, distance) in [("kept", 16.0), ("inset", 16), ("far", 40)] {
+                let frame = seen.frames[name] ?? .zero
+                #expect(abs(frame.minX - whole.minX - distance) < 1 && abs(whole.maxX - frame.maxX - distance) < 1, "\(name) \(frame) of \(whole)")
+            }
+        }
+    }
+
+    @Test("Scroll bars show for a moment when the app asks")
+    func flashingBars() async throws {
+        final class Asked { var again: () -> Void = {} }
+        struct Screen: View {
+            let asked: Asked
+            @State private var count = 0
+            var body: some View {
+                ScrollView { Color.red.frame(height: 2000) }.scrollIndicatorsFlash(trigger: count).onAppear { asked.again = { count += 1 } }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(), asked = Asked()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Screen(asked: asked))
+        await backend.withLiveTestWindow(width: 300, height: 220) {
+            let scroller = backend.liveWidgets.first { $0.value.kind == .scrollView }!.key
+            @MainActor func wait(for isShown: Bool) async -> Bool {
+                for _ in 0..<250 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    if (backend.liveBarOpacity(for: scroller) > 0.5) == isShown { return true }
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                return false
+            }
+            #expect(await wait(for: false))
+            asked.again()
+            #expect(await wait(for: true))
+            #expect(await wait(for: false))
         }
     }
 
@@ -6980,6 +7106,45 @@ struct GTK4LiveBackendTests {
             #expect(try look(inner, (5, 5), (12, 12)) == [[0, 0, 0], [255, 0, 255]])
         }
         try check()
+    }
+
+    @Test("Corners follow the container's, also when they move in it")
+    func containerCorners() async throws {
+        struct Boxes: View {
+            let margin: CGFloat
+            func box(_ name: String, @ViewBuilder _ inner: () -> some View) -> some View {
+                inner().padding(margin).frame(width: 200, height: 200).background(.white).containerShape(.rect(cornerRadius: 60)).accessibilityIdentifier(name)
+            }
+            var body: some View {
+                let red = Color(red: 1, green: 0, blue: 0)
+                HStack(spacing: 0) {
+                    box("filled") { ConcentricRectangle().fill(red) }
+                    box("clipped") { red.clipShape(ConcentricRectangle()) }
+                    box("relative") { ContainerRelativeShape().fill(red) }
+                }
+            }
+        }
+        for (margin, inside, outside) in [(CGFloat(40), 48.0, 42.0), (10, 30, 20)] {
+            let backend = GTK4AdwaitaBackend()
+            guard backend.isLiveDisplayActive else { return }
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(Boxes(margin: margin))
+            await backend.withLiveTestWindow(width: 600, height: 200) {
+                for _ in 0..<25 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                for name in ["filled", "clipped", "relative"] {
+                    guard let box = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else {
+                        Issue.record("no \(name)"); continue
+                    }
+                    #expect(backend.liveColor(of: box, x: inside / 200, y: inside / 200) == 0xFF0000, "\(name) \(margin)")
+                    #expect(backend.liveColor(of: box, x: outside / 200, y: outside / 200) == 0xFFFFFF, "\(name) \(margin)")
+                }
+            }
+            reconciler.unmount()
+        }
     }
 
     @Test("A canvas draws views as symbols, at the sizes and places of Apple's")

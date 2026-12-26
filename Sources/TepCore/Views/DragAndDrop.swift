@@ -164,7 +164,7 @@ public struct DropSession: Identifiable {
     /// 1 for a drag from another app, whose items are known when they are dropped.
     public var itemsCount: Int
     public var suggestedOperations: DropOperation.Set
-    /// Not known: zero.
+    /// Of the view that takes the drop.
     public var size: CGSize
     /// In the view that takes the drop.
     public var location: CGPoint
@@ -268,6 +268,12 @@ public enum _DragCenter {
         return drag.text
     }
 
+    /// What the app wants under the pointer during the drag that has begun. Nil: the view itself.
+    public static func picture(scale: Double) -> _ViewPicture? {
+        guard let preview = (current?.source as? _DragSource)?.preview else { return nil }
+        return _ViewPictures.draw?(preview, .unspecified, scale)
+    }
+
     /// The drag is over; `accepted` if something took it, here or in another app.
     public static func ended(accepted: Bool) {
         guard let drag = current else { return }
@@ -313,6 +319,8 @@ final class _DragSource: _DragProviding {
     /// `draggable(containerItemID:)`, whose items the container has.
     var containerItemID: AnyHashable?
     var namespace: Namespace.ID?
+    /// What to show under the pointer in place of the view.
+    var preview: AnyView?
     var dragContext = _DragContext()
     private(set) var draggedID: AnyHashable?
 
@@ -403,6 +411,7 @@ private struct _DraggableView<Content: View>: View {
     var namespace: Namespace.ID?
     /// A text that needs no token, as nothing asks for more than it.
     var plain: (@MainActor () -> String)?
+    var preview: AnyView?
     @State private var source = _DragSource()
     @Environment(\.dragContext) private var context
 
@@ -416,16 +425,36 @@ private struct _DraggableView<Content: View>: View {
             source.containerItemID = containerItemID
             source.namespace = namespace
             source.dragContext = context
+            source.preview = preview
             payload = source.token()
         }
         return ModifierView(content: content) { $0.dragPayload = payload }
     }
 }
 
+/// `draggable(_:preview:)`: the preview is drawn as it would look here.
+private struct _PreviewedDraggableView<Content: View>: View, _SeveralWrapping {
+    let draggable: _DraggableView<Content>
+    let preview: AnyView
+    var content: Content { draggable.content }
+    @Environment(\.self) private var environment
+
+    init(_ draggable: _DraggableView<Content>, preview: AnyView) { (self.draggable, self.preview) = (draggable, preview) }
+
+    var body: some View {
+        var view = draggable
+        view.preview = AnyView(EnvironmentModifierView(content: preview) { [environment] in $0 = environment })
+        return view
+    }
+
+    func around(_ subview: Subview) -> some View { _PreviewedDraggableView<Subview>(draggable.around(subview), preview: preview) }
+}
+
 extension _DraggableView: _SeveralWrapping {
-    func around(_ subview: Subview) -> some View {
+    func around(_ subview: Subview) -> _DraggableView<Subview> {
         _DraggableView<Subview>(
-            content: subview, item: item, itemID: itemID, containerItemID: containerItemID, namespace: namespace, plain: plain
+            content: subview, item: item, itemID: itemID, containerItemID: containerItemID, namespace: namespace, plain: plain,
+            preview: preview
         )
     }
 }
@@ -436,10 +465,9 @@ extension View {
         _DraggableView(content: self, item: payload, plain: T.self == String.self || T.self == URL.self ? { _DragCenter.text(of: payload()) } : nil)
     }
 
-    /// The picture is of the view itself, not of `preview`.
+    /// `preview` is under the finger or the pointer while it is dragged. Windows still shows the view itself.
     public func draggable<V: View, T: Transferable>(_ payload: @autoclosure @escaping () -> T, @ViewBuilder preview: () -> V) -> some View {
-        _hasNoEffectYet("draggable(_:preview:)")
-        return draggable(payload())
+        _PreviewedDraggableView(_DraggableView(content: self, item: payload), preview: AnyView(preview()))
     }
 
     public func draggable<Item: Transferable & Identifiable>(_ item: @autoclosure @escaping () -> Item) -> some View where Item.ID: Sendable {
@@ -452,20 +480,16 @@ extension View {
         _draggable(item, id: { $0.id }, in: containerNamespace)
     }
 
-    /// The picture is of the view itself, not of `preview`.
     public func draggable<Item: Transferable & Identifiable, Preview: View>(
         _ item: @autoclosure @escaping () -> Item, @ViewBuilder preview: () -> Preview
     ) -> some View where Item.ID: Sendable {
-        _hasNoEffectYet("draggable(_:preview:)")
-        return _draggable(item, id: { $0.id }, in: nil)
+        _PreviewedDraggableView(_draggable(item, id: { $0.id }, in: nil), preview: AnyView(preview()))
     }
 
-    /// The picture is of the view itself, not of `preview`.
     public func draggable<Item: Transferable & Identifiable, Preview: View>(
         _ item: @autoclosure @escaping () -> Item, containerNamespace: Namespace.ID, @ViewBuilder preview: () -> Preview
     ) -> some View where Item.ID: Sendable {
-        _hasNoEffectYet("draggable(_:preview:)")
-        return _draggable(item, id: { $0.id }, in: containerNamespace)
+        _PreviewedDraggableView(_draggable(item, id: { $0.id }, in: containerNamespace), preview: AnyView(preview()))
     }
 
     /// The view stands for an item of the `dragContainer` around it, and is dragged with the others that are selected.
@@ -502,16 +526,15 @@ extension View {
 
     private func _draggable<Item, ID: Hashable>(
         _ item: @escaping () -> Item?, id: @escaping (Item) -> ID, in namespace: Namespace.ID?
-    ) -> some View {
+    ) -> _DraggableView<Self> {
         _DraggableView(content: self, item: { item() }, itemID: { ($0 as? Item).map { AnyHashable(id($0)) } }, namespace: namespace)
     }
 
     public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View { _DraggableView(content: self, item: data) }
 
-    /// The picture is of the view itself, not of `preview`.
+    /// `preview` is under the finger or the pointer while it is dragged. Windows still shows the view itself.
     public func onDrag<V: View>(_ data: @escaping () -> NSItemProvider, @ViewBuilder preview: () -> V) -> some View {
-        _hasNoEffectYet("onDrag(_:preview:)")
-        return onDrag(data)
+        _PreviewedDraggableView(_DraggableView(content: self, item: data), preview: AnyView(preview()))
     }
 
     // MARK: Containers
@@ -591,10 +614,9 @@ extension View {
         return self
     }
 
-    /// Buttons aren't pressed yet by holding something over them. Views can read what was set.
+    /// `.enabled`: a button is pressed when something that is dragged is held over it.
     public func springLoadingBehavior(_ behavior: SpringLoadingBehavior) -> some View {
-        _hasNoEffectYet()
-        return environment(\.springLoadingBehavior, behavior)
+        environment(\.springLoadingBehavior, behavior)
     }
 }
 
@@ -686,6 +708,8 @@ struct _DropActions {
     var isTargeted: (@MainActor (Bool) -> Void)?
     /// Asked at each step until the drop; nil leaves it to the rest.
     var updated: (@MainActor (DropSession) -> DropOperation?)?
+    /// Whether the app is given the session.
+    var wantsSize = false
     /// Whether it takes the drop. `finished` is for when all is read.
     var perform: @MainActor (_ dropped: _Dropped, _ session: DropSession, _ finished: @escaping @MainActor () -> Void) -> Bool
 }
@@ -695,6 +719,7 @@ struct _DropActions {
 final class _DropState {
     var actions = _DropActions { _, _, _ in false }
     var context = _DragContext()
+    var size = CGSize.zero
     private var session: DropSession?
     private var isTargeted = false
 
@@ -718,6 +743,7 @@ final class _DropState {
     func moved(to location: CGPoint) {
         guard session != nil else { return }
         session?.location = location
+        session?.size = size // a host may tell it after the drag has come in
         report(.active)
     }
 
@@ -731,6 +757,7 @@ final class _DropState {
         dropped.localSession = drag.map { DropSession.LocalSession(itemIDs: $0.ids) }
         dropped.itemsCount = drag?.items.count ?? texts.count
         dropped.location = location
+        dropped.size = size
         dropped.destination = destination
         session = nil
         let configuration = context.dropConfiguration?.value?(dropped)
@@ -755,7 +782,7 @@ final class _DropState {
             id: .init(number: _DragCenter.next()), phase: .entering,
             localSession: drag.map { .init(itemIDs: $0.ids) }, itemsCount: drag.map { max($0.items.count, 1) } ?? count,
             suggestedOperations: drag?.context.configuration?.value?.operationsWithinApp.set ?? .copy,
-            size: .zero, location: location
+            size: size, location: location
         )
     }
 
@@ -800,9 +827,12 @@ public struct DropDestinationModifierView<Content: View>: _BuiltinView {
                 }
             }
         }
+        var resized: (@MainActor (CGSize) -> Void)?
+        if isEnabled, state.follows || actions.wantsSize { resized = { [weak state] size in state?.size = size } }
         _ = reconciler.upsertWidget(
             on: node, descriptor: WidgetDescriptor(kind: .group, properties: props),
-            hoverChanged: hover, dropReceived: receive, gestureEvent: move
+            hoverChanged: hover, dropReceived: receive, gestureEvent: move,
+            geometryChanged: resized
         )
         var inside = environment
         var context = environment.dragContext
@@ -846,7 +876,7 @@ extension View {
         for type: T.Type = T.self, isEnabled: Bool = true,
         action: @escaping @MainActor (_ items: [T], _ session: DropSession) -> Void
     ) -> DropDestinationModifierView<Self> {
-        DropDestinationModifierView(content: self, isEnabled: isEnabled, actions: _DropActions { dropped, session, finished in
+        DropDestinationModifierView(content: self, isEnabled: isEnabled, actions: _DropActions(wantsSize: true) { dropped, session, finished in
             if let items = dropped.ready(T.self) {
                 guard !items.isEmpty else { return false }
                 action(items, session)
