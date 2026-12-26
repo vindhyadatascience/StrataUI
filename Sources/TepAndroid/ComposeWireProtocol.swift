@@ -391,7 +391,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     }
 
     public init(descriptor: WidgetDescriptor) {
-        let p = descriptor.properties
+        let p = descriptor.properties.values
         self.kind = descriptor.kind.rawValue
         self.text = p.text
         self.textRuns = p.textRuns?.map(WireTextRun.init)
