@@ -158,7 +158,8 @@ TepUI's plugin to the target that has the catalogs, and list them as resources:
 )
 ```
 
-The names are the ones Xcode makes. On Linux, SwiftPM warns that it has "no rule to process" the catalogs; it copies
+The names are the ones Xcode makes. On a Mac they come from Xcode, or from `swift build` with Swift 6.4 or later; with an
+older one, build there with Xcode. On Linux, SwiftPM warns that it has "no rule to process" the catalogs; it copies
 them, which is what TepUI needs. For another build system, run `tepui symbols <folder> --out Symbols.swift` and compile
 the result. Not generated: the `UIColor`, `NSColor`, `UIImage` and `NSImage` variants.
 

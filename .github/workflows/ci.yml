@@ -42,6 +42,8 @@ jobs:
           swift run tepui init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
           swift build --package-path "$RUNNER_TEMP/StarterApp"
       - name: A package that `tepui adopt` writes for an Xcode project builds on a Mac
+        # Before Swift 6.4, `swift build` makes no names for assets (`Color(.field)`) on a Mac; only Xcode does.
+        if: matrix.swift != '6.3'
         run: |
           cp -R Tests/AdoptFixture "$RUNNER_TEMP/Harvest"
           swift run tepui adopt "$RUNNER_TEMP/Harvest" --tepui-path "$PWD" --change-packages

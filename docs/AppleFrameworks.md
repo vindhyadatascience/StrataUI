@@ -430,7 +430,7 @@ It reads comparisons, `BEGINSWITH`, `ENDSWITH`, `CONTAINS`, `LIKE` and `MATCHES`
 
 | Error | Fix |
 | --- | --- |
-| `Color` has no member `searchBox` | Xcode makes these names from the asset catalog; TepUI doesn't yet (`strata-b07`). Write `Color("searchBox")`, or add `extension Color { static let searchBox = Color("searchBox") }` for the other platforms |
+| `Color` has no member `searchBox` | Xcode makes these names from the asset catalog. Elsewhere TepUI's plugin does: add `TepResourceSymbols` to the target that has the catalog (see "`Color.searchBox`" in GettingStarted.md) |
 | cannot find `LocalizedStringResource` or `NSItemProvider` | add `import SwiftUI` to the file (`strata-r6o`) |
 | unknown attribute `Observable`, or `URLSession` is unavailable | see [Files that import only Foundation](GettingStarted.md#files-that-import-only-foundation) |
 | cannot find `PrimitiveButtonStyle` | use `ButtonStyle` if the style only changes how the button looks (`strata-7i6`) |
