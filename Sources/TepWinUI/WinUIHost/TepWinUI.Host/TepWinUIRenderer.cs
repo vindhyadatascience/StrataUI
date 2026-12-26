@@ -110,6 +110,7 @@ public sealed partial class TepWinUIRenderer
             _splitSidebars.Remove(nav);
             _nativeSidebars.Remove(nav);
             _sidebarSelections.Remove(nav);
+            _sidebarItems.Remove(nav);
             _foldedPanes.Remove(nav);
         }
         _elements.Remove(handle);

@@ -545,6 +545,14 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Below zero");
         ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive", "split.sidebar-native: a count should bring the items back");
 
+        // split.sidebar-kept: NavigationView still uses items that were taken out, and throws once they're collected.
+        for (var i = 0; i < 12; i++)
+        {
+            GC.Collect();
+            await ctx.InvokeButtonAsync("Toggle previews");
+        }
+        ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive" && nav.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact, "split.sidebar-kept: the items should be back after each change");
+
         // A row with more than a label shows the list itself, with its buttons, and back again.
         await ctx.InvokeButtonAsync("Toggle previews");
         ctx.Expect(nav.MenuItems.Count == 0 && nav.FooterMenuItems.Count == 0 && nav.PaneCustomContent is not null,
