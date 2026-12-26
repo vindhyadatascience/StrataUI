@@ -243,13 +243,14 @@ public sealed partial class TepWinUIRenderer
         if (node.AcceptsDrop) element.AllowDrop = true;
         else if (_dropTargets.Remove(element) || element.ReadLocalValue(UIElement.AllowDropProperty) != DependencyProperty.UnsetValue)
             element.ClearValue(UIElement.AllowDropProperty);
-        if (!node.AcceptsDrop || !_dropTargets.Add(element)) return;
-        // Hit testing needs a background; a transparent one changes nothing visible.
+        if (!node.AcceptsDrop) return;
+        // Hit testing needs a background; a transparent one changes nothing visible. An update can have taken it away.
         switch (element)
         {
             case Panel { Background: null } panel: panel.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); break;
             case Border { Background: null } border: border.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); break;
         }
+        if (!_dropTargets.Add(element)) return;
         // The mouse pointer says that a row of a list is moved, and everything else copied.
         DataPackageOperation Accept(DragEventArgs args) => args.AcceptedOperation =
             _events.DropIsRefused ? DataPackageOperation.None
@@ -260,7 +261,7 @@ public sealed partial class TepWinUIRenderer
         {
             over = args.GetPosition(element);
             _events.SendPointerMoved(handle, over.X, over.Y);
-            Outline(element, Accept(args) == DataPackageOperation.Move);
+            ShowDropPlace(element, handle, Accept(args), over.Y);
         };
         element.DragOver += (_, args) =>
         {
@@ -268,16 +269,16 @@ public sealed partial class TepWinUIRenderer
             var at = args.GetPosition(element);
             if (at != over) _events.SendDropMoved(handle, at.X, at.Y);
             over = at;
-            Accept(args);
+            ShowDropPlace(element, handle, Accept(args), at.Y);
         };
         element.DragLeave += (_, _) =>
         {
-            Outline(element, false);
+            HideDropPlace(element);
             _events.SendHoverChanged(handle, false);
         };
         element.Drop += async (_, args) =>
         {
-            Outline(element, false);
+            HideDropPlace(element);
             var at = args.GetPosition(element);
             var deferral = args.GetDeferral();
             try
@@ -334,14 +335,70 @@ public sealed partial class TepWinUIRenderer
         element.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => pressed = null), handledEventsToo: true);
     }
 
-    /// <summary>Shows where a dragged row would go, over the view, so that nothing changes its place.</summary>
-    private static void Outline(FrameworkElement element, bool isShown)
+    private readonly Dictionary<ulong, FrameworkElement> _draggedRows = new();
+
+    private static bool IsDraggedAsRow(TepWinUIWidgetNode node) => node.IsMovable || node.RowDrop is not null;
+
+    /// <summary>A row with a frame is a box around its content, and takes part with all of it.</summary>
+    private void SyncRowDrags(TepWinUIWidgetNode node)
     {
-        if (!isShown)
+        if (node.ListRowIndex is not null || !_elements.TryGetValue(node.Handle, out var element) || element is not FrameworkElement row) return;
+        _draggedRows.TryGetValue(node.Handle, out var was);
+        if (!IsDraggedAsRow(node) && was is null) return;
+        if (was is not null && !ReferenceEquals(was, row))
         {
-            ElementCompositionPreview.SetElementChildVisual(element, null);
+            was.CanDrag = false;
+            was.ClearValue(UIElement.AllowDropProperty);
+        }
+        _draggedRows[node.Handle] = row;
+        SyncDragAndDrop(node, row);
+    }
+
+    private enum DropPlace { None, On, Before, After }
+
+    private readonly Dictionary<FrameworkElement, DropPlace> _dropPlaces = new();
+
+    /// <summary>Whether what is dropped here goes after the row: on its lower half.</summary>
+    private static bool IsAfter(FrameworkElement row, double y) => y > row.ActualHeight / 2;
+
+    /// <summary>A row that is moved takes the place of the one with the outline; anything else goes where the line is.</summary>
+    private void ShowDropPlace(FrameworkElement element, ulong handle, DataPackageOperation accepted, double y)
+    {
+        var kind = _store.Nodes.GetValueOrDefault(handle)?.RowDrop;
+        var place = accepted == DataPackageOperation.None ? DropPlace.None
+            : accepted == DataPackageOperation.Move || kind == "on" ? DropPlace.On
+            : kind != "between" ? DropPlace.None : IsAfter(element, y) ? DropPlace.After : DropPlace.Before;
+        if (_dropPlaces.GetValueOrDefault(element) == place) return;
+        if (place == DropPlace.None)
+        {
+            HideDropPlace(element);
             return;
         }
+        _dropPlaces[element] = place;
+        if (place == DropPlace.On) Outline(element);
+        else InsertionLine(element, atEnd: place == DropPlace.After);
+    }
+
+    private void HideDropPlace(FrameworkElement element)
+    {
+        if (_dropPlaces.Remove(element)) ElementCompositionPreview.SetElementChildVisual(element, null);
+    }
+
+    private static Windows.UI.Color DropColor => (ThemeBrush("AccentFillColorDefaultBrush") as SolidColorBrush)?.Color ?? Microsoft.UI.Colors.Gray;
+
+    private static void InsertionLine(FrameworkElement element, bool atEnd)
+    {
+        var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
+        var line = compositor.CreateSpriteVisual();
+        line.Brush = compositor.CreateColorBrush(DropColor);
+        line.Size = new Vector2((float)element.ActualWidth, 2);
+        line.Offset = new Vector3(0, atEnd ? (float)Math.Max(0, element.ActualHeight - 2) : 0, 0);
+        ElementCompositionPreview.SetElementChildVisual(element, line);
+    }
+
+    /// <summary>Over the view, so that nothing changes its place.</summary>
+    private static void Outline(FrameworkElement element)
+    {
         var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
         var frame = compositor.CreateRoundedRectangleGeometry();
         frame.Offset = new Vector2(1);
@@ -349,7 +406,7 @@ public sealed partial class TepWinUIRenderer
         frame.CornerRadius = new Vector2(4);
         var line = compositor.CreateSpriteShape(frame);
         line.StrokeThickness = 2;
-        line.StrokeBrush = compositor.CreateColorBrush((ThemeBrush("AccentFillColorDefaultBrush") as SolidColorBrush)?.Color ?? Microsoft.UI.Colors.Gray);
+        line.StrokeBrush = compositor.CreateColorBrush(DropColor);
         var outline = compositor.CreateShapeVisual();
         outline.Size = element.ActualSize;
         outline.Shapes.Add(line);
@@ -359,9 +416,16 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Hands dropped items to the view's .dropDestination action and ends its targeting.</summary>
     public void DeliverDrop(ulong handle, IReadOnlyList<string> items, double x = 0, double y = 0)
     {
+        // The app says from the row's height whether it goes before or after.
+        if (_store.Nodes.GetValueOrDefault(handle)?.RowDrop is not null
+            && (_listRows.GetValueOrDefault(handle) ?? _elements.GetValueOrDefault(handle)) is FrameworkElement row)
+            _events.SendLayoutChanged([(handle, row.ActualWidth, row.ActualHeight)], []);
         _events.SendDrop(handle, items, x, y);
         _events.SendHoverChanged(handle, false);
     }
+
+    /// <summary>For a row that takes drops: "between" or "on".</summary>
+    public string? DropsOnRow(ulong handle) => _store.Nodes.GetValueOrDefault(handle)?.RowDrop;
 
     /// <summary>The handle of the node whose element (or content element) this is, if any.</summary>
     public ulong? HandleOf(UIElement element)

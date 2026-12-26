@@ -27,6 +27,9 @@ public final class _RowDrop: Hashable, @unchecked Sendable {
 
     @MainActor init() {}
 
+    /// Whether what is dropped goes beside the row, and not on it: hosts can show the place.
+    @MainActor public var isBetween: Bool { insert != nil && own == nil }
+
     public static func == (a: _RowDrop, b: _RowDrop) -> Bool { a === b }
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
 
@@ -248,7 +251,7 @@ public enum _WindowDragging {
     public static var begin: (() -> Void)?
 }
 
-/// Moves the window by the view. Only where windows can be moved by their app: on Linux so far.
+/// Moves the window by the view. Only where windows can be moved by their app: on Linux and Windows.
 public struct WindowDragGesture: Gesture {
     public typealias Body = Never
     public struct Value: Equatable {}

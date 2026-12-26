@@ -3863,6 +3863,54 @@ public func tepui_demo_create_winui_dragitems_session() -> UInt64 {
     } ?? 0
 }
 
+/// Drops between the rows of a list and on those of a table, and a view over another one that lets clicks through.
+public struct TepRowDropsDemoView: View {
+    private struct Plank: Identifiable { let id: String }
+
+    @State private var got = "nothing"
+    @State private var presses = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Got \(got)")
+            Text("Presses \(presses)")
+            HStack {
+                Text("Chip").frame(width: 100, height: 32).border(.secondary).draggable("chip")
+                Text("Move me").frame(width: 100, height: 32).border(.secondary).gesture(WindowDragGesture())
+            }
+            List {
+                ForEach(["Row one", "Row two"], id: \.self) { Text($0).frame(height: 40) }
+                    .dropDestination(for: String.self) { items, index in got = "\(items.joined()) at \(index)" }
+            }
+            .frame(height: 120)
+            Table(of: Plank.self) {
+                TableColumn("Name") { Text($0.id) }
+            } rows: {
+                TableRow(Plank(id: "Plank one")).dropDestination(for: String.self) { items in got = "\(items.joined()) on it" }
+                TableRow(Plank(id: "Plank two"))
+            }
+            .frame(height: 110)
+            ArrangementView {
+                VStack { Text("In front"); Spacer() }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } secondary: {
+                Button { presses += 1 } label: { Text("Behind").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            }
+            .arrangementViewStyle(.overlay)
+            .frame(width: 300, height: 120)
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_rowdrops_session")
+public func tepui_demo_create_winui_rowdrops_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepRowDropsDemoView() }
+    } ?? 0
+}
+
 /// Sliders with ticks, a neutral value and enabled bounds, one without a step and one without a thumb.
 public struct TepSlidersDemoView: View {
     @State private var level = 5.0

@@ -259,6 +259,9 @@ public abstract partial class TepWinUIApplication : Application, IXamlMetadataPr
                 // Not while the answer is still being handled by the session that goes with it.
                 closing.DispatcherQueue.TryEnqueue(closing.Close);
                 break;
+            case "move" when SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var moved):
+                moved.MoveWithMouse();
+                break;
             case "hide" when SessionWindows.TryGetValue(cmd.SessionId ?? 0, out var hidden):
                 hidden.AppWindow.Hide();
                 break;

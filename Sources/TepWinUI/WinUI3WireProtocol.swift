@@ -154,6 +154,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let acceptsDrop: Bool?
     /// One of the items that are dragged onto each other to change their order.
     public let isMovable: Bool?
+    /// "between" for a row that takes drops before and after itself, "on" for one that takes them itself.
+    public let rowDrop: String?
     /// A row of a `List(selection:)`: which one, for the list's selectionChanged, and whether it is selected.
     public let listRowIndex: Int?
     public let listRowIsSelected: Bool?
@@ -387,6 +389,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.dragPayload = p.dragPayload
         self.acceptsDrop = p.acceptsDrop
         self.isMovable = p.movableRow == nil ? nil : true
+        self.rowDrop = p.rowDrop.map { row in MainActor.assumeIsolated { row.isBetween } ? "between" : "on" }
         self.listRowIndex = p.listRowIndex
         self.listRowIsSelected = p.listRowIsSelected
         self.selectsSeveral = p.selectedIndices == nil ? nil : true

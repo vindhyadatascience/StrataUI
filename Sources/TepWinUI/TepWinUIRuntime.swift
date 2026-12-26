@@ -415,6 +415,9 @@ public final class TepWinUISessionRegistry {
         }
         do {
             TepUIThread.drainMainQueue()
+            // For a gesture that this event is for: it moves the window it is in.
+            _WindowDragging.begin = hostCommandsEnabled ? { [weak self] in self?.enqueueWindowCommand("move", sessionID: sessionID) } : nil
+            defer { _WindowDragging.begin = nil }
             try session.backend.applyInboundEventJSON(data)
             session.reconciler.flushIfNeeded()
             let diffData = try session.backend.drainEncodedBatchJSON()

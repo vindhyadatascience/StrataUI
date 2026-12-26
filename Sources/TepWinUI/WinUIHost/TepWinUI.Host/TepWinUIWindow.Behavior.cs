@@ -85,9 +85,20 @@ public sealed partial class TepWinUIWindow
         // Controls keep a press for themselves, so this one is on nothing.
         if (e.Handled || !e.GetCurrentPoint(RootHost).Properties.IsLeftButtonPressed) return;
         e.Handled = true;
+        MoveWithMouse();
+    }
+
+    /// <summary>Windows goes on with the drag, and moves the window with it. Without a button down the window would stick to the mouse.</summary>
+    internal void MoveWithMouse()
+    {
+        // The first button, or the second for someone who has them swapped.
+        if (GetAsyncKeyState(0x01) >= 0 && GetAsyncKeyState(0x02) >= 0) return;
         ReleaseCapture();
         PostMessageW(Handle, WM_SYSCOMMAND, SC_MOVE + HTCAPTION, 0);
     }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     // Rooted for as long as the window calls it.
     private SubclassProc? _resizeProc;

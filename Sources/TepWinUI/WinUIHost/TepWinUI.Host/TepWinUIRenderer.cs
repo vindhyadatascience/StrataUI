@@ -77,6 +77,7 @@ public sealed partial class TepWinUIRenderer
         SyncDecoration(node, attached: false);
         SyncRatioBox(node, attached: false);
         PrepareInsertionTransition(node);
+        SyncRowDrags(node);
         SyncPositioned(node);
         if (node.Kind == "divider") _dividers.Add(node.Handle);
     }
@@ -89,6 +90,7 @@ public sealed partial class TepWinUIRenderer
             ApplyProperties(node, ContentElementOf(node.Handle, element));
             SyncDecoration(node, attached: true);
             SyncRatioBox(node, attached: true);
+            SyncRowDrags(node);
             SyncPositioned(node);
         }
         _dividersChanged |= node.Kind == "divider";
@@ -109,6 +111,7 @@ public sealed partial class TepWinUIRenderer
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
         _positioned.Remove(handle);
+        _draggedRows.Remove(handle);
         _ratioBoxes.Remove(handle);
         _listRows.Remove(handle);
         _tables.Remove(handle);
@@ -1775,7 +1778,8 @@ public sealed partial class TepWinUIRenderer
                 ApplyTint(fe, node.TintHex);
                 if (fe is TepTapGestureHost clicked && node.GestureKind == "tap") clicked.Count = Math.Max(1, (int)node.DoubleValue);
                 if (fe is TepLongPressHost pressed) pressed.Duration = node.DoubleValue;
-                if (node.ListRowIndex is null) SyncDragAndDrop(node, fe); // else the whole row, in StyleListRows
+                // Of a row it is all that drags and takes drops: SyncRowDrags, and StyleListRows in lists that number them.
+                if (node.ListRowIndex is null && !IsDraggedAsRow(node)) SyncDragAndDrop(node, fe);
                 SyncClip(node.IsClipped, fe);
                 SetOptional(fe, AutomationProperties.HeadingLevelProperty, !node.IsHeading ? null
                     : node.HeadingLevel is >= 1 and <= 6 ? (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)node.HeadingLevel.Value

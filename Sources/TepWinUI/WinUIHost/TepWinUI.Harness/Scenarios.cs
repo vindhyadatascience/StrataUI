@@ -159,6 +159,8 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dragitems_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_rowdrops_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sliders_session();
@@ -272,6 +274,7 @@ public static class Scenarios
         ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
         ["movingrows"] = new Scenario("movingrows", tepui_demo_create_winui_movingrows_session, CheckMovingRowsAsync),
         ["dragitems"] = new Scenario("dragitems", tepui_demo_create_winui_dragitems_session, CheckDragItemsAsync),
+        ["rowdrops"] = new Scenario("rowdrops", tepui_demo_create_winui_rowdrops_session, CheckRowDropsAsync),
         ["pages"] = new Scenario("pages", tepui_demo_create_winui_pages_session, CheckPagesAsync),
         ["scenephase"] = new Scenario("scenephase", tepui_demo_create_winui_scenephase_session, CheckScenePhaseAsync),
         ["fixedsize"] = new Scenario("fixedsize", tepui_demo_create_winui_fixedsize_session, CheckFixedSizeAsync),
@@ -1840,6 +1843,84 @@ public static class Scenarios
         await DragAsync(ctx, mouse, At("Card 3"), At("Not here"));
         await ctx.ExpectSoonAsync("Drag 2 cancelled", "motion.drag-items: a refused drop should end the drag as cancelled");
         ctx.ExpectText("Refused 0");
+    }
+
+    /// <summary>TepRowDropsDemoView: drops beside a row or on it, and the line that shows where.</summary>
+    private static async Task CheckRowDropsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("start");
+        // The nearest view around a text that takes drops, and the widget it stands for.
+        (FrameworkElement Row, ulong Handle)? RowOf(string label)
+        {
+            ulong? handle = null;
+            for (DependencyObject? at = ctx.TextBlockWith(label); at is not null; at = VisualTreeHelper.GetParent(at))
+            {
+                if (at is not FrameworkElement element) continue;
+                handle ??= ctx.Renderer?.HandleOf(element) is { } h && ctx.Renderer.DropsOnRow(h) is not null ? h : null;
+                if (handle is { } found && element.ReadLocalValue(UIElement.AllowDropProperty) is true) return (element, found);
+            }
+            return null;
+        }
+        if (RowOf("Row one") is not { } one || RowOf("Row two") is not { } two || RowOf("Plank one") is not { } plank)
+        {
+            ctx.Expect(false, "lists.insert: the rows should take drops");
+            return;
+        }
+        ctx.Expect(one.Row.ActualWidth > ctx.BoundsOfText("Row one")!.Value.Width * 3, $"lists.insert: the whole width of a row should take drops, not {one.Row.ActualWidth:F0}");
+        ctx.Expect(RowOf("Plank two") is null, "lists.insert: a row that takes no drops shouldn't");
+        // lists.insert: on the upper half it goes before the row, on the lower half after it.
+        foreach (var (row, part, expected) in new[] { (one, 0.2, "Got x at 0"), (one, 0.8, "Got x at 1"), (two, 0.8, "Got x at 2"), (plank, 0.5, "Got x on it") })
+        {
+            ctx.Renderer!.DeliverDrop(row.Handle, ["x"], 5, row.Row.ActualHeight * part);
+            await ctx.ExpectSoonAsync(expected, $"lists.insert: a drop at {part:P0} of a row should say '{expected}'");
+        }
+
+        // containers.arrangement: an empty part of the view in front lets a click through to the one behind.
+        var behind = ctx.TextBlockWith("Behind")!;
+        var middle = behind.TransformToVisual(null).TransformPoint(new(behind.ActualWidth / 2, behind.ActualHeight / 2));
+        var top = VisualTreeHelper.FindElementsInHostCoordinates(middle, behind.XamlRoot.Content).FirstOrDefault();
+        ctx.Expect(ReferenceEquals(top, behind), $"containers.arrangement: a click on an empty part should reach the view behind, not {top?.GetType().Name}");
+
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "lists.insert: the harness window is not in the foreground, so the mouse was not used"); return; }
+        Windows.Foundation.Point At(FrameworkElement row, double part)
+        {
+            var box = ctx.BoundsOf(row);
+            return new(box.Left + 60, box.Top + box.Height * part);
+        }
+        float? Line(FrameworkElement row) => (Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(row) as Microsoft.UI.Composition.SpriteVisual)?.Offset.Y;
+        var chip = ctx.BoundsOfText("Chip")!.Value;
+        var from = new Windows.Foundation.Point(chip.Left + chip.Width / 2, chip.Top + chip.Height / 2);
+        await mouse.MoveAsync(from);
+        await mouse.LeftAsync(down: true);
+        for (var i = 1; i <= 4; i++) await mouse.MoveAsync(new(from.X, from.Y + 3 * i));
+        await mouse.MoveAsync(At(one.Row, 0.25));
+        await Task.Delay(300);
+        ctx.Expect(Line(one.Row) == 0, $"lists.insert: over its upper half, a line should be at the top of the row ({Line(one.Row)})");
+        await mouse.MoveAsync(At(one.Row, 0.75));
+        await Task.Delay(300);
+        ctx.Expect(Line(one.Row) > one.Row.ActualHeight - 4, $"lists.insert: over its lower half, at the bottom ({Line(one.Row)})");
+        await ctx.CaptureAsync("dragging");
+        await mouse.LeftAsync(down: false);
+        await ctx.ExpectSoonAsync("Got chip at 1", "lists.insert: the text should arrive at the place of the line");
+        ctx.Expect(Line(one.Row) is null, "lists.insert: the line should go with the drag");
+
+        // scenes.window-drag: a view that moves its window.
+        var window = ctx.Window.AppWindow;
+        var (was, grip) = (window.Position, ctx.BoundsOfText("Move me")!.Value);
+        var start = new Windows.Foundation.Point(grip.Left + grip.Width / 2, grip.Top + grip.Height / 2);
+        await mouse.MoveAsync(start);
+        await mouse.LeftAsync(down: true);
+        // The window moves along, so the mouse isn't where the next step says: any way it went will do.
+        for (var i = 1; i <= 8; i++)
+        {
+            await mouse.MoveAsync(new(start.X + 5 * i, start.Y + 5 * i));
+            await Task.Delay(40);
+        }
+        await mouse.LeftAsync(down: false);
+        await Task.Delay(300);
+        ctx.Expect(window.Position.X > was.X && window.Position.Y > was.Y, $"scenes.window-drag: the window should have moved with the mouse ({was.X},{was.Y} to {window.Position.X},{window.Position.Y})");
     }
 
     /// <summary>TepPagesDemoView: the native dots under pages, and a text editor without its box.</summary>
