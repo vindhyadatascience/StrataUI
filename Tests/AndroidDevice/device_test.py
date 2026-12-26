@@ -1763,6 +1763,7 @@ def screens_of_the_second_half():
     picture.shows("another hides one", "hides", (0.5, 0.5, "white"))
     picture.shows("a symbol is upright after its turn", "turns", (0.5, 0.5, "red"), (0.97, 0.5, "white"))
 
+    shell("settings put global animator_duration_scale 1")
     show("textChange", "Change them")
     stands_still()
     picture = Picture()
@@ -1784,6 +1785,7 @@ def screens_of_the_second_half():
     stands_still()
     picture.take()
     check("then the new texts are there", ink("fading")[2] < was["fading"][2] - 5 and ink("rolling")[2] < was["rolling"][2] - 5, (ink("fading"), ink("rolling"), was))
+    shell("settings put global animator_duration_scale 0")
 
     show("projection", "projections")
     stands_still()
