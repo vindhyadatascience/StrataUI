@@ -3016,6 +3016,61 @@ public func tepui_demo_create_winui_windows_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepWindowsDemoApp()) } ?? 0
 }
 
+@MainActor @Observable
+final class TepFirstWindowModel {
+    var pages = 0
+    var made = 0
+    var link = "none"
+}
+
+/// An app that goes on without its first window, and says which of several is active (`scenes.first-window`,
+/// `scenes.several-windows`).
+struct TepFirstWindowDemoApp: App {
+    private struct Page: View {
+        let model: TepFirstWindowModel
+        @Environment(\.openWindow) private var openWindow
+        @Environment(\.appearsActive) private var isActive
+        @Environment(\.supportsMultipleWindows) private var hasSeveral
+        @State private var number = 0
+
+        var body: some View {
+            VStack(spacing: 8) {
+                Text("Page \(number) is \(isActive ? "active" : "not active")")
+                Text("\(model.pages) shown")
+                Text("The last link came to \(model.link)")
+                Text(hasSeveral ? "More windows can open" : "This is the only window")
+                Button("New Page") { openWindow(id: "page") }
+                Button("Open Notes") { openWindow(id: "notes") }
+            }
+            .padding(20)
+            .onAppear {
+                model.made += 1
+                model.pages += 1
+                number = model.made
+            }
+            .onDisappear { model.pages -= 1 }
+            .onOpenURL { _ in model.link = "page \(number)" }
+        }
+    }
+
+    private struct Notes: View {
+        let model: TepFirstWindowModel
+        var body: some View { Text("Notes, pages: \(model.pages)").padding(20) }
+    }
+
+    @State private var model = TepFirstWindowModel()
+
+    var body: some Scene {
+        WindowGroup("Page", id: "page") { Page(model: model) }.defaultSize(width: 520, height: 420)
+        Window("Notes", id: "notes") { Notes(model: model) }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_firstwindow_session")
+public func tepui_demo_create_winui_firstwindow_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepFirstWindowDemoApp()) } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_dialogs_session")
 public func tepui_demo_create_winui_dialogs_session() -> UInt64 {
     TepUIThread.withUIThread {

@@ -33,6 +33,8 @@ public final class TepWinUISessionRegistry {
         public let clipboardIsLocal: Bool?
         public let files: WireWindowsFileRequest?
         public let window: WireWindowState?
+        /// Whether the window that opens is another of the main one's scene.
+        public let isLikeMain: Bool?
 
         public init(
             action: String,
@@ -46,7 +48,8 @@ public final class TepWinUISessionRegistry {
             clipboardText: String? = nil,
             clipboardIsLocal: Bool? = nil,
             files: WireWindowsFileRequest? = nil,
-            window: WireWindowState? = nil
+            window: WireWindowState? = nil,
+            isLikeMain: Bool? = nil
         ) {
             self.action = action
             self.id = id
@@ -60,6 +63,7 @@ public final class TepWinUISessionRegistry {
             self.clipboardIsLocal = clipboardIsLocal
             self.files = files
             self.window = window
+            self.isLikeMain = isLikeMain
         }
     }
 
@@ -193,7 +197,8 @@ public final class TepWinUISessionRegistry {
                 kind: request.kind,
                 sessionID: sessionID,
                 width: request.defaultWidth,
-                height: request.defaultHeight
+                height: request.defaultHeight,
+                isLikeMain: self.isLikeMain(sessionID, request) ? true : nil
             ))
             return true
         }
@@ -276,7 +281,7 @@ public final class TepWinUISessionRegistry {
         )
         hostWindow.close = { [weak self] withoutAsking in
             guard let self, let session = sessions[id] else { return }
-            if withoutAsking || mayClose(session) { enqueueWindowCommand("close", sessionID: id) }
+            if withoutAsking || mayClose(session) { letGo(id) }
         }
         hostWindow.setHidden = { [weak self] in self?.enqueueWindowCommand($0 ? "hide" : "show", sessionID: id) }
         hostWindow.setFitsContent = { [weak self] fits in self?.changeWindow(id) { $0.fitsContent = fits } }
@@ -315,10 +320,29 @@ public final class TepWinUISessionRegistry {
         wakeHosts()
     }
 
-    /// Whether the window can go now. If not, a `close` command follows if the person lets it.
+    private func isLikeMain(_ id: UInt64, _ request: TepWindowOpenRequest) -> Bool {
+        if request.kind == TepWindowOpenRequest.documentKind { return true }
+        guard let scene = sessions[id]?.hostWindow.sceneID else { return false }
+        return sessions.contains { requests[$0] == nil && $1.hostWindow.sceneID == scene }
+    }
+
+    private func letGo(_ id: UInt64) {
+        if !shut(id) { enqueueWindowCommand("close", sessionID: id) }
+    }
+
+    /// Takes the app's main window off the screen if others keep the app going. The app's state and what opens its
+    /// windows are in that one, so it closes with the last of them.
+    private func shut(_ id: UInt64) -> Bool {
+        guard requests[id] == nil, let window = sessions[id]?.hostWindow, isKeptGoing(without: id, ends: window.endsApp),
+              window.shut() else { return false }
+        hasEnded = window.endsApp
+        return true
+    }
+
+    /// Whether the window can go now. If not, its `close` command follows if the person lets it.
     private func mayClose(_ session: Session) -> Bool {
         let id = session.id
-        let close: @MainActor () -> Void = { [weak self] in self?.enqueueWindowCommand("close", sessionID: id) }
+        let close: @MainActor () -> Void = { [weak self] in self?.letGo(id) }
         // The app quits with the last window that keeps it going, so then its delegate is asked too.
         let canGo: @MainActor () -> Bool = { [weak self] in
             self?.goesOn(without: id) ?? true || TepAppTermination.canQuit(orLater: close)
@@ -342,12 +366,12 @@ public final class TepWinUISessionRegistry {
     }
 
     /// Whether a window that the person is closing can go. If not, the app is asking about it in the
-    /// window, and a `close` command follows if they let it go.
+    /// window, and a `close` command follows if they let it go, or a `hide` command comes in its place.
     public func canClose(sessionID: UInt64) -> Bool {
         guard let session = sessions[sessionID] else { return true }
         TepUIThread.drainMainQueue()
-        let canClose = mayClose(session)
-        if !canClose { wakeHosts() } // to show the question
+        let canClose = mayClose(session) && !shut(sessionID)
+        if !canClose { wakeHosts() } // to show the question, or to hide the window
         return canClose
     }
 
@@ -355,9 +379,15 @@ public final class TepWinUISessionRegistry {
     private func quit() {
         let closeAll: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
+            var isAsking = false
             for (id, session) in self.sessions.sorted(by: { $0.key > $1.key }) {
-                let close: @MainActor () -> Void = { [weak self] in self?.enqueueWindowCommand("close", sessionID: id) }
-                if session.hostWindow.canClose(orLater: close) { close() }
+                if !session.hostWindow.canClose(orLater: { [weak self] in self?.letGo(id) }) {
+                    isAsking = true
+                } else if isAsking {
+                    letGo(id) // The one that asks may stay, and needs the app.
+                } else {
+                    enqueueWindowCommand("close", sessionID: id)
+                }
             }
             self.wakeHosts()
         }
@@ -527,11 +557,15 @@ public final class TepWinUISessionRegistry {
     /// Whether the app goes on when the window has closed. Without its main window, it does while it has one
     /// other than for tools and settings. If its first scene is a `Window`, it ends with that, but for documents.
     private func goesOn(without id: UInt64) -> Bool {
-        let others = sessions.keys.filter { $0 != id && !previews.contains($0) }
-        if others.contains(where: { requests[$0] == nil }) { return true }
+        let hasMain = sessions.contains { $0 != id && !previews.contains($0) && requests[$0] == nil && !$1.hostWindow.isShut }
+        if hasMain { return true }
         let ends = if let main = sessions[id], requests[id] == nil { main.hostWindow.endsApp } else { hasEnded }
+        return isKeptGoing(without: id, ends: ends)
+    }
+
+    private func isKeptGoing(without id: UInt64, ends: Bool) -> Bool {
         let keeping: Set = ends ? [TepWindowOpenRequest.documentKind] : [TepWindowOpenRequest.documentKind, "window", "windowGroup"]
-        return others.contains { requests[$0].map { keeping.contains($0.kind) } ?? false }
+        return requests.contains { $0 != id && keeping.contains($1.kind) }
     }
 
     private func closeRest() {

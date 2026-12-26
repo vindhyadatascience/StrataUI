@@ -111,6 +111,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_windows_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_firstwindow_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_appservices_session();
 
     [DllImport("kernel32.dll")]
@@ -254,6 +257,7 @@ public static class Scenarios
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
+        ["firstwindow"] = new Scenario("firstwindow", tepui_demo_create_winui_firstwindow_session, CheckFirstWindowAsync),
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
@@ -1443,8 +1447,8 @@ public static class Scenarios
             return;
         }
         var titles = bar.Items.Select(i => i.Title).ToList();
-        ctx.Expect(titles.SequenceEqual(new[] { "File", "View", "Tools", "Help" }),
-            $"commands.menubar: menus should be File, View, Tools, Help (were {string.Join(", ", titles)})");
+        ctx.Expect(titles.SequenceEqual(new[] { "File", "Edit", "View", "Tools", "Help" }),
+            $"commands.menubar: menus should be File, Edit, View, Tools, Help (were {string.Join(", ", titles)})");
         var content = ctx.BoundsOfText("Last command: None");
         ctx.Expect(content is { } c && c.Top >= ctx.BoundsOf(bar).Bottom,
             "commands.menubar: the window content sits below the menu bar");
@@ -1465,6 +1469,9 @@ public static class Scenarios
             else ctx.Expect(false, $"commands: '{what}' can't be invoked");
             await Task.Delay(300);
         }
+
+        var undo = (Item("Edit", "Undo"), Item("Edit", "Redo"));
+        ctx.Expect(undo is ({ IsEnabled: false }, { IsEnabled: false }), "commands.menubar: every menu bar has Undo and Redo, off while there is nothing to undo");
 
         // commands.invoke: choosing an item runs its Button's action.
         await InvokeAsync(Item("Tools", "Run Tool") as MenuFlyoutItem, "Run Tool");
@@ -3421,6 +3428,87 @@ public static class Scenarios
         TepWindows.Resize(main, sizing: true);
         await Task.Delay(300);
         ctx.ExpectText("Resizing: none, starts, stops");
+    }
+
+    /// <summary>TepFirstWindowDemoApp: the first window closes before the others, and the app goes on.</summary>
+    private static async Task CheckFirstWindowAsync(HarnessContext ctx)
+    {
+        var main = (TepWinUIWindow)ctx.Window;
+        static nint Handle(Window window) => WinRT.Interop.WindowNative.GetWindowHandle(window);
+        static bool IsShown(Window window) => TepWindows.IsVisible(Handle(window));
+        var failures = new List<string>();
+        async Task<HarnessContext?> OpenAsync(HarnessContext from, string button)
+        {
+            var before = TepWinUIApplication.OpenWindows.ToList();
+            await from.InvokeButtonAsync(button);
+            for (var i = 0; i < 40 && TepWinUIApplication.OpenWindows.Count == before.Count; i++) await Task.Delay(100);
+            await Task.Delay(700);
+            var opened = TepWinUIApplication.OpenWindows.Except(before).FirstOrDefault();
+            ctx.Expect(opened is not null, $"scenes.first-window: '{button}' should open a window");
+            return opened is null ? null : new HarnessContext(opened.RootHost, failures, window: opened);
+        }
+        static async Task PressCloseAsync(Window window)
+        {
+            PostMessageW(Handle(window), 0x0112, 0xF060, 0);
+            await Task.Delay(700);
+        }
+        // Restoring a window puts it in front, whatever had the keyboard.
+        static async Task BringForwardAsync(Window window)
+        {
+            var presenter = (Microsoft.UI.Windowing.OverlappedPresenter)window.AppWindow.Presenter;
+            presenter.Minimize();
+            await Task.Delay(500);
+            presenter.Restore(true);
+            await Task.Delay(700);
+        }
+        ctx.ExpectText("More windows can open");
+        main.SetMinimumSize(500, 400);
+        if (await OpenAsync(ctx, "New Page") is not { } second) return;
+        ctx.ExpectText("2 shown");
+
+        // scenes.minimum-size: another window of the scene has the same.
+        var scale = second.Root.XamlRoot.RasterizationScale;
+        second.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(200, 150));
+        await Task.Delay(300);
+        var size = second.Window.AppWindow.Size;
+        ctx.Expect(size.Width >= 500 * scale - 1 && size.Height >= 400 * scale - 1, $"scenes.minimum-size: another window of the scene should have the first one's ({size.Width}x{size.Height} at {scale})");
+
+        // scenes.several-windows
+        await BringForwardAsync(second.Window);
+        ctx.ExpectText("Page 1 is not active");
+        second.ExpectText("Page 2 is active");
+        ctx.Expect(TepWinUIApplication.WindowInFront() == second.Window, "scenes.single-instance: the window that was in front last comes forward");
+        TepWinUINativeBridge.DeliverOpenUrl("harness://page");
+        await Task.Delay(300);
+        ctx.ExpectText("The last link came to page 2");
+        await BringForwardAsync(main);
+        ctx.ExpectText("Page 1 is active");
+        second.ExpectText("Page 2 is not active");
+        ctx.Expect(TepWinUIApplication.WindowInFront() == main, "scenes.single-instance: the first window, now that it is in front");
+        await ctx.CaptureAsync("both");
+
+        // scenes.first-window: it leaves the screen, its views go, and the app stays.
+        var isClosed = false;
+        main.Closed += (_, _) => isClosed = true;
+        await PressCloseAsync(main);
+        ctx.Expect(!IsShown(main) && !isClosed, "scenes.first-window: it leaves the screen, and the app that is in it stays");
+        second.ExpectText("1 shown");
+        ctx.Expect(TepWinUIApplication.WindowInFront() == second.Window, "scenes.single-instance: one that was closed never comes forward");
+        if (await OpenAsync(second, "Open Notes") is not { } notes) return;
+        notes.ExpectText("Notes, pages: 1");
+        ctx.Expect(TepWinUIApplication.WindowInFront() == notes.Window, "scenes.single-instance: a window that the app opened for a link comes forward");
+        await PressCloseAsync(notes.Window);
+        ctx.Expect(TepWinUIApplication.WindowInFront() == second.Window, "scenes.single-instance: the one before it is next");
+        if (await OpenAsync(second, "New Page") is not { } third) return;
+        third.ExpectText("2 shown");
+        await PressCloseAsync(second.Window);
+        ctx.Expect(!isClosed && IsShown(third.Window), "scenes.first-window: the app goes on with the third window");
+
+        // It ends with the last one. Without this, this program would too, before it could say so.
+        Application.Current.DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
+        await PressCloseAsync(third.Window);
+        ctx.Expect(isClosed && TepWinUIApplication.OpenWindows.Count == 0, $"scenes.first-window: all windows should be gone ({TepWinUIApplication.OpenWindows.Count} left)");
+        foreach (var failure in failures) ctx.Expect(false, failure);
     }
 
     /// <summary>TepAppServicesDemoView: the screen stays on while the app asks for it, and its last window stays when its delegate says so.</summary>

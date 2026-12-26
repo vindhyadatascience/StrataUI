@@ -157,6 +157,7 @@ public sealed partial class TepWinUIWindow : Window
     }
 
     internal void ReportScenePhase(TepScenePhase phase) => _nativeBridge?.SetScenePhase(phase);
+    internal void ReportActive(bool isActive) => _nativeBridge?.SetWindowActive(isActive);
 
     internal void ShowTitle(string title)
     {
@@ -247,6 +248,7 @@ public sealed partial class TepWinUIWindow : Window
     /// </summary>
     public void SetMinimumSize(double width, double height)
     {
+        MinimumSize = (width, height);
         void Apply()
         {
             if (AppWindow.Presenter is not Microsoft.UI.Windowing.OverlappedPresenter presenter) return;
@@ -261,6 +263,8 @@ public sealed partial class TepWinUIWindow : Window
     }
 
     private Action? _applyMinimumSize;
+
+    internal (double Width, double Height)? MinimumSize { get; private set; }
 
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
     private static extern int DwmFlush();
