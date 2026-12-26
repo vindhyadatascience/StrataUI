@@ -175,7 +175,7 @@ public sealed partial class TepWinUIRenderer
             case Grid searchHost when parentNode.Kind == "searchBar":
                 for (var i = searchHost.Children.Count - 1; i >= 0; i--)
                 {
-                    if (searchHost.Children[i] is not AutoSuggestBox) searchHost.Children.RemoveAt(i);
+                    if (searchHost.Children[i] is not (AutoSuggestBox or TepSearchButton)) searchHost.Children.RemoveAt(i);
                 }
                 foreach (var child in childElements)
                 {
@@ -1262,6 +1262,7 @@ public sealed partial class TepWinUIRenderer
                 // Level with a page's title and a list's rows, which it filters.
                 var search = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find), Margin = new Thickness(16, 0, 16, 0) };
                 RedoWithShift(search);
+                SetUpSearchField(handle, search);
                 search.TextChanged += (_, e) =>
                 {
                     if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ReportText(handle, search, search.Text);
@@ -2119,10 +2120,13 @@ public sealed partial class TepWinUIRenderer
                     }
                     break;
 
-                case Grid { Children: [AutoSuggestBox search, ..] } when node.Kind == "searchBar":
-                    if (TextToShow(search, search.Text, node.Text) is { } query) search.Text = query;
+                case Grid { Children: [AutoSuggestBox search, ..] } searchHost when node.Kind == "searchBar":
+                    var query = TextToShow(search, search.Text, node.Text);
+                    if (query is not null) search.Text = query;
                     search.PlaceholderText = node.Placeholder ?? "Search";
                     SyncEnabled(search, node);
+                    FollowSearchField(node.Handle, search, hasNewText: query is not null);
+                    FoldSearchField(searchHost, search, node);
                     SyncFocus(search, node.IsFocused);
                     break;
 

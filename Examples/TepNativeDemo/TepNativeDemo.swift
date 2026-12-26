@@ -821,6 +821,41 @@ public struct TepSearchDemoView: View {
     }
 }
 
+/// A search field that is a button until it is used (`search.minimized`), and tells what is selected in it
+/// (`search.selection`).
+struct TepSearchButtonDemoView: View {
+    @State private var query = ""
+    @State private var selection: TextSelection?
+
+    private var selected: String {
+        guard let selection, case .selection(let range) = selection.indices, range.upperBound <= query.endIndex else { return "nothing" }
+        return "'\(query[range])'"
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                Text("Query '\(query)', selected \(selected)")
+                Button("Fill") { query = "pear tree" }
+                Button("Select") { selection = TextSelection(range: query.startIndex..<query.index(query.startIndex, offsetBy: 4)) }
+                Button("Empty") { query = "" }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationTitle("Trees")
+            .searchable(text: $query, prompt: "Search trees")
+            .searchSelection($selection)
+            .searchToolbarBehavior(.minimize)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_searchbutton_session")
+public func tepui_demo_create_winui_searchbutton_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepSearchButtonDemoView() }
+    } ?? 0
+}
+
 /// A search field with suggestions, which are over what is found.
 struct TepSearchSuggestionsDemoView: View {
     @State private var query = ""

@@ -51,14 +51,15 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>Tells the app once the field is through with a key or a press, with the text first.</summary>
-    private void QueueSelectionReport(ulong handle, Control field)
+    /// <remarks>The text is that of <paramref name="owner"/>, for the field in a search box.</remarks>
+    private void QueueSelectionReport(ulong handle, Control field, Control? owner = null)
     {
         if (!_fieldSelections.TryGetValue(field, out var selection) || !selection.IsAsked || selection.IsQueued) return;
         selection.IsQueued = field.DispatcherQueue.TryEnqueue(() =>
         {
             selection.IsQueued = false;
             if (!selection.IsAsked || field is TepRichEditor { IsComposing: true }) return;
-            ReportText(handle, field, TextIn(field));
+            ReportText(handle, owner ?? field, TextIn(field));
             var now = SelectedIn(field);
             if (now == selection.Known) return;
             selection.Known = now;
