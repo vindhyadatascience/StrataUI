@@ -1721,7 +1721,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         node.environment = environment
-        let candidates = _SubviewOwner.during(node) { _extractSubviewsCollection(from: content) }
+        let candidates = _SubviewOwner.during(node) { reconciler.tracked(node) { _extractSubviewsCollection(from: content) } }
         guard !candidates.isEmpty else {
             reconciler.replaceChildren(of: node, with: [])
             return
@@ -1756,7 +1756,8 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             let probeReconciler = Reconciler(backend: probeBackend)
             probeReconciler.isMeasurementProbe = true
             defer { probeReconciler.unmount() }
-            probeReconciler.mount(EnvironmentModifierView(content: candidate) { $0 = environment })
+            // What the size comes from can change which candidate fits.
+            reconciler.tracked(node) { probeReconciler.mount(EnvironmentModifierView(content: candidate) { $0 = environment }) }
             let ideal: LayoutSize
             if let rootHandle = probeBackend.rootHandle {
                 ideal = _estimateIdealTreeSize(handle: rootHandle, backend: probeBackend)
