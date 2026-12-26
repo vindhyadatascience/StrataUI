@@ -3,7 +3,7 @@
 
     device_test.py app.apk [--serial SERIAL] [--out DIR]
 """
-import argparse, os, re, shutil, subprocess, sys, threading, time
+import argparse, os, re, shutil, subprocess, symtable, sys, threading, time
 import xml.etree.ElementTree as ET
 
 parser = argparse.ArgumentParser()
@@ -13,6 +13,15 @@ parser.add_argument("--serial")
 parser.add_argument("--out", default="device-test")
 parser.add_argument("--screens", action="store_true", help="only the screens of Screens.swift")
 options = parser.parse_args()
+
+# A variable of a function hides the function of the same name in all of it, which shows only once it is called there.
+with open(__file__) as source:
+    table = symtable.symtable(source.read(), __file__, "exec")
+functions = {child.get_name() for child in table.get_children() if child.get_type() == "function"}
+for child in table.get_children():
+    hidden = functions & {symbol.get_name() for symbol in child.get_symbols() if symbol.is_local() and not symbol.is_parameter()}
+    assert not hidden, f"{child.get_name()}() has variables named like functions: {hidden}"
+
 os.makedirs(options.out, exist_ok=True)
 ADB = shutil.which("adb") or os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
 PACKAGE = options.package
@@ -64,7 +73,7 @@ def nodes():
 
 def find(text, seconds=15):
     """The first view whose text, or description, is or matches `text`."""
-    start, readings = time.time(), 0
+    began, readings = time.time(), 0
     screen = list(latest)
     while True:
         screen = screen or nodes()
@@ -75,7 +84,7 @@ def find(text, seconds=15):
                 return node
         screen = []
         # Reading the screen can take longer than all of `seconds` when the device is busy.
-        waited = time.time() - start
+        waited = time.time() - began
         if waited > seconds and (readings >= 3 or waited > seconds + 60):
             return None
 
@@ -1623,8 +1632,8 @@ def screens():
     x = (letter[0] + letter[2]) // 2
     shell(f"input tap {x} {(letter[1] + letter[3]) // 2}")
     expect("a tap on a label scrolls to its section", "Names in M")
-    start, end = bounds(find("M")), bounds(find("T"))
-    shell(f"input swipe {x} {(start[1] + start[3]) // 2} {x} {(end[1] + end[3]) // 2} 600")
+    first, last = bounds(find("M")), bounds(find("T"))
+    shell(f"input swipe {x} {(first[1] + first[3]) // 2} {x} {(last[1] + last[3]) // 2} 600")
     expect("and a drag to others", "Names in T")
     tap("Index")
     stop = time.time() + 10
