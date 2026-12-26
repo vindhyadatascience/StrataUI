@@ -77,6 +77,9 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         )
     }
 
+    /// Whether there is an icon for it, and not only the placeholder.
+    static func isKnown(_ systemName: String) -> Bool { lookup(systemName).materialIconName != "help_outline" }
+
     private static func entry(
         _ name: String, _ glyph: String?, _ freedesktop: String, _ material: String,
         fluent: UInt32?, filled: UInt32?, preferFilled: Bool = false

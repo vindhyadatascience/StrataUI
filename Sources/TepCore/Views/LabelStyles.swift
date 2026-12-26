@@ -98,3 +98,36 @@ struct _LabelStyleBox: _StyleInput {
         }
     }
 }
+
+// MARK: - In a phone's bar
+
+/// Where labels show only their icon, as in an iPhone's navigation bar, unless the app gives them a style.
+public enum _BarLabels: Sendable {
+    case asWritten
+    /// In the bars of this host.
+    case icons
+    /// In the bar that this is in.
+    case iconsHere
+}
+
+private struct BarLabelsKey: EnvironmentKey {
+    static let defaultValue = _BarLabels.asWritten
+}
+
+extension EnvironmentValues {
+    /// For hosts, before their views are mounted.
+    public var _barLabels: _BarLabels {
+        get { self[BarLabelsKey.self] }
+        set { self[BarLabelsKey.self] = newValue }
+    }
+
+    /// For what a menu or a sheet in a bar shows.
+    mutating func leaveBar() { if _barLabels == .iconsHere { _barLabels = .icons } }
+
+    /// The style of a label with this title and symbol. One without an icon here keeps its words.
+    @MainActor func labelStyle(title: String, symbol: String) -> _LabelStyleBox? {
+        if let style = inheritedStyles.labelStyle { return style }
+        guard _barLabels == .iconsHere, !title.isEmpty, SemanticSymbol.isKnown(symbol) else { return nil }
+        return _LabelStyleBox(IconOnlyLabelStyle())
+    }
+}

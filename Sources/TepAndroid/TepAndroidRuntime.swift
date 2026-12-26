@@ -119,6 +119,7 @@ public final class TepAndroidSessionRegistry {
             environment.sceneStorageStore = InMemoryPreferencesStore(encodedValues: restoredScene)
             self.restoredScene = nil
         }
+        environment._barLabels = .icons
         let reconciler = Reconciler(backend: backend, environment: environment)
         backend.onFoldingFeatureChanged = { [weak reconciler] feature in
             reconciler?.setFoldingFeature(feature)

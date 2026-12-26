@@ -3722,4 +3722,41 @@ class TepComposeConformanceTest {
         assertEquals("also after a text that is cut off", room.right.value, place("Short").right.value, 1f)
         assertEquals("which leaves the spacer its least length", 36f, (place("Short").left - place("A name").right).value, 1f)
     }
+
+    @Test
+    fun aRowOfFixedSizeShowsAllItsTexts() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "vStack", "fixedSizeHorizontal": true } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "hStack", "spacing": 6 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "White", "lineLimit": 1 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "0 moves", "lineLimit": 1 } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4, 5] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val white = composeRule.onNodeWithText("White").getUnclippedBoundsInRoot()
+        assertTrue("the first text has a width: $white", (white.right - white.left).value >= 4f)
+    }
+
+    @Test
+    fun cardsInARowOfFixedHeightAreAsTallAsTheTallest() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300, "height": 500 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "hStack", "spacing": 6, "fixedSizeVertical": true } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "vStack", "fillMaxWidth": true, "fillMaxHeight": true, "accessibilityIdentifier": "low" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "vStack", "fillMaxWidth": true, "fillMaxHeight": true, "accessibilityIdentifier": "tall" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "color", "height": 40 } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "color", "height": 90 } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [5] }""",
+            """{ "op": "setChildren", "handle": 4, "children": [6] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun height(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().run { (bottom - top).value }
+        assertEquals("the tall one has its own height", 90f, height("tall"), 1f)
+        assertEquals("the low one has the same", 90f, height("low"), 1f)
+    }
 }

@@ -1684,6 +1684,25 @@ def screens_of_the_second_half():
     check("a spacer gets all the width that its row has left", train[0] < width * 0.2 and more[2] > width * 0.8 and row[2] - row[0] > width * 0.8, (row, train, more))
     check("ignoring no edge of the safe area changes nothing", bounds(find("at the top"))[1] > 40, bounds(find("at the top")))
 
+    show("phoneBars", "did nothing")
+    white, moves = bounds(find("White")), bounds(find("0 moves"))
+    check("a row of fixed size shows all its texts", white[2] - white[0] > 40 and white[2] <= moves[0], (white, moves))
+    low, tall = bounds(find("card 1")), bounds(find("card 3"))
+    check("cards in a row of fixed height start at the same height", low[1] == tall[1], (low, tall))
+    texts = [node.get("text") for node in nodes()]
+    check("a bar shows icons without their words, unless there is a style", "Import" not in texts and "Add" not in texts and "Words" in texts, texts)
+    tap("Import")
+    tap("Paste game")
+    expect("a menu in a bar has a name, and its items their words", "did paste")
+    tap("Open sheet")
+    title, cancel, first = (bounds(find(name)) for name in ("Setup", "Cancel", "first in the sheet"))
+    check("a button of the toolbar is in the sheet's bar, beside the title", cancel[1] < title[3] and title[1] < cancel[3], (title, cancel))
+    density = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    check("the content follows the bar at once", first[1] - title[3] < 40 * density, (title, first))
+    check("the sheet's bar has no room for the status bar", title[1] < 150 * density, title)
+    expect("what is at the sheet's bottom shows", "at the bottom")
+    tap("Cancel")
+
     show("rowDrops", "got nothing")
     first = bounds(find("row one"))
     def drop(item, y, duration=1500):

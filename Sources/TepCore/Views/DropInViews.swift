@@ -417,19 +417,26 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
             content: _StyleContent(content)
         )) { return }
         var props = WidgetProperties()
-        props.title = title
-        props.systemImage = systemImage
+        var customLabel = customLabel
+        if let systemImage, environment.labelStyle(title: title, symbol: systemImage) != nil {
+            customLabel = TepCore.Label(title, systemImage: systemImage) as? LabelView
+        } else {
+            props.title = title
+            props.systemImage = systemImage
+        }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .menu, properties: props)
         )
+        var contentEnvironment = environment
+        contentEnvironment.leaveBar()
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
             existing: node.childrenByIdentity[childID],
             identity: childID,
-            environment: environment,
+            environment: contentEnvironment,
             modifiers: ModifierContext(),
             parent: node
         )

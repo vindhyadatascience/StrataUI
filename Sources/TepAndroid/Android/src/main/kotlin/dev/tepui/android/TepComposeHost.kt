@@ -299,7 +299,7 @@ private fun alternateRowColor(index: Int): Color =
     if (index % 2 == 1) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f) else Color.Transparent
 private val LocalTepInInsetList = compositionLocalOf { false }
 private val LocalTepInVerticalScroll = compositionLocalOf { false }
-private val LocalTepInHorizontalScroll = compositionLocalOf { false }
+private val LocalTepHasNoWidth = compositionLocalOf { false }
 private val LocalTepInModal = compositionLocalOf { false }
 
 /** The size of what shows of the closest scrolling container. */
@@ -641,6 +641,11 @@ internal fun TepRenderNode(
     }
     if (direction != LocalLayoutDirection.current) {
         CompositionLocalProvider(LocalLayoutDirection provides direction) { TepRenderNode(handle, store, bridge) }
+        return
+    }
+    val hasNoWidth = if (node.widthDp != null) false else node.fixedSizeHorizontal || LocalTepHasNoWidth.current
+    if (hasNoWidth != LocalTepHasNoWidth.current && node.children.isNotEmpty()) {
+        CompositionLocalProvider(LocalTepHasNoWidth provides hasNoWidth) { TepRenderNode(handle, store, bridge) }
         return
     }
     val colorScheme = MaterialTheme.colorScheme
@@ -1502,7 +1507,8 @@ internal fun TepRenderNode(
             modifier = baseModifier,
         ) { cell -> TepRenderNode(cell, store, bridge) }
         "divider" -> {
-            val divColor = (node.foregroundColor ?: node.fillColor)?.resolve(colorScheme) ?: DividerDefaults.color
+            // The style of the texts around it doesn't change it, as in SwiftUI.
+            val divColor = node.fillColor?.resolve(colorScheme) ?: DividerDefaults.color
             if (LocalTepInHorizontalRow.current) {
                 VerticalDivider(modifier = baseModifier, color = divColor)
             } else {
@@ -1952,7 +1958,7 @@ internal fun TepRenderNode(
                 verticalAlignment = Alignment.Top,
             ) {
                 cols.forEach { colChildren ->
-                    CompositionLocalProvider(LocalTepInHorizontalScroll provides true) {
+                    CompositionLocalProvider(LocalTepHasNoWidth provides true) {
                         Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
                             colChildren.forEachKeyed { child ->
                                 TepRenderNode(child, store, bridge)
@@ -1969,7 +1975,7 @@ internal fun TepRenderNode(
                 "bottom" -> Alignment.Bottom
                 else -> Alignment.CenterVertically
             }
-            val sharesWidth = !LocalTepInHorizontalScroll.current || node.widthDp != null
+            val sharesWidth = !LocalTepHasNoWidth.current
             val takesWidth = { id: Long ->
                 val view = store.nodes[id]
                 view != null && view.widthDp == null && !view.fixedSizeHorizontal &&
@@ -1985,7 +1991,8 @@ internal fun TepRenderNode(
             ) {
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) { TepSpacedRow(node, store, bridge, baseModifier, alignment) }
             } else Row(
-                modifier = baseModifier,
+                // Views that take all the height there is are as tall as the tallest one.
+                modifier = if (node.fixedSizeVertical && node.children.any { store.nodes[it]?.fillMaxHeight == true }) baseModifier.tepIdealHeight() else baseModifier,
                 verticalAlignment = alignment,
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
@@ -2368,7 +2375,7 @@ internal fun TepRenderNode(
                             .onPlaced { snapTargets.content = it }
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
-                        CompositionLocalProvider(LocalTepInHorizontalScroll provides true, LocalTepPins provides remember(hScroll) { TepPins(hScroll, false, snapTargets) }) {
+                        CompositionLocalProvider(LocalTepHasNoWidth provides true, LocalTepPins provides remember(hScroll) { TepPins(hScroll, false, snapTargets) }) {
                             node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }
@@ -2395,7 +2402,7 @@ internal fun TepRenderNode(
                     ) {
                         CompositionLocalProvider(
                             LocalTepInVerticalScroll provides true,
-                            LocalTepInHorizontalScroll provides true,
+                            LocalTepHasNoWidth provides true,
                             LocalTepPins provides remember(vScroll) { TepPins(vScroll, true, snapTargets) },
                         ) {
                             Column {
@@ -3032,6 +3039,8 @@ internal fun TepRenderNode(
                         val mayChange = remember { { value: SheetValue -> value != SheetValue.Hidden || !locked } }
                         ModalBottomSheet(
                             onDismissRequest = { if (!isLocked) bridge.onClick(handle) },
+                            // Below the status bar, so that a bar in the sheet doesn't make room for it.
+                            modifier = Modifier.statusBarsPadding(),
                             sheetState = rememberModalBottomSheetState(
                                 skipPartiallyExpanded = heights.size < 2,
                                 confirmValueChange = mayChange,
@@ -5493,7 +5502,7 @@ internal fun findHoistableToolbars(children: List<Long>, store: TepStore, maxDep
                     result.addAll(findHoistableToolbars(listOf(base), store, maxDepth - 1))
                 }
             }
-            "group", "searchBar", "inspector", "zStack" -> {
+            "group", "searchBar", "inspector", "zStack", "vStack", "hStack" -> {
                 result.addAll(findHoistableToolbars(node.children, store, maxDepth - 1))
             }
         }
@@ -6930,7 +6939,7 @@ private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, dept
     if (node.fillMaxWidth) return true
     if (node.maxWidthDp != null) return false
     return when (node.kind) {
-        "textField", "secureField", "slider", "gauge", "navigationSplitView", "navigationStack", "tabView" -> true
+        "textField", "secureField", "slider", "gauge", "navigationSplitView", "navigationStack", "tabView", "toolbar" -> true
         "scrollView" -> node.scrollAxes != "vertical"
         "progress" -> node.progressViewStyle == "linear" || (node.progressViewStyle != "circular" && node.hasDoubleValue)
         "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
@@ -6950,7 +6959,7 @@ private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth:
     if (node.fillMaxHeight) return true
     if (node.maxHeightDp != null) return false
     return when (node.kind) {
-        "list", "table", "textEditor", "navigationSplitView", "navigationStack", "tabView", "contentUnavailable" -> true
+        "list", "table", "textEditor", "navigationSplitView", "navigationStack", "tabView", "contentUnavailable", "toolbar" -> true
         "scrollView" -> node.scrollAxes != "horizontal"
         "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
             node.children.firstOrNull()?.let { containsVerticalExpandingChild(it, store, depth + 1) } ?: false

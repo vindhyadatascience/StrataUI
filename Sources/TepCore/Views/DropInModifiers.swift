@@ -162,6 +162,8 @@ func _reconcileToolbarItem<Content: View>(
     props.spacing = 8
     tagged.applying(to: &props, environment: environment)
     _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .hStack, properties: props))
+    var environment = environment
+    if environment._barLabels == .icons { environment._barLabels = .iconsHere }
     let childID = node.identity.appending(.slot(0))
     let child = reconciler.reconcile(
         view: content,

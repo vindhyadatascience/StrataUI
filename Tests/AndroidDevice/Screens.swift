@@ -81,6 +81,7 @@ struct Screens: View {
         case "canvasLayers": CanvasLayersScreen()
         case "canvasSymbols": CanvasSymbolsScreen()
         case "narrow": NarrowScreen()
+        case "phoneBars": PhoneBarsScreen()
         case "lostFocus": LostFocusScreen()
         case "ownLayout": OwnLayoutScreen()
         case "limits": LimitsScreen()

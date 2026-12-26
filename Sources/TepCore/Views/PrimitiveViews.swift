@@ -352,7 +352,7 @@ public struct Button<LabelView: View>: _BuiltinView {
         props.buttonRole = role?.rawValue
         modifiers.applying(to: &props, environment: environment)
         var customLabel = customLabel
-        if let style = environment.inheritedStyles.labelStyle, let title, let systemImage {
+        if let title, let systemImage, let style = environment.labelStyle(title: title, symbol: systemImage) {
             switch style.parts {
             case .both: break
             case .title: props.systemImage = nil
@@ -806,25 +806,34 @@ public struct Label<Title: View, Icon: View>: View {
     }
 
     public var body: some View {
-        LabelLayout(name: title, title: titleView, icon: iconView)
+        LabelLayout(name: title, symbol: systemImage, title: titleView, icon: iconView)
     }
 }
 
 /// A label's icon and title: in a row, or stacked in a ContentUnavailableView's label.
 private struct LabelLayout<Title: View, Icon: View>: View {
     let name: String
+    let symbol: String
     let title: Title
     let icon: Icon
+    @Environment(\._barLabels) private var barLabels
     @Environment(\.stacksLabels) private var stacksLabels
-    @Environment(\.inheritedStyles.labelStyle) private var style
+    @Environment(\.inheritedStyles.labelStyle) private var ownStyle
     @Environment(\.labelIconToTitleSpacing) private var spacing
     @Environment(\.labelReservedIconWidth) private var iconWidth
     @Environment(\.listItemTint) private var tint
 
-    init(name: String, title: Title, icon: Icon) {
+    init(name: String, symbol: String, title: Title, icon: Icon) {
         self.name = name
+        self.symbol = symbol
         self.title = title
         self.icon = icon
+    }
+
+    private var style: _LabelStyleBox? {
+        var environment = EnvironmentValues()
+        (environment._barLabels, environment.inheritedStyles.labelStyle) = (barLabels, ownStyle)
+        return environment.labelStyle(title: name, symbol: symbol)
     }
 
     var body: some View {
