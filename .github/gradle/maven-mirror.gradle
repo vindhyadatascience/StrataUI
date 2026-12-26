@@ -1,0 +1,10 @@
+// Maven Central refuses CI machines now and then ("429 Too Many Requests"). This is Google's copy of it.
+gradle.settingsEvaluated { settings ->
+    [settings.pluginManagement, settings.dependencyResolutionManagement].each { part ->
+        part.repositories.withType(MavenArtifactRepository).configureEach { repo ->
+            if (repo.url.host == "repo.maven.apache.org") {
+                repo.url = "https://maven-central.storage-download.googleapis.com/maven2/"
+            }
+        }
+    }
+}
