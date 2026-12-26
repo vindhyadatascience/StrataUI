@@ -1276,6 +1276,9 @@ public struct ModifierContext {
         public var toolbarPlacement: String?
         public var frame: FrameConstraints?
         public var font: Font?
+        /// A text's own, which counts more than those from around it.
+        var fontWidth: Font.Width?
+        var fontDesign: Font.Design?
         public var foregroundColor: ColorValue? { didSet { (foregroundPaint, foregroundLevels) = (nil, nil) } }
         /// If the style has several levels. Set after the color.
         var foregroundLevels: [ColorValue]?
@@ -1433,7 +1436,13 @@ public struct ModifierContext {
             if let paddingInsideFrame { properties.paddingInsideFrame = paddingInsideFrame }
             if let toolbarPlacement { properties.toolbarPlacement = toolbarPlacement }
             if let frame { properties.frame = frame }
-            let resolvedFont = font ?? environment.font
+            var resolvedFont = font ?? environment.font
+            // Measured on macOS: `fontWidth` counts more than the font's own, and `fontDesign` less.
+            if let width = fontWidth ?? environment.inheritedStyles.fontWidth { resolvedFont = (resolvedFont ?? .body).width(width) }
+            if let design = fontDesign ?? environment.inheritedStyles.fontDesign, (resolvedFont?.design ?? .default) == .default {
+                resolvedFont = resolvedFont ?? .body
+                resolvedFont?.design = design
+            }
             if let resolvedFont {
                 properties.font = resolvedFont
                 if resolvedFont.hasMonospacedDigits { properties.isMonospacedDigit = true }

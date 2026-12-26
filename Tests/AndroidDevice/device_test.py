@@ -1574,6 +1574,15 @@ def screens():
     tap("Stop")
     expect("the app ends the search", "search false '' ")
 
+    show("fonts", "Hamburgefonts s")
+    widths = {}
+    for letter in "scpefr":
+        left, _, right, _ = bounds(find("Hamburgefonts " + letter))
+        widths[letter] = right - left
+    check("condensed, compressed and expanded letters differ in width", widths["p"] < widths["c"] < widths["s"] < widths["e"], widths)
+    check("a serif font is another one", widths["f"] != widths["s"], widths)
+    check("a part of a text can be condensed", abs(widths["r"] - widths["c"]) < widths["s"] * 0.05, widths)
+
     show("textDetails", "selected nothing")
     tap("Select word")
     tap("first word")

@@ -5,6 +5,7 @@ struct TextStyle: Hashable, Sendable {
     var font: Font?
     var weight: Font.Weight?
     var design: Font.Design?
+    var width: Font.Width?
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
@@ -33,6 +34,7 @@ struct TextStyle: Hashable, Sendable {
             style.weight = style.weight ?? outer.weight
             style.design = style.design ?? outer.design
         }
+        style.width = style.width ?? outer.width
         style.isBold = style.isBold ?? (weight == nil ? outer.isBold : nil)
         style.isItalic = style.isItalic ?? outer.isItalic
         style.isMonospacedDigit = style.isMonospacedDigit ?? outer.isMonospacedDigit
@@ -69,7 +71,9 @@ struct TextStyle: Hashable, Sendable {
             var font = modifiers.font ?? environment.font ?? .body
             font.design = design
             modifiers.font = font
+            modifiers.fontDesign = design
         }
+        if let width { modifiers.fontWidth = width }
         if isSecondaryScale == true { modifiers.font = (modifiers.font ?? environment.font ?? .body).secondaryScale }
         if let isBold { modifiers.isBold = isBold }
         if let isItalic { modifiers.isItalic = isItalic }
@@ -128,6 +132,8 @@ public struct TextRun: Equatable, Hashable, Sendable {
     public var weight: Font.Weight?
     public var isItalic: Bool?
     public var isMonospaced: Bool?
+    public var isSerif: Bool?
+    public var fontWidth: Font.Width?
     public var foregroundColor: ColorValue?
     public var backgroundColor: ColorValue?
     public var isUnderlined: Bool?
@@ -150,6 +156,8 @@ public struct TextRun: Equatable, Hashable, Sendable {
         isItalic = style.isItalic ?? (style.font?.isItalic == true ? true : nil)
         let design = style.design ?? style.font?.design
         isMonospaced = design == .monospaced ? true : nil
+        isSerif = design == .serif ? true : nil
+        fontWidth = style.width ?? style.font?.fontWidth
         foregroundColor = style.color
         backgroundColor = style.backgroundColor
         isUnderlined = style.isUnderlined
@@ -288,7 +296,7 @@ public extension View {
         ModifierView(content: self) { $0.isStruckThrough = isActive }
     }
 
-    func monospaced(_ isActive: Bool = true) -> ModifierView<Self> { fontDesign(isActive ? .monospaced : nil) }
+    func monospaced(_ isActive: Bool = true) -> some View { fontDesign(isActive ? .monospaced : nil) }
 }
 
 // MARK: - AttributedString

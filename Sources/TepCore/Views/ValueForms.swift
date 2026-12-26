@@ -355,8 +355,12 @@ extension Text {
     }
 
     nonisolated public func fontWidth(_ width: Font.Width?) -> Text {
+        #if os(Windows)
         if let width, width != .standard { _hasNoEffectYet() }
-        return self
+        #endif
+        var text = self
+        text.style.width = text.style.width ?? width
+        return text
     }
 
     nonisolated public func typesettingLanguage(_ language: TypesettingLanguage, isEnabled: Bool = true) -> Text { self }

@@ -81,6 +81,7 @@ struct Screens: View {
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
+        case "fonts": FontsScreen()
         default: Text(verbatim: "no screen \(name)")
         }
     }

@@ -362,6 +362,7 @@ public struct Font: Equatable, Hashable, Sendable {
     public var fontWeight: Weight
     public var design: Design
     public var isItalic: Bool
+    package var fontWidth: Width?
     /// Digits of equal width. Views show it as their own `isMonospacedDigit`.
     var hasMonospacedDigits = false
 

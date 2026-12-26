@@ -1253,10 +1253,11 @@ public extension View {
         _TransactionView(content: body(PlaceholderContentView(self))) { if !$0.disablesAnimations { $0.animation = animation } }
     }
 
-    nonisolated func fontWidth(_ width: Font.Width?) -> Self {
-        _ = width
-        _hasNoEffectYet()
-        return self
+    nonisolated func fontWidth(_ width: Font.Width?) -> some View {
+        #if os(Windows)
+        if let width, width != .standard { _hasNoEffectYet() }
+        #endif
+        return EnvironmentModifierView(content: self) { $0.inheritedStyles.fontWidth = width }
     }
 
     /// For what isn't `Transferable`, which Apple's doesn't take: its description is dragged.
@@ -1348,8 +1349,9 @@ public extension Font {
     nonisolated func lowercaseSmallCaps() -> Font { self }
     nonisolated func uppercaseSmallCaps() -> Font { self }
     nonisolated func width(_ width: Font.Width) -> Font {
-        if width != .standard { _hasNoEffectYet() }
-        return self
+        var copy = self
+        copy.fontWidth = width
+        return copy
     }
 }
 
@@ -3327,13 +3329,7 @@ public extension View {
         return self
     }
 
-    nonisolated func fontDesign(_ design: Font.Design?) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            if let design {
-                var current = $0.font ?? .body
-                current.design = design
-                $0.font = current
-            }
-        }
+    nonisolated func fontDesign(_ design: Font.Design?) -> some View {
+        EnvironmentModifierView(content: self) { $0.inheritedStyles.fontDesign = design }
     }
 }

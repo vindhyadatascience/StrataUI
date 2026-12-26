@@ -743,6 +743,7 @@ internal fun TepRenderNode(
                 TextStyle(
                     shadow = glyphShadow,
                     fontFeatureSettings = if (node.isMonospacedDigit) "tnum" else null,
+                    textGeometricTransform = tepFontTransform(node.isMonospaced, node.isSerif, node.fontWidth),
                 ),
             )
             // How much smaller the text is so that it fits (.minimumScaleFactor).
@@ -768,7 +769,7 @@ internal fun TepRenderNode(
                     softWrap = !node.fixedSizeHorizontal,
                     fontWeight = resolvedWeight,
                     fontStyle = if (node.isItalic) FontStyle.Italic else null,
-                    fontFamily = if (node.isMonospaced) FontFamily.Monospace else null,
+                    fontFamily = tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth),
                     style = composedStyle,
                     textAlign = when (node.textAlignment) {
                         "center" -> TextAlign.Center
@@ -7054,7 +7055,8 @@ private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorS
         fontSize = sizeSp?.let { (it / baseSizeSp).em } ?: TextUnit.Unspecified,
         fontWeight = resolveComposeFontWeight(run.fontWeight, false) ?: textStyle?.fontWeight,
         fontStyle = run.isItalic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
-        fontFamily = if (run.isMonospaced) FontFamily.Monospace else null,
+        fontFamily = tepFontFamily(run.isMonospaced, run.isSerif, run.fontWidth),
+        textGeometricTransform = tepFontTransform(run.isMonospaced, run.isSerif, run.fontWidth),
         letterSpacing = run.trackingSp?.sp ?: TextUnit.Unspecified,
         baselineShift = run.baselineOffsetSp?.let { BaselineShift(it / (sizeSp ?: baseSizeSp)) },
         background = run.background?.resolve(colorScheme) ?: Color.Unspecified,

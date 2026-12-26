@@ -23,6 +23,9 @@ struct _InheritedStyles {
     var textFieldStyleName: String?
     var hasCapsuleFields = false
     var pickerStyleName: String?
+    /// They change the fonts that are set inside too.
+    var fontWidth: Font.Width?
+    var fontDesign: Font.Design?
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?

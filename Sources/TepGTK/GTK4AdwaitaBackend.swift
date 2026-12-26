@@ -85,6 +85,16 @@ public enum GTK4StyleRenderer {
         }
     }
 
+    /// The name in CSS and Pango. It shows in fonts that have such letters, and others keep theirs.
+    static func stretch(_ width: Font.Width) -> String {
+        switch width.value {
+        case ..<(-0.375): "extra-condensed"
+        case ..<(-0.0625): "condensed"
+        case ..<0.0625: "normal"
+        default: "expanded"
+        }
+    }
+
     /// SwiftUI's sizes are in the units of its layout, 96 to an inch here, and typographic points are 72 to an inch.
     /// GTK gets those, not pixels, as only they grow with the desktop's setting for large text.
     static func typographicPoints(_ size: Double) -> Double { size * 0.75 }
@@ -110,6 +120,7 @@ public enum GTK4StyleRenderer {
                 declarations.append(String(format: "font-size: %gpt;", typographicPoints(font.pointSize * textZoomScale)))
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
+            if let width = font.fontWidth { declarations.append("font-stretch: \(stretch(width));") }
             if font.design == .serif {
                 declarations.append("font-family: serif;")
             } else if font.design == .monospaced && font.style == nil {
@@ -6829,6 +6840,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let weight = run.weight { attributes.append("weight='\(GTK4StyleRenderer.cssFontWeight(weight))'") }
             if let isItalic = run.isItalic { attributes.append("style='\(isItalic ? "italic" : "normal")'") }
             if run.isMonospaced == true { attributes.append("face='monospace'") }
+            if run.isSerif == true { attributes.append("face='serif'") }
+            if let width = run.fontWidth { attributes.append("stretch='\(pangoStretch(width))'") }
             if run.isUnderlined == true { attributes.append("underline='single'") }
             if run.isStruckThrough == true { attributes.append("strikethrough='true'") }
             if let tracking = run.tracking { attributes.append("letter_spacing='\(points(tracking))'") }
