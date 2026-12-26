@@ -2815,6 +2815,49 @@ public func tepui_demo_create_winui_tabsidebar_session() -> UInt64 {
     } ?? 0
 }
 
+/// A menu that the title of a page opens, and a title in the middle, in windows with one to three
+/// columns (`nav.title-menu`).
+public struct TepTitleMenuDemoView: View {
+    @State private var columns = 1
+    @State private var renamed = 0
+    @State private var isCentered = false
+    @State private var isTitled = true
+
+    public init() {}
+
+    public var body: some View {
+        ZStack { // the same outer view for every layout
+            switch columns {
+            case 1: NavigationStack { page }
+            case 2: NavigationSplitView { side } detail: { page }
+            default: NavigationSplitView { side } content: { Text("Middle") } detail: { page.toolbar { Button("Extra") {} } }
+            }
+        }
+    }
+
+    private var side: some View { List { Text("Side") } }
+
+    private var page: some View {
+        VStack(spacing: 12) {
+            Text("Page \(columns), renamed \(renamed)")
+            Button("More Columns") { columns += 1 }
+            Button("Center") { isCentered.toggle() }
+            Button("Title") { isTitled.toggle() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle(isTitled ? "Report \(renamed)" : "")
+        .toolbarTitleAlignment(isCentered ? .center : .automatic)
+        .toolbarTitleMenu { Button("Rename") { renamed += 1 } }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_titlemenu_session")
+public func tepui_demo_create_winui_titlemenu_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepTitleMenuDemoView() }
+    } ?? 0
+}
+
 /// An alert with a field, a warning sign and a box to tick (`present.alert.options`), and a window
 /// that asks before it closes (`present.close-question`).
 public struct TepDialogOptionsDemoView: View {

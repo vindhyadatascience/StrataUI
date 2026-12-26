@@ -97,6 +97,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_tabsidebar_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_titlemenu_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_textpictures_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
@@ -252,6 +254,7 @@ public static class Scenarios
         ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
         ["tabsidebar"] = new Scenario("tabsidebar", tepui_demo_create_winui_tabsidebar_session, CheckTabSidebarAsync),
+        ["titlemenu"] = new Scenario("titlemenu", tepui_demo_create_winui_titlemenu_session, CheckTitleMenuAsync),
         ["textpictures"] = new Scenario("textpictures", tepui_demo_create_winui_textpictures_session, CheckTextPicturesAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
@@ -3487,6 +3490,72 @@ public static class Scenarios
     }
 
     /// <summary>TepTabSidebarDemoView: titles and views around the tabs of a sidebar, and hiding a tab.</summary>
+    private static async Task CheckTitleMenuAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        TextBlock? Title(int renamed) => ctx.Find<TextBlock>(t => t.Text == $"Report {renamed}" && IsShown(t));
+        DropDownButton? Menu() => ctx.Find<DropDownButton>(IsShown);
+        for (var columns = 1; columns <= 3; columns++)
+        {
+            var before = columns - 1;
+            await ctx.CaptureAsync($"columns{columns}");
+            if (Title(before) is not { } title || Menu() is not { } menu)
+            {
+                ctx.Expect(false, $"nav.title-menu: {columns} columns should show the title and its menu ({Title(before) is not null}, {Menu() is not null})");
+                return;
+            }
+            void IsBeside(string when)
+            {
+                var (text, button) = (ctx.BoundsOf(title), ctx.BoundsOf(menu));
+                ctx.Expect(button.Left >= text.Right && button.Left - text.Right < 12 && button.Top < text.Bottom && text.Top < button.Bottom,
+                    $"nav.title-menu: {columns} columns, {when}: the menu is right after the title ({text} vs {button})");
+            }
+            IsBeside("at the start");
+            static bool IsPlain(DropDownButton button) => button.Background is SolidColorBrush { Color.A: 0 };
+            ctx.Expect(IsPlain(menu), $"nav.title-menu: {columns} columns: only an arrow, without a button's background");
+            var left = ctx.BoundsOf(title).Left;
+
+            await ctx.InvokeButtonAsync("Center");
+            await Task.Delay(300);
+            IsBeside("in the middle");
+            await ctx.CaptureAsync($"centered{columns}");
+            if (ctx.BoundsOfText($"Page {columns}, renamed {before}") is { } page)
+            {
+                // The page's text is in the middle of the page. A toolbar's button beside the title takes some of its room.
+                var middle = (ctx.BoundsOf(title).Left + ctx.BoundsOf(menu).Right) / 2;
+                ctx.Expect(Math.Abs(middle - (page.Left + page.Right) / 2) < (columns == 3 ? 60 : 4) && ctx.BoundsOf(title).Left > left + 40,
+                    $"nav.title-menu: {columns} columns: the title is in the middle ({middle:F0} vs {(page.Left + page.Right) / 2:F0})");
+            }
+            else ctx.Expect(false, "nav.title-menu: the page should show");
+            await ctx.InvokeButtonAsync("Center");
+            await Task.Delay(300);
+            ctx.Expect(Math.Abs(ctx.BoundsOf(title).Left - left) < 1, $"nav.title-menu: {columns} columns: and back at the start");
+
+            // Without a title the menu is still there, and it goes back to the title.
+            await ctx.InvokeButtonAsync("Title");
+            await Task.Delay(300);
+            ctx.Expect(Title(before) is null && Menu() is { } alone && !IsPlain(alone), $"nav.title-menu: {columns} columns: without a title the menu stays, as a button");
+            await ctx.InvokeButtonAsync("Title");
+            await Task.Delay(300);
+            if (Title(before) is { } again)
+            {
+                title = again;
+                IsBeside("with its title again");
+            }
+            else ctx.Expect(false, $"nav.title-menu: {columns} columns: the title should be back");
+
+            await ctx.InvokeAsync(menu, "the title's menu");
+            await Task.Delay(400);
+            await ctx.InvokePopupButtonAsync("Rename");
+            await ctx.ExpectSoonAsync($"Page {columns}, renamed {columns}", "nav.title-menu: the menu's button should run");
+            ctx.Expect(Title(columns) is not null, "nav.title-menu: and the title follow");
+            if (columns == 3) break;
+            await ctx.InvokeButtonAsync("More Columns");
+            await ctx.ExpectSoonAsync($"Page {columns + 1}, renamed {columns}", "nav.title-menu: the next layout");
+            await Task.Delay(300);
+        }
+    }
+
     private static async Task CheckTabSidebarAsync(HarnessContext ctx)
     {
         await Task.Delay(300);

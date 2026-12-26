@@ -277,6 +277,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let tracksPresses: Bool?
     public let isSelected: Bool?
     public let navigationTitle: String?
+    public let titleAlignment: String?
     public let canGoBack: Bool?
     public let navigationDepth: Int?
     public let gridColumnCount: Int?
@@ -483,6 +484,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.tracksPresses = p.tracksPresses
         self.isSelected = p.isSelected
         self.navigationTitle = p.navigationTitle
+        self.titleAlignment = p.titleAlignment
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth
         self.gridColumnCount = p.gridColumnCount
