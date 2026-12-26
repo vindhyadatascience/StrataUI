@@ -193,6 +193,10 @@ jobs:
           $plugin = (Get-ChildItem $binDir -Filter "TepPreviewMacros*.exe" | Select-Object -First 1).FullName
           swiftc -typecheck -module-alias SwiftUI=TepUI -I "$binDir" -I (Join-Path $binDir "Modules") -I Sources/CTepRuntimeShims/include -load-plugin-executable "$plugin#TepPreviewMacros" Examples/DropInSwiftUISample/DropInSampleView.swift
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
       - name: Test WinUI 3 Host Core (xUnit)
         run: dotnet test Sources/TepWinUI/WinUIHost/TepWinUI.Core.Tests/TepWinUI.Core.Tests.csproj --verbosity normal
       - name: Live Swift DLL <-> TepWinUI.Core P/Invoke end-to-end integration test

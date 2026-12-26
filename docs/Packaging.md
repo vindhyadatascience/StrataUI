@@ -123,7 +123,7 @@ pwsh ./Packaging/windows/package-unpackaged.ps1 `
 What gets bundled in `dist/windows-x64/`:
 - Your compiled Swift app DLL (exporting `tepui_winui_*` symbols)
 - Swift Windows runtime DLLs (`swiftCore.dll`, `swiftWinSDK.dll`, `FoundationEssentials.dll`, `dispatch.dll`, `BlocksRuntime.dll`, etc. from `%SDKROOT%\..\Runtimes`)
-- `TepWinUI.Host` self-contained `.NET 8` + Windows App SDK 1.8 WinUI 3 runtime (`Microsoft.UI.Xaml.dll`, Mica backdrop support, Segoe Fluent resources)
+- `TepWinUI.Host` self-contained `.NET 10` + Windows App SDK 1.8 WinUI 3 runtime (`Microsoft.UI.Xaml.dll`, Mica backdrop support, Segoe Fluent resources)
 
 End users simply unzip and double-click the `.exe`—no separate .NET, Windows App Runtime, or Swift installation required.
 

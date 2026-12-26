@@ -12,7 +12,7 @@ TepUI lets you write standard SwiftUI once and ship genuinely native apps across
 | :--- | :--- |
 | **macOS / iOS** | Xcode 16+ / Swift 6.2+ (tested on Swift 6.4). Zero third-party runtime dependencies. |
 | **Linux (Ubuntu 24.04 / Fedora)** | Swift 6.2+ (tested on 6.4.2), `pkg-config`, GTK4 & libadwaita dev headers:<br>`sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev` (Ubuntu/Debian)<br>`sudo dnf install -y pkgconfig gtk4-devel libadwaita-devel` (Fedora) |
-| **Windows 10 / 11** | Official Swift 6.2+ Windows toolchain (tested on 6.4.2 and 6.4.3), Visual Studio 2022 Build Tools (C++ & Windows 10/11 SDK), and .NET 8 SDK for the `TepWinUI.Host` WinUI 3 host. See [Windows build tips](#windows-build-tips). |
+| **Windows 10 / 11** | Official Swift 6.2+ Windows toolchain (tested on 6.4.2 and 6.4.3), Visual Studio 2022 Build Tools (C++ & Windows 10/11 SDK), and .NET 10 SDK for the `TepWinUI.Host` WinUI 3 host. See [Windows build tips](#windows-build-tips). |
 | **Android (API 28+)** | Swift 6.4.4 Linux/macOS toolchain + official Swift SDK for Android (`aarch64-unknown-linux-android28`), Android NDK r27+, JDK 17+, and Gradle 8.10+. |
 
 ---
