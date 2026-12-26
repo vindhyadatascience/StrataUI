@@ -178,6 +178,9 @@ public static class Scenarios
     private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_short_sections_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_kept_rows_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_menus_when_opened_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -256,6 +259,7 @@ public static class Scenarios
         ["lostfocus"] = new Scenario("lostfocus", tepui_demo_create_winui_lost_focus_session, CheckLostFocusAsync),
         ["filledmenus"] = new Scenario("filledmenus", tepui_demo_create_winui_menus_when_opened_session, CheckFilledMenusAsync),
         ["shortsections"] = new Scenario("shortsections", tepui_demo_create_winui_short_sections_session, CheckShortSectionsAsync),
+        ["keptrows"] = new Scenario("keptrows", tepui_demo_create_winui_kept_rows_session, CheckKeptRowsAsync),
         ["paint"] = new Scenario("paint", tepui_demo_create_winui_paint_session, CheckPaintAsync),
         ["windowtabs"] = new Scenario("windowtabs", tepui_demo_create_winui_windowtabs_session, CheckWindowTabsAsync),
         ["overlaysizes"] = new Scenario("overlaysizes", tepui_demo_create_winui_overlaysizes_session, CheckOverlaySizesAsync),
@@ -456,8 +460,10 @@ public static class Scenarios
         ctx.Expect(IsShown(footer[0]) && ctx.BoundsOf(footer[0]).Top > last.Bottom, "split.sidebar-footer: Settings should sit below the rows");
         ctx.Expect(ctx.BoundsOf(footer[3]).Bottom > nav.ActualHeight - 60, "split.sidebar-footer: the footer should be at the bottom of the pane");
 
+        var passes = ctx.Renderer!.RowPasses;
         await ctx.SelectNavigationItemAsync("Settings");
         ctx.ExpectText("Settings opened: 1");
+        ctx.Expect(ctx.Renderer.RowPasses == passes, $"split.sidebar-native: a change in the detail should leave the sidebar alone ({passes} -> {ctx.Renderer.RowPasses})");
         ctx.Expect((nav.SelectedItem as NavigationViewItem)?.Content as string == "Inbox", "split.sidebar-footer: a button should not take the selection");
         await ctx.SelectNavigationItemAsync("Archive");
         ctx.ExpectText("Place: Archive");
@@ -4597,6 +4603,28 @@ public static class Scenarios
         await Ask("Slides");
         ctx.Expect(Open().SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<Slider>().Any(), "menu.context.filled: a menu of views should show them");
         await CloseAll();
+    }
+
+    /// <summary>TepKeptRowsDemoView: a list or form where nothing changed is not gone through, and its rows stay as they are.</summary>
+    private static async Task CheckKeptRowsAsync(HarnessContext ctx)
+    {
+        var rows = new[] { "Labelled", "Pushed", "In a form" };
+        string Look() => string.Join("; ", rows.Select(name => ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == name) is { } b
+            ? $"{name} {ctx.BoundsOf(b)} {b.HorizontalAlignment} {b.HorizontalContentAlignment}" : $"no {name}"));
+        var before = Look();
+        ctx.Expect(!before.Contains("no "), $"list.kept-rows: all rows should be shown ({before})");
+        var passes = ctx.Renderer!.RowPasses.Lists;
+        await ctx.InvokeButtonAsync("Count");
+        await Task.Delay(200);
+        ctx.ExpectText("Count: 1");
+        ctx.Expect(ctx.Renderer.RowPasses.Lists == passes, "list.kept-rows: a change beside the lists should leave their rows alone");
+        ctx.Expect(Look() == before, $"list.kept-rows: the rows should stay as they are ({before} -> {Look()})");
+
+        await ctx.InvokeButtonAsync("Stars: 0");
+        await Task.Delay(200);
+        ctx.ExpectText("Stars: 1");
+        ctx.Expect(ctx.Renderer.RowPasses.Lists == passes + 1, "list.kept-rows: a change in a row should go through its list, and that one only");
+        ctx.Expect(Look() == before, $"list.kept-rows: the other rows should stay as they are ({before} -> {Look()})");
     }
 
     /// <summary>TepShortSectionsDemoView: list.lazy-sections.</summary>

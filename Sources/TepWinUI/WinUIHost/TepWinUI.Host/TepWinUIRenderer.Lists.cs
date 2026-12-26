@@ -279,12 +279,15 @@ public sealed partial class TepWinUIRenderer
     /// <summary>
     /// SwiftUI List rows span the list's width with leading content; a tappable row
     /// (Button / NavigationLink) is not drawn as a bordered push button, and the selected
-    /// row is highlighted. Runs once per batch, after children have landed.
+    /// row is highlighted. Runs once per batch, after children have landed, for the lists in which
+    /// anything changed.
     /// </summary>
     private void SyncListRows()
     {
         foreach (var node in _store.Nodes.Values)
         {
+            if (node.Kind is not ("list" or "form") || !_changed.Within(node.Handle, _store.Nodes)) continue;
+            RowPasses = (RowPasses.Lists + 1, RowPasses.Sidebars);
             if (node.Kind == "form") StyleFormRows(node, depth: 0);
             if (node.Kind != "list") continue;
             if (TryGetContentElement(node.Handle, out var list) && list is ScrollViewer scroller)
@@ -294,6 +297,30 @@ public sealed partial class TepWinUIRenderer
             }
             StyleListRows(node, node.Handle, depth: 0);
         }
+    }
+
+    /// <summary>
+    /// Goes through all lists and sidebars as if everything had changed, and says what that moved or
+    /// colored anew: a row that an update should have reached. For tests.
+    /// </summary>
+    internal List<string> RowsLeftBehind()
+    {
+        string Look(UIElement element) => element is not FrameworkElement e ? "" :
+            $"{e.HorizontalAlignment} {e.VerticalAlignment} {e.Margin} " + e switch
+            {
+                Button b => $"{b.Padding} {b.HorizontalContentAlignment} {(b.Background as SolidColorBrush)?.Color}",
+                TepListRow r => $"{r.Padding} {r.IsEnabled} {(r.Background as SolidColorBrush)?.Color}",
+                NavigationView v => $"{(v.SelectedItem as NavigationViewItem)?.Content} " +
+                    string.Join(",", v.MenuItems.Concat(v.FooterMenuItems).OfType<NavigationViewItem>().Select(i => $"{i.Content} {i.IsEnabled} {i.InfoBadge?.Value}")),
+                _ => "",
+            };
+        Dictionary<ulong, string> Looks() => _elements.ToDictionary(e => e.Key,
+            e => $"{Look(e.Value)} | {Look(ContentElementOf(e.Key, e.Value))} | {(_listRows.TryGetValue(e.Key, out var row) ? Look(row) : "")}");
+        var before = Looks();
+        foreach (var node in _store.Nodes.Values) _changed.Add(node.Handle);
+        OnBatchApplied();
+        return Looks().Where(e => before.TryGetValue(e.Key, out var was) && was != e.Value)
+            .Select(e => $"{_store.Nodes.GetValueOrDefault(e.Key)?.Kind} {e.Key}: {before[e.Key]} -> {e.Value}").ToList();
     }
 
     /// <summary>

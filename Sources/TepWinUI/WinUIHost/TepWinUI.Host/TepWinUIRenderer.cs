@@ -62,8 +62,15 @@ public sealed partial class TepWinUIRenderer
     public UIElement? CurrentRootElement =>
         _store.RootHandle is ulong root && _elements.TryGetValue(root, out var el) ? el : null;
 
+    // What this batch changed, for the passes over whole lists and sidebars.
+    private readonly ChangedNodes _changed = new();
+
+    /// <summary>How often the rows of a list or form and the items of a native sidebar were gone through, for tests.</summary>
+    internal (int Lists, int Sidebars) RowPasses { get; private set; }
+
     private void OnNodeCreated(TepWinUIWidgetNode node)
     {
+        _changed.Add(node.Handle);
         var element = CreateNativeElement(node);
         _elements[node.Handle] = element;
         ApplyProperties(node, element);
@@ -76,6 +83,7 @@ public sealed partial class TepWinUIRenderer
 
     private void OnNodeUpdated(TepWinUIWidgetNode node)
     {
+        _changed.Add(node.Handle);
         if (_elements.TryGetValue(node.Handle, out var element))
         {
             ApplyProperties(node, ContentElementOf(node.Handle, element));
@@ -94,6 +102,7 @@ public sealed partial class TepWinUIRenderer
             _adaptiveTabViews.Remove(nav);
             _splitSidebars.Remove(nav);
             _nativeSidebars.Remove(nav);
+            _sidebarSelections.Remove(nav);
             _foldedPanes.Remove(nav);
         }
         _elements.Remove(handle);
@@ -108,6 +117,7 @@ public sealed partial class TepWinUIRenderer
 
     private void OnChildrenChanged(ulong parentHandle, IReadOnlyList<ulong> childHandles)
     {
+        _changed.Add(parentHandle);
         _dividersChanged = true;
         if (!_elements.TryGetValue(parentHandle, out var parentEl) ||
             !_store.Nodes.TryGetValue(parentHandle, out var parentNode))
@@ -280,7 +290,12 @@ public sealed partial class TepWinUIRenderer
         SyncRatios();
         foreach (var node in _store.Nodes.Values)
         {
-            if (node.Children is { Count: > 0 } children) ApplyChildAlignment(node, children);
+            if (node.Kind is "list" or "form") _changed.Within(node.Handle, _store.Nodes);
+        }
+        foreach (var node in _store.Nodes.Values)
+        {
+            // In a list where nothing changed, SyncListRows has already given the rows their own places.
+            if (node.Children is { Count: > 0 } children && !_changed.IsKept(node.Handle)) ApplyChildAlignment(node, children);
         }
         ApplyRootAlignment();
         SyncWindowToolbar();
@@ -300,6 +315,7 @@ public sealed partial class TepWinUIRenderer
         SyncPositionReports();
         PerformScrolls();
         FinishAnimatedBatch();
+        _changed.Clear();
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
