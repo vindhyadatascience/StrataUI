@@ -3356,9 +3356,13 @@ public static class Scenarios
         root.LayoutUpdated += See;
         var start = ctx.Window.AppWindow.Size;
         var brought = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hidden = false;
+        string? part = null;
         void Step()
         {
             if (brought.Task.IsCompleted || ctx.Find<TextBlock>(t => t.Text.StartsWith("Below ")) is null) return;
+            hidden = ((TepWinUI.Host.TepWinUIWindow)ctx.Window).Renderer.HasUnsizedViews;
+            part = ctx.Find<TextBlock>(t => t.Text.StartsWith("Part "))?.Text;
             brought.SetResult();
             ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(start.Width - 20, start.Height));
         }
@@ -3375,6 +3379,8 @@ public static class Scenarios
         await Task.Delay(800);
         root.LayoutUpdated -= See;
         ctx.Expect(columns.SequenceEqual(new[] { "Below 150" }), $"resize.new: the new view should only be seen at its own size, not as {string.Join(", then ", columns)}");
+
+        ctx.Expect(!hidden && part == "Part 50", $"resize.new: right after the update the views should all have their sizes and be shown, not {(hidden ? "hidden" : "shown")} with '{part}'");
 
         // resize.rows: rows that come as the window gets higher have their size in the drag too, most of them.
         var full = ctx.Window.AppWindow.Size;
