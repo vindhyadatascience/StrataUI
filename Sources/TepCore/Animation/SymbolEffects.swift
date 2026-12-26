@@ -17,7 +17,7 @@ public struct SymbolEffectOptions: Hashable, Sendable {
         nonisolated public static var continuous: Self { Self(kind: .continuous) }
     }
 
-    fileprivate var speed = 1.0
+    var speed = 1.0
     /// Nil for what the effect does by itself.
     fileprivate var behavior: RepeatBehavior?
 
@@ -325,13 +325,46 @@ final class _SymbolEffectProgress {
 final class _SymbolEffectState {
     static let slot = 97
     var effects: [_SymbolEffectProgress] = []
+    /// The latest symbol, and the one that it replaces from `replacedAt` on.
+    var image: Image?, replaced: Image?
+    var replacedAt = 0.0
+
+    /// The symbol to show, with its look while it replaces another, and whether that goes on.
+    func shown(_ new: Image, _ transition: ContentTransition?, at time: Double, isStill: Bool) -> (Image, _SymbolLook, moves: Bool) {
+        defer { image = new }
+        if let image, image.source != new.source, transition != nil, !isStill { (replaced, replacedAt) = (image, time) }
+        guard let transition, let old = replaced else { return (new, _SymbolLook(), false) }
+        let now = (time - replacedAt) * max(transition.speed, 0.01), half = 0.24
+        let leaving = min(now / half, 1), isOff = transition.name.contains("offUp"), isUp = transition.name.contains("upUp")
+        if leaving < 1, !isOff {
+            let look = isUp ? _SymbolLook(scale: 1 + 0.25 * leaving, opacity: 1 - 0.7 * leaving * leaving)
+                : _SymbolLook(scale: 1 - 0.45 * leaving * leaving)
+            return (old, look, true)
+        }
+        let coming = min((now - (isOff ? 0 : half)) / half, 1), eased = coming * (2 - coming)
+        guard coming < 1 else {
+            replaced = nil
+            return (new, _SymbolLook(), false)
+        }
+        if isOff { return (new, _SymbolLook(scale: 0.67 + 0.33 * eased, opacity: coming), true) }
+        return (new, isUp ? _SymbolLook(scale: 0.6 + 0.4 * eased, opacity: 0.3 + 0.7 * coming) : _SymbolLook(scale: 0.5 + 0.5 * eased), true)
+    }
 }
 
 private struct _SymbolEffectsKey: EnvironmentKey {
     nonisolated(unsafe) static let defaultValue: [_SymbolEffectUse] = []
 }
 
+private struct _SymbolReplacementKey: EnvironmentKey {
+    static let defaultValue: ContentTransition? = nil
+}
+
 extension EnvironmentValues {
+    var symbolReplacement: ContentTransition? {
+        get { self[_SymbolReplacementKey.self] }
+        set { self[_SymbolReplacementKey.self] = newValue }
+    }
+
     var symbolEffects: [_SymbolEffectUse] {
         get { self[_SymbolEffectsKey.self] }
         set { self[_SymbolEffectsKey.self] = newValue }
@@ -352,7 +385,7 @@ extension Image {
         } else {
             for (progress, use) in zip(state.effects, uses) { progress.update(use, at: time, isStill: isStill) }
         }
-        var look = _SymbolLook(), moves = false
+        var (image, look, moves) = state.shown(self, environment.symbolReplacement, at: time, isStill: isStill)
         for progress in state.effects where progress.add(to: &look, at: time, isStill: isStill) { moves = true }
         if moves { reconciler.animator.requestFrame(for: node) }
 
@@ -363,12 +396,13 @@ extension Image {
         }
         var inner = environment
         inner.symbolEffects = []
+        inner.symbolReplacement = nil
         var styled = WidgetProperties()
         modifiers.applying(to: &styled, environment: environment)
         let em = (styled.font ?? .body).pointSize
         let childID = node.identity.appending(.slot(0))
         let child = reconciler.reconcile(
-            view: scaleEffect(look.scale).rotationEffect(.degrees(look.angle)).offset(x: look.x * em, y: look.y * em).opacity(look.opacity),
+            view: image.scaleEffect(look.scale).rotationEffect(.degrees(look.angle)).offset(x: look.x * em, y: look.y * em).opacity(look.opacity),
             existing: node.childrenByIdentity[childID], identity: childID, environment: inner, modifiers: modifiers, parent: node
         )
         reconciler.replaceChildren(of: node, with: [child])

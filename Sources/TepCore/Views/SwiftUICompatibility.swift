@@ -2289,6 +2289,13 @@ public struct ContentTransitionSymbolEffect: Equatable, Hashable, Sendable {
     public let name: String
     public static let replace = ContentTransitionSymbolEffect(name: "replace")
     public static let automatic = ContentTransitionSymbolEffect(name: "automatic")
+    public var downUp: Self { Self(name: "replace") }
+    public var upUp: Self { Self(name: "replace.upUp") }
+    public var offUp: Self { Self(name: "replace.offUp") }
+    // Symbols have no layers here, and none that they share with another.
+    public var byLayer: Self { self }
+    public var wholeSymbol: Self { self }
+    public func magic(fallback: Self) -> Self { fallback }
 }
 
 public struct ContentTransition: Equatable, Hashable, Sendable {
@@ -2303,9 +2310,12 @@ public struct ContentTransition: Equatable, Hashable, Sendable {
         ContentTransition(name: "numericText(value:\(value))")
     }
     public static let symbolEffect = ContentTransition(name: "symbolEffect")
-    public static func symbolEffect(_ effect: ContentTransitionSymbolEffect) -> ContentTransition {
-        ContentTransition(name: "symbolEffect(\(effect.name))")
+    public static func symbolEffect(_ effect: ContentTransitionSymbolEffect, options: SymbolEffectOptions = .default) -> ContentTransition {
+        ContentTransition(name: "symbolEffect(\(effect.name))", speed: options.speed)
     }
+    var speed = 1.0
+    /// Whether a symbol gives way to the next one with an effect.
+    var replacesSymbols: Bool { name.hasPrefix("symbolEffect") }
 }
 
 public enum ContentMarginPlacement: String, Equatable, Hashable, Sendable {
@@ -2811,9 +2821,10 @@ public extension View {
         return self
     }
 
-    nonisolated func contentTransition(_ transition: ContentTransition) -> Self {
-        _ = transition
-        return self
+    /// How a symbol inside gives way to another one. Texts change at once.
+    nonisolated func contentTransition(_ transition: ContentTransition) -> some View {
+        if !transition.replacesSymbols, transition != .identity { _hasNoEffectYet("contentTransition, other than .symbolEffect") }
+        return transformEnvironment(\.symbolReplacement) { $0 = transition.replacesSymbols ? transition : nil }
     }
 
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {

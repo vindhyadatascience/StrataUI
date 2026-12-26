@@ -129,4 +129,36 @@ struct SymbolEffectTests {
         #expect(!still.isMoving, "with less motion")
         still.reconciler.unmount()
     }
+
+    @Test("A symbol gives way to the next one, also without an animation")
+    func replacement() {
+        func name(_ scene: Scene) -> String? { scene.image?.systemImage }
+        func swapped(_ transition: ContentTransition) -> Scene {
+            let scene = Scene { Star(model: $0) { _, model in
+                Image(systemName: model.isActive ? "pause" : "play").contentTransition(transition)
+            } }
+            #expect(name(scene) == "play" && !scene.isMoving)
+            scene.model.isActive = true
+            scene.reconciler.flushIfNeeded()
+            return scene
+        }
+        let scene = swapped(.symbolEffect(.replace))
+        #expect(name(scene) == "play")
+        #expect(isNear(scene.at(0.19)?.scaleX, 0.72, 0.04) && name(scene) == "play")
+        #expect(isNear(scene.at(0.35)?.scaleX, 0.86, 0.04) && name(scene) == "pause")
+        #expect(isNear(scene.at(0.5)?.scaleX ?? 1, 1) && name(scene) == "pause" && !scene.isMoving)
+        scene.reconciler.unmount()
+
+        let up = swapped(.symbolEffect(.replace.upUp))
+        #expect(isNear(up.at(0.23)?.opacity, 0.34, 0.05) && name(up) == "play")
+        up.reconciler.unmount()
+        let off = swapped(.symbolEffect(.replace.offUp, options: .speed(2)))
+        #expect(name(off) == "pause" && isNear(off.at(0.06)?.opacity, 0.5))
+        _ = off.at(0.13)
+        #expect(!off.isMoving)
+        off.reconciler.unmount()
+        let plain = swapped(.identity)
+        #expect(name(plain) == "pause" && !plain.isMoving)
+        plain.reconciler.unmount()
+    }
 }
