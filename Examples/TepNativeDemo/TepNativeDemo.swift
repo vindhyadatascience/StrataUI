@@ -4411,6 +4411,8 @@ public struct TepManyPicturesDemoView: View {
                     context.draw(context.resolve(Image("tepui-many-\(file)")), in: CGRect(x: Double(column) * 70, y: Double(file) * 70, width: side, height: side))
                 }
             }
+            // Tells that the canvas is on the screen; it has moved when it was drawn anew.
+            context.fill(Path(CGRect(x: 500, y: step % 2 == 0 ? 430 : 460, width: 40, height: 20)), with: .color(Color(red: 1, green: 0, blue: 0)))
             // As large as the others, in a drawing that is three times as large.
             var enlarged = context
             enlarged.scaleBy(x: 3, y: 3)
