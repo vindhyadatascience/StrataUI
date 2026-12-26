@@ -191,7 +191,107 @@ public sealed partial class TepWinUIRenderer
         if (!ReferenceEquals(element.Parent, layer)) layer.Children.Add(element);
     }
 
-    private static readonly Dictionary<(string Path, Size Size), ImageSource> _canvasImages = new();
+    /// <summary>A file's picture for one size: a source draws its file for the size that it is first shown at.</summary>
+    private sealed class CanvasPicture(string path, Size size, ImageSource source)
+    {
+        public readonly string Path = path;
+        public readonly Size Size = size;
+        public readonly ImageSource Source = source;
+        public bool IsOpen;
+        public long LastUse;
+        private int _shown;
+        /// <summary>What stands in for it until it is open, and where: an element doesn't know its parent before it is in a window.</summary>
+        private readonly List<(Canvas Layer, Image Image)> _standIns = new();
+
+        public void Add(Image standIn, Canvas layer)
+        {
+            _standIns.Add((layer, standIn));
+            standIn.Unloaded += (_, _) => { if (_standIns.Remove((layer, standIn))) layer.Children.Remove(standIn); };
+        }
+
+        public void RemoveStandIns()
+        {
+            var all = _standIns.ToList();
+            _standIns.Clear();
+            all.ForEach(s => s.Layer.Children.Remove(s.Image));
+        }
+
+        public Image Show(Size laidOut)
+        {
+            var image = new Image { Source = Source, Stretch = Stretch.Fill };
+            if (laidOut.Width > 0 && laidOut.Height > 0) (image.Width, image.Height) = (laidOut.Width, laidOut.Height);
+            _shown++;
+            // A bitmap that nothing shows lets its pixels go, and wouldn't tell when it has them again.
+            image.Unloaded += (_, _) => { if (--_shown == 0 && Source is BitmapImage) Forget(this); };
+            return image;
+        }
+    }
+
+    private static readonly Dictionary<(string Path, Size Size), CanvasPicture> _canvasPictures = new();
+    /// <summary>
+    /// What stands in for an SVG file's pictures, one for all sizes. Theirs can't: WinUI may draw a source anew when it
+    /// is shown at another place, and it can stay blank then. It doesn't do that to one with pixels of its own, but such
+    /// a one isn't sharp when it is enlarged, so only the stand-in has them.
+    /// </summary>
+    private static readonly Dictionary<string, CanvasPicture> _canvasStandIns = new();
+    private static long _canvasPictureUses;
+    /// <summary>A picture that is resized by dragging has a new size in each step.</summary>
+    private const int SizesOfACanvasPicture = 12, AllCanvasPictures = 256;
+
+    private static CanvasPicture CanvasPictureFor(string path, Uri uri, Size size)
+    {
+        // Canvases redraw as they change, often with the same pictures.
+        if (!_canvasPictures.TryGetValue((path, size), out var picture))
+        {
+            var made = picture = new CanvasPicture(path, size, ImageSourceFor(uri));
+            void Opened()
+            {
+                made.IsOpen = true;
+                // The first one is loaded along with the picture, for the sizes after it.
+                if (_canvasStandIns.TryGetValue(path, out var other) && !other.IsOpen && other.Source is SvgImageSource loading)
+                {
+                    loading.Opened += (_, _) => made.RemoveStandIns();
+                    return;
+                }
+                made.RemoveStandIns();
+            }
+            if (made.Source is SvgImageSource svg) svg.Opened += (_, _) => Opened();
+            else if (made.Source is BitmapImage bitmap) bitmap.ImageOpened += (_, _) => Opened();
+            var sizes = _canvasPictures.Values.Where(p => p.Path == path).ToList();
+            if (sizes.Count >= SizesOfACanvasPicture) Forget(sizes.MinBy(p => p.LastUse)!);
+            else if (_canvasPictures.Count >= AllCanvasPictures) Forget(_canvasPictures.Values.MinBy(p => p.LastUse)!);
+            _canvasPictures[(path, size)] = picture;
+        }
+        picture.LastUse = ++_canvasPictureUses;
+        return picture;
+    }
+
+    private static CanvasPicture? StandInFor(CanvasPicture picture, Uri uri)
+    {
+        if (picture.Source is not SvgImageSource)
+            return _canvasPictures.Values.Where(p => p.IsOpen && p.Path == picture.Path && p.Size.Width > 0)
+                .MinBy(p => Math.Abs(p.Size.Width - picture.Size.Width));
+        if (!_canvasStandIns.TryGetValue(picture.Path, out var standIn))
+        {
+            var made = standIn = new CanvasPicture(picture.Path, picture.Size, ImageSourceFor(uri));
+            if (made.Source is SvgImageSource svg)
+            {
+                (svg.RasterizePixelWidth, svg.RasterizePixelHeight) = (Pixels(picture.Size.Width), Pixels(picture.Size.Height));
+                svg.Opened += (_, _) => made.IsOpen = true;
+            }
+            if (_canvasStandIns.Count >= AllCanvasPictures) _canvasStandIns.Remove(_canvasStandIns.Values.MinBy(p => p.LastUse)!.Path);
+            _canvasStandIns[picture.Path] = made;
+        }
+        standIn.LastUse = ++_canvasPictureUses;
+        return standIn;
+        static double Pixels(double length) => Math.Clamp(Math.Ceiling(length * 2), 1, 1024);
+    }
+
+    private static void Forget(CanvasPicture picture)
+    {
+        var key = (picture.Path, picture.Size);
+        if (_canvasPictures.TryGetValue(key, out var kept) && ReferenceEquals(kept, picture)) _canvasPictures.Remove(key);
+    }
 
     private static void AddImage(Canvas layer, JsonElement command)
     {
@@ -199,16 +299,17 @@ public sealed partial class TepWinUIRenderer
         if (string.IsNullOrEmpty(name) || ImageLocation(name) is not { } location || !Uri.TryCreate(location, UriKind.Absolute, out var uri)) return;
         var size = command.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Object
             ? new Size(Math.Max(Number(s, "width"), 0), Math.Max(Number(s, "height"), 0)) : new Size();
-        // Canvases redraw as they change, often with the same pictures.
-        if (!_canvasImages.TryGetValue((location, size), out var source))
-        {
-            if (_canvasImages.Count > 256) _canvasImages.Clear();
-            source = _canvasImages[(location, size)] = ImageSourceFor(uri);
-        }
-        var image = new Image { Source = source, Stretch = Stretch.Fill };
+        var picture = CanvasPictureFor(location, uri, size);
+        var image = picture.Show(size);
         if (size.Width > 0 && size.Height > 0)
         {
-            (image.Width, image.Height) = (size.Width, size.Height);
+            // It is loaded once it is shown. Until then there is another one of the file below it.
+            if (!picture.IsOpen && StandInFor(picture, uri) is { } other)
+            {
+                var standIn = other.Show(size);
+                Place(layer, standIn, command, size);
+                picture.Add(standIn, layer);
+            }
             Place(layer, image, command, size);
             return;
         }

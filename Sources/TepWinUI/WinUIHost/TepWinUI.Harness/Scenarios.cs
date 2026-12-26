@@ -183,6 +183,10 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_canvas_layers_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_many_pictures_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_canvas_pictures_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_windowtabs_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -244,7 +248,9 @@ public static class Scenarios
         ["searchsuggestions"] = new Scenario("searchsuggestions", tepui_demo_create_winui_searchsuggestions_session, CheckSearchSuggestionsAsync),
         ["undokeys"] = new Scenario("undokeys", tepui_demo_create_winui_undo_session, CheckUndoKeysAsync),
         ["canvas"] = new Scenario("canvas", () => { WriteStyledVector(); return tepui_demo_create_winui_canvas_session(); }, CheckCanvasAsync),
+        ["manypictures"] = new Scenario("manypictures", () => { WriteManyPictures(); return tepui_demo_create_winui_many_pictures_session(); }, CheckManyPicturesAsync),
         ["canvaslayers"] = new Scenario("canvaslayers", tepui_demo_create_winui_canvas_layers_session, CheckCanvasLayersAsync),
+        ["canvaspictures"] = new Scenario("canvaspictures", () => { WriteStyledVector(); WritePixels(); return tepui_demo_create_winui_canvas_pictures_session(); }, CheckCanvasPicturesAsync),
         ["lostfocus"] = new Scenario("lostfocus", tepui_demo_create_winui_lost_focus_session, CheckLostFocusAsync),
         ["filledmenus"] = new Scenario("filledmenus", tepui_demo_create_winui_menus_when_opened_session, CheckFilledMenusAsync),
         ["shortsections"] = new Scenario("shortsections", tepui_demo_create_winui_short_sections_session, CheckShortSectionsAsync),
@@ -318,6 +324,15 @@ public static class Scenarios
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "tepui-styled.svg"),
             """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 60"><style type="text/css">.st0{fill:#20C040;}</style><rect class="st0" width="80" height="60"/></svg>""");
+    }
+
+    /// <summary>Assets/tepui-pixels.png: 16 by 16 pixels in the same green.</summary>
+    private static void WritePixels()
+    {
+        var dir = Path.Combine(AppContext.BaseDirectory, "Assets");
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "tepui-pixels.png"), Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mNQOOBAEmIY1TCqYfhqAAD82CAQyzuMjwAAAABJRU5ErkJggg=="));
     }
 
     /// <summary>TepPointerDemoView: with the mouse itself, where the window is in front.</summary>
@@ -4259,6 +4274,112 @@ public static class Scenarios
             picture = WindowPicture.Of(ctx.Window);
             Is("resized", width - 6, 20, 0x0000FF);
         }
+    }
+
+    /// <summary>TepCanvasPicturesDemoView: canvas.pictures. A picture that gets another size stays there in every frame.</summary>
+    private static async Task CheckCanvasPicturesAsync(HarnessContext ctx)
+    {
+        await Task.Delay(800);
+        var origin = ctx.Root.TransformToVisual(null).TransformPoint(default);
+        var scale = ctx.Root.XamlRoot.RasterizationScale;
+        string[] names = { "vector", "pixels", "filtered" };
+        var boxes = names.Select(id => ctx.BoundsOf(
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id)!)).ToArray();
+        int[] Colors()
+        {
+            var picture = WindowPicture.Of(ctx.Window);
+            return boxes.Select(b => picture.At((origin.X + b.Left + 20) * scale, (origin.Y + b.Top + 20) * scale)).ToArray();
+        }
+        static bool IsGreen(int color) => new[] { 16, 8, 0 }.All(shift => Math.Abs((color >> shift & 255) - (0x20C040 >> shift & 255)) <= 6);
+        int Images() => ctx.All().OfType<Image>().Count();
+        ctx.Expect(Colors().All(IsGreen), $"canvas.pictures: the pictures should be there at first ({string.Join(" ", Colors().Select(c => $"{c:X6}"))})");
+        var atRest = Images();
+
+        var frames = new List<int[]>();
+        void OnRendering(object? sender, object e) => frames.Add(Colors());
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnRendering;
+        // More sizes than are kept, and then the first one again.
+        for (var size = 0; size < 20; size++)
+        {
+            await ctx.InvokeButtonAsync("Size");
+            await Task.Delay(120);
+        }
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnRendering;
+        ctx.Expect(frames.Count >= 60, $"canvas.pictures: there should be frames to look at, not {frames.Count}");
+        for (var i = 0; i < names.Length; i++)
+        {
+            var without = frames.Count(f => !IsGreen(f[i]));
+            ctx.Expect(without == 0, $"canvas.pictures: '{names[i]}' was missing in {without} of {frames.Count} frames");
+        }
+        await Task.Delay(300);
+        ctx.Expect(Images() == atRest, $"canvas.pictures: what stood in for a picture should be gone, {atRest} images and not {Images()}");
+        await ctx.CaptureAsync("resized");
+    }
+
+    /// <summary>Six files, none of them quick to draw, with a stripe for each pixel of 40 points at 150%.</summary>
+    private static void WriteManyPictures()
+    {
+        for (var file = 0; file < 6; file++)
+        {
+            var details = string.Concat(Enumerable.Range(0, 60 + 40 * file).Select(k =>
+                $"<path d=\"M{k % 60} {30 + k % 27} C 10 40 30 35 {k % 41} {30 + k % 29} S 50 50 {k % 23} 59 Z\" fill=\"#20C040\" stroke=\"#20C040\" stroke-width=\"0.3\"/>"));
+            var stripes = string.Concat(Enumerable.Range(0, 30).Select(k => $"<rect x=\"{k * 2}\" width=\"1\" height=\"20\" fill=\"#000000\"/>"));
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "Assets", $"tepui-many-{file}.svg"),
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 60\"><rect width=\"60\" height=\"60\" fill=\"#20C040\"/>"
+                + $"<rect width=\"60\" height=\"20\" fill=\"#FFFFFF\"/>{stripes}{details}</svg>");
+        }
+    }
+
+    /// <summary>TepManyPicturesDemoView: canvas.many, canvas.sharp.</summary>
+    private static async Task CheckManyPicturesAsync(HarnessContext ctx)
+    {
+        await Task.Delay(800);
+        var scale = ctx.Root.XamlRoot.RasterizationScale;
+        FrameworkElement? Named(string id) =>
+            ctx.Find<FrameworkElement>(e => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(e) == id);
+        static int Blue(int color) => color & 0xFF;
+
+        // A picture is as sharp where its drawing or its canvas is enlarged.
+        double Contrast(string id, double y)
+        {
+            var (at, picture) = (Named(id)!.TransformToVisual(null).TransformPoint(default), WindowPicture.Of(ctx.Window));
+            var row = Enumerable.Range(0, (int)(40 * scale)).Select(x => (double)Blue(picture.At(Math.Round(at.X * scale) + x, (at.Y + y) * scale))).ToList();
+            return row.Skip(1).Zip(row, (a, b) => Math.Abs(a - b)).Average();
+        }
+        var plain = Contrast("many", 6);
+        foreach (var (name, contrast) in new[] { ("an enlarged drawing", Contrast("many", 426)), ("an enlarged canvas", Contrast("effect", 6)) })
+            ctx.Expect(contrast > 0.8 * plain, $"canvas.sharp: in {name} a picture should be as sharp as others, {plain:F0} and not {contrast:F0}");
+
+        string Missing()
+        {
+            if (Named("many") is not { } view) return "the canvas";
+            var (at, picture) = (view.TransformToVisual(null).TransformPoint(default), WindowPicture.Of(ctx.Window));
+            // Near the lower left of each: green is dark in blue, and what is behind is white.
+            return string.Join(", ", Enumerable.Range(0, 6).Where(file => Enumerable.Range(0, 8).Any(column =>
+                Blue(picture.At((at.X + column * 70 + 4) * scale, (at.Y + file * 70 + 28) * scale)) > 0x80)));
+        }
+        ctx.Expect(Missing() == "", $"canvas.many: pictures should be there at first, not without {Missing()}");
+        var random = new Random(1); // the same each time
+        var without = new List<string>();
+        for (var step = 0; step < 24; step++)
+        {
+            var action = random.Next(6) switch { 0 => "Hide", <= 2 => "Other", _ => "Size" };
+            await ctx.InvokeButtonAsync(action);
+            if (action == "Hide")
+            {
+                await Task.Delay(random.Next(30, 700));
+                await ctx.InvokeButtonAsync("Hide");
+            }
+            // Some more soon after each other, as when a window is resized, and then a rest.
+            for (var more = random.Next(8); more > 0; more--)
+            {
+                await Task.Delay(random.Next(5, 60));
+                await ctx.InvokeButtonAsync(random.Next(3) == 0 ? "Other" : "Size");
+            }
+            await Task.Delay(700);
+            if (Missing() is { Length: > 0 } missing) without.Add($"{step}: {missing}");
+        }
+        ctx.Expect(without.Count == 0, $"canvas.many: files whose pictures stayed away after a step: {string.Join("; ", without)}");
     }
 
     /// <summary>TepLostFocusDemoView: focus.lost.</summary>
