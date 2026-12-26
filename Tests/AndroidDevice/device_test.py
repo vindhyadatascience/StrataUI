@@ -1739,6 +1739,19 @@ def screens_of_the_second_half():
     time.sleep(2)
     check("without an action the system leaves the app", find("page 0", seconds=2) is None)
 
+    show("quickTyping", "found")
+    touch(find("Search"))
+    time.sleep(1)
+    shell("input text alpha%sbeta%sgamma")
+    time.sleep(5)
+    expect("an app that is slow to answer gets every letter", "found alpha beta gamma")
+    touch(find("Letters"))
+    time.sleep(1)
+    shell("input text a1b2c")
+    expect("what the app makes of a text goes first", "kept ABC")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+
     show("openSheet", "strokes 0, picks 0")
     left, _, right, _ = bounds(find("strokes 0, picks 0"))
     width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])

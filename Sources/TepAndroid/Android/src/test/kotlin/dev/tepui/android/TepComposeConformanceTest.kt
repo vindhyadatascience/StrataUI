@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertFalse
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeUp
@@ -3759,4 +3760,35 @@ class TepComposeConformanceTest {
         assertEquals("the tall one has its own height", 90f, height("tall"), 1f)
         assertEquals("the low one has the same", 90f, height("low"), 1f)
     }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aRightClickOpensTheMenuAndPressesNothing() {
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "contextMenu" } },
+              { "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "tap", "doubleValue": 1 } },
+              { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Row" } },
+              { "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Delete" } },
+              { "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Alone" } },
+              { "op": "setChildren", "handle": 3, "children": [4] },
+              { "op": "setChildren", "handle": 2, "children": [3, 5] },
+              { "op": "setChildren", "handle": 1, "children": [2, 6] },
+              { "op": "setRoot", "handle": 1 }
+            ] }""",
+        )
+        val bridge = RecordingBridge()
+        composeRule.setContent { TepComposeHost(store, bridge) }
+        composeRule.onNodeWithText("Alone").performMouseInput { rightClick() }
+        composeRule.onNodeWithText("Row").performMouseInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(3L), bridge.clicks)
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+        composeRule.onNodeWithText("Row").performMouseInput { rightClick() }
+        composeRule.onNodeWithText("Delete").assertExists()
+        assertEquals(listOf(3L), bridge.clicks)
+    }
+
 }

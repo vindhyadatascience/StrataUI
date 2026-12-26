@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -459,6 +460,20 @@ internal fun Modifier.opensMenu(enabled: Boolean, onHold: (Offset) -> Unit): Mod
     }.semantics { onLongClick { onHold(Offset.Zero); true } }
 }
 
+/** Keeps the mouse's right button from pressing this and what is inside, for which any button does. */
+internal fun Modifier.tepPrimaryOnly(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Press && event.isRightClick) event.changes.forEach { it.consume() }
+        }
+    }
+}
+
+private val PointerEvent.isRightClick
+    get() = buttons.isSecondaryPressed && changes.none { it.type == PointerType.Stylus || it.type == PointerType.Eraser }
+
+/** The menu of the innermost view goes first. */
 internal fun Modifier.pointerSecondaryClick(
     enabled: Boolean = true,
     onSecondaryClick: (Offset) -> Unit,
@@ -469,9 +484,10 @@ internal fun Modifier.pointerSecondaryClick(
         val slop = viewConfiguration.touchSlop
         awaitEachGesture {
             val downEvent = awaitPointerEvent(PointerEventPass.Initial)
-            if (downEvent.type != PointerEventType.Press || !downEvent.buttons.isSecondaryPressed) return@awaitEachGesture
+            if (downEvent.type != PointerEventType.Press || !downEvent.isRightClick) return@awaitEachGesture
             val downChange = downEvent.changes.firstOrNull() ?: return@awaitEachGesture
-            if (downChange.type == PointerType.Stylus || downChange.type == PointerType.Eraser) return@awaitEachGesture
+            downChange.consume() // so that nothing inside is pressed
+            awaitPointerEvent(PointerEventPass.Main)
             val startPos = downChange.position
             var dragged = false
             while (true) {

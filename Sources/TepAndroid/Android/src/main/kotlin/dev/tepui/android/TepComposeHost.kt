@@ -823,7 +823,7 @@ internal fun TepRenderNode(
             store = store,
             bridge = bridge,
             colorScheme = colorScheme,
-            modifier = baseModifier,
+            modifier = baseModifier.tepPrimaryOnly(),
         )
 
         "toggle" -> {
@@ -1348,9 +1348,9 @@ internal fun TepRenderNode(
                         Text(labelText, style = MaterialTheme.typography.labelMedium, color = colorScheme.onSurfaceVariant)
                     }
                     if (node.hasDoubleValue) {
-                        LinearProgressIndicator(progress = { fraction }, color = tint, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { fraction }, color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = Modifier.fillMaxWidth())
                     } else {
-                        LinearProgressIndicator(color = tint, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = Modifier.fillMaxWidth())
                     }
                 }
             } else {
@@ -1372,6 +1372,7 @@ internal fun TepRenderNode(
                         CircularProgressIndicator(
                             progress = { fraction },
                             color = tint,
+                            trackColor = tint.copy(alpha = 0.2f),
                             strokeWidth = strokeWidth,
                             modifier = spinnerMod,
                         )
@@ -1394,7 +1395,7 @@ internal fun TepRenderNode(
             val denom = (node.rangeUpper - node.rangeLower).coerceAtLeast(0.0001)
             val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
             val tint = node.tintColor?.resolve(colorScheme) ?: ProgressIndicatorDefaults.linearColor
-            LinearProgressIndicator(progress = { fraction }, color = tint, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(progress = { fraction }, color = tint, trackColor = tint.copy(alpha = 0.2f), modifier = Modifier.fillMaxWidth())
         }
 
         else -> TepOwnMethod { when (node.kind) {

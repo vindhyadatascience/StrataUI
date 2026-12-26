@@ -47,7 +47,7 @@ internal fun Modifier.tepTap(handle: Long, count: Int, bridge: TepEventBridge, g
         val point = at ?: Offset(size.value.width / 2f, size.value.height / 2f)
         bridge.onClickAt(handle, (point.x / density).toDouble(), (point.y / density).toDouble())
     }
-    val measured = this.onSizeChanged { size.value = it }
+    val measured = this.onSizeChanged { size.value = it }.tepPrimaryOnly()
     if (goesFirst) {
         return measured
             .pointerInput(handle, count) {
@@ -61,6 +61,7 @@ internal fun Modifier.tepTap(handle: Long, count: Int, bridge: TepEventBridge, g
                                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             } ?: return@awaitEachGesture
                         }
+                        if (currentEvent.buttons.isSecondaryPressed) return@awaitEachGesture
                         val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
                         // The views inside have seen the finger go down, but there is no tap for them.
                         if (tap == count) up.consume()
