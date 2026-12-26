@@ -4048,8 +4048,9 @@ public struct TepMovingRowsDemoView: View {
                         }
                     }
                 }
+                Text("Tagged").tag(3)
             }
-            .frame(height: 100)
+            .frame(height: 130)
             // An app that takes longer over a click than two clicks take.
             .onChange(of: many) { Thread.sleep(forTimeInterval: 0.6) }
             HStack {

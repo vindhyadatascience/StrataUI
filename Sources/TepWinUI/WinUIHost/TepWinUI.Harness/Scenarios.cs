@@ -1812,6 +1812,13 @@ public static class Scenarios
         await ctx.ExpectSoonAsync("Many 1 2", "lists.selection: a row can be added to those selected");
         Item("Number 1")?.RemoveFromSelection();
         await ctx.ExpectSoonAsync("Many 2", "lists.selection: and one taken out");
+        Item("Tagged")?.AddToSelection();
+        await ctx.ExpectSoonAsync("Many 2 3", "lists.selection: a row with a tag can be added too");
+        ctx.Expect(Item("Tagged") is { IsSelected: true }, "lists.selection: and says that it is selected");
+        await Click(At("Tagged"));
+        await ctx.ExpectSoonAsync("Many 3", "lists.selection: a click selects only the row with the tag");
+        await Click(At("Number 2", atEnd: false));
+        await ctx.ExpectSoonAsync("Many 2", "lists.selection: and one beside it only that");
 
         await mouse.MoveAsync(At("Spot"));
         await ctx.ExpectSoonAsync("Pointer over ", "gestures.hover: .onHover should tell that the pointer is over the view");
