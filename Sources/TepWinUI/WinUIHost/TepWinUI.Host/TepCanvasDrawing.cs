@@ -23,6 +23,7 @@ public sealed partial class TepWinUIRenderer
         if (isShape != visual.Clip is null) visual.Clip = isShape ? null : visual.Compositor.CreateInsetClip();
         canvas.Children.Clear();
         CanvasRest? rest = null;
+        var missesPictures = false;
         if (_canvasRests.TryGetValue(canvas, out var before)) before.Timer.Stop();
         CanvasPictures.TryGetValue(canvas, out var pictures);
         pictures?.Forget();
@@ -154,50 +155,38 @@ public sealed partial class TepWinUIRenderer
                     break;
                 }
                 case "drawImage":
-                    rest ??= CanvasRest.Of(canvas);
-                    if (!AddImage(layer, value, rest.IsComing)) rest.Draw = () => RenderWinUICanvas(canvas, commandsJson, colorSpecs, isShape);
+                    rest ??= _canvasRests.GetValue(canvas, c => new(c));
+                    if (!AddImage(layer, value, isPassing: !rest.IsThere)) missesPictures = true;
                     break;
             }
         }
         drawing.Finish();
-        if (rest?.Draw is not null) rest.Timer.Start();
+        if (!missesPictures) return;
+        rest!.Draw = () => RenderWinUICanvas(canvas, commandsJson, colorSpecs, isShape);
+        rest.Timer.Start();
     }
 
     /// <summary>
-    /// While a canvas is drawn again and again, as when its window is resized, its pictures aren't drawn for each size on
-    /// the way, only for the one that it comes to rest at. Until then what stands in for them is there alone.
+    /// A picture is drawn for the size it is shown at, which takes a while, and a canvas whose window is resized has
+    /// another size at each step. So what stands in for its pictures is there alone until it comes to rest.
     /// </summary>
     private sealed class CanvasRest
     {
-        /// <summary>
-        /// How soon after each other two drawings belong to the same change, and how long after the last one it is over.
-        /// The first is longer, as a step takes long where drawing does.
-        /// </summary>
-        private const int Together = 300, Over = 150;
         public readonly Microsoft.UI.Dispatching.DispatcherQueueTimer Timer;
         /// <summary>Draws the canvas once more, when it has pictures that are only stood in for.</summary>
         public Action? Draw;
-        public bool IsComing;
-        private long _drawn = -Together;
+        public bool IsThere { get; private set; }
 
-        private CanvasRest(Canvas canvas)
+        public CanvasRest(Canvas canvas)
         {
             Timer = canvas.DispatcherQueue.CreateTimer();
-            (Timer.Interval, Timer.IsRepeating) = (TimeSpan.FromMilliseconds(Over), false);
+            (Timer.Interval, Timer.IsRepeating) = (TimeSpan.FromMilliseconds(150), false);
             Timer.Tick += (_, _) =>
             {
-                _drawn = -Together;
+                IsThere = true;
                 Draw?.Invoke();
+                IsThere = false;
             };
-        }
-
-        /// <summary>For a drawing that begins now.</summary>
-        public static CanvasRest Of(Canvas canvas)
-        {
-            var rest = _canvasRests.GetValue(canvas, c => new(c));
-            var now = Environment.TickCount64;
-            (rest.IsComing, rest._drawn, rest.Draw) = (now - rest._drawn < Together, now, null);
-            return rest;
         }
     }
 
