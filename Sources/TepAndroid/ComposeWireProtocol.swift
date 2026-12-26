@@ -636,11 +636,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.barBackground = p.barBackground.map(WireRGBA.init)
         self.sheetBackground = p.sheetBackground.map(WireRGBA.init)
         self.sheetCornerRadius = p.sheetCornerRadius
-        self.sheetOpenThrough = switch p.sheetInteraction {
-        case .some(.enabled): 1e6
-        case let interaction?: interaction.detent.flatMap { $0.screenFraction ?? $0.fixedHeight }
-        case nil: nil
-        }
+        self.sheetOpenThrough = p.sheetOpenThrough
         self.hidesScrollBackground = p.hidesScrollBackground
         self.rotationX = p.rotationX
         self.projection = p.projection?.parts

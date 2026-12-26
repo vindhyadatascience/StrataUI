@@ -308,9 +308,9 @@ def run():
         shell("input keycombination CTRL_LEFT A")
         time.sleep(1)  # A busy emulator gets both at once, and nothing is selected yet when it copies.
         shell("input keycombination CTRL_LEFT C")
-    if "mInputShown=true" in shell("dumpsys input_method"):
-        back()
-
+        time.sleep(1)
+    # The screen ends the focus then. With it, the keyboard would come back when the device is turned.
+    shell("input keyevent ENTER")
     if copies:
         tap("Paste")
         expect("text copied outside of Swift can be pasted", f"pasted {typed}")
@@ -324,8 +324,6 @@ def run():
 
     shell("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
     time.sleep(2)
-    if "mInputShown=true" in shell("dumpsys input_method"):  # it can come back with the rotation
-        back()
     # The keyboard field may have scrolled the first lines away.
     expect("@State outlives rotation", "switch true")
     shell("settings put system user_rotation 0")
