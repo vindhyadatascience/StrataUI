@@ -1447,8 +1447,8 @@ public static class Scenarios
             return;
         }
         var titles = bar.Items.Select(i => i.Title).ToList();
-        ctx.Expect(titles.SequenceEqual(new[] { "File", "View", "Tools", "Help" }),
-            $"commands.menubar: menus should be File, View, Tools, Help (were {string.Join(", ", titles)})");
+        ctx.Expect(titles.SequenceEqual(new[] { "File", "Edit", "View", "Tools", "Help" }),
+            $"commands.menubar: menus should be File, Edit, View, Tools, Help (were {string.Join(", ", titles)})");
         var content = ctx.BoundsOfText("Last command: None");
         ctx.Expect(content is { } c && c.Top >= ctx.BoundsOf(bar).Bottom,
             "commands.menubar: the window content sits below the menu bar");
@@ -1469,6 +1469,9 @@ public static class Scenarios
             else ctx.Expect(false, $"commands: '{what}' can't be invoked");
             await Task.Delay(300);
         }
+
+        var undo = (Item("Edit", "Undo"), Item("Edit", "Redo"));
+        ctx.Expect(undo is ({ IsEnabled: false }, { IsEnabled: false }), "commands.menubar: every menu bar has Undo and Redo, off while there is nothing to undo");
 
         // commands.invoke: choosing an item runs its Button's action.
         await InvokeAsync(Item("Tools", "Run Tool") as MenuFlyoutItem, "Run Tool");
