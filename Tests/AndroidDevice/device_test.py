@@ -375,6 +375,12 @@ def run():
     shell(f"am force-stop {PACKAGE}")
     start()
     expect("settings outlive a forced stop", r"saved \d 2 2 2 2")
+    tap("Tap")
+    expect("the app sets them again", r"saved \d 3 3 3 3")
+    time.sleep(2)
+    shell(f"am force-stop {PACKAGE}")
+    start()
+    expect("also those set just before, in front", r"saved \d 3 3 3 3")
 
     shell(f"am force-stop {PACKAGE}")
     follow("tepuitest://screen/tips")
@@ -1763,7 +1769,7 @@ def screens_of_the_second_half():
 
     def ink(name):
         """The left, top, right and bottom of the red in a view, in hundredths of it."""
-        places = [(x, y) for x in range(100) for y in range(100) if (lambda c: c[0] > 180 and c[1] < 130)(picture.at(name, x / 100, y / 100))]
+        places = [(x, y) for x in range(100) for y in range(100) if (lambda c: c[0] > 180 and c[1] < 130)(picture.color(name, x / 100, y / 100))]
         assert places, f"nothing red in {name}"
         return [min(x for x, _ in places), min(y for _, y in places), max(x for x, _ in places), max(y for _, y in places)]
 

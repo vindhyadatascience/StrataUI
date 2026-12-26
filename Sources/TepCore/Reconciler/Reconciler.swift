@@ -268,6 +268,7 @@ public final class Reconciler {
         guard !isFlushing else { return }
         isFlushing = true
         PreferencesChangeHub.shared.noticeDirectWrites()
+        TepDefaultsPersistence.saveSoon()
         isFlushing = false
         TepAnimationContext.shared.outsideTransaction {
             let runs = runs.take()

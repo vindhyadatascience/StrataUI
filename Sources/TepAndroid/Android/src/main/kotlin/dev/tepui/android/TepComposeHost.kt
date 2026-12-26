@@ -622,6 +622,10 @@ private fun TepRevealRow(listState: LazyListState, node: TepWidgetNode, store: T
 
 
 
+/** Android doesn't compile a method of more than about 10,000 instructions, and each block here is one. */
+@Composable
+private fun TepOwnMethod(content: @Composable () -> Unit) = content()
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun TepRenderNode(
@@ -1380,6 +1384,7 @@ internal fun TepRenderNode(
             LinearProgressIndicator(progress = { fraction }, color = tint, modifier = Modifier.fillMaxWidth())
         }
 
+        else -> TepOwnMethod { when (node.kind) {
         "linearGradient" -> {
             val colorStops = buildGradientColorStops(node.gradientStops, colorScheme)
             val sx = node.gradientStartX ?: 0f
@@ -2075,6 +2080,7 @@ internal fun TepRenderNode(
             )
         }
 
+        else -> TepOwnMethod { when (node.kind) {
         "hSplitView" -> {
             val first = node.children.getOrNull(0)
             val second = node.children.getOrNull(1)
@@ -2799,6 +2805,7 @@ internal fun TepRenderNode(
             }
         }
 
+        else -> TepOwnMethod { when (node.kind) {
         "tabView" -> {
             if (node.options.isNotEmpty()) {
                 val selectedIdx = node.selectedIndex.coerceIn(0, node.options.lastIndex)
@@ -3246,6 +3253,7 @@ internal fun TepRenderNode(
         else -> Column(modifier = baseModifier) {
             node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
         }
+        } } } } } }
     }
     }
 
@@ -5412,15 +5420,16 @@ private fun Modifier.applyTepWidgetModifiers(
     val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null || turn.rotationX != 0f || turn.rotationY != 0f
     turn.projection?.let { mod = mod.tepProjected(it) }
     if (hasExplicitTransform || shiftX != 0f || shiftY != 0f) {
+        // Inside the block these names are those of the layer.
+        val wide = scaleX ?: 1f
+        val high = scaleY ?: 1f
         mod = mod.graphicsLayer {
-            val baseScaleX = scaleX ?: 1f
-            val baseScaleY = scaleY ?: 1f
             rotationZ = rotationDegrees ?: 0f
             this.rotationX = turn.rotationX
             this.rotationY = turn.rotationY
             if (anchorX != null && anchorY != null) transformOrigin = TransformOrigin(anchorX, anchorY)
-            this.scaleX = baseScaleX
-            this.scaleY = baseScaleY
+            this.scaleX = wide
+            this.scaleY = high
             translationX = shiftX * size.width
             translationY = shiftY * size.height
             alpha = effectiveOpacity
