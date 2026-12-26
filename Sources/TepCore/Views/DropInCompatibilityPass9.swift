@@ -2826,7 +2826,9 @@ public extension View {
         #if !os(Android)
         _hasNoEffectYet()
         #endif
-        return ModifierView(content: self) { $0.sheetInteraction = interaction }
+        // Only the number: every view's modifiers have room for this, and are copied often.
+        let openThrough = interaction == .enabled ? 1e6 : interaction.detent.flatMap { $0.screenFraction ?? $0.fixedHeight }
+        return ModifierView(content: self) { $0.sheetOpenThrough = openThrough }
     }
 
     nonisolated func presentationCompactAdaptation(
