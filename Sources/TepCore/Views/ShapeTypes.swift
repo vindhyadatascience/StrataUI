@@ -445,8 +445,7 @@ public struct PaletteSelectionEffect: Equatable, Sendable {
 extension View {
     /// A larger header for a section of a list.
     public func headerProminence(_ prominence: Prominence) -> some View {
-        if prominence == .increased { _hasNoEffectYet() }
-        return environment(\.headerProminence, prominence)
+        environment(\.headerProminence, prominence)
     }
 
     public func paletteSelectionEffect(_ effect: PaletteSelectionEffect) -> some View {

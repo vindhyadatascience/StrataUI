@@ -1469,6 +1469,8 @@ public struct ModifierContext {
         public var keyboardShortcut: KeyboardShortcutDescriptor?
         public var accessibilityLabel: String?
         public var accessibilityHint: String?
+        /// Texts of `.accessibilityCustomContent`, the innermost first.
+        var accessibilityContent: [(text: String, isImportant: Bool)]?
         public var accessibilityValue: String?
         public var accessibilityHidden: Bool?
         public var allowsHitTesting: Bool?
@@ -1696,6 +1698,18 @@ public struct ModifierContext {
             if let headingLevel { properties.headingLevel = headingLevel }
             if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
             if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
+            for (text, isImportant) in accessibilityContent ?? [] {
+                func added(to old: String?) -> String { old.map { "\($0), \(text)" } ?? text }
+                if isImportant {
+                    properties.accessibilityValue = added(to: properties.accessibilityValue)
+                } else {
+                    #if os(Android)
+                    properties.accessibilityActions = (properties.accessibilityActions ?? []) + [AccessibilityActionEntry(kind: .named, name: text) { _ in }]
+                    #else
+                    properties.accessibilityHint = added(to: properties.accessibilityHint)
+                    #endif
+                }
+            }
             if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
             if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
         }

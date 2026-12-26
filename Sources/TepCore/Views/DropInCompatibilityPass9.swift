@@ -957,44 +957,34 @@ public extension View {
     }
 
     @_disfavoredOverload
+    /// More about a view for screen readers. With `.high` importance it is read with the view. Otherwise Android has
+    /// it in the menu of the view's actions, and the desktops read it last.
     nonisolated func accessibilityCustomContent(
-        _ label: String,
-        _ value: String,
-        importance: AXCustomContent.Importance = .default
-    ) -> Self {
-        _ = (label, value, importance)
-        _hasNoEffectYet()
-        return self
+        _ key: AccessibilityCustomContentKey, _ value: Text?, importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        ModifierView(content: self) {
+            guard let value else { return }
+            let own = (text: "\(key.label), \(value.content)", isImportant: importance == .high)
+            $0.accessibilityContent = [own] + ($0.accessibilityContent ?? [])
+        }
     }
 
     nonisolated func accessibilityCustomContent(
-        _ label: Text,
-        _ value: Text,
-        importance: AXCustomContent.Importance = .default
-    ) -> Self {
-        _ = (label, value, importance)
-        _hasNoEffectYet()
-        return self
+        _ key: AccessibilityCustomContentKey, _ value: String, importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(key, Text(verbatim: value), importance: importance)
     }
 
     nonisolated func accessibilityCustomContent(
-        _ key: AccessibilityCustomContentKey,
-        _ value: String,
-        importance: AXCustomContent.Importance = .default
-    ) -> Self {
-        _ = (key, value, importance)
-        _hasNoEffectYet()
-        return self
+        _ label: Text, _ value: Text, importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(AccessibilityCustomContentKey(label), value, importance: importance)
     }
 
     nonisolated func accessibilityCustomContent(
-        _ key: AccessibilityCustomContentKey,
-        _ value: Text?,
-        importance: AXCustomContent.Importance = .default
-    ) -> Self {
-        _ = (key, value, importance)
-        _hasNoEffectYet()
-        return self
+        _ label: String, _ value: String, importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(AccessibilityCustomContentKey(label), Text(verbatim: value), importance: importance)
     }
 
     nonisolated func accessibilityIgnoresInvertColors(_ active: Bool = true) -> Self {

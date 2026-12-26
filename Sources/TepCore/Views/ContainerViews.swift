@@ -784,7 +784,8 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         environment.listSectionMargins = nil
         // One with a height has its content at the bottom, next to the rows.
         let headerHeight = isInListOrForm ? environment.defaultMinListHeaderHeight : nil
-        let framesTitle = headerHeight != nil && headerView == nil && header?.isEmpty == false
+        let isProminent = isInListOrForm && environment.headerProminence == .increased
+        let framesTitle = (headerHeight != nil || isProminent) && headerView == nil && header?.isEmpty == false
         var props = WidgetProperties()
         props.title = framesTitle ? nil : header
         props.isExpanded = isExpanded
@@ -813,11 +814,9 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         var attached: [ViewNode] = []
         var edgeEnvironment = environment
         edgeEnvironment.rowBackground = nil // headers and footers aren't rows
-        let shownHeader: AnyView? = if let headerHeight, let header = framesTitle ? AnyView(Text(verbatim: header ?? "").fontWeight(.semibold)) : headerView.map({ AnyView($0) }) {
-            AnyView(header.frame(minHeight: headerHeight, alignment: .bottomLeading))
-        } else {
-            headerView.map { AnyView($0) }
-        }
+        var shownHeader = framesTitle ? AnyView(Text(verbatim: header ?? "").fontWeight(.semibold)) : headerView.map { AnyView($0) }
+        if isProminent { shownHeader = shownHeader.map { AnyView($0.font(.title3.weight(.semibold)).foregroundStyle(.primary)) } }
+        if let headerHeight { shownHeader = shownHeader.map { AnyView($0.frame(minHeight: headerHeight, alignment: .bottomLeading)) } }
         if let shownHeader {
             let headerID = node.identity.appending(.slot(1))
             let headerNode = reconciler.reconcile(
