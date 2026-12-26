@@ -1502,6 +1502,7 @@ public struct ModifierContext {
         public var fixedSizeVertical: Bool?
         public var layoutPriority: Double?
         public var ignoresSafeArea: Bool?
+        public var safeAreaEdges: Int?
         public var ignoresTopSafeArea: Bool?
         public var hidesWindowToolbar: Bool?
         public var removesSidebarToggle: Bool?
@@ -1676,6 +1677,7 @@ public struct ModifierContext {
             if let fixedSizeVertical { properties.fixedSizeVertical = fixedSizeVertical }
             if let layoutPriority { properties.layoutPriority = layoutPriority }
             if let ignoresSafeArea { properties.ignoresSafeArea = ignoresSafeArea }
+            if let safeAreaEdges { properties.safeAreaEdges = safeAreaEdges }
             if let ignoresTopSafeArea { properties.ignoresTopSafeArea = ignoresTopSafeArea }
             if let hidesWindowToolbar { properties.hidesWindowToolbar = hidesWindowToolbar }
             if let removesSidebarToggle { properties.removesSidebarToggle = removesSidebarToggle }

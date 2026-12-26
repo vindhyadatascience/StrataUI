@@ -80,6 +80,7 @@ struct Screens: View {
         case "modifierForms": ModifierFormsScreen()
         case "canvasLayers": CanvasLayersScreen()
         case "canvasSymbols": CanvasSymbolsScreen()
+        case "narrow": NarrowScreen()
         case "lostFocus": LostFocusScreen()
         case "ownLayout": OwnLayoutScreen()
         case "limits": LimitsScreen()

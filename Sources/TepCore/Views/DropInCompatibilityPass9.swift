@@ -71,11 +71,7 @@ public extension View {
 
     /// Classic SwiftUI alias for `.ignoresSafeArea(edges:)`.
     nonisolated func edgesIgnoringSafeArea(_ edges: Edge.Set) -> ModifierView<Self> {
-        let reachesTop = edges.contains(.top)
-        return ModifierView(content: self) {
-            $0.ignoresSafeArea = true
-            if reachesTop { $0.ignoresTopSafeArea = true }
-        }
+        ignoresSafeArea(edges: edges)
     }
 
     /// Classic SwiftUI alias for `.preferredColorScheme(_:)`.

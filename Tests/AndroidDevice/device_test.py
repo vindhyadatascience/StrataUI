@@ -291,7 +291,7 @@ def run():
     end = time.time() + 15
     while not any(node.get("focused") == "true" and "EditText" in node.get("class", "") for node in nodes()):
         if time.time() > end:
-            raise RuntimeError("the text field didn't get the focus")
+            raise RuntimeError(f"the text field didn't get the focus among {seen_on_screen('focus')}")
     typed = "Abcdefghijklmnopqrstuvwxyz0123456789"
     shell(f"input text {typed}")
     expect("every letter typed arrives", f"hello {typed}")
@@ -1670,6 +1670,15 @@ def screens_of_the_second_half():
     for name in ("filled", "clipped", "relative"):
         # 10 inside it is one of 50.
         picture.shows(f"and again when it moves ({name})", name, (0.1, 0.1, "white"), (0.15, 0.15, "red"), (0.5, 0.06, "red"))
+
+    show("narrow", "at the top")
+    height = {name: (lambda place: place[3] - place[1])(bounds(find(name))) for size in ("short", "long") for name in (f"{size} field", f"{size} plain", f"{size} secret")}
+    for kind in ("field", "plain", "secret"):
+        check(f"a placeholder has one line in a field of one ({kind})", abs(height[f"long {kind}"] - height[f"short {kind}"]) <= 2, height)
+    row, train, more = (bounds(find(name)) for name in ("row", "Train", "More"))
+    width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
+    check("a spacer gets all the width that its row has left", train[0] < width * 0.2 and more[2] > width * 0.8 and row[2] - row[0] > width * 0.8, (row, train, more))
+    check("ignoring no edge of the safe area changes nothing", bounds(find("at the top"))[1] > 40, bounds(find("at the top")))
 
     show("rowDrops", "got nothing")
     first = bounds(find("row one"))

@@ -3695,4 +3695,31 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         assertEquals(listOf(widths[0], widths[0] / 2), widths)
     }
+
+    @Test
+    fun aSpacerGetsAllTheWidthThatItsRowHasLeft() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300, "accessibilityIdentifier": "room" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "hStack", "spacing": 8 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "hStack", "spacing": 4 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Train", "lineLimit": 1 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "spacer", "minLength": 8 } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "text", "text": "End" } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "hStack", "spacing": 8 } }""",
+            """{ "op": "create", "handle": 8, "widget": { "kind": "text", "text": "${"A name ".repeat(400)}", "lineLimit": 1 } }""",
+            """{ "op": "create", "handle": 9, "widget": { "kind": "spacer", "minLength": 20 } }""",
+            """{ "op": "create", "handle": 10, "widget": { "kind": "text", "text": "Short" } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 5, 6] }""",
+            """{ "op": "setChildren", "handle": 7, "children": [8, 9, 10] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 7] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun place(text: String) = composeRule.onNodeWithText(text, substring = true).getUnclippedBoundsInRoot()
+        val room = composeRule.onNodeWithTag("room").getUnclippedBoundsInRoot()
+        assertEquals("the first view is at the start", room.left.value, place("Train").left.value, 1f)
+        assertEquals("the last one at the end", room.right.value, place("End").right.value, 1f)
+        assertEquals("also after a text that is cut off", room.right.value, place("Short").right.value, 1f)
+        assertEquals("which leaves the spacer its least length", 36f, (place("Short").left - place("A name").right).value, 1f)
+    }
 }

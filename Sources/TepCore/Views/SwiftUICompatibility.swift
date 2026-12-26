@@ -1460,11 +1460,13 @@ public extension View {
         ModifierView(content: self) { $0.scrollDismissesKeyboard = mode }
     }
 
-    func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {
-        let reachesTop = edges.contains(.top) && regions.contains(.container)
-        return ModifierView(content: self) {
+    /// The keyboard's region alone changes nothing: only Android has one, and there it always makes the window smaller.
+    nonisolated func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            guard regions.contains(.container), !edges.isEmpty else { return }
             $0.ignoresSafeArea = true
-            if reachesTop { $0.ignoresTopSafeArea = true }
+            $0.safeAreaEdges = ($0.safeAreaEdges ?? 0) | Int(edges.rawValue)
+            if edges.contains(.top) { $0.ignoresTopSafeArea = true }
         }
     }
 
