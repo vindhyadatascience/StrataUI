@@ -169,7 +169,10 @@ class Picture:
         if places:
             self.places = places
             return
-        latest[:] = latest or nodes()
+        # The screen can't be read while something on it still moves.
+        end = time.time() + 20
+        while not latest and time.time() < end:
+            latest[:] = nodes()
         self.places = {node.get("content-desc"): bounds(node) for node in latest}
 
     def take(self):
