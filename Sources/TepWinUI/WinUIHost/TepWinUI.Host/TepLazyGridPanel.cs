@@ -144,7 +144,7 @@ public sealed class TepLazyGridPanel : Panel
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        var children = Children.Where(c => c.Visibility == Visibility.Visible).ToList();
+        var children = this.ChildrenNow().Where(c => c.Visibility == Visibility.Visible).ToList();
         _tracks = ResolveTracks(Track(availableSize), children);
         _trackAlignments = ResolveTrackAlignments();
         _lines.Clear();
@@ -173,7 +173,7 @@ public sealed class TepLazyGridPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var children = Children.Where(c => c.Visibility == Visibility.Visible).ToList();
+        var children = this.ChildrenNow().Where(c => c.Visibility == Visibility.Visible).ToList();
         if (_tracks.Length == 0) return finalSize;
 
         // Center the tracks when they don't fill the grid (e.g. all fixed), as SwiftUI does.
