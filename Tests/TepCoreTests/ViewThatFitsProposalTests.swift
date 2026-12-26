@@ -108,6 +108,10 @@ struct ViewThatFitsProposalTests {
         offer(320)
         #expect(shown() == ["low"])
         try await Task.sleep(for: .milliseconds(300))
+        // Also when the view is evaluated again later.
+        reconciler.setColorScheme(.dark)
+        reconciler.flushIfNeeded()
+        #expect(shown() == ["low"])
         offer(400)
         #expect(shown() == ["tall"])
         // Unlimited, as in a scroll view: the window decides.

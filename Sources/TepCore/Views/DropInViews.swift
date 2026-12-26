@@ -1793,13 +1793,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             }
             if fitsH { isTooTall = true }
         }
-        // A stack can offer more height for a smaller view, which would then make room for the taller one again, forever.
-        let now = ContinuousClock.now
-        if let shown = state.shown, chosenIndex < shown, shown < candidates.count, let last = state.gaveWay, now - last < .milliseconds(250) {
-            chosenIndex = shown
-        } else if let shown = state.shown, chosenIndex > shown, isTooTall {
-            state.gaveWay = now
-        }
+        if let shown = state.shown, chosenIndex > shown, isTooTall { state.gaveWay = .now }
         state.shown = chosenIndex
 
         let childID = node.identity.appending(.slot(chosenIndex))
@@ -1819,7 +1813,13 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             geometryChanged: { [weak node, weak state] size in
                 guard let node, let state else { return }
-                let (width, height) = (Double(size.width), size.height > 0 ? Double(size.height) : nil)
+                let width = Double(size.width)
+                var height = size.height > 0 ? Double(size.height) : nil
+                // A stack can offer more only because a lower view is shown now. The taller one wouldn't get that, and the
+                // choice would go back and forth.
+                if let last = state.gaveWay, .now - last < .milliseconds(250), let before = state.proposedHeight, height ?? .infinity > before {
+                    height = before
+                }
                 if let previous = state.proposedWidth, abs(previous - width) < 0.5, abs((state.proposedHeight ?? 0) - (height ?? 0)) < 0.5 { return }
                 (state.proposedWidth, state.proposedHeight) = (width, height)
                 node.markDirty()
