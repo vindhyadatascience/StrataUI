@@ -55,6 +55,7 @@ struct Screens: View {
         case "projection": ProjectionScreen()
         case "arrangements": ArrangementsScreen()
         case "windowTabs": WindowTabsScreen()
+        case "tabEditing": TabEditingScreen()
         case "chartTouch": ChartTouchScreen()
         case "sliders": SlidersScreen()
         case "reorder": ReorderScreen()

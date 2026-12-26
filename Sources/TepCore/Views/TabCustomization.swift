@@ -17,10 +17,12 @@ public struct TabCustomizationBehavior: Equatable, Sendable {
     public static let disabled = TabCustomizationBehavior(name: "disabled")
 }
 
-/// Which tabs the sidebar shows, by `.customizationID`. The app can change it and keep it in
-/// `@AppStorage`.
+/// Which tabs the sidebar shows, and in which order those of a section are, by `.customizationID`. People change it with
+/// the sidebar's Edit button. The app can change it too, and keep it in `@AppStorage`.
 public struct TabViewCustomization: Equatable, Sendable, Codable {
     private var sidebar: [String: String] = [:]
+    /// Nil if none was changed.
+    private var orders: [String: [String]]?
 
     public init() {}
 
@@ -30,9 +32,9 @@ public struct TabViewCustomization: Equatable, Sendable, Codable {
     }
 
     public struct SectionCustomization: Sendable {
-        /// Nil, since the order can't be changed yet.
-        public let tabOrder: [String]?
-        public mutating func resetTabOrder() {}
+        /// Nil if nobody has moved a tab of the section.
+        public fileprivate(set) var tabOrder: [String]?
+        public mutating func resetTabOrder() { tabOrder = nil }
     }
 
     public subscript(tab id: String) -> TabCustomization {
@@ -41,11 +43,19 @@ public struct TabViewCustomization: Equatable, Sendable, Codable {
     }
 
     public subscript(section id: String) -> SectionCustomization {
-        get { SectionCustomization(tabOrder: nil) }
-        set {}
+        get { SectionCustomization(tabOrder: orders?[id]) }
+        set { setTabOrder(newValue.tabOrder, in: id) }
     }
 
-    public subscript(sectionID id: String) -> [String]? { nil }
+    public subscript(sectionID id: String) -> [String]? { orders?[id] }
+
+    var hasOrders: Bool { orders != nil }
+
+    mutating func setTabOrder(_ order: [String]?, in sectionID: String) {
+        var all = orders ?? [:]
+        all[sectionID] = order
+        orders = all.isEmpty ? nil : all
+    }
 
     public subscript(sidebarVisibility id: String) -> Visibility {
         get {
@@ -65,8 +75,8 @@ public struct TabViewCustomization: Equatable, Sendable, Codable {
     }
 
     public mutating func resetVisibility() { sidebar = [:] }
-    public mutating func resetSectionOrder() {}
-    public mutating func resetSectionOrder(for sectionID: String) {}
+    public mutating func resetSectionOrder() { orders = nil }
+    public mutating func resetSectionOrder(for sectionID: String) { setTabOrder(nil, in: sectionID) }
 
     init?(stored: String?) {
         guard let stored, let value = try? JSONDecoder().decode(Self.self, from: Data(stored.utf8)) else { return nil }
@@ -83,9 +93,15 @@ public struct TabViewCustomization: Equatable, Sendable, Codable {
 /// What the modifiers of a `Tab` or `TabSection` say about showing it.
 struct _TabTraits: Sendable {
     var customizationID: String?
+    /// People can't change it in a sidebar.
+    var isFixedInSidebar = false
     var isHidden = false
     var placement = TabPlacement.automatic
     var defaults: [AdaptableTabBarPlacement: Visibility] = [:]
+
+    mutating func setBehavior(_ behavior: TabCustomizationBehavior, for placements: [AdaptableTabBarPlacement]) {
+        if placements.isEmpty || placements.contains(.sidebar) || placements.contains(.automatic) { isFixedInSidebar = behavior == .disabled }
+    }
 
     mutating func setDefault(_ visibility: Visibility, for placements: [AdaptableTabBarPlacement]) {
         for placement in placements.isEmpty ? [.automatic] : placements { defaults[placement] = visibility }
@@ -127,7 +143,7 @@ public extension Tab {
     nonisolated func customizationBehavior(
         _ behavior: TabCustomizationBehavior, for placements: AdaptableTabBarPlacement...
     ) -> Self {
-        self
+        with { $0.setBehavior(behavior, for: placements) }
     }
 
     nonisolated func defaultVisibility(_ visibility: Visibility, for placements: AdaptableTabBarPlacement...) -> Self {
@@ -165,7 +181,7 @@ public extension TabSection {
     nonisolated func customizationBehavior(
         _ behavior: TabCustomizationBehavior, for placements: AdaptableTabBarPlacement...
     ) -> Self {
-        self
+        with { $0.setBehavior(behavior, for: placements) }
     }
 
     nonisolated func defaultVisibility(_ visibility: Visibility, for placements: AdaptableTabBarPlacement...) -> Self {
