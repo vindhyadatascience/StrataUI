@@ -3470,6 +3470,26 @@ public static class Scenarios
         if (await OpenAsync(ctx, "New Page") is not { } second) return;
         ctx.ExpectText("2 shown");
 
+        // scenes.window-title: the page's, before the window's own; and scenes.new-window-place
+        var program = main.Title.Split(" - ").Last();
+        void ExpectTitle(HarnessContext window, string title, string when) => ctx.Expect(
+            window.Window.Title == title, $"scenes.window-title: {when}, the window should be '{title}' ('{window.Window.Title}')");
+        ExpectTitle(ctx, $"Page 1 - {program}", "on the first page");
+        ExpectTitle(second, "Page 2 - Page", "on the second page");
+        await second.InvokeButtonAsync("Details");
+        ExpectTitle(second, "Details - Page", "after going on");
+        ExpectTitle(ctx, $"Page 1 - {program}", "while the other goes on");
+        await second.InvokeButtonAsync("Details");
+        ExpectTitle(second, "Page 2 - Page", "back again");
+        await second.InvokeButtonAsync("Show Sheet");
+        await Task.Delay(500);
+        ctx.Expect(second.OpenDialog() is not null, "scenes.window-title: the sheet should open");
+        ExpectTitle(second, "Page 2 - Page", "under a sheet");
+        await second.InvokePopupButtonAsync("Done");
+        await Task.Delay(500);
+        var places = TepWinUIApplication.OpenWindows.Select(w => (w.AppWindow.Position.X, w.AppWindow.Position.Y)).ToList();
+        ctx.Expect(places.Distinct().Count() == places.Count, $"scenes.new-window-place: a new window shouldn't be exactly over another ({string.Join(", ", places)})");
+
         // scenes.minimum-size: another window of the scene has the same.
         var scale = second.Root.XamlRoot.RasterizationScale;
         second.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(200, 150));
@@ -3505,6 +3525,7 @@ public static class Scenarios
         ctx.Expect(TepWinUIApplication.WindowInFront() == second.Window, "scenes.single-instance: the one before it is next");
         if (await OpenAsync(second, "New Page") is not { } third) return;
         third.ExpectText("2 shown");
+        ctx.Expect(third.Window.AppWindow.Position != second.Window.AppWindow.Position, "scenes.new-window-place: nor should the third");
         await PressCloseAsync(second.Window);
         ctx.Expect(!isClosed && IsShown(third.Window), "scenes.first-window: the app goes on with the third window");
 

@@ -3032,6 +3032,8 @@ struct TepFirstWindowDemoApp: App {
         @Environment(\.appearsActive) private var isActive
         @Environment(\.supportsMultipleWindows) private var hasSeveral
         @State private var number = 0
+        @State private var isDetailed = false
+        @State private var hasSheet = false
 
         var body: some View {
             VStack(spacing: 8) {
@@ -3041,8 +3043,12 @@ struct TepFirstWindowDemoApp: App {
                 Text(hasSeveral ? "More windows can open" : "This is the only window")
                 Button("New Page") { openWindow(id: "page") }
                 Button("Open Notes") { openWindow(id: "notes") }
+                Button("Details") { isDetailed.toggle() }
+                Button("Show Sheet") { hasSheet = true }
             }
             .padding(20)
+            .navigationTitle(isDetailed ? "Details" : "Page \(number)")
+            .sheet(isPresented: $hasSheet) { Button("Done") { hasSheet = false }.padding(20).navigationTitle("Sheet") }
             .onAppear {
                 model.made += 1
                 model.pages += 1
