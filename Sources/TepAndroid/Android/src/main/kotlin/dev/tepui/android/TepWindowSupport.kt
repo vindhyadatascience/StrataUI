@@ -24,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.window.layout.WindowMetricsCalculator
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import kotlinx.coroutines.Job
@@ -254,6 +255,12 @@ internal object TepMultiWindowLauncher {
             data.lastPathSegment?.let { it to data.getQueryParameter("value") }
         }
 
-    /** Whether the screen has room for several: from 600 dp on, as Android itself decides about split screens. */
-    fun opensWindows(context: Context): Boolean = context.resources.configuration.smallestScreenWidthDp >= 600
+    /**
+     * Whether the screen has room for several: from 600 dp on, as Android itself decides about split screens. The
+     * activity's configuration tells of its window, which may have only a part of the screen.
+     */
+    fun opensWindows(activity: Activity): Boolean {
+        val screen = WindowMetricsCalculator.getOrCreate().computeMaximumWindowMetrics(activity).bounds
+        return minOf(screen.width(), screen.height()) >= 600 * activity.resources.displayMetrics.density
+    }
 }
