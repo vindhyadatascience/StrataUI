@@ -741,7 +741,7 @@ def screens_of_the_first_half():
     tap("the whole text is a link")
     expect("a link in a Text goes through openURL", "opened app://whole")
     picture = Picture()
-    halves = [{picture.at("two colors", (start + x) / 100, y / 40) for x in range(1, 49) for y in range(40)} for start in (0, 50)]
+    halves = [{picture.at("two colors", (left + x) / 100, y / 40) for x in range(1, 49) for y in range(40)} for left in (0, 50)]
     check("Text + Text has the colors of both", "red" in halves[0] and "blue" not in halves[0]
           and "blue" in halves[1] and "red" not in halves[1], halves)
 
