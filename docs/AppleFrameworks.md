@@ -343,7 +343,7 @@ send JSON in one of them. [`CustomerPage.cs`](../Sources/TepWinUI/WinUIHost/TepW
 `import MapKit` can stay: add the `MapKit` product, and TepUI draws `Map` with tiles from
 [OpenStreetMap](https://www.openstreetmap.org), which is free and needs no key. `Marker`, `Annotation`, `MapCircle`,
 `MapPolyline`, `MapPolygon`, `MapCameraPosition`, selection, `MapReader`, `onMapCameraChange` and the older
-`Map(coordinateRegion:)` work. People drag and pinch, double-tap to zoom in, or use the zoom buttons on Linux and Windows.
+`Map(coordinateRegion:)` work. People drag and pinch, double-tap to zoom in, turn the wheel, or use the zoom buttons on Linux and Windows.
 
 **Which maps you use is up to you.** OpenStreetMap is only what you get if you don't choose. Its public server is
 [run on donations](https://operations.osmfoundation.org/policies/tiles/), promises nothing, and may refuse an app that uses it

@@ -2787,11 +2787,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
             } else if kind == "scrollWheel" {
-                tepui_attach_scroll_wheel_controller(ptr, { raw, dx, dy in
+                tepui_attach_scroll_wheel_controller(ptr, { raw, dx, dy, x, y in
                     guard let raw else { return }
                     let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                     MainActor.assumeIsolated {
-                        box.backend?.handleNativeScrollWheel(box.handle, deltaX: dx, deltaY: dy)
+                        box.backend?.handleNativeScrollWheel(box.handle, deltaX: dx, deltaY: dy, x: x, y: y)
                     }
                 }, rawCtx)
             }
@@ -2829,11 +2829,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         )
     }
 
-    public func handleNativeScrollWheel(_ handle: WidgetHandle, deltaX: Double, deltaY: Double) {
+    public func handleNativeScrollWheel(_ handle: WidgetHandle, deltaX: Double, deltaY: Double, x: Double = 0, y: Double = 0) {
         gestureHandlers[handle]?(
             GestureEvent(
                 kind: .scrollWheel,
                 phase: .changed,
+                x: x,
+                y: y,
                 pointerKind: .mouse,
                 deltaX: deltaX,
                 deltaY: deltaY
