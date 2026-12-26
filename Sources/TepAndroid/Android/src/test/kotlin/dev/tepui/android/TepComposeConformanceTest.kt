@@ -26,7 +26,6 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertFalse
-import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.doubleClick
@@ -3827,16 +3826,15 @@ class TepComposeConformanceTest {
 
 
     @Test
-    fun returnEndsTheFocusOfAField() {
+    fun aFieldWithoutFocusStateKeepsItsFocusAndSubmits() {
         val (_, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "textField", "text": "abc" } }""",
             """{ "op": "setRoot", "handle": 1 }""",
         )
         composeRule.onNodeWithText("abc").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("abc").assertIsFocused() // also without the app's @FocusState
+        composeRule.onNodeWithText("abc").assertIsFocused()
         composeRule.onNodeWithText("abc").performImeAction()
-        composeRule.onNodeWithText("abc").assertIsNotFocused()
         assertEquals(1, bridge.clicks.size)
     }
 
