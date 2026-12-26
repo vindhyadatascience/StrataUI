@@ -3265,6 +3265,8 @@ internal fun TepRenderNode(
             positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
             tooltip = { PlainTooltip { Text(tooltipText) } },
             state = rememberTooltipState(),
+            // Or it would take the focus from the field that someone types in, when it opens under a resting mouse.
+            focusable = false,
         ) {
             renderNodeContent()
         }
