@@ -1595,6 +1595,21 @@ def screens():
         time.sleep(0.5)
     check("the arrow closes it again", not any(n.get("text") == "Roses" for n in nodes()) and find("Notes") is not None)
 
+    show("listIndex", "Names in A")
+    letter, row = bounds(find("M")), bounds(find("A name 1"))
+    check("a list's index is beside its rows", letter[0] > row[2], (letter, row))
+    x = (letter[0] + letter[2]) // 2
+    shell(f"input tap {x} {(letter[1] + letter[3]) // 2}")
+    expect("a tap on a label scrolls to its section", "Names in M")
+    start, end = bounds(find("M")), bounds(find("T"))
+    shell(f"input swipe {x} {(start[1] + start[3]) // 2} {x} {(end[1] + end[3]) // 2} 600")
+    expect("and a drag to others", "Names in T")
+    tap("Index")
+    stop = time.time() + 10
+    while any(n.get("text") == "B" for n in nodes()) and time.time() < stop:
+        time.sleep(0.5)
+    check("the index can be hidden", not any(n.get("text") == "B" for n in nodes()) and find("Names in T") is not None)
+
     show("listSections", "First")
     names = ("First", "one", "Second", "two", "Third", "three", "Fourth", "four")
     first, one, second, two, third, three, fourth, four = (bounds(find(n)) for n in names)

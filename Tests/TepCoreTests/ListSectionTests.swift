@@ -31,6 +31,20 @@ struct ListSectionTests {
         #expect(stack.widgets.values.allSatisfy { $0.descriptor.properties.padding == nil })
     }
 
+    @Test("Sections tell what stands for them in the index, which a list can hide")
+    func index() {
+        func list(_ visibility: Visibility) -> MockBackend {
+            shown(List {
+                Section("a") { Text("1") }.sectionIndexLabel("A")
+                Section("b") { Text("2") }.sectionIndexLabel(Text("B"))
+                Section("c") { Text("3") }
+            }.listSectionIndexVisibility(visibility))
+        }
+        #expect(sections(list(.automatic)).map(\.descriptor.properties.sectionIndexLabel) == ["A", "B", nil])
+        #expect(list(.visible).findFirst(kind: .list)?.descriptor.properties.hidesSectionIndex == nil)
+        #expect(list(.hidden).findFirst(kind: .list)?.descriptor.properties.hidesSectionIndex == true)
+    }
+
     @Test("Headers get the least height of the environment, and titles too")
     func headerHeight() throws {
         func headers(_ height: CGFloat?) -> [FrameConstraints?] {

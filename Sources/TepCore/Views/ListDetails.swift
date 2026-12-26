@@ -5,6 +5,7 @@ import Foundation
 private struct ListRowSpacingKey: EnvironmentKey { static var defaultValue: CGFloat? { nil } }
 private struct MinListHeaderHeightKey: EnvironmentKey { static var defaultValue: CGFloat? { nil } }
 private struct ListSectionMarginsKey: EnvironmentKey { static var defaultValue: EdgeInsets? { nil } }
+private struct HidesSectionIndexKey: EnvironmentKey { static var defaultValue: Bool { false } }
 private struct SidebarRowSizeKey: EnvironmentKey { static var defaultValue: SidebarRowSize { .medium } }
 
 public enum SidebarRowSize: Hashable, Sendable { case small, medium, large }
@@ -23,6 +24,10 @@ public extension EnvironmentValues {
     internal var listSectionMargins: EdgeInsets? {
         get { self[ListSectionMarginsKey.self] }
         set { self[ListSectionMarginsKey.self] = newValue }
+    }
+    internal var hidesSectionIndex: Bool {
+        get { self[HidesSectionIndexKey.self] }
+        set { self[HidesSectionIndexKey.self] = newValue }
     }
     /// No other platform has a setting for this.
     var sidebarRowSize: SidebarRowSize {
@@ -89,15 +94,18 @@ public extension View {
         }
     }
 
-    nonisolated func listSectionIndexVisibility(_ visibility: Visibility) -> Self {
-        if visibility == .visible { _hasNoEffectYet() }
-        return self
+    /// Lists whose sections have labels show them unless this is `.hidden`, on Android as on the iPhone. Desktops have no such index.
+    nonisolated func listSectionIndexVisibility(_ visibility: Visibility) -> some View {
+        transformEnvironment(\.hidesSectionIndex) { $0 = visibility == .hidden }
     }
 
-    /// Lists have no index at their side yet.
-    nonisolated func sectionIndexLabel(_ label: Text?) -> Self { self }
+    /// What stands for a section in the index at the side of its list.
+    nonisolated func sectionIndexLabel(_ label: Text?) -> ModifierView<Self> { sectionIndexLabel(label?.content) }
     @_disfavoredOverload
-    nonisolated func sectionIndexLabel<S: StringProtocol>(_ label: S?) -> Self { self }
+    nonisolated func sectionIndexLabel<S: StringProtocol>(_ label: S?) -> ModifierView<Self> {
+        let label = label.map { String($0) }
+        return ModifierView(content: self) { if $0.sectionIndexLabel == nil { $0.sectionIndexLabel = label } }
+    }
 
     nonisolated func typeSelectEquivalent(_ text: Text?) -> Self {
         if text != nil { _hasNoEffectYet() }

@@ -439,6 +439,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// `.listRowSeparatorTint`: the color of the line above and below a List row.
         public var separatorTintAbove: ColorValue?
         public var separatorTintBelow: ColorValue?
+        /// Of a section in a list: what stands for it in the index at the side.
+        public var sectionIndexLabel: String?
+        /// Of a list: whether it has no such index, though sections have labels.
+        public var hidesSectionIndex: Bool?
         /// Of a list or a section in one: the space between its rows.
         public var listRowSpacing: Double?
         public var accessibilityTraits: AccessibilityTraits?

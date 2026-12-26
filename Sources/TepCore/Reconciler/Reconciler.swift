@@ -994,7 +994,10 @@ public final class Reconciler {
             let visibility = node.environment.menuIndicatorVisibility
             if visibility == .hidden || (visibility == .automatic && descriptor.properties.buttonStyleName == "plain") { descriptor.properties.menuIndicatorHidden = true }
         }
-        if descriptor.kind == .list { descriptor.properties.minListRowHeight = node.environment.minListRowHeight }
+        if descriptor.kind == .list {
+            descriptor.properties.minListRowHeight = node.environment.minListRowHeight
+            if node.environment.hidesSectionIndex { descriptor.properties.hidesSectionIndex = true }
+        }
         if descriptor.kind == .list || descriptor.kind == .table {
             let style = node.environment.rowStyle
             if let alternates = style.alternates { descriptor.properties.alternatesRows = alternates }
@@ -1482,6 +1485,7 @@ public struct ModifierContext {
         public var hidesSeparatorBelow: Bool?
         var separatorTintAbove: ColorValue?
         var separatorTintBelow: ColorValue?
+        var sectionIndexLabel: String?
         public var accessibilityTraits: AccessibilityTraits?
         var removedAccessibilityTraits: AccessibilityTraits = []
         var headingLevel: Int?
@@ -1653,6 +1657,7 @@ public struct ModifierContext {
             if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
             if let separatorTintAbove { properties.separatorTintAbove = separatorTintAbove }
             if let separatorTintBelow { properties.separatorTintBelow = separatorTintBelow }
+            if let sectionIndexLabel { properties.sectionIndexLabel = sectionIndexLabel }
             if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
             if let headingLevel { properties.headingLevel = headingLevel }
             if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
