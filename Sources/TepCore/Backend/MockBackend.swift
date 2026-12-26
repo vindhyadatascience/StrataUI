@@ -142,6 +142,7 @@ public final class MockBackend: DesktopBackend {
 
     public var reportsPositions = false
     public var showsTransitionFrames = true
+    public var boxesFramesOfRatios = false
     public var opensRowsOnTap = false
     public var fillsWhenOpened = false
     public var showsProgressTitles = true

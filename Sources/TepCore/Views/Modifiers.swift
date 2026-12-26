@@ -77,7 +77,9 @@ public struct ModifierView<Content: View>: _BuiltinView {
            showsOtherwise(own, into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
 
         var inner = modifiers
-        let needsBox = modifiers.needsOwnBox(around: own, hugging: (content as? any _HuggingContent)?._hugsContent == true)
+        let framesRatio = own.aspectRatio != nil && own.aspectRatioContentMode != "fill" && modifiers.frame?.width != nil
+            && modifiers.frame?.height != nil && reconciler.backend.boxesFramesOfRatios
+        let needsBox = framesRatio || modifiers.needsOwnBox(around: own, hugging: (content as? any _HuggingContent)?._hugsContent == true)
         if needsBox {
             inner = showBox(on: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
         } else {

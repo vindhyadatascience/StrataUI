@@ -1554,6 +1554,17 @@ def screens():
     picture = Picture()
     check("a view in a canvas follows its object", *all_about("symbols", (0.5, 0.5, (0, 0, 255)), (0.85, 0.2, (128, 128, 255))))
 
+    show("drawnImages", "drawn images")
+    picture = Picture()
+    red, white = (255, 0, 0), (255, 255, 255)
+    check("an image that the app draws has its size", *all_about(
+        "own", (0.1, 0.2, red), (0.9, 0.4, red), (0.5, 0.7, white)))
+    check("it can fill another size", *all_about("resized", (0.05, 0.1, red), (0.95, 0.4, red), (0.5, 0.6, white)))
+    check("or keep its ratio", *all_about("fitted", (0.05, 0.1, red), (0.95, 0.4, red), (0.5, 0.7, white)))
+    left, top, right, bottom = bounds(find("fitted"))
+    check("within its frame", abs((right - left) - 2 * (bottom - top)) <= 3, (left, top, right, bottom))
+    check("and a canvas draws it", *all_about("inCanvas", (0.3, 0.45, red), (0.7, 0.45, red), (0.8, 0.45, white), (0.5, 0.55, white)))
+
     show("modifierForms", "search false .*")
     picture = Picture()
     red, _, blue = picture.color("multiplied", 0.5, 0.5)

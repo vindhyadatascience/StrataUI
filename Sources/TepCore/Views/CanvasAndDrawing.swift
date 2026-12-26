@@ -984,7 +984,7 @@ public struct GraphicsContext: Sendable {
     }
 
     public func resolve(_ image: Image) -> ResolvedImage {
-        ResolvedImage(image: image)
+        ResolvedImage(image: image, size: image.naturalSize ?? CGSize(width: 24, height: 24))
     }
 
     public func resolve(_ text: Text) -> ResolvedText {
@@ -1055,11 +1055,11 @@ public struct GraphicsContext: Sendable {
 
     private func _imageName(_ image: Image) -> String {
         if case .data = image.source, let data = image.rawData { return _pictures?.file(of: data) ?? "" }
-        return Self._imageName(image)
+        return Self._imageName(image, environment.colorScheme)
     }
 
-    nonisolated private static func _imageName(_ image: Image) -> String {
-        switch image.source {
+    nonisolated private static func _imageName(_ image: Image, _ scheme: ColorScheme = .light) -> String {
+        switch image.source(for: scheme) {
         case .filePath(let p): return p
         case .named(let n): return n
         case .systemSymbol(let s): return s
@@ -1069,7 +1069,7 @@ public struct GraphicsContext: Sendable {
     }
 
     public func draw(_ image: Image, at point: CGPoint, anchor: UnitPoint = .center) {
-        if let size = image.assetSize {
+        if let size = image.drawing.map({ LayoutSize(width: Double($0.size.width), height: Double($0.size.height)) }) ?? image.assetSize {
             let origin = CGPoint(x: Double(point.x) - anchor.x * size.width, y: Double(point.y) - anchor.y * size.height)
             return draw(image, in: CGRect(origin: origin, size: CGSize(width: size.width, height: size.height)))
         }
@@ -1082,6 +1082,7 @@ public struct GraphicsContext: Sendable {
 
     public func draw(_ image: Image, in rect: CGRect, style: FillStyle = FillStyle()) {
         _ = style
+        if let drawing = image.drawing { return drawing.draw(in: rect, self) }
         emit([.drawImage(
             name: _imageName(image),
             at: LayoutPoint(x: Double(rect.minX), y: Double(rect.minY)),

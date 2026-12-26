@@ -21,6 +21,8 @@ struct TextStyle: Hashable, Sendable {
     /// Shown in place of the text.
     var image: ImageSource?
     var imageSize: LayoutSize?
+    /// If it is another one in the dark.
+    var darkImage: ImageSource?
     /// The size is that of a secondary part.
     var isSecondaryScale: Bool?
     /// For a `TextRenderer`.
