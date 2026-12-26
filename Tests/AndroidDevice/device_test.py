@@ -1580,6 +1580,21 @@ def screens():
     for words in ("is 200 by 40", "has 200 by 40"):
         check(f"a color reports the size it was given: {words}", find(words, seconds=5) is not None)
 
+    show("tableOutline", "chosen none")
+    check("a table's rows are closed at first", not any(n.get("text") == "Roses" for n in nodes()))
+    tap("Expand")
+    expect("the arrow opens a row", "Roses")
+    garden, roses, notes = (bounds(find(t)) for t in ("Garden", "Roses", "Notes"))
+    check("rows below it come after it, further in", garden[3] <= roses[1] < notes[1] and roses[0] > garden[0] == notes[0], (garden, roses, notes))
+    expect("opening a row doesn't choose it", "chosen none")
+    tap("Roses")
+    expect("a row below another can be chosen", "chosen Roses")
+    tap("Collapse")
+    end = time.time() + 10
+    while any(n.get("text") == "Roses" for n in nodes()) and time.time() < end:
+        time.sleep(0.5)
+    check("the arrow closes it again", not any(n.get("text") == "Roses" for n in nodes()) and find("Notes") is not None)
+
     show("chartLabels", "chart labels")
     legend, day, visits = (bounds(find(t)) for t in ("Our legend", "Weekday", "Visits"))
     middle = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
