@@ -4361,6 +4361,21 @@ public static class Scenarios
         ctx.Expect(Missing() == "", $"canvas.many: pictures should be there at first, not without {Missing()}");
         var random = new Random(1); // the same each time
         var without = new List<string>();
+        var (seen, lacking, worst) = (0, new List<string>(), 0);
+        var run = 0;
+        void Watch(object? sender, object e)
+        {
+            if (Named("many") is not { IsLoaded: true } view) return;
+            var (at, shot) = (view.TransformToVisual(null).TransformPoint(default), WindowPicture.Of(ctx.Window));
+            bool IsRed(double y) => shot.At((at.X + 520) * scale, (at.Y + y) * scale) is var c && (c >> 16 & 0xFF) > 0xC0 && (c & 0xFF) < 0x40;
+            if (!IsRed(440) && !IsRed(470)) return;
+            seen++;
+            var m = Missing();
+            if (m == "" || m == "the canvas") { run = 0; return; }
+            worst = Math.Max(worst, ++run);
+            lacking.Add(m);
+        }
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += Watch;
         for (var step = 0; step < 24; step++)
         {
             var action = random.Next(6) switch { 0 => "Hide", <= 2 => "Other", _ => "Size" };
@@ -4379,6 +4394,8 @@ public static class Scenarios
             await Task.Delay(700);
             if (Missing() is { Length: > 0 } missing) without.Add($"{step}: {missing}");
         }
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Watch;
+        ctx.Expect(lacking.Count == 0, $"canvas.many: pictures were missing in {lacking.Count} of {seen} frames, {worst} at a time: {string.Join(" | ", lacking.Take(10))}");
         ctx.Expect(without.Count == 0, $"canvas.many: files whose pictures stayed away after a step: {string.Join("; ", without)}");
     }
 

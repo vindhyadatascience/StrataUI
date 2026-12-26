@@ -221,8 +221,8 @@ public sealed partial class TepWinUIRenderer
             var image = new Image { Source = Source, Stretch = Stretch.Fill };
             if (laidOut.Width > 0 && laidOut.Height > 0) (image.Width, image.Height) = (laidOut.Width, laidOut.Height);
             _shown++;
-            // A bitmap that nothing shows lets its pixels go, and wouldn't tell when it has them again.
-            image.Unloaded += (_, _) => { if (--_shown == 0 && Source is BitmapImage) Forget(this); };
+            // One that nothing shows lets its pixels go, and wouldn't tell when it has them again.
+            image.Unloaded += (_, _) => { if (--_shown == 0) Forget(this); };
             return image;
         }
     }
