@@ -4707,9 +4707,32 @@ public static class Scenarios
             await Task.Delay(700);
             if (Missing() is { Length: > 0 } missing) without.Add($"{step}: {missing}");
         }
+
+        // As in a drag, much sooner after each other than the harness presses a button. Only stand-ins have a number of pixels.
+        string Kinds()
+        {
+            var images = VisualTreeDump.Walk(Named("many")!).OfType<Image>().ToList();
+            var standIns = images.Count(i => i.Source is Microsoft.UI.Xaml.Media.Imaging.SvgImageSource svg && double.IsFinite(svg.RasterizePixelWidth));
+            return $"{standIns} stand-ins and {images.Count - standIns} pictures";
+        }
+        var size = (Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer
+            .CreatePeerForElement(ctx.All().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Size"))
+            .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke);
+        var passing = new List<string>();
+        for (var quick = 0; quick < 13; quick++)
+        {
+            size.Invoke();
+            await Task.Delay(30);
+            passing.Add(Kinds());
+        }
+        await Task.Delay(900);
+        var atRest = Kinds();
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Watch;
         ctx.Expect(lacking.Count == 0, $"canvas.many: pictures were missing in {lacking.Count} of {seen} frames, {worst} at a time: {string.Join(" | ", lacking.Take(10))}");
         ctx.Expect(without.Count == 0, $"canvas.many: files whose pictures stayed away after a step: {string.Join("; ", without)}");
+        ctx.Expect(passing.Contains("49 stand-ins and 0 pictures"),
+            $"canvas.many: while the size keeps changing there should be only stand-ins, not {string.Join(", then ", passing)}");
+        ctx.Expect(atRest == "0 stand-ins and 49 pictures", $"canvas.many: at rest there should be only the pictures, not {atRest}");
     }
 
     /// <summary>TepLostFocusDemoView: focus.lost.</summary>

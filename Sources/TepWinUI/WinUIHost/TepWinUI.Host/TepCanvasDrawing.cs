@@ -22,6 +22,8 @@ public sealed partial class TepWinUIRenderer
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(canvas);
         if (isShape != visual.Clip is null) visual.Clip = isShape ? null : visual.Compositor.CreateInsetClip();
         canvas.Children.Clear();
+        CanvasRest? rest = null;
+        if (_canvasRests.TryGetValue(canvas, out var before)) before.Timer.Stop();
         CanvasPictures.TryGetValue(canvas, out var pictures);
         pictures?.Forget();
         if (string.IsNullOrWhiteSpace(commandsJson)) return;
@@ -152,12 +154,54 @@ public sealed partial class TepWinUIRenderer
                     break;
                 }
                 case "drawImage":
-                    AddImage(layer, value);
+                    rest ??= CanvasRest.Of(canvas);
+                    if (!AddImage(layer, value, rest.IsComing)) rest.Draw = () => RenderWinUICanvas(canvas, commandsJson, colorSpecs, isShape);
                     break;
             }
         }
         drawing.Finish();
+        if (rest?.Draw is not null) rest.Timer.Start();
     }
+
+    /// <summary>
+    /// While a canvas is drawn again and again, as when its window is resized, its pictures aren't drawn for each size on
+    /// the way, only for the one that it comes to rest at. Until then what stands in for them is there alone.
+    /// </summary>
+    private sealed class CanvasRest
+    {
+        /// <summary>
+        /// How soon after each other two drawings belong to the same change, and how long after the last one it is over.
+        /// The first is longer, as a step takes long where drawing does.
+        /// </summary>
+        private const int Together = 300, Over = 150;
+        public readonly Microsoft.UI.Dispatching.DispatcherQueueTimer Timer;
+        /// <summary>Draws the canvas once more, when it has pictures that are only stood in for.</summary>
+        public Action? Draw;
+        public bool IsComing;
+        private long _drawn = -Together;
+
+        private CanvasRest(Canvas canvas)
+        {
+            Timer = canvas.DispatcherQueue.CreateTimer();
+            (Timer.Interval, Timer.IsRepeating) = (TimeSpan.FromMilliseconds(Over), false);
+            Timer.Tick += (_, _) =>
+            {
+                _drawn = -Together;
+                Draw?.Invoke();
+            };
+        }
+
+        /// <summary>For a drawing that begins now.</summary>
+        public static CanvasRest Of(Canvas canvas)
+        {
+            var rest = _canvasRests.GetValue(canvas, c => new(c));
+            var now = Environment.TickCount64;
+            (rest.IsComing, rest._drawn, rest.Draw) = (now - rest._drawn < Together, now, null);
+            return rest;
+        }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Canvas, CanvasRest> _canvasRests = new();
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Canvas, TepCanvasPictures> CanvasPictures = new();
 
@@ -296,12 +340,20 @@ public sealed partial class TepWinUIRenderer
         if (_canvasPictures.TryGetValue(key, out var kept) && ReferenceEquals(kept, picture)) _canvasPictures.Remove(key);
     }
 
-    private static void AddImage(Canvas layer, JsonElement command)
+    /// <summary>Whether that is all. With <paramref name="isPassing"/> it can be what stands in for the picture alone.</summary>
+    private static bool AddImage(Canvas layer, JsonElement command, bool isPassing)
     {
         var name = command.TryGetProperty("name", out var n) ? n.GetString() : null;
-        if (string.IsNullOrEmpty(name) || ImageLocation(name) is not { } location || !Uri.TryCreate(location, UriKind.Absolute, out var uri)) return;
+        if (string.IsNullOrEmpty(name) || ImageLocation(name) is not { } location || !Uri.TryCreate(location, UriKind.Absolute, out var uri)) return true;
         var size = command.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Object
             ? new Size(Math.Max(Number(s, "width"), 0), Math.Max(Number(s, "height"), 0)) : new Size();
+        if (isPassing && size.Width > 0 && size.Height > 0 && _canvasStandIns.TryGetValue(location, out var alone) && alone.IsOpen &&
+            !(_canvasPictures.TryGetValue((location, size), out var ready) && ready.IsOpen))
+        {
+            alone.LastUse = ++_canvasPictureUses;
+            Place(layer, alone.Show(size), command, size);
+            return false;
+        }
         var picture = CanvasPictureFor(location, uri, size);
         var image = picture.Show(size);
         if (size.Width > 0 && size.Height > 0)
@@ -314,12 +366,13 @@ public sealed partial class TepWinUIRenderer
                 picture.Add(standIn, layer);
             }
             Place(layer, image, command, size);
-            return;
+            return true;
         }
         // Its own size, known once it is loaded.
         image.Stretch = Stretch.None;
         Place(layer, image, command, new Size());
         KeepAnchored(layer, image, command);
+        return true;
     }
 
     private static void KeepAnchored(Canvas layer, FrameworkElement element, JsonElement command)
