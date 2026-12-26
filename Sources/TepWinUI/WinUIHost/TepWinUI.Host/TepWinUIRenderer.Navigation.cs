@@ -275,7 +275,13 @@ public sealed partial class TepWinUIRenderer
         foreach (var nav in _splitSidebars.Keys.ToList())
         {
             var wasNative = _nativeSidebars.Contains(nav);
-            if (ApplyNativeSidebar(nav) || !wasNative) continue;
+            if (ApplyNativeSidebar(nav))
+            {
+                // .toolbar(removing: .sidebarToggle) is in the sidebar: the split view itself needn't have changed.
+                ApplySplitPaneMode(nav);
+                continue;
+            }
+            if (!wasNative) continue;
             // The rows outgrew navigation items: show the list itself again.
             if (_elements.TryGetValue(_splitSidebars[nav], out var list))
             {
