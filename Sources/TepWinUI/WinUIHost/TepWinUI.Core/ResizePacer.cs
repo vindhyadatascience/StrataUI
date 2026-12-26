@@ -31,6 +31,7 @@ public sealed class ResizePacer
     private TimeSpan? _resizedAt;
     private TimeSpan _step;
     private TimeSpan _cost;
+    private bool _broughtViews;
     private TimeSpan _firstCost;
     private TimeSpan _firstAt;
 
@@ -43,8 +44,15 @@ public sealed class ResizePacer
         _resizedAt = now;
     }
 
-    /// <summary>The app took this long over the sizes it was sent.</summary>
-    public void Sent(TimeSpan cost) => _cost = cost;
+    /// <summary>
+    /// The app took this long over the sizes it was sent. An update that brought other views, as when
+    /// a layout changes at some width, doesn't tell how long the next step takes, unless each one does.
+    /// </summary>
+    public void Sent(TimeSpan cost, bool broughtViews = false)
+    {
+        if (!broughtViews || _broughtViews) _cost = cost;
+        _broughtViews = broughtViews;
+    }
 
     /// <summary>
     /// Whether the app has yet to hear of a view's size. One with a single side is worth sending,

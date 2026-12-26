@@ -893,7 +893,7 @@ public sealed partial class TepWinUIRenderer
         if (sizes.Count > 0 && !_firstSizesWait)
         {
             Send(sizes);
-            SendSizesOfNewViews();
+            SendSizesOfNewViews(sizes);
         }
         ShowSized();
     }
@@ -903,15 +903,15 @@ public sealed partial class TepWinUIRenderer
         .Select(p => (p.Key, p.Value.Width, p.Value.Height))
         .ToList();
 
-    private void Send(List<(ulong Key, double Width, double Height)> firstSizes)
+    private void Send(List<(ulong Key, double Width, double Height)> sizes)
     {
-        foreach (var (handle, width, height) in firstSizes)
+        foreach (var (handle, width, height) in sizes)
         {
             _pendingSizes.Remove(handle);
             _sentSizes[handle] = new Size(width, height);
         }
         var started = _clock.Elapsed;
-        _events.SendLayoutChanged(firstSizes, []);
+        _events.SendLayoutChanged(sizes, []);
         _pacer.SentFirstSizes(_clock.Elapsed, _clock.Elapsed - started);
     }
 
@@ -919,14 +919,29 @@ public sealed partial class TepWinUIRenderer
     /// The views that the sizes just sent have brought get theirs now, whatever the pacer says: in a drag
     /// the next step comes before their turn in the queue, and they would be seen cut off or empty.
     /// </summary>
-    private void SendSizesOfNewViews()
+    /// <param name="sent">In a drag, the first sizes just sent. Null at rest, when no other size has to wait either.</param>
+    /// <returns>Whether there were new views.</returns>
+    private bool SendSizesOfNewViews(List<(ulong Key, double Width, double Height)>? sent)
     {
+        // A view's first size may change what is around it, and so give it a second one.
+        var views = sent?.Select(s => s.Key).ToHashSet();
+        var areNew = false;
         for (var round = 1; round < MostSizeRounds; round++)
         {
             (CurrentRootElement as FrameworkElement)?.UpdateLayout();
-            if (PendingFirstSizes() is not { Count: > 0 } sizes) return;
+            var sizes = PendingFirstSizes();
+            areNew |= sizes.Count > 0;
+            // Without new views nothing is hidden, and the others' sizes can take their turn.
+            if (!areNew && views is null) return false;
+            sizes.AddRange(_pendingSizes
+                .Where(p => _store.Nodes.ContainsKey(p.Key) && !IsFirstSize(p.Key, p.Value) && views?.Contains(p.Key) != false
+                    && !(_sentSizes.TryGetValue(p.Key, out var known) && known == p.Value))
+                .Select(p => (p.Key, p.Value.Width, p.Value.Height)));
+            if (sizes.Count == 0) break;
+            views?.UnionWith(sizes.Select(s => s.Key));
             Send(sizes);
         }
+        return areNew;
     }
 
     private void FlushSizes()
@@ -960,8 +975,8 @@ public sealed partial class TepWinUIRenderer
         // A drag that ends where it began says nothing about how long the app takes.
         if (isNews)
         {
-            _pacer.Sent(_clock.Elapsed - started);
-            SendSizesOfNewViews();
+            var cost = _clock.Elapsed - started;
+            _pacer.Sent(cost, broughtViews: SendSizesOfNewViews(null));
         }
         ShowSized();
     }
