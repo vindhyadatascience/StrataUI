@@ -1572,6 +1572,8 @@ def screens():
     left, top, right, bottom = bounds(find("fitted"))
     check("within its frame", abs((right - left) - 2 * (bottom - top)) <= 3, (left, top, right, bottom))
     check("and a canvas draws it", *all_about("inCanvas", (0.3, 0.45, red), (0.7, 0.45, red), (0.8, 0.45, white), (0.5, 0.55, white)))
+    check("an image that the app draws is among words", *all_about("inText", (0.5, 0.2, red)))
+    check("and one made from data", *all_about("dataInText", (0.5, 0.2, red), (0.5, 0.5, red)))
 
     show("boxes", "boxes")
     for name, inside, outside in [("ownHeight", (0.1, 0.5), (0.5, 0.1)), ("ownSize", (0.4, 0.5), (0.1, 0.5)),
