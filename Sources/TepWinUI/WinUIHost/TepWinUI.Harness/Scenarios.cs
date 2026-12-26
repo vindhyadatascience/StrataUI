@@ -1876,6 +1876,28 @@ public static class Scenarios
             await ctx.ExpectSoonAsync(expected, $"lists.insert: a drop at {part:P0} of a row should say '{expected}'");
         }
 
+        // motion.drag-preview: the app's own picture under the pointer, with its padding.
+        ulong? DraggedBy(string label)
+        {
+            for (DependencyObject? at = ctx.TextBlockWith(label); at is not null; at = VisualTreeHelper.GetParent(at))
+                if (at is FrameworkElement element && ctx.Renderer!.HandleOf(element) is { } h && ctx.Renderer.HasDragPayload(h)) return h;
+            return null;
+        }
+        var picture = DraggedBy("Pictured") is { } pictured ? await ctx.Renderer!.DragPreviewOfAsync(pictured) : null;
+        var points = ctx.Root.XamlRoot.RasterizationScale;
+        ctx.Expect(picture is not null && Math.Abs(picture.PixelWidth - 140 * points) < 2 && Math.Abs(picture.PixelHeight - 60 * points) < 2,
+            $"motion.drag-preview: the picture should be 140x60 points, not {picture?.PixelWidth}x{picture?.PixelHeight} pixels");
+        if (picture is not null)
+        {
+            var buffer = new Windows.Storage.Streams.Buffer((uint)(picture.PixelWidth * picture.PixelHeight * 4));
+            picture.CopyToBuffer(buffer);
+            var bytes = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(buffer);
+            var center = (picture.PixelHeight / 2 * picture.PixelWidth + picture.PixelWidth / 2) * 4;
+            ctx.Expect(bytes[center + 2] > 180 && bytes[center + 1] < 110 && bytes[center + 3] == 255 && bytes[3] == 0,
+                $"motion.drag-preview: it should be red with clear edges (middle {bytes[center + 2]},{bytes[center + 1]},{bytes[center]},{bytes[center + 3]}; corner {bytes[3]})");
+        }
+        ctx.Expect(DraggedBy("Chip") is { } plain && await ctx.Renderer!.DragPreviewOfAsync(plain) is null, "motion.drag-preview: without one, the view itself is shown");
+
         // containers.arrangement: an empty part of the view in front lets a click through to the one behind.
         var behind = ctx.TextBlockWith("Behind")!;
         var middle = behind.TransformToVisual(null).TransformPoint(new(behind.ActualWidth / 2, behind.ActualHeight / 2));

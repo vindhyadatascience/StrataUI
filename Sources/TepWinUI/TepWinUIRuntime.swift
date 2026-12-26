@@ -131,6 +131,7 @@ public final class TepWinUISessionRegistry {
     private var isTerminating = false
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
     private var hostCommandsEnabled: Bool = false
+    private var previews: Set<UInt64> = []
 
     init() {}
 
@@ -482,7 +483,20 @@ public final class TepWinUISessionRegistry {
         return String(data: data, encoding: .utf8)
     }
 
+    /// A session with what the app wants under the pointer during the drag that has begun, or 0. It is in no window.
+    func createDragPreviewSession() -> UInt64 {
+        guard let preview = _DragCenter.preview else { return 0 }
+        let id = createSession { preview }
+        previews.insert(id)
+        return id
+    }
+
     public func destroySession(id: UInt64) {
+        if previews.remove(id) != nil {
+            sessions.removeValue(forKey: id)?.reconciler.unmount()
+            windowStates[id] = nil
+            return
+        }
         if isApplication, !isTerminating, sessions[id] != nil, !goesOn(without: id) {
             isTerminating = true
             for session in sessions.values { session.reconciler.setScenePhase(.background) }
@@ -505,7 +519,7 @@ public final class TepWinUISessionRegistry {
     /// Whether the app goes on when the window has closed. Without its main window, it does while it has one
     /// other than for tools and settings. If its first scene is a `Window`, it ends with that, but for documents.
     private func goesOn(without id: UInt64) -> Bool {
-        let others = sessions.keys.filter { $0 != id }
+        let others = sessions.keys.filter { $0 != id && !previews.contains($0) }
         if others.contains(where: { requests[$0] == nil }) { return true }
         let ends = if let main = sessions[id], requests[id] == nil { main.hostWindow.endsApp } else { hasEnded }
         let keeping: Set = ends ? [TepWindowOpenRequest.documentKind] : [TepWindowOpenRequest.documentKind, "window", "windowGroup"]
@@ -734,6 +748,12 @@ public func tepui_winui_place(
 public func tepui_winui_dragged_text(_ sessionID: UInt64) -> UnsafeMutablePointer<CChar>? {
     let text: String? = TepUIThread.withUIThread { TepWinUISessionRegistry.shared.draggedText(sessionID: sessionID) } ?? nil
     return text.map(allocateWinUICString)
+}
+
+/// After a `dragBegan` event: a session with the app's own picture of what is dragged, or 0 for the view itself.
+@_cdecl("tepui_winui_drag_preview_session")
+public func tepui_winui_drag_preview_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createDragPreviewSession() } ?? 0
 }
 
 /// Whether the view under the pointer doesn't want what is dragged over it.

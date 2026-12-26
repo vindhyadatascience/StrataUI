@@ -221,7 +221,7 @@ public sealed partial class TepWinUIRenderer
         if (node.DragPayload is not null && _dragSources.Add(element))
         {
             DragByButtons(element);
-            element.DragStarting += (_, args) =>
+            element.DragStarting += async (_, args) =>
             {
                 if (_store.Nodes.TryGetValue(handle, out var n) && n.DragPayload is { } payload)
                 {
@@ -233,6 +233,7 @@ public sealed partial class TepWinUIRenderer
                     }
                     args.Data.SetText(text);
                     args.Data.RequestedOperation = n.IsMovable ? DataPackageOperation.Copy | DataPackageOperation.Move : DataPackageOperation.Copy;
+                    if (_events.DragPreviewSession() is var session and not 0) await ShowDragPreviewAsync(element, session, args);
                 }
             };
             element.DropCompleted += (_, args) => _events.EndDrag(args.DropResult != DataPackageOperation.None);
@@ -423,6 +424,9 @@ public sealed partial class TepWinUIRenderer
         _events.SendDrop(handle, items, x, y);
         _events.SendHoverChanged(handle, false);
     }
+
+    /// <summary>Whether the view can be dragged, for tests.</summary>
+    internal bool HasDragPayload(ulong handle) => _store.Nodes.GetValueOrDefault(handle)?.DragPayload is not null;
 
     /// <summary>For a row that takes drops: "between" or "on".</summary>
     public string? DropsOnRow(ulong handle) => _store.Nodes.GetValueOrDefault(handle)?.RowDrop;

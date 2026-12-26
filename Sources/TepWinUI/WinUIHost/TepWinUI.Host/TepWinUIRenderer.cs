@@ -1572,6 +1572,7 @@ public sealed partial class TepWinUIRenderer
                     };
                     return dragHost;
                 }
+                if (node.GestureKind == "windowDrag") return CreateWindowDragHost(handle);
                 if (node.GestureKind == "secondaryDrag") return CreateSecondaryDragHost(handle);
                 if (node.GestureKind == "scrollWheel") return CreateScrollWheelHost(handle);
                 if (node.GestureKind == "magnification")

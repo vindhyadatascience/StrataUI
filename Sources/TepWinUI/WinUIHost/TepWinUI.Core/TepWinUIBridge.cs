@@ -46,6 +46,8 @@ public interface ITepWinUIEventSink
     /// <summary>A view is about to be dragged. The answer is the text to drag, or null not to.</summary>
     string? BeginDrag(string payload, double x, double y) => payload;
     void EndDrag(bool accepted) { }
+    /// <summary>A session with the app's own picture of what is dragged, or 0 for the view itself. The caller ends it.</summary>
+    ulong DragPreviewSession() => 0;
     void SendDropMoved(ulong handle, double x, double y) { }
     /// <summary>Whether the view under the pointer doesn't want what is dragged over it.</summary>
     bool DropIsRefused => false;
@@ -537,6 +539,11 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     }
 
     public void EndDrag(bool accepted) => Dispatch(new { type = "dragEnded", handle = 0UL, boolValue = accepted });
+
+    public ulong DragPreviewSession() => _disposed ? 0 : tepui_winui_drag_preview_session();
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_winui_drag_preview_session();
 
     public void SendDropMoved(ulong handle, double x, double y) => Dispatch(new { type = "dropMoved", handle, x, y });
 

@@ -57,6 +57,8 @@ struct _GestureLeaf {
     var space = CoordinateSpace.local
     /// How long to press before this one can begin.
     var waits = 0.0
+    /// Whether the drag goes on as one of the window.
+    var movesWindow = false
 }
 
 /// What a gesture knows from one touch to the next. It stays when the view is evaluated again.

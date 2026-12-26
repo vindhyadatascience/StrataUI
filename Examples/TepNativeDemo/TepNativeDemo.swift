@@ -3879,6 +3879,9 @@ public struct TepRowDropsDemoView: View {
             HStack {
                 Text("Chip").frame(width: 100, height: 32).border(.secondary).draggable("chip")
                 Text("Move me").frame(width: 100, height: 32).border(.secondary).gesture(WindowDragGesture())
+                Text("Pictured").frame(width: 100, height: 32).border(.secondary).draggable("pictured") {
+                    Color.red.frame(width: 120, height: 40).padding(10)
+                }
             }
             List {
                 ForEach(["Row one", "Row two"], id: \.self) { Text($0).frame(height: 40) }

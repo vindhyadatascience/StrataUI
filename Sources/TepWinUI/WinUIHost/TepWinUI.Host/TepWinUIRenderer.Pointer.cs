@@ -82,6 +82,37 @@ public sealed partial class TepWinUIRenderer
         return host;
     }
 
+    /// <summary>
+    /// A drag that goes on as one of the window. It must not be a manipulation, nor capture the mouse: Windows
+    /// would wait for that to end and then move nothing.
+    /// </summary>
+    private Grid CreateWindowDragHost(ulong handle)
+    {
+        var host = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        Point? pressed = null;
+        host.PointerPressed += (_, e) =>
+        {
+            var at = e.GetCurrentPoint(host);
+            pressed = at.Properties.IsLeftButtonPressed ? at.Position : null;
+        };
+        host.PointerReleased += (_, _) => pressed = null;
+        void Moved(object sender, PointerRoutedEventArgs e)
+        {
+            if (pressed is not { } start || _isApplyingProperties) return;
+            var at = e.GetCurrentPoint(host);
+            if (!at.Properties.IsLeftButtonPressed) { pressed = null; return; }
+            var least = _store.Nodes.TryGetValue(handle, out var node) ? node.DoubleValue : 0;
+            if (Math.Sqrt(Math.Pow(at.Position.X - start.X, 2) + Math.Pow(at.Position.Y - start.Y, 2)) < least) return;
+            // The app asks for the window to move with the first, and hears no more of this drag.
+            pressed = null;
+            _events.SendDrag(handle, "changed", start.X, start.Y, at.Position.X, at.Position.Y);
+            _events.SendDrag(handle, "ended", start.X, start.Y, at.Position.X, at.Position.Y);
+        }
+        host.PointerMoved += Moved;
+        host.PointerExited += Moved; // a quick mouse is out of a small view at once
+        return host;
+    }
+
     /// <summary>The wheel, in notches: down and to the right are positive. With Shift or Ctrl it is left alone.</summary>
     private Grid CreateScrollWheelHost(ulong handle)
     {

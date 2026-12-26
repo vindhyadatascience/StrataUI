@@ -262,7 +262,7 @@ public struct WindowDragGesture: Gesture {
 extension WindowDragGesture: _Recognizer {
     /// As far as the mouse goes before it is no click.
     private static let least = 4.0
-    var leaves: [_GestureLeaf] { [_GestureLeaf(kind: .drag, amount: Self.least)] }
+    var leaves: [_GestureLeaf] { [_GestureLeaf(kind: .drag, amount: Self.least, movesWindow: true)] }
 
     func update(_ input: _GestureInput, _ memory: _GestureMemory) -> _GesturePhase<Value>? {
         switch input.kind {
