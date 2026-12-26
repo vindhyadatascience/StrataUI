@@ -9352,6 +9352,10 @@ static inline void tepui_cairo_draw_canvas_text(
     double left = anchor_x != 0 ? (double)all.x / PANGO_SCALE : 0;
     cairo_move_to(cr, x - left - anchor_x * all.width / PANGO_SCALE, y - anchor_y * all.height / PANGO_SCALE);
     pango_cairo_show_layout(cr, layout);
+    // Pango would draw GTK's next text with the opacity of this one's last part.
+    pango_layout_set_attributes(layout, NULL);
+    pango_layout_set_text(layout, " ", 1);
+    pango_cairo_show_layout(cr, layout);
     cairo_restore(cr);
     g_object_unref(layout);
 }

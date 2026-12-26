@@ -30,5 +30,22 @@ extension GTK4LiveBackendTests {
         #expect(isNear(end, new), "\(end), not \(new)")
         #expect(old[2] < new[2] - 4, "they differ")
     }
+
+    @Test("A text has its own opacity after a fainter one in a canvas on Linux")
+    func textAfterFaintOne() throws {
+        guard GTK4AdwaitaBackend(enableLiveDisplay: true).isLiveDisplayActive else { return }
+        let red = Color(red: 1, green: 0, blue: 0)
+        /// The least green there is: 0 in a red text, 255 in white.
+        func least(_ view: some View) throws -> UInt8? {
+            let shown = view.frame(width: 100, height: 50).background(.white)
+            let bytes = [UInt8](try #require(_ViewPictures.draw?(AnyView(shown), .unspecified, 1)).rgba)
+            return stride(from: 1, to: bytes.count, by: 4).map { bytes[$0] }.min()
+        }
+        let faint = Canvas { context, _ in
+            context.draw(Text(verbatim: "█").font(.system(size: 30)).foregroundColor(red.opacity(0.5)), at: CGPoint(x: 50, y: 25))
+        }
+        #expect(try #require(try least(faint)) > 100)
+        #expect(try #require(try least(Text(verbatim: "█").font(.system(size: 30)).foregroundColor(red))) < 10)
+    }
 }
 #endif
