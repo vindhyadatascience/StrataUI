@@ -164,9 +164,12 @@ public sealed partial class TepWinUIRenderer
     private static bool HasPictures(JsonElement commands) =>
         commands.EnumerateArray().Any(c => c.TryGetProperty("layer", out _) || c.TryGetProperty("clipPath", out _));
 
-    /// <summary>How far outside of the canvas something can still reach into it.</summary>
-    private static double Margin(JsonElement commands) => Math.Min(256, Math.Ceiling(commands.EnumerateArray()
-        .Where(c => c.TryGetProperty("layer", out _)).Sum(c => TepCanvasLayer.From(c.GetProperty("layer").GetProperty("_0"), () => default).Margin)));
+    /// <summary>
+    /// How far outside of the canvas something can still reach into it. In fours, which are whole pixels at the scales
+    /// that Windows offers (steps of 25 %): between two pixels, all that is in a layer would be blurred.
+    /// </summary>
+    private static double Margin(JsonElement commands) => Math.Min(256, 4 * Math.Ceiling(commands.EnumerateArray()
+        .Where(c => c.TryGetProperty("layer", out _)).Sum(c => TepCanvasLayer.From(c.GetProperty("layer").GetProperty("_0"), () => default).Margin) / 4));
 
     private static double Number(JsonElement element, string name, double fallback = 0) =>
         element.TryGetProperty(name, out var number) && number.ValueKind == JsonValueKind.Number ? number.GetDouble() : fallback;

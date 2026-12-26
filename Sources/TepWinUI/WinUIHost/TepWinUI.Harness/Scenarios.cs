@@ -4551,6 +4551,42 @@ public static class Scenarios
             picture = WindowPicture.Of(ctx.Window);
             Is("resized", width - 6, 20, 0x0000FF);
         }
+        await CheckLayersAreSharpAsync(ctx);
+    }
+
+    /// <summary>An edge on a whole pixel stays on it in a layer, however far its effects reach. At a scale of 100 % it always does.</summary>
+    private static async Task CheckLayersAreSharpAsync(HarnessContext ctx)
+    {
+        static string Fill(int x, int y, int width, int height) =>
+            $$"""{ "fill": { "color": { "semantic": "custom", "red": 1, "green": 0, "blue": 0, "opacity": 1 }, "path": [ { "rect": { "_0": { "origin": { "x": {{x}}, "y": {{y}} }, "size": { "width": {{width}}, "height": {{height}} } } } } ] } }""";
+        const string layer = """{ "layer": { "_0": { "effects": [ { "shadow": { "_0": { "radius": 1.5, "x": 0, "y": 0, "color": { "semantic": "custom", "red": 1, "green": 1, "blue": 1, "opacity": 1 }, "isAbove": false, "isAlone": false, "isInverse": false } } } ] } } }""";
+        foreach (var layers in new[] { 1, 2, 3 })
+        {
+            var store = new TepWinUIStore();
+            var window = new TepWinUIWindow("Sharp", store, new SentMessages());
+            // A white shadow on white, so that only the red is seen. The rows of layers are 40 apart.
+            var commands = string.Join(", ", Enumerable.Range(0, layers).Select(i => $"{layer}, {Fill(20, 20 + 40 * i, 40, 20)}, {{ \"endLayer\": {{}} }}"));
+            var colors = string.Join(", ", Enumerable.Repeat("\"#FFFFFFFF\", \"#FFFF0000\"", layers));
+            store.ApplyMutationBatchJson($$"""
+                { "abiVersion": 1, "mutations": [
+                    { "op": "create", "handle": 1, "widget": { "kind": "canvas", "width": 200, "height": 200, "canvasColors": [ "#FFFFFFFF", {{colors}} ],
+                        "canvasCommands": [ {{Fill(0, 0, 200, 200)}}, {{commands}} ] } },
+                    { "op": "setRoot", "handle": 1 }] }
+                """);
+            window.Activate();
+            await Task.Delay(800);
+            DependencyObject top = window.Content;
+            while (VisualTreeHelper.GetParent(top) is { } above) top = above;
+            var canvas = VisualTreeDump.Walk(top).OfType<Canvas>().First(c => c.ActualWidth == 200);
+            var scale = canvas.XamlRoot.RasterizationScale;
+            var place = canvas.TransformToVisual(null).TransformPoint(default);
+            var (left, top0) = (Math.Round(place.X * scale), Math.Round(place.Y * scale));
+            var picture = WindowPicture.Of(window);
+            var (outside, inside) = (picture.At(left + 20 * scale - 1, top0 + 30 * scale), picture.At(left + 20 * scale, top0 + 30 * scale));
+            ctx.Expect(outside == 0xFFFFFF && inside == 0xFF0000,
+                $"canvas.layers: with {layers} layers at a scale of {scale}, the edge should be white and red, not {outside:X6} and {inside:X6}");
+            window.Close();
+        }
     }
 
     /// <summary>TepCanvasPicturesDemoView: canvas.pictures. A picture that gets another size stays there in every frame.</summary>
