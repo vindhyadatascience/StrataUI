@@ -613,6 +613,11 @@ final class _ListSelection {
     private var values: [AnyHashable] = []
     private var indexes: [AnyHashable: Int] = [:]
 
+    func isSelected(rowAt index: Int) -> Bool {
+        let row = index - Self.first
+        return values.indices.contains(row) && isSelected(values[row])
+    }
+
     /// The number of a row, if its value can be selected.
     func index(of value: AnyHashable) -> Int? {
         guard canSelect(value) else { return nil }
