@@ -3,9 +3,8 @@
 
     device_test.py app.apk [--serial SERIAL] [--out DIR] [--half 1|2]
 """
-import argparse, os, re, shutil, subprocess, symtable, sys, threading, time
+import argparse, inspect, os, re, shutil, subprocess, symtable, sys, threading, time
 import xml.etree.ElementTree as ET
-from collections import Counter
 
 parser = argparse.ArgumentParser()
 parser.add_argument("apk")
@@ -240,7 +239,7 @@ def window_dp():
 
 def keeps_on():
     """Whether the app's window keeps the screen on."""
-    if int(shell("getprop ro.build.version.sdk")) >= 30:
+    if SDK >= 30:
         return any("mHoldScreenWindow=" in line and f"{PACKAGE}/" in line for line in shell("dumpsys window").splitlines())
     # Android 9 names no window, but has the lock that the window manager takes for it.
     return any("SCREEN_BRIGHT_WAKE_LOCK" in line and "'WindowManager" in line for line in shell("dumpsys power").splitlines())
@@ -288,19 +287,23 @@ def run():
     expect("a toggle changes its binding", "switch true")
 
     tap("Name")
-    # Keys go nowhere before the field has the focus, which takes a slow emulator a while.
+    # Keys go nowhere before the field has the focus, which takes a slow emulator a while. Android 9 tells of a change
+    # each time the cursor blinks, and the screen can't be read until that is over.
+    def has_focus():
+        if SDK < 29:
+            return "mInputShown=true" in shell("dumpsys input_method")
+        return any(node.get("focused") == "true" and "EditText" in node.get("class", "") for node in nodes())
     end = time.time() + 15
-    while not any(node.get("focused") == "true" and "EditText" in node.get("class", "") for node in nodes()):
+    while not has_focus():
         if time.time() > end:
-            # The screen can't be read while something on it keeps telling of changes.
-            events = shell("timeout 8 uiautomator events", check=False)
-            told = Counter(re.findall(r"EventType: (\w+);.*?PackageName: ([\w.]+);.*?ContentChangeTypes: (\[.*?\]).*?ClassName: ([\w.]+)", events))
-            raise RuntimeError(f"the text field didn't get the focus among {seen_on_screen('focus')}; events: {told.most_common(6)}")
+            raise RuntimeError(f"the text field didn't get the focus among {seen_on_screen('focus')}")
     typed = "Abcdefghijklmnopqrstuvwxyz0123456789"
     shell(f"input text {typed}")
+    if SDK < 29:
+        shell("input keyevent ENTER")
     expect("every letter typed arrives", f"hello {typed}")
     # The field copies without Swift, as another app would. Older Androids can't press two keys.
-    copies = int(shell("getprop ro.build.version.sdk")) >= 31
+    copies = SDK >= 31
     if copies:
         shell("input keycombination CTRL_LEFT A")
         time.sleep(1)  # A busy emulator gets both at once, and nothing is selected yet when it copies.
@@ -404,10 +407,16 @@ def is_emulator():
 
 
 def screens():
-    if options.half != 2:
-        screens_of_the_first_half()
-    if options.half != 1:
-        screens_of_the_second_half()
+    halves = [screens_of_the_first_half, screens_of_the_second_half][slice(None) if options.half is None else slice(options.half - 1, options.half)]
+    for half in halves:
+        if SDK >= 29:
+            half()
+            continue
+        # Without those that type, as the screen can't be read while a cursor blinks.
+        parts = re.split(r"^(?=    show\()", inspect.getsource(half), flags=re.M)
+        kept = [part for part in parts if not re.search("input text|EditText", part)]
+        print(f"      ({len(parts) - len(kept)} screens with text fields are left out)", flush=True)
+        exec("".join(kept) + f"\n{half.__name__}()", dict(globals()))
 
 
 def screens_of_the_first_half():
@@ -556,7 +565,7 @@ def screens_of_the_first_half():
     check("a NavigationView shows its first view on a phone", find("the second column", seconds=1) is None)
     if min(window_dp()) < 500 or window_dp()[0] < 600:
         check("a small window has no menu bar", find("Garden", seconds=1) is None)
-        if int(shell("getprop ro.build.version.sdk")) >= 31:
+        if SDK >= 31:
             shell("input keycombination CTRL_LEFT W")
             expect("the shortcut of a CommandMenu's button acts without it", "garden watered")
     else:
@@ -648,7 +657,7 @@ def screens_of_the_first_half():
     before = Picture()
     held.start()
     time.sleep(2)
-    if int(shell("getprop ro.build.version.sdk")) >= 30:
+    if SDK >= 30:
         latest.clear()
         expect("help shows as a tooltip", "what it is for")
     else:
@@ -879,7 +888,7 @@ def screens_of_the_first_half():
     if find("either cancelled", seconds=3) is None:
         shell("input keyevent 4")  # the first closed a drawer
     expect("and it can be cancelled", "either cancelled")
-    if int(shell("getprop ro.build.version.sdk")) >= 30:
+    if SDK >= 30:
         # The dialog says other things before. The scorecard can't name this check: it wants its
         # checks from every version that CI runs.
         folder = "/sdcard/Download/tepui-folder"
@@ -1127,13 +1136,13 @@ def screens_of_the_first_half():
     time.sleep(1)
     shell("input keyevent KEYCODE_SLASH")
     expect("a key goes down and comes up", "pressed /-down /-up")
-    if int(shell("getprop ro.build.version.sdk")) >= 31:  # Older Androids can't press two keys.
+    if SDK >= 31:  # Older Androids can't press two keys.
         shell("input keycombination SHIFT_LEFT B")
         expect("a key with Shift types a capital", "pressed /-down /-up B-down [Bb]-up")  # Shift can come up first.
         expect("the held modifier keys are told", "held shift none")
 
     show("shortcuts", "used none")
-    if int(shell("getprop ro.build.version.sdk")) >= 31:
+    if SDK >= 31:
         for keys in ("DPAD_UP", "LEFT_BRACKET", "EQUALS", "MINUS", "SHIFT_LEFT DPAD_LEFT"):
             shell("input keycombination CTRL_LEFT " + keys)
             time.sleep(0.5)
@@ -1158,7 +1167,7 @@ def screens_of_the_first_half():
     time.sleep(max(0, copied + 10 - time.time()))
     tap("Look")
     expect("and gone after its time", "found no image, false, no text")
-    if int(shell("getprop ro.build.version.sdk")) >= 31:  # Older Androids can't press two keys.
+    if SDK >= 31:  # Older Androids can't press two keys.
         tap("typed")
         time.sleep(1)
         tap("Copy secret")
@@ -1269,7 +1278,7 @@ def screens_of_the_second_half():
     wait_until("prefersDefaultFocus gives a field the focus", lambda: focused_field() == 1)
     shell("input keyevent ENTER")
     expect("onSubmit outside of a field is called", ".*submitted 1,.*")
-    if int(shell("getprop ro.build.version.sdk")) >= 31:  # Older Androids can't press two keys.
+    if SDK >= 31:  # Older Androids can't press two keys.
         tap("Card")
         time.sleep(1)
         shell("input keycombination CTRL_LEFT C")
@@ -1344,7 +1353,7 @@ def screens_of_the_second_half():
     expect("a picker offers what is in its sections", "Fir")
     left, top, right, bottom = bounds(find("drag here"))
     x, y = (left + right) // 2, top + 400
-    if int(shell("getprop ro.build.version.sdk")) >= 30:
+    if SDK >= 30:
         shell(f"input motionevent DOWN {x} {y}")
         expect("a long press before a drag is told of", "held")
         for step in range(1, 7):
@@ -1916,7 +1925,7 @@ def screens_of_the_second_half():
     expect("what the app selects is typed over", "first new")
     expect("and the cursor is after it", "selected at 9")
     global which_windows
-    if int(shell("getprop ro.build.version.sdk")) >= 31:
+    if SDK >= 31:
         below = bounds(find("fruit "))
         tap("fruit")
         which_windows = "--windows"
@@ -1975,6 +1984,7 @@ def screens_of_the_second_half():
     check("fixedSize text keeps its width, in the middle", right - left > width / 2 and abs(left + right - width) < 12, (left, right))
 
 
+SDK = int(shell("getprop ro.build.version.sdk"))
 if "mDreamingLockscreen=true" in shell("wm dismiss-keyguard; sleep 1; dumpsys window"):
     sys.exit("The device is locked. Unlock it and keep it awake, then run this again.")
 rotation = shell("settings get system accelerometer_rotation; settings get system user_rotation").split()
