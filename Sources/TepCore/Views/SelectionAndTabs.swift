@@ -524,8 +524,9 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         props.tabBarMinimizes = isPages ? nil : environment.tabDetails.minimizes
         let isTabBar = props.tabViewStyleName == "tabBarOnly" || environment.horizontalSizeClass == .compact
         let customization = environment.tabViewCustomization?.wrappedValue
-        let shown = entries.filter { $0.traits.isVisible(in: isTabBar ? .tabBar : .sidebar, customization: customization) }
-        if !shown.isEmpty { entries = shown }
+        let all = isPages || isTabBar ? entries : _TabEditing.ordered(entries, customization)
+        let shown = all.filter { $0.traits.isVisible(in: isTabBar ? .tabBar : .sidebar, customization: customization) }
+        entries = shown.isEmpty ? all : shown
         if isPages {
             // A single page has no dot unless the app says so.
             if props.pageDots != "always", entries.count < 2 { props.pageDots = "never" }
@@ -550,7 +551,8 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             let target = AnyHashable(selection.wrappedValue)
             activeIndex = entries.firstIndex(where: { $0.tag == target }) ?? 0
         } else {
-            activeIndex = min(max(internalIndexBacking.value, 0), entries.count - 1)
+            // Kept as the place among all tabs, so the same one stays when others are hidden or moved.
+            activeIndex = entries.firstIndex { $0.position == internalIndexBacking.value } ?? 0
         }
 
         props.options = entries.enumerated().map { idx, entry in
@@ -562,7 +564,9 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             props.tabBadges = extractedBadges
         }
         props.selectedIndex = activeIndex
-        let parts = isPages || isTabBar ? [] : _sidebarParts(of: entries, environment.tabDetails, properties: &props)
+        let parts = isPages || isTabBar ? [] : _sidebarParts(
+            of: entries, all: all, environment.tabDetails, environment.tabViewCustomization, properties: &props
+        )
         if !parts.isEmpty { props.tabParts = parts.map(\.name) }
 
         let selectionBinding = selection
@@ -576,7 +580,7 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
                         selectionBinding.wrappedValue = typedTag
                     }
                 } else {
-                    internalIndexBacking.set(newIndex)
+                    internalIndexBacking.set(entries[newIndex].position)
                 }
             }
         )
@@ -993,7 +997,7 @@ public struct TabSection<Header: View, Content: View, Footer: View, SelectionVal
     }
 
     func _collectSelectionEntries() -> [_SelectionEntry] {
-        let section = _TabSectionPart(title: title ?? "", actions: actions)
+        let section = _TabSectionPart(title: title ?? "", actions: actions, customizationID: traits.customizationID, isFixed: traits.isFixedInSidebar)
         return _extractEntries(from: content).map { entry in
             var entry = entry
             entry.traits = traits.applied(to: entry.traits)
@@ -1060,9 +1064,14 @@ extension TabSection: TabContent where Content: TabContent, SelectionValue == Co
 final class _TabSectionPart {
     let title: String
     let actions: AnyView?
+    let customizationID: String?
+    /// People can't change the order of its tabs.
+    let isFixed: Bool
 
-    init(title: String, actions: AnyView?) {
+    init(title: String, actions: AnyView?, customizationID: String?, isFixed: Bool) {
         self.title = title
         self.actions = actions
+        self.customizationID = customizationID
+        self.isFixed = isFixed
     }
 }

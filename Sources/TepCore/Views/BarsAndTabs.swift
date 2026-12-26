@@ -217,12 +217,21 @@ struct _TabDetails {
 /// What a sidebar shows besides its tabs, and in `properties` the titles above them.
 @MainActor
 func _sidebarParts(
-    of entries: [_SelectionEntry], _ details: _TabDetails, properties: inout WidgetProperties
+    of entries: [_SelectionEntry], all: [_SelectionEntry], _ details: _TabDetails, _ customization: Binding<TabViewCustomization>?,
+    properties: inout WidgetProperties
 ) -> [(name: String, view: AnyView)] {
     #if os(Windows)
     return []
     #else
-    var parts = ["toolbar", "header", "footer", "bottomBar"].compactMap { name in details.parts[name].map { (name: name, view: $0) } }
+    var own = details.parts
+    if let customization {
+        let groups = _TabEditing.groups(of: all, customization.wrappedValue)
+        if !groups.isEmpty {
+            let edit = _TabEditingButton(groups: groups, shownCount: entries.count, customization: customization)
+            own["bottomBar"] = own["bottomBar"].map { bar in AnyView(VStack(alignment: .leading, spacing: 4) { bar; edit }) } ?? AnyView(edit)
+        }
+    }
+    var parts = ["toolbar", "header", "footer", "bottomBar"].compactMap { name in own[name].map { (name: name, view: $0) } }
     var titles: [String] = [], last: _TabSectionPart?
     for (index, entry) in entries.enumerated() {
         guard entry.section !== last else { titles.append(""); continue }

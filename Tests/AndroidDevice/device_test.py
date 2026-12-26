@@ -1691,6 +1691,27 @@ def screens():
     tap("Cat")
     expect("a moved tab leaves the others where a finger finds them", "shows Cat of Bee Cat Ape")
 
+
+    if is_emulator():
+        shell("wm size 1600x1200; wm density 240")
+        try:
+            show("tabEditing", "order unchanged")
+            tap("Edit")
+            expect("the tabs of a sidebar can be edited", "Edit Tabs")
+            row = lambda name: bounds([n for n in nodes() if n.get("text") == name][-1])
+            corn, apples = row("Corn"), row("Apples")
+            shell(f"input draganddrop {(corn[0] + corn[2]) // 2} {(corn[1] + corn[3]) // 2} {(corn[0] + corn[2]) // 2} {apples[1] - 10} 1500")
+            time.sleep(1)
+            check("and moved by dragging", row("Corn")[1] < row("Apples")[1] < row("Bread")[1], (row("Corn"), row("Apples"), row("Bread")))
+            left, top, right, bottom = row("Bread")
+            switch = [bounds(n) for n in nodes() if n.get("checkable") == "true" and abs(sum(bounds(n)[1::2]) - top - bottom) < 40][0]
+            shell(f"input tap {(switch[0] + switch[2]) // 2} {(switch[1] + switch[3]) // 2}")
+            tap("Done")
+            expect("the app gets the new order", "order corn apples bread")
+            check("and hidden", find("Bread", seconds=1) is None and find("Corn") is not None)
+        finally:
+            shell("wm size reset; wm density reset")
+
     show("projection", "projections")
     stands_still()
     picture = Picture()
