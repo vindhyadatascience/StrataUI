@@ -1029,20 +1029,23 @@ public sealed partial class TepWinUIRenderer
         }
         ReleaseRatios();
         var started = _clock.Elapsed;
-        var isNews = false;
+        var known = _sentSizes.Keys.ToHashSet();
+        var resizedWindow = false;
         if (_pendingWindowSize is { } windowSize && windowSize != _sentWindowSize)
         {
             _sentWindowSize = windowSize;
             _sendWindowSize?.Invoke(windowSize);
-            isNews = true;
+            resizedWindow = true;
         }
         _pendingWindowSize = null;
-        isNews |= FlushLaidOutSizes();
+        var isNews = FlushLaidOutSizes() || resizedWindow;
         // A drag that ends where it began says nothing about how long the app takes.
         if (isNews)
         {
             var cost = _clock.Elapsed - started;
-            _pacer.Sent(cost, broughtViews: SendSizesOfNewViews(null, started));
+            var broughtViews = SendSizesOfNewViews(null, started);
+            var newPage = _sentSizes.Keys.Count(view => !known.Contains(view)) * 2 > _sentSizes.Count;
+            _pacer.Sent(cost, resizedWindow, broughtViews, newPage);
         }
         ShowSized();
     }

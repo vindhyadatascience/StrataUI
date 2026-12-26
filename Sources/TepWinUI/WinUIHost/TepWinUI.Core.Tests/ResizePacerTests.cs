@@ -123,6 +123,50 @@ public class ResizePacerTests
     }
 
     [Fact]
+    public void ASmallUpdateDoesNotTellHowLongAStepTakes()
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(1000));
+        pacer.Sent(Ms(9), resizedWindow: false); // one text's size
+        pacer.Resized(Ms(5000));
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(5000)));
+    }
+
+    [Fact]
+    public void AnUpdateBetweenStepsThatTakesLongCounts()
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(5));
+        pacer.Sent(Ms(80), resizedWindow: false);
+        pacer.Resized(Ms(1000));
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(1000)));
+    }
+
+    [Theory]
+    [InlineData(1300, true)] // a page of charts, whose next size took 1,000 ms
+    [InlineData(100, false)]
+    public void ANewPageIsJudgedByTheTimeItTookToBuild(double cost, bool waits)
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(waits ? 5 : 500)); // the page before
+        pacer.Sent(Ms(cost), resizedWindow: false, broughtViews: true, newPage: true);
+        pacer.Sent(Ms(2), resizedWindow: false);
+        pacer.Resized(Ms(5000));
+        Assert.Equal(waits ? ResizePacer.Rest : TimeSpan.Zero, pacer.Delay(Ms(5000)));
+    }
+
+    [Fact]
+    public void AFewNewViewsAreNotANewPage()
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(500));
+        pacer.Sent(Ms(20), resizedWindow: false, broughtViews: true); // a popover's
+        pacer.Sent(Ms(20), resizedWindow: false, broughtViews: true);
+        pacer.Resized(Ms(5000));
+        Assert.Equal(ResizePacer.Rest, pacer.Delay(Ms(5000)));
+    }
+
+    [Fact]
     public void AnAppThatBecameQuickGetsThemAgain()
     {
         var pacer = new ResizePacer();
