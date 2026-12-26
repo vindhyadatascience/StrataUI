@@ -1913,38 +1913,26 @@ internal fun TepRenderNode(
                                     val minLen = (childNode.minLengthDp ?: 0f).dp
                                     Spacer(modifier = if (hasWeightedContentSibling) Modifier.height(minLen) else Modifier.weight(1f).heightIn(min = minLen))
                                 }
-                                tepFills(child, store, horizontal = true) || tepFills(child, store, horizontal = false) -> {
+                                else -> {
+                                    val fillsWidth = tepFills(child, store, horizontal = true)
+                                    val fills = fillsWidth || tepFills(child, store, horizontal = false)
                                     val fillsHeight = (!inVerticalScroll || node.heightDp != null) && tepFills(child, store, horizontal = false)
-                                    val aspectFit = !fillsHeight && !inVerticalScroll && childNode?.heightDp == null && containsAspectRatioFitChild(child, store)
-                                    Box(
-                                        modifier = (when {
-                                            fillsHeight -> Modifier.weight(1f)
-                                            aspectFit -> Modifier.weight(1f, fill = false)
-                                            else -> Modifier
-                                        }).then(if (tepFills(child, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier),
-                                        propagateMinConstraints = !aspectFit,
-                                    ) {
-                                        TepRenderNode(child, store, bridge)
+                                    val mayGrow = !inVerticalScroll && childNode != null && childNode.heightDp == null
+                                    val isUnavailable = hasWeightedUnavailable && childNode?.kind == "contentUnavailable"
+                                    val height = when {
+                                        fillsHeight -> Modifier.weight(1f)
+                                        !fills && mayGrow && (childNode?.fillMaxHeight == true || containsVerticalExpandingChild(child, store)) -> Modifier.weight(1f)
+                                        mayGrow && containsAspectRatioFitChild(child, store) -> Modifier.weight(1f, fill = false)
+                                        !fills && isUnavailable -> Modifier.weight(1f).fillMaxWidth()
+                                        else -> null
                                     }
+                                    TepStackChild(
+                                        child, store, bridge,
+                                        modifier = if (fillsWidth) (height ?: Modifier).fillMaxWidth() else height ?: Modifier.takeIf { fills },
+                                        propagates = fills && (fillsHeight || height == null),
+                                        alignment = if (!fills && isUnavailable) Alignment.Center else Alignment.TopStart,
+                                    )
                                 }
-                                !inVerticalScroll && childNode != null && childNode.heightDp == null &&
-                                    (childNode.fillMaxHeight || containsVerticalExpandingChild(child, store)) -> {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        TepRenderNode(child, store, bridge)
-                                    }
-                                }
-                                !inVerticalScroll && childNode != null && childNode.heightDp == null &&
-                                    containsAspectRatioFitChild(child, store) -> {
-                                    Box(modifier = Modifier.weight(1f, fill = false)) {
-                                        TepRenderNode(child, store, bridge)
-                                    }
-                                }
-                                hasWeightedUnavailable && childNode?.kind == "contentUnavailable" -> {
-                                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                        TepRenderNode(child, store, bridge)
-                                    }
-                                }
-                                else -> TepRenderNode(child, store, bridge)
                             }
                         }
                     }
@@ -2013,12 +2001,6 @@ internal fun TepRenderNode(
                         val childNode = store.nodes[child]
                         val hasFollowingSibling = idx < node.children.lastIndex
                         when {
-                            sharesWidth && isLimited(child) -> {
-                                val sharing = node.children.withIndex().count { (at, id) ->
-                                    at >= idx && isLimited(id) || !isLimited(id) && store.nodes[id]?.kind != "spacer" && (tepFills(id, store, horizontal = true) || takesWidth(id))
-                                }
-                                Box(Modifier.tepShare(sharing)) { TepRenderNode(child, store, bridge) }
-                            }
                             sectionEnds != null && childNode?.sectionPart != null -> {
                                 val height = if (tepFills(child, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier
                                 Box(Modifier.tepSectionPart(childNode.sectionPart, sectionEnds, node.spacingDp.dp, isVertical = false, LocalTepPins.current).then(height), propagateMinConstraints = true) {
@@ -2034,37 +2016,28 @@ internal fun TepRenderNode(
                                 }
                                 Spacer(modifier = Modifier.weight(1f))
                             }
-                            tepFills(child, store, horizontal = true) || tepFills(child, store, horizontal = false) -> {
-                                Box(
-                                    modifier = (if (sharesWidth && tepFills(child, store, horizontal = true)) Modifier.weight(1f) else Modifier)
-                                        .then(if (tepFills(child, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier),
-                                    propagateMinConstraints = true,
-                                ) {
-                                    TepRenderNode(child, store, bridge)
+                            else -> {
+                                val fillsWidth = tepFills(child, store, horizontal = true)
+                                val fillsHeight = tepFills(child, store, horizontal = false)
+                                val mayGiveWay = sharesWidth && childNode != null && childNode.widthDp == null && !childNode.fixedSizeHorizontal
+                                val fills = !(sharesWidth && isLimited(child)) && (fillsWidth || fillsHeight)
+                                val modifier = when {
+                                    sharesWidth && isLimited(child) -> Modifier.tepShare(
+                                        node.children.withIndex().count { (at, id) ->
+                                            at >= idx && isLimited(id) || !isLimited(id) && store.nodes[id]?.kind != "spacer" && (tepFills(id, store, horizontal = true) || takesWidth(id))
+                                        },
+                                    )
+                                    fills -> (if (sharesWidth && fillsWidth) Modifier.weight(1f) else Modifier)
+                                        .then(if (fillsHeight) Modifier.fillMaxHeight() else Modifier)
+                                    sharesWidth && takesWidth(child) -> Modifier.weight(1f)
+                                    child == givesWay || mayGiveWay && (
+                                        (childNode?.layoutPriority ?: 0f) > 0f ||
+                                            childNode?.kind == "text" && childNode.lineLimit == 1 && hasFollowingSibling
+                                        ) -> Modifier.weight(1f, fill = false)
+                                    else -> null
                                 }
+                                TepStackChild(child, store, bridge, modifier, propagates = fills)
                             }
-                            sharesWidth && takesWidth(child) -> {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    TepRenderNode(child, store, bridge)
-                                }
-                            }
-                            child == givesWay -> {
-                                Box(modifier = Modifier.weight(1f, fill = false)) {
-                                    TepRenderNode(child, store, bridge)
-                                }
-                            }
-                            sharesWidth && childNode != null && (childNode.layoutPriority ?: 0f) > 0f && childNode.widthDp == null && !childNode.fixedSizeHorizontal -> {
-                                Box(modifier = Modifier.weight(1f, fill = false)) {
-                                    TepRenderNode(child, store, bridge)
-                                }
-                            }
-                            sharesWidth && childNode?.kind == "text" && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
-                                childNode.lineLimit == 1 && hasFollowingSibling -> {
-                                Box(modifier = Modifier.weight(1f, fill = false)) {
-                                    TepRenderNode(child, store, bridge)
-                                }
-                            }
-                            else -> TepRenderNode(child, store, bridge)
                         }
                     }
                 }
@@ -6981,6 +6954,26 @@ private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, dept
         }
         else -> false
     }
+}
+
+/**
+ * A child of a stack, in a box if it needs a [modifier]. One with a text field always has the box: if it came and went as
+ * the page changes, the field would be made anew while someone types, without the focus.
+ */
+@Composable
+private fun TepStackChild(
+    child: Long, store: TepStore, bridge: TepEventBridge, modifier: Modifier?, propagates: Boolean, alignment: Alignment = Alignment.TopStart,
+) {
+    if (modifier == null && !containsTextInput(child, store)) {
+        TepRenderNode(child, store, bridge)
+    } else {
+        Box(modifier ?: Modifier, contentAlignment = alignment, propagateMinConstraints = propagates) { TepRenderNode(child, store, bridge) }
+    }
+}
+
+private fun containsTextInput(handle: Long, store: TepStore): Boolean {
+    val node = store.nodes[handle] ?: return false
+    return node.kind in setOf("textField", "secureField", "textEditor", "searchBar") || node.children.any { containsTextInput(it, store) }
 }
 
 private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {

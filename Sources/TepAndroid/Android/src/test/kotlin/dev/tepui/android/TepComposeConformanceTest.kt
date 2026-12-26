@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import androidx.compose.runtime.key
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -3789,6 +3790,38 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Row").performMouseInput { rightClick() }
         composeRule.onNodeWithText("Delete").assertExists()
         assertEquals(listOf(3L), bridge.clicks)
+    }
+
+
+    @Test
+    fun aFieldKeepsItsFocusWhenAListComesBesideIt() {
+        val shown = mutableStateOf(TepStore())
+        composeRule.setContent { key(shown.value) { TepComposeHost(shown.value, RecordingBridge()) } }
+        for (outer in listOf("vStack", "hStack")) {
+            val store = TepStore()
+            store.applyMutationBatchJson(
+                """{ "mutations": [
+                  { "op": "create", "handle": 1, "widget": { "kind": "$outer" } },
+                  { "op": "create", "handle": 2, "widget": { "kind": "vStack" } },
+                  { "op": "create", "handle": 3, "widget": { "kind": "textField", "text": "abc" } },
+                  { "op": "create", "handle": 4, "widget": { "kind": "list" } },
+                  { "op": "create", "handle": 6, "widget": { "kind": "textField", "text": "first" } },
+                  { "op": "create", "handle": 5, "widget": { "kind": "text", "text": "hit" } },
+                  { "op": "setChildren", "handle": 4, "children": [5] },
+                  { "op": "setChildren", "handle": 2, "children": [3] },
+                  { "op": "setChildren", "handle": 1, "children": [6, 2] },
+                  { "op": "setRoot", "handle": 1 }
+                ] }""",
+            )
+            shown.value = store
+            composeRule.onNodeWithText("abc").performClick()
+            composeRule.onNodeWithText("abc").assertIsFocused()
+            composeRule.runOnUiThread {
+                store.applyMutationBatchJson("""{ "mutations": [{ "op": "setChildren", "handle": 2, "children": [3, 4] }] }""")
+            }
+            composeRule.onNodeWithText("hit").assertExists()
+            composeRule.onNodeWithText("abc").assertIsFocused()
+        }
     }
 
 }
