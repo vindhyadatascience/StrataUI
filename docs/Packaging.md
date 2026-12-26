@@ -124,6 +124,7 @@ What gets bundled in `dist/windows-x64/`:
 - Your compiled Swift app DLL (exporting `tepui_winui_*` symbols)
 - Swift Windows runtime DLLs (`swiftCore.dll`, `swiftWinSDK.dll`, `FoundationEssentials.dll`, `dispatch.dll`, `BlocksRuntime.dll`, etc. from `%SDKROOT%\..\Runtimes`)
 - `TepWinUI.Host` self-contained `.NET 10` + Windows App SDK 1.8 WinUI 3 runtime (`Microsoft.UI.Xaml.dll`, Mica backdrop support, Segoe Fluent resources)
+  - Since .NET 9 an app's executable turns on hardware shadow stacks (CET), a protection against attacks, for the whole process. Swift code pays for it as well: opening pages took 5 to 13 % more Swift time in one app. `<CETCompat>false</CETCompat>` in the app's project turns it off; weigh that against the protection.
 
 End users simply unzip and double-click the `.exe`—no separate .NET, Windows App Runtime, or Swift installation required.
 
