@@ -1769,6 +1769,29 @@ def screens_of_the_second_half():
     time.sleep(1)
     check("Back closes it", find("the panel", seconds=1) is None and find("strokes 2, picks 1") is not None)
 
+    # A tablet's size, as only that has room for several windows.
+    shell("wm size 1600x2400; wm density 320")
+    try:
+        time.sleep(3)
+        show("severalWindows", "real windows")
+        tap("Open plot 1")
+        expect("openWindow opens a window", "plot 1 has 0 seeds, raked 0")
+        tap("Sow 1")
+        tap("Rake 1")
+        tap("From 1 to 2")
+        expect("another has the app's data, and state of its own", "plot 2 has 1 seeds, raked 0")
+        tap("From 2 to 1")
+        expect("a window that is open comes forward", "plot 1 has 1 seeds, raked 1")
+        tap("From 1 to 2")
+        tap("Clear 1 from 2")
+        time.sleep(2)
+        check("a window closes another", find("plot 1 has 1 seeds, raked 1", seconds=1) is None)
+        tap("Leave 2")
+        expect("the last one leaves the first window", "real windows")
+    finally:
+        shell("wm size reset; wm density reset")
+        time.sleep(3)
+
     show("rowDrops", "got nothing")
     first = bounds(find("row one"))
     def drop(item, y, duration=1500):
