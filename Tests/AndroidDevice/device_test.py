@@ -1738,6 +1738,9 @@ def screens_of_the_second_half():
     check("without an action the system leaves the app", find("page 0", seconds=2) is None)
 
     show("openSheet", "strokes 0, picks 0")
+    left, _, right, _ = bounds(find("strokes 0, picks 0"))
+    width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
+    check("a page with a sheet is in the middle, as one without", abs(left + right - width) < 12, (left, right))
     tap("Panel")
     expect("a sheet for background interaction shows", "the panel")
     tap("Draw")
@@ -1749,15 +1752,17 @@ def screens_of_the_second_half():
     check("it has its lowest height at first", height * 0.6 < panel[1], panel)
     x = panel[0]
     shell(f"input swipe {x} {panel[1]} {x} {height // 2} 600")
+    time.sleep(1)
     tap("Draw")
     expect("also at the next height", "strokes 2, picks 1")
     middle = bounds(find("the panel"))
     check("it goes to that when it is pulled up", height * 0.4 < middle[1] < height * 0.6, middle)
     shell(f"input swipe {x} {middle[1]} {x} {height // 12} 600")
     time.sleep(1)
-    top = bounds(find("the panel"))
+    top, density = bounds(find("the panel")), int(re.findall(r"\d+", shell("wm density"))[-1]) // 160
     check("and to the last", top[1] < height * 0.25, top)
-    shell(f"input tap {x} {height // 40 + 1}")
+    # Just above its edge, which is 48 dp above the text. Higher up there is the status bar.
+    shell(f"input tap {x} {top[1] - 52 * density}")
     time.sleep(1)
     check("above the page's limit, a touch beside it only lowers it", bounds(find("the panel"))[1] > height * 0.4, bounds(find("the panel")))
     back()

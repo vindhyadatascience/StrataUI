@@ -2996,7 +2996,7 @@ internal fun TepRenderNode(
             val baseChild = node.children.getOrNull(0)
             val sheetChild = node.children.getOrNull(1)
             val isWideWindow = LocalTepWindowWidthDp.current >= 600.dp
-            Box(modifier = baseModifier) {
+            Box(modifier = baseModifier, propagateMinConstraints = true) {
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
@@ -3097,7 +3097,10 @@ internal fun TepRenderNode(
             val isWideWindow = LocalTepWindowWidthDp.current >= 600.dp
             val suggests = node.isPresented && node.textFieldStyle == "suggestions"
             val marked = remember(handle, suggests) { mutableStateOf<Long?>(null) }
-            Box(modifier = if (suggests) baseModifier.tepSuggestionKeys(handle, store, bridge, marked) else baseModifier) {
+            Box(
+                modifier = if (suggests) baseModifier.tepSuggestionKeys(handle, store, bridge, marked) else baseModifier,
+                propagateMinConstraints = true,
+            ) {
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
@@ -3142,7 +3145,7 @@ internal fun TepRenderNode(
             val primaryActions = actionChildren.filter { store.nodes[it]?.let { child -> child.kind == "button" && child.buttonRole != "cancel" } == true }
             // Fields and toggles go below the message, not between the buttons.
             val controls = actionChildren.filter { store.nodes[it]?.kind != "button" }
-            Box(modifier = baseModifier) {
+            Box(modifier = baseModifier, propagateMinConstraints = true) {
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
@@ -3191,7 +3194,7 @@ internal fun TepRenderNode(
             val cancelActions = actionChildren.filter { store.nodes[it]?.buttonRole == "cancel" }
             val choiceActions = actionChildren.filter { store.nodes[it]?.buttonRole != "cancel" }
             val isWideWindow = LocalTepWindowWidthDp.current >= 600.dp
-            Box(modifier = baseModifier) {
+            Box(modifier = baseModifier, propagateMinConstraints = true) {
                 if (baseChild != null) {
                     TepRenderNode(baseChild, store, bridge)
                 }
@@ -4496,9 +4499,9 @@ private fun TepGroupNode(
                 onLongClick = { bridge.onLongPress(handle) },
             )
             node.gestureKind == "keyPress" -> {
-                // Views inside are composed later, and the last one goes first.
+                // The last one goes first: that of a view inside, if this one is there from the start, also while it is off.
                 if (node.subtitle == "exitCommand" && LocalOnBackPressedDispatcherOwner.current != null) {
-                    BackHandler { bridge.onKeyPress(handle, "escape", 0, 1, null) }
+                    BackHandler(enabled = node.isOn) { bridge.onKeyPress(handle, "escape", 0, 1, null) }
                 }
                 val onKey = { keyEvent: KeyEvent ->
                     var handled = false

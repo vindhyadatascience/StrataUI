@@ -113,7 +113,7 @@ extension View {
             guard let action, event.key == .escape else { return .ignored }
             action()
             return .handled
-        }, isExitCommand: action != nil)
+        }, exits: action != nil)
     }
 
     public func onMoveCommand(perform action: (@MainActor (MoveCommandDirection) -> Void)?) -> some View {
