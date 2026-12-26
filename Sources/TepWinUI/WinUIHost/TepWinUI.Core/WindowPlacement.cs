@@ -15,4 +15,24 @@ public static class WindowPlacement
         return (Math.Clamp(frame.X, workArea.X, workArea.X + workArea.Width - width),
                 Math.Clamp(frame.Y, workArea.Y, workArea.Y + workArea.Height - height), width, height);
     }
+
+    /// <summary>
+    /// Where a new window goes so that it isn't exactly over another: down and to the right by a title bar until no other
+    /// one starts there. Where it would leave the work area it starts again from that edge. All in pixels.
+    /// </summary>
+    public static (int X, int Y) StepAside(
+        (int X, int Y, int Width, int Height) frame, IReadOnlyCollection<(int X, int Y)> others, int step,
+        (int X, int Y, int Width, int Height) workArea)
+    {
+        var (x, y) = (frame.X, frame.Y);
+        for (var tries = 0; tries < 50; tries++)
+        {
+            if (!others.Any(o => Math.Abs(o.X - x) < step / 2 && Math.Abs(o.Y - y) < step / 2)) return (x, y);
+            x += step;
+            y += step;
+            if (x + frame.Width > workArea.X + workArea.Width) x = workArea.X;
+            if (y + frame.Height > workArea.Y + workArea.Height) y = workArea.Y;
+        }
+        return (frame.X, frame.Y); // no room beside them: a window that fills the display
+    }
 }
