@@ -6,7 +6,7 @@ struct GTK4ScenePhaseTracker {
     /// Until a window has had the focus, the app is taken to be in front: some displays have no
     /// window manager to give it.
     private(set) var phase = ScenePhase.active
-    private var wasActive = false
+    private(set) var wasActive = false
 
     mutating func update(_ windows: [(isActive: Bool, isSuspended: Bool)]) -> ScenePhase {
         if windows.contains(where: \.isActive) {
@@ -484,6 +484,11 @@ public final class GTK4AppHost {
             setPhase(phases.update(((isMainWindowHidden ? [] : [retainedWindow]) + auxiliaryWindows.sessions.values.map(\.window)).map {
                 (tepui_window_is_active($0) != 0, tepui_window_is_suspended($0) != 0)
             }))
+            guard phases.wasActive else { return }
+            retainedReconciler?.setWindowActive(tepui_window_is_active(retainedWindow) != 0)
+            for session in auxiliaryWindows.sessions.values {
+                session.reconciler.setWindowActive(tepui_window_is_active(session.window) != 0)
+            }
         }
         let tearDownMainWindow: @MainActor () -> Void = {
             guard let window = retainedWindow else { return }
@@ -827,7 +832,12 @@ public final class GTK4AppHost {
         let box = GTKActivationBox(
             activate: ensureWindowPresented,
             openURI: { uri in
-                ensureWindowPresented()
+                // The window that gets it.
+                if let session = self.otherWindows?.sessions.values.first(where: { $0.reconciler.isWindowInFront }) {
+                    tepui_window_present(session.window)
+                } else {
+                    ensureWindowPresented()
+                }
                 if let url = URL(string: uri) {
                     TepPlatformIncomingURLCenter.shared.deliver(url)
                 }

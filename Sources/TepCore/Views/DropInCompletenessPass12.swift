@@ -9,23 +9,10 @@ import TepUniformTypeIdentifiers
 // Real-world SwiftUI parity items surfaced by compiling mature multi-platform SwiftUI apps
 // against TepCore: `@GestureState` + `Gesture.updating`, `LongPressGesture`, `SpatialTapGesture`,
 // `RotateGesture`, composite gestures (`SimultaneousGesture`, `SequenceGesture`, `ExclusiveGesture`),
-// `DropDelegate`/`DropInfo`/`DropProposal`/`.onDrag`/`.onDrop`, `EnvironmentValues.appearsActive`,
+// `DropDelegate`/`DropInfo`/`DropProposal`/`.onDrag`/`.onDrop`,
 // `.listSectionSpacing`, `.coordinateSpace`, `.accessibilityAdjustableAction`, `.statusBarHidden`,
 // `.persistentSystemOverlays`, `.hoverEffect`, `.pointerStyle`, `.scrollBounceBehavior`,
 // `.containerBackground`, `.allowsTightening`, `.windowToolbarStyle`, and app delegate adaptors.
-
-// MARK: - EnvironmentValues.appearsActive
-
-private struct AppearsActiveEnvironmentKey: EnvironmentKey {
-    static let defaultValue: Bool = true
-}
-
-public extension EnvironmentValues {
-    var appearsActive: Bool {
-        get { self[AppearsActiveEnvironmentKey.self] }
-        set { self[AppearsActiveEnvironmentKey.self] = newValue }
-    }
-}
 
 // MARK: - @GestureState & Gesture Composition
 

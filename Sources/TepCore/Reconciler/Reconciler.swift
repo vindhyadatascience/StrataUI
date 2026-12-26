@@ -41,6 +41,7 @@ public final class Reconciler {
     private var lastRootHandle: WidgetHandle?
     private let observationQueue = ObservationDirtyQueue()
     private let windowSize: WindowSize
+    let windowActivity: _WindowActivity
     /// The views that read the window's size when they were last evaluated, or before that.
     private var windowSizeReaders: Set<UInt64> = []
     private(set) var evaluationCount: UInt64 = 0
@@ -59,6 +60,8 @@ public final class Reconciler {
         }
         windowSize = WindowSize(env.viewportSize)
         env.follow(windowSize)
+        windowActivity = env.windowActivity ?? _WindowActivity()
+        env.windowActivity = windowActivity
         self.rootEnvironment = env
     }
 
@@ -103,6 +106,16 @@ public final class Reconciler {
             rootNode.markDirty()
             flushIfNeeded()
         }
+    }
+
+    /// Whether this is the app's window that was in front last.
+    public var isWindowInFront: Bool { _WindowActivity.front === windowActivity }
+
+    /// Tells whether the window is the one that people work in, for `appearsActive`, and for what goes to one
+    /// window of several: links, and what the menus act on.
+    public func setWindowActive(_ isActive: Bool) {
+        windowActivity.set(isActive)
+        flushIfNeeded()
     }
 
     /// Dynamically updates `@Environment(\.dynamicTypeSize)` when the host adjusts text zoom,

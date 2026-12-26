@@ -84,7 +84,7 @@ struct UndoManagerTests {
         func titles(_ scene: some Scene) -> [String] {
             var collected = _CollectedScenes()
             (scene as? any _SceneContentProvider)?._collectScenes(into: &collected)
-            return CommandMenuDescriptor.resolved(collected.primaryCommandMenus).flatMap { $0.items.map(\.title) }
+            return CommandMenuDescriptor.resolved(collected.primaryCommandMenus + [_UndoMenuItems.descriptor]).flatMap { $0.items.map(\.title) }
         }
         let group = DocumentGroup(newDocument: Value()) { _ in Text("Page") }
         #expect(titles(group) == ["New", "Open...", "Save", "Save As...", "Undo", "Redo"])
@@ -124,13 +124,22 @@ extension DocumentTests {
         }
     }
 
-    @Test("The Edit menu undoes and redoes what an editor registers when its document changes")
-    func undoInDocument() async throws {
+    private struct DocumentApp: App {
+        var body: some Scene { DocumentGroup(newDocument: { Note("A") }) { NoteEditor(note: $0.document) } }
+    }
+
+    private struct WindowApp: App {
+        @State private var note = Note("A")
+        var body: some Scene {
+            WindowGroup { NoteEditor(note: note) }.commands { CommandMenu("Tools") { Button("Tidy") {} } }
+        }
+    }
+
+    @Test("The Edit menu undoes and redoes what an editor registers, in a document or any other window", arguments: [true, false])
+    func undoInWindow(ofDocument: Bool) async throws {
         TepPlatformIncomingURLCenter.shared.reset()
         let backend = MockBackend(), reconciler = Reconciler(backend: backend)
-        var collected = _CollectedScenes()
-        DocumentGroup(newDocument: { Note("A") }) { NoteEditor(note: $0.document) }._collectScenes(into: &collected)
-        reconciler.mount(_CommandMenuHost(menus: collected.primaryCommandMenus, content: try #require(collected.primaryView)))
+        if ofDocument { reconciler.mount(app: DocumentApp()) } else { reconciler.mount(app: WindowApp()) }
         defer {
             reconciler.unmount()
             TepHostWindow.shared.documentCommands.reset()

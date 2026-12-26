@@ -416,8 +416,9 @@ Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows
 - Android ends apps in the background without asking. Unsaved changes are kept in the app's own folder until its next start,
   which shows them again, still unsaved.
 - Your own reader and writer get a file, and `previous` is always nil: each time the whole document is written.
-- `\.undoManager` in an editor belongs to its document, with Undo and Redo in the Edit menu. In other windows it is nil
-  unless the app sets one.
+- `\.undoManager` belongs to its window, and in an editor to its document. Apps with `.commands` and document apps get
+  Undo and Redo in the Edit menu of each window. An app without menus has to offer its own button. Sheets share the
+  undo manager of their window
 - `DocumentGroupLaunchScene` has no effect. The app starts with a new document, or with a button to open one.
   `DocumentLaunchView` shows its page.
 

@@ -2065,7 +2065,7 @@ private struct DynamicTypeSizeKey: EnvironmentKey {
 }
 
 private struct ControlActiveStateKey: EnvironmentKey {
-    static let defaultValue: ControlActiveState = .key
+    static let defaultValue: ControlActiveState? = nil
 }
 
 public extension EnvironmentValues {
@@ -2090,7 +2090,7 @@ public extension EnvironmentValues {
     }
 
     var controlActiveState: ControlActiveState {
-        get { self[ControlActiveStateKey.self] }
+        get { self[ControlActiveStateKey.self] ?? (appearsActive ? .key : .inactive) }
         set { self[ControlActiveStateKey.self] = newValue }
     }
 

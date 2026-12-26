@@ -474,9 +474,17 @@ public final class TepWinUISessionRegistry {
     }
 
     public func setScenePhaseJSON(sessionID: UInt64, phase: ScenePhase) -> String? {
+        update(sessionID) { $0.setScenePhase(phase) }
+    }
+
+    func setWindowActiveJSON(sessionID: UInt64, isActive: Bool) -> String? {
+        update(sessionID) { $0.setWindowActive(isActive) }
+    }
+
+    private func update(_ sessionID: UInt64, _ change: (Reconciler) -> Void) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         TepUIThread.drainMainQueue()
-        session.reconciler.setScenePhase(phase)
+        change(session.reconciler)
         TepUIThread.drainMainQueue()
         session.reconciler.flushIfNeeded()
         guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
@@ -644,6 +652,15 @@ public func tepui_winui_set_scene_phase(
             sessionID: sessionID,
             phase: phase == 0 ? .background : phase == 1 ? .inactive : .active
         )
+    } ?? nil
+    return diff.map(allocateWinUICString)
+}
+
+/// Tells which window people work in. Every window is told when that changes, also when it is another program's.
+@_cdecl("tepui_winui_set_window_active")
+public func tepui_winui_set_window_active(_ sessionID: UInt64, _ isActive: Int32) -> UnsafeMutablePointer<CChar>? {
+    let diff: String? = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.setWindowActiveJSON(sessionID: sessionID, isActive: isActive != 0)
     } ?? nil
     return diff.map(allocateWinUICString)
 }

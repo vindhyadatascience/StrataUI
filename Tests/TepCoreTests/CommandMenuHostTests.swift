@@ -47,7 +47,7 @@ struct CommandMenuHostTests {
         reconciler.mount(AppSceneView(MenuApp()))
         let menus = backend.widgets.values.filter { $0.descriptor.properties.isCommandMenu == true }
         #expect(backend.widgets.values.contains { $0.descriptor.properties.hostsCommandMenus == true })
-        #expect(Set(menus.compactMap(\.descriptor.properties.title)) == ["File", "Tools"])
+        #expect(Set(menus.compactMap(\.descriptor.properties.title)) == ["File", "Edit", "Tools"])
     }
 
     @Test("A Commands type of the app opens a window through its @Environment")

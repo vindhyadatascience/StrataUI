@@ -709,7 +709,7 @@ struct GTK4LiveBackendTests {
 
         let root = backend.currentRoot!
         #expect(backend.liveCommandMenuBarIsHorizontal(for: root) == true)
-        #expect(backend.liveCommandMenuBarCount(for: root) == 2)
+        #expect(backend.liveCommandMenuBarCount(for: root) == 3)
     }
 
     @Test("Live GTK4 aligns fixed-frame labels and sizes Table header + fixed-width columns")
