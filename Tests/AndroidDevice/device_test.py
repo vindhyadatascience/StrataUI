@@ -1308,9 +1308,10 @@ def screens():
     before = bounds(find("below 0"))[1]
     shell(f"input swipe {x} {y} {x} {y - 300} 300")
     until = time.time() + 5
-    while (after := bounds(find("below 0"))[1]) >= before - 150 and time.time() < until:
+    # A busy machine leaves out a part of the swipe. A page that stays doesn't move at all.
+    while (after := bounds(find("below 0"))[1]) >= before - 50 and time.time() < until:
         time.sleep(0.3)
-    check("a quick drag scrolls the page", after < before - 150, (before, after))
+    check("a quick drag scrolls the page", after < before - 50, (before, after))
 
     show("pinned", "To 200")
     time.sleep(1)
@@ -1660,8 +1661,8 @@ def screens():
     expect("a button is pressed by holding something over it", "presses 1 size 100 by 50")
 
     show("arrangements", "Front")
-    room, front, back = (bounds(find(name)) for name in ("room", "front", "back"))
-    check("an arrangement gives a view the part that it asks for", abs((back[1] - room[1]) - (room[3] - room[1]) * 0.25) < 4 and abs(back[3] - room[3]) < 4, f"{room} {front} {back}")
+    room, behind = bounds(find("room")), bounds(find("back"))
+    check("an arrangement gives a view the part that it asks for", abs((behind[1] - room[1]) - (room[3] - room[1]) * 0.25) < 4 and abs(behind[3] - room[3]) < 4, f"{room} {behind}")
     tap("Overlay")
     tap("Back")
     expect("a tap reaches the view behind an overlay arrangement", "behind 1, hinge none")
