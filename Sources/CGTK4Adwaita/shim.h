@@ -428,6 +428,11 @@ static inline void tepui_label_set_alignment(GtkWidget *w, int align_code) {
     }
 }
 
+/** Where the text is in a label that is higher: 0 at the top, 1 at the bottom. */
+static inline void tepui_label_set_yalign(GtkWidget *w, float y) {
+    if (w) gtk_label_set_yalign(GTK_LABEL(w), y);
+}
+
 static inline float tepui_label_get_xalign(GtkWidget *widget) {
     if (!widget) return 0.0f;
     return gtk_label_get_xalign(GTK_LABEL(widget));

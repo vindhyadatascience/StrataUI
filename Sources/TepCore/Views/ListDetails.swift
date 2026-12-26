@@ -4,6 +4,7 @@ import Foundation
 
 private struct ListRowSpacingKey: EnvironmentKey { static var defaultValue: CGFloat? { nil } }
 private struct MinListHeaderHeightKey: EnvironmentKey { static var defaultValue: CGFloat? { nil } }
+private struct ListSectionMarginsKey: EnvironmentKey { static var defaultValue: EdgeInsets? { nil } }
 private struct SidebarRowSizeKey: EnvironmentKey { static var defaultValue: SidebarRowSize { .medium } }
 
 public enum SidebarRowSize: Hashable, Sendable { case small, medium, large }
@@ -13,10 +14,15 @@ public extension EnvironmentValues {
         get { self[ListRowSpacingKey.self] }
         set { self[ListRowSpacingKey.self] = newValue }
     }
-    /// Kept, but headers are as high as they want to be.
+    /// The least height of the headers in lists.
     var defaultMinListHeaderHeight: CGFloat? {
         get { self[MinListHeaderHeightKey.self] }
         set { self[MinListHeaderHeightKey.self] = newValue }
+    }
+    /// The space around the sections of a list, beside what they have in any case.
+    internal var listSectionMargins: EdgeInsets? {
+        get { self[ListSectionMarginsKey.self] }
+        set { self[ListSectionMarginsKey.self] = newValue }
     }
     /// No other platform has a setting for this.
     var sidebarRowSize: SidebarRowSize {
@@ -70,9 +76,17 @@ public extension View {
     @_disfavoredOverload
     nonisolated func listItemTint(_ tint: Color?) -> some View { listItemTint(tint.map { .fixed($0) }) }
 
-    nonisolated func listSectionMargins(_ edges: Edge.Set = .all, _ length: CGFloat?) -> Self {
-        if length != nil { _hasNoEffectYet() }
-        return self
+    /// The space around sections in a list. Without a length they have that of the list's style.
+    nonisolated func listSectionMargins(_ edges: Edge.Set = .all, _ length: CGFloat?) -> some View {
+        transformEnvironment(\.listSectionMargins) { margins in
+            // The innermost one counts, and it is evaluated last.
+            var all = margins ?? .zero
+            if edges.contains(.top) { all.top = length ?? 0 }
+            if edges.contains(.leading) { all.leading = length ?? 0 }
+            if edges.contains(.bottom) { all.bottom = length ?? 0 }
+            if edges.contains(.trailing) { all.trailing = length ?? 0 }
+            margins = all == .zero ? nil : all
+        }
     }
 
     nonisolated func listSectionIndexVisibility(_ visibility: Visibility) -> Self {

@@ -1595,6 +1595,21 @@ def screens():
         time.sleep(0.5)
     check("the arrow closes it again", not any(n.get("text") == "Roses" for n in nodes()) and find("Notes") is not None)
 
+    show("listSections", "First")
+    names = ("First", "one", "Second", "two", "Third", "three", "Fourth", "four")
+    first, one, second, two, third, three, fourth, four = (bounds(find(n)) for n in names)
+    dp = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    near = lambda a, b: abs(a - b * dp) < 3 * dp
+    check("a section has its own margins at the sides", near(second[0] - first[0], 60) and near(two[0] - one[0], 60), (first, one, second, two))
+    check("and above and below", near((third[1] - two[3]) - (second[1] - one[3]), 50) and near((fourth[1] - three[3]) - (second[1] - one[3]), 50),
+          (one, second, two, third, three, fourth))
+    tap("Higher")
+    time.sleep(1.5)
+    latest.clear()
+    moved = [bounds(find(n)) for n in names]
+    check("headers get the least height", moved[2][3] - moved[1][3] >= 90 * dp > second[3] - one[3], (moved, one, second))
+    check("next to their rows", abs((moved[3][1] - moved[2][3]) - (two[1] - second[3])) < 8 * dp, (moved, second, two))
+
     show("chartLabels", "chart labels")
     legend, day, visits = (bounds(find(t)) for t in ("Our legend", "Weekday", "Visits"))
     middle = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
