@@ -391,6 +391,25 @@ private final class AppStorageLocation<Value> {
         readFromStore(resolvedStore, key) ?? defaultValue
     }
 
+    /// By store and key, as each time that the view is made it has another location.
+    @MainActor
+    var bindingOrigin: _BindingOrigin? {
+        guard let fallback = defaultValue as? any Hashable else { return nil }
+        return _BindingOrigin(source: resolvedStore, path: [AnyHashable(key), AnyHashable(fallback)])
+    }
+
+    /// The view that reads the binding is told of changes, as it may be evaluated without the one that made it.
+    @MainActor
+    func readThroughBinding() -> Value {
+        if let node = Reconciler.reader {
+            let store = resolvedStore, prefKey = key
+            if let token = PreferencesChangeHub.shared.subscribe(store: store, key: key, node: node) {
+                node.cleanupActions.append { PreferencesChangeHub.shared.unsubscribe(store: store, key: prefKey, token: token) }
+            }
+        }
+        return currentValue
+    }
+
     /// Whether this is for the same value. `usesOwnStore`: one that the property was given, not the environment's.
     @MainActor
     func isSame(as other: AppStorageLocation, usesOwnStore: Bool) -> Bool {
@@ -457,7 +476,8 @@ public struct AppStorage<Value> {
     public var projectedValue: Binding<Value> {
         let loc = location
         return Binding(
-            get: { loc.currentValue },
+            origin: loc.bindingOrigin,
+            get: { loc.readThroughBinding() },
             set: { loc.setValue($0) }
         )
     }
@@ -881,7 +901,8 @@ public struct SceneStorage<Value> {
     public var projectedValue: Binding<Value> {
         let loc = location
         return Binding(
-            get: { loc.currentValue },
+            origin: loc.bindingOrigin,
+            get: { loc.readThroughBinding() },
             set: { loc.setValue($0) }
         )
     }
