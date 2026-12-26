@@ -2304,16 +2304,20 @@ public struct ContentTransition: Equatable, Hashable, Sendable {
     public static let interpolate = ContentTransition(name: "interpolate")
     public static let opacity = ContentTransition(name: "opacity")
     public static func numericText(countsDown: Bool = false) -> ContentTransition {
-        ContentTransition(name: "numericText(\(countsDown))")
+        ContentTransition(name: "numericText(\(countsDown))", countsDown: countsDown)
     }
     public static func numericText(value: Double) -> ContentTransition {
-        ContentTransition(name: "numericText(value:\(value))")
+        ContentTransition(name: "numericText(value:\(value))", value: value)
     }
     public static let symbolEffect = ContentTransition(name: "symbolEffect")
     public static func symbolEffect(_ effect: ContentTransitionSymbolEffect, options: SymbolEffectOptions = .default) -> ContentTransition {
         ContentTransition(name: "symbolEffect(\(effect.name))", speed: options.speed)
     }
     var speed = 1.0
+    var countsDown = false
+    var value: Double?
+    /// Whether the digits of a text roll to the next ones.
+    var rolls: Bool { name.hasPrefix("numericText") }
     /// Whether a symbol gives way to the next one with an effect.
     var replacesSymbols: Bool { name.hasPrefix("symbolEffect") }
 }
@@ -2821,10 +2825,10 @@ public extension View {
         return self
     }
 
-    /// How a symbol inside gives way to another one. Texts change at once.
+    /// How a symbol or text inside gives way to another one. A text does so only under an animation.
     nonisolated func contentTransition(_ transition: ContentTransition) -> some View {
-        if !transition.replacesSymbols, transition != .identity { _hasNoEffectYet("contentTransition, other than .symbolEffect") }
-        return transformEnvironment(\.symbolReplacement) { $0 = transition.replacesSymbols ? transition : nil }
+        transformEnvironment(\.symbolReplacement) { $0 = transition.replacesSymbols ? transition : nil }
+            .transformEnvironment(\.textTransition) { $0 = transition.replacesSymbols || transition == .identity ? nil : transition }
     }
 
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {

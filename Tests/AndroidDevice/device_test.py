@@ -1757,6 +1757,28 @@ def screens_of_the_second_half():
     picture.shows("another hides one", "hides", (0.5, 0.5, "white"))
     picture.shows("a symbol is upright after its turn", "turns", (0.5, 0.5, "red"), (0.72, 0.5, "white"))
 
+    show("textChange", "Change them")
+    stands_still()
+    picture = Picture()
+
+    def ink(name):
+        """The left, top, right and bottom of the red in a view, in hundredths of it."""
+        places = [(x, y) for x in range(100) for y in range(100) if (lambda c: c[0] > 180 and c[1] < 130)(picture.at(name, x / 100, y / 100))]
+        assert places, f"nothing red in {name}"
+        return [min(x for x, _ in places), min(y for _, y in places), max(x for x, _ in places), max(y for _, y in places)]
+
+    was = {name: ink(name) for name in ("fading", "rolling")}
+    tap("Change them")
+    time.sleep(0.5)
+    picture.take()
+    # It takes 60 s, so little of the new text is to be seen yet.
+    check("a text that fades begins where it was", max(abs(a - b) for a, b in zip(ink("fading"), was["fading"])) <= 2, (ink("fading"), was["fading"]))
+    check("digits roll at once, however long the animation is", ink("rolling")[2] != was["rolling"][2], (ink("rolling"), was["rolling"]))
+    tap("End")
+    stands_still()
+    picture.take()
+    check("then the new texts are there", ink("fading")[2] < was["fading"][2] - 5 and ink("rolling")[2] < was["rolling"][2] - 5, (ink("fading"), ink("rolling"), was))
+
     show("projection", "projections")
     stands_still()
     picture = Picture()
