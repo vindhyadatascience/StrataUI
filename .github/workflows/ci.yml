@@ -370,6 +370,28 @@ jobs:
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)" verify --print-certs dist/*.apk | tee certs.txt
           grep -q 'CN=CI' certs.txt
 
+  linux-packages:
+    name: Linux packages of a new app (.deb and AppImage)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Swift 6.4.4 Linux toolchain
+        run: |
+          curl -fSL -o swift.tar.gz https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz
+          mkdir -p "$HOME/swift-6.4.4"
+          tar -xzf swift.tar.gz -C "$HOME/swift-6.4.4" --strip-components=1
+          echo "$HOME/swift-6.4.4/usr/bin" >> "$GITHUB_PATH"
+      - name: Package it, and open it on an Ubuntu without Swift and GTK
+        run: Tests/LinuxPackages/test.sh x86_64 "$RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-packages
+          path: ${{ runner.temp }}/packages/packages/*.png
+          retention-days: 1
+          if-no-files-found: ignore
+
   android-apps:
     name: Android release build of the ${{ matrix.app }} app
     runs-on: ubuntu-24.04
