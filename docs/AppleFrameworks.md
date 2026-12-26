@@ -438,6 +438,27 @@ It reads comparisons, `BEGINSWITH`, `ENDSWITH`, `CONTAINS`, `LIKE` and `MATCHES`
 | `scaleEffect(CGSize)` | `scaleEffect(x:y:)` (`strata-7i6`) |
 | a style or view inside `#if os(iOS)` isn't found | the file has a branch for iOS and one for macOS, and the others fall through. Give the shared branch no condition |
 
+## Parts of SwiftUI for Apple's hardware and services
+
+What an app for iPhone, iPad and Mac uses without a condition compiles and does nothing, as it does on an iPhone without
+that hardware: `onPencilDoubleTap`, `onPencilSqueeze`, `handGestureShortcut`, `interactionActivityTrackingTag`, the scene
+`AssistiveAccess`, and `isSceneCaptured`, which is false. The names below are left out. Most of them are for one kind of
+device, so your code has a condition around them already. Put `#if os(iOS)` or the like around the others.
+
+| Left out | For | Instead |
+| --- | --- | --- |
+| `ImmersiveSpace` and its styles, actions and environment values, `RemoteImmersiveSpace`, `CompositorContent`, `ornament`, `Alignment3D`, `DepthAlignment`, `ViewDimensions3D`, `Viewpoint3D`, `SpatialEventGesture`, `preferredSurroundingsEffect`, `upperLimbVisibility`, `WorldTrackingLimitation` | Apple Vision Pro | a window. An ornament can be an `overlay` or a toolbar |
+| `digitalCrownRotation`, `digitalCrownAccessory`, `accessibilityQuickAction`, `listRowPlatterColor`, `CarouselListStyle`, `EllipticalListStyle`, `CarouselTabViewStyle`, `SnapshotData` | Apple Watch | a `Slider` or `Stepper` for the crown |
+| `onPlayPauseCommand`, `pageCommand`, `CardButtonStyle` | Apple TV | `onKeyPress` |
+| `touchBar` and its parts | older MacBook Pros | toolbars and commands |
+| `exportableToServices`, `importableFromServices` | the Services menu of macOS | `ShareLink`, `copyable`, `pasteDestination` |
+| `Widget`, `WidgetBundle`, `ControlWidget` and their configurations | WidgetKit | see [widgets](#notifications-widgets-and-system-features) |
+| `FetchRequest`, `SectionedFetchRequest`, `managedObjectContext` | Core Data | [SwiftData](SwiftData.md) |
+| `UIHostingSceneDelegate`, `NSHostingSceneRepresentation` | scenes in a UIKit or AppKit app | the `App` protocol |
+| `sceneAccessory`, `CameraCaptureAccessory`, `DeviceHinge` | parts of some iPhones | a layout that follows the size of the window |
+| `FrameResizePosition`, `FrameResizeDirection` | pointers at the edge of a view, on macOS | `pointerStyle` with another style |
+| `isUserAuthenticationEnabled` | Apple's sign-in to the device | a service, see [Signing in](#signing-in-and-keeping-secrets) |
+
 ## Stand-ins
 
 These products let the import stay as it is: `SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`,

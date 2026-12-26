@@ -25,7 +25,7 @@ value to the new one a frame at a time, and hosts only show the frames.
   and modifiers.
 - **Curves:** the eased ones, `timingCurve`, and springs that overshoot. `delay`, `speed`, `repeatCount`,
   `repeatForever`, and the completion of `withAnimation`. An animation that is interrupted goes on from
-  where it is, but not at the speed it had.
+  where it is; a spring also takes over the speed.
 - **`PhaseAnimator`** waits for each phase's animation; **`KeyframeAnimator`** follows its tracks.
 - **`.transition`:** the named ones and an app's own `Transition` or `AnyTransition.modifier(active:identity:)`,
   coming in and leaving, with the animation's own curve. On Windows the host shows them: it knows fading,

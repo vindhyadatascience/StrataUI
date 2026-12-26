@@ -53,6 +53,7 @@ struct Screens: View {
         case "containerShapes": ContainerShapesScreen()
         case "rowDrops": RowDropsScreen()
         case "projection": ProjectionScreen()
+        case "windowTabs": WindowTabsScreen()
         case "chartTouch": ChartTouchScreen()
         case "sliders": SlidersScreen()
         case "reorder": ReorderScreen()

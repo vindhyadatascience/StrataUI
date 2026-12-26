@@ -4201,6 +4201,8 @@ private fun TepWindowTabsHost(
     val tabs = windowTabs.tabs
     val selectedIndex = tabs.indexOfFirst { it.key == windowTabs.selected }
     val hasSelection = selectedIndex >= 0
+    val moving = rememberTabMoving()
+    val canMove = windowTabs.canMove && !node.isDisabled
     val keyShortcutModifier = Modifier.onPreviewKeyEvent { keyEvent ->
         if (keyEvent.type != KeyEventType.KeyDown || node.isDisabled || !keyEvent.isCtrlPressed || keyEvent.isAltPressed || keyEvent.isMetaPressed) {
             return@onPreviewKeyEvent false
@@ -4212,6 +4214,15 @@ private fun TepWindowTabsHost(
                     val current = if (hasSelection) selectedIndex else 0
                     val next = (current + step + tabs.size) % tabs.size
                     bridge.onTextChanged(handle, "select ${tabs[next].key}")
+                    true
+                } else {
+                    false
+                }
+            }
+            Key.PageUp, Key.PageDown -> {
+                val to = selectedIndex + if (keyEvent.key == Key.PageUp) -1 else 1
+                if (canMove && hasSelection && keyEvent.isShiftPressed && to in tabs.indices) {
+                    bridge.onTextChanged(handle, "move ${tabs[selectedIndex].key} $to")
                     true
                 } else {
                     false
@@ -4244,12 +4255,14 @@ private fun TepWindowTabsHost(
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        tabs.forEach { tab ->
+                        tabs.forEachIndexed { index, tab -> key(tab.key) {
                             val isSelected = tab.key == windowTabs.selected
+                            val move = { to: Int -> bridge.onTextChanged(handle, "move ${tab.key} $to") }
                             val tabContentColor = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant
                             CompositionLocalProvider(LocalContentColor provides tabContentColor) {
                                 Box(
                                     modifier = Modifier
+                                        .then(if (canMove) Modifier.tepMovableTab(tab.key, tabs, moving, move) else Modifier)
                                         .height(44.dp)
                                         .widthIn(min = 84.dp)
                                         .drawBehind {
@@ -4285,6 +4298,7 @@ private fun TepWindowTabsHost(
                                                         bridge.onTextChanged(handle, "select ${tab.key}")
                                                     },
                                                 )
+                                                .then(if (canMove) Modifier.tepTabMoveActions(index, tabs.size, move) else Modifier)
                                                 .padding(
                                                     start = 16.dp,
                                                     end = if (tab.isClosable) 4.dp else 16.dp,
@@ -4324,7 +4338,7 @@ private fun TepWindowTabsHost(
                                     }
                                 }
                             }
-                        }
+                        } }
                         if (windowTabs.canAdd) {
                             IconButton(
                                 onClick = { if (!node.isDisabled) bridge.onClick(handle) },

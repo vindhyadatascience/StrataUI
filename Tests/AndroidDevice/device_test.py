@@ -1659,6 +1659,12 @@ def screens():
     check("the app's own picture is under the finger", most > 300, most)
     expect("a button is pressed by holding something over it", "presses 1 size 100 by 50")
 
+    show("windowTabs", "shows Ape of Ape Bee Cat")
+    carry("Ape", "Cat")
+    expect("a window's tab is moved by holding it", "shows Ape of Bee Cat Ape")
+    tap("Cat")
+    expect("a moved tab leaves the others where a finger finds them", "shows Cat of Bee Cat Ape")
+
     show("projection", "projections")
     stands_still()
     picture = Picture()
