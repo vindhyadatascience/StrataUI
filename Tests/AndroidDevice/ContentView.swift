@@ -40,6 +40,7 @@ private struct Root: View {
 public struct ContentView: View {
     @State private var taps = 0
     @State private var name = ""
+    @FocusState private var isNaming: Bool
     @State private var task = "waiting"
     @State private var showsSheet = false
     @State private var isOn = false
@@ -79,7 +80,7 @@ public struct ContentView: View {
                     }
                     Toggle("Switch", isOn: $isOn)
                     Text(verbatim: "hello \(name)")
-                    TextField("Name", text: $name)
+                    TextField("Name", text: $name).focused($isNaming).onSubmit { isNaming = false }
                     Text(verbatim: "pasted \(pasted)")
                     PasteButton(payloadType: String.self) { pasted = $0.joined() }
                     Text(verbatim: "file \(file)")
