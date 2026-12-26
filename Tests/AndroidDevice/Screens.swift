@@ -50,6 +50,7 @@ struct Screens: View {
         case "listSections": ListSectionsScreen()
         case "listIndex": ListIndexScreen()
         case "scrollStops": ScrollStopsScreen()
+        case "containerShapes": ContainerShapesScreen()
         case "chartTouch": ChartTouchScreen()
         case "sliders": SlidersScreen()
         case "reorder": ReorderScreen()

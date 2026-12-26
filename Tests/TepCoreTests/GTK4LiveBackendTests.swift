@@ -5130,6 +5130,36 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A canvas fills and strokes with a mesh, as Apple's")
+    func meshShading() throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1), green = Color(red: 0, green: 1, blue: 0)
+        func mesh(_ side: Float, _ back: Color = .clear) -> MeshGradient {
+            MeshGradient(width: 2, height: 2, points: [[0, 0], [side, 0], [0, side], [side, side]], colors: [red, blue, red, blue], background: back, smoothsColors: false)
+        }
+        let box = Path(CGRect(x: 50, y: 20, width: 100, height: 60))
+        func look(_ draw: @escaping (GraphicsContext) -> Void) throws -> [[Int]] {
+            let view = Canvas { context, _ in draw(context) }.frame(width: 200, height: 100)
+            let picture = try #require(_ViewPictures.draw?(AnyView(view), .unspecified, 1))
+            return [5, 52, 100, 148, 195].map { x in
+                let at = (50 * picture.width + x) * 4
+                return (0..<4).map { Int(picture.rgba[picture.rgba.startIndex + at + $0]) }
+            }
+        }
+        func isNear(_ seen: [[Int]], _ expected: [[Int]]) -> Bool { zip(seen, expected).allSatisfy { zip($0, $1).allSatisfy { abs($0 - $1) < 6 } } }
+        let none = [0, 0, 0, 0]
+        let placed = try look { $0.fill(box, with: .style(mesh(1))) }
+        #expect(isNear(placed, [none, [249, 0, 7, 255], [126, 0, 128, 255], [4, 0, 252, 255], none]), "\(placed)")
+        let fixed = try look { $0.fill(box, with: .meshGradient(mesh(200))) }
+        #expect(isNear(fixed, [none, [188, 0, 68, 255], [127, 0, 128, 255], [66, 0, 190, 255], none]), "\(fixed)")
+        let backed = try look { $0.fill(box, with: .meshGradient(mesh(80, green))) }
+        #expect(isNear([backed[0], backed[2], backed[3]], [none, [0, 255, 0, 255], [0, 255, 0, 255]]), "\(backed)")
+        let line = Path { $0.move(to: CGPoint(x: 50, y: 50)); $0.addLine(to: CGPoint(x: 150, y: 50)) }
+        let stroked = try look { $0.stroke(line, with: .meshGradient(mesh(200)), lineWidth: 20) }
+        #expect(isNear(stroked, [none, [188, 0, 68, 255], [127, 0, 128, 255], [66, 0, 190, 255], none]), "\(stroked)")
+    }
+
     @Test("Views overlap in a stack with negative spacing, the later ones in front")
     func negativeSpacing() async throws {
         let backend = GTK4AdwaitaBackend()
@@ -7076,6 +7106,45 @@ struct GTK4LiveBackendTests {
             #expect(try look(inner, (5, 5), (12, 12)) == [[0, 0, 0], [255, 0, 255]])
         }
         try check()
+    }
+
+    @Test("Corners follow the container's, also when they move in it")
+    func containerCorners() async throws {
+        struct Boxes: View {
+            let margin: CGFloat
+            func box(_ name: String, @ViewBuilder _ inner: () -> some View) -> some View {
+                inner().padding(margin).frame(width: 200, height: 200).background(.white).containerShape(.rect(cornerRadius: 60)).accessibilityIdentifier(name)
+            }
+            var body: some View {
+                let red = Color(red: 1, green: 0, blue: 0)
+                HStack(spacing: 0) {
+                    box("filled") { ConcentricRectangle().fill(red) }
+                    box("clipped") { red.clipShape(ConcentricRectangle()) }
+                    box("relative") { ContainerRelativeShape().fill(red) }
+                }
+            }
+        }
+        for (margin, inside, outside) in [(CGFloat(40), 48.0, 42.0), (10, 30, 20)] {
+            let backend = GTK4AdwaitaBackend()
+            guard backend.isLiveDisplayActive else { return }
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(Boxes(margin: margin))
+            await backend.withLiveTestWindow(width: 600, height: 200) {
+                for _ in 0..<25 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                for name in ["filled", "clipped", "relative"] {
+                    guard let box = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key else {
+                        Issue.record("no \(name)"); continue
+                    }
+                    #expect(backend.liveColor(of: box, x: inside / 200, y: inside / 200) == 0xFF0000, "\(name) \(margin)")
+                    #expect(backend.liveColor(of: box, x: outside / 200, y: outside / 200) == 0xFFFFFF, "\(name) \(margin)")
+                }
+            }
+            reconciler.unmount()
+        }
     }
 
     @Test("A canvas draws views as symbols, at the sizes and places of Apple's")

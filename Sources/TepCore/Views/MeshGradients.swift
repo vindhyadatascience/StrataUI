@@ -80,7 +80,7 @@ public struct CanvasMesh: Equatable, Hashable, Sendable, Codable {
 }
 
 /// Colors at places on a surface, and all that lies between them.
-public struct MeshGradient: View, ShapeStyle, Equatable, Sendable {
+public struct MeshGradient: View, ShapeStyle, Hashable, Sendable {
     /// A place, and the points that pull the lines to its neighbors.
     public struct BezierPoint: Hashable, Sendable {
         public var position: SIMD2<Float>
@@ -188,28 +188,35 @@ public struct MeshGradient: View, ShapeStyle, Equatable, Sendable {
     public var body: some View {
         Canvas { context, size in
             let bounds = CGRect(origin: .zero, size: size)
-            context.fill(Path(bounds), with: .color(background))
-            guard let mesh = CanvasMesh(
-                columns: width, rows: height, places: places, colors: colorValues, isSmooth: smoothsColors, in: size
-            ) else { return }
             context.clip(to: Path(bounds))
-            #if os(Windows)
-            // Its canvas has no meshes yet.
-            let row = mesh.cornersInRow
-            for y in 0..<mesh.cornersInColumn - 1 {
-                for x in 0..<row - 1 {
-                    let at = [y * row + x, y * row + x + 1, (y + 1) * row + x + 1, (y + 1) * row + x]
-                    let cell = Path { path in
-                        path.addLines(at.map { CGPoint(x: mesh.corners[2 * $0], y: mesh.corners[2 * $0 + 1]) })
-                        path.closeSubpath()
-                    }
-                    context.fill(cell, with: .color(Color(mesh.color(x: x, y: y))))
-                }
-            }
-            #else
-            context.draw(mesh)
-            #endif
+            draw(in: context, bounds, over: bounds)
         }
+    }
+
+    /// Its points go from 0 to 1 across `frame`. The background has all of `area`.
+    func draw(in context: GraphicsContext, _ frame: CGRect, over area: CGRect) {
+        var context = context
+        if background.value.opacity > 0 { context.fill(Path(area), with: .color(background)) }
+        guard let mesh = CanvasMesh(
+            columns: width, rows: height, places: places, colors: colorValues, isSmooth: smoothsColors, in: frame.size
+        ) else { return }
+        context.translateBy(x: frame.minX, y: frame.minY)
+        #if os(Windows)
+        // Its canvas has no meshes yet.
+        let row = mesh.cornersInRow
+        for y in 0..<mesh.cornersInColumn - 1 {
+            for x in 0..<row - 1 {
+                let at = [y * row + x, y * row + x + 1, (y + 1) * row + x + 1, (y + 1) * row + x]
+                let cell = Path { path in
+                    path.addLines(at.map { CGPoint(x: mesh.corners[2 * $0], y: mesh.corners[2 * $0 + 1]) })
+                    path.closeSubpath()
+                }
+                context.fill(cell, with: .color(Color(mesh.color(x: x, y: y))))
+            }
+        }
+        #else
+        context.draw(mesh)
+        #endif
     }
 }
 

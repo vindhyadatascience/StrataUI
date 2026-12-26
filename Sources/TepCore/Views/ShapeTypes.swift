@@ -4,7 +4,11 @@ import Foundation
 
 /// A shape whose outline depends on the views around it.
 @MainActor
-protocol _EnvironmentShape { func path(in rect: CGRect, environment: EnvironmentValues) -> Path }
+protocol _EnvironmentShape {
+    func path(in rect: CGRect, environment: EnvironmentValues) -> Path
+    /// Whether it asks where the container around it is.
+    var followsContainer: Bool { get }
+}
 
 extension Shape {
     @MainActor
@@ -17,17 +21,62 @@ extension Shape {
 
 public enum ShapeRole: Hashable, Sendable { case fill, stroke, separator }
 
-/// Any shape. A change of the shape inside isn't animated.
+/// What animates in a shape that isn't known. Values of two kinds of shapes don't mix.
+public struct _AnyAnimatableData: VectorArithmetic {
+    nonisolated(unsafe) var value: (any VectorArithmetic)?
+
+    nonisolated private func with(_ other: Self, _ change: (inout any VectorArithmetic, any VectorArithmetic) -> Void) -> Self {
+        guard var value else { return other }
+        guard let more = other.value else { return self }
+        change(&value, more)
+        return Self(value: value)
+    }
+
+    nonisolated private static func add<V: VectorArithmetic>(_ value: V, _ other: any VectorArithmetic) -> V { (other as? V).map { value + $0 } ?? value }
+    nonisolated private static func take<V: VectorArithmetic>(_ value: V, _ other: any VectorArithmetic) -> V { (other as? V).map { value - $0 } ?? value }
+    nonisolated private static func areEqual<V: VectorArithmetic>(_ value: V, _ other: any VectorArithmetic) -> Bool { value == other as? V }
+
+    nonisolated public static var zero: Self { Self(value: nil) }
+    nonisolated public static func + (lhs: Self, rhs: Self) -> Self { lhs.with(rhs) { $0 = add($0, $1) } }
+    nonisolated public static func - (lhs: Self, rhs: Self) -> Self {
+        if lhs.value == nil, var negative = rhs.value {
+            negative.scale(by: -1)
+            return Self(value: negative)
+        }
+        return lhs.with(rhs) { $0 = take($0, $1) }
+    }
+    nonisolated public static func == (lhs: Self, rhs: Self) -> Bool {
+        guard let value = lhs.value, let other = rhs.value else { return lhs.value == nil && rhs.value == nil }
+        return areEqual(value, other)
+    }
+    nonisolated public mutating func scale(by factor: Double) { value?.scale(by: factor) }
+    nonisolated public var magnitudeSquared: Double { value?.magnitudeSquared ?? 0 }
+}
+
+/// Any shape. A change to a shape of another kind isn't animated.
 public struct AnyShape: Shape, _EnvironmentShape, @unchecked Sendable {
-    nonisolated(unsafe) let base: any Shape
+    nonisolated(unsafe) var base: any Shape
 
     nonisolated public init<S: Shape>(_ shape: S) { base = (shape as? AnyShape)?.base ?? shape }
+
+    nonisolated public var animatableData: _AnyAnimatableData {
+        get { _AnyAnimatableData(value: base.animatableData) }
+        set {
+            func set<S: Shape>(_ shape: S) -> any Shape {
+                var shape = shape
+                if let data = newValue.value as? S.AnimatableData { shape.animatableData = data }
+                return shape
+            }
+            base = set(base)
+        }
+    }
 
     // A native box only shows what the shape says of itself.
     nonisolated public var shapeKind: String { base is Path || base.isDrawn(in: nil) ? "custom" : base.shapeKind }
     nonisolated public var shapeCornerRadius: Double? { base.shapeCornerRadius }
     nonisolated public func path(in rect: CGRect) -> Path { base.path(in: rect) }
     func path(in rect: CGRect, environment: EnvironmentValues) -> Path { base.outline(in: rect, environment) }
+    var followsContainer: Bool { (base as? any _EnvironmentShape)?.followsContainer == true }
 }
 
 public struct OffsetShape<Content: Shape>: Shape, _EnvironmentShape {
@@ -46,6 +95,7 @@ public struct OffsetShape<Content: Shape>: Shape, _EnvironmentShape {
 
     nonisolated public func path(in rect: CGRect) -> Path { shape.path(in: rect).offsetBy(dx: offset.width, dy: offset.height) }
     func path(in rect: CGRect, environment: EnvironmentValues) -> Path { shape.outline(in: rect, environment).offsetBy(dx: offset.width, dy: offset.height) }
+    var followsContainer: Bool { (shape as? any _EnvironmentShape)?.followsContainer == true }
 }
 
 public struct ScaledShape<Content: Shape>: Shape {
@@ -245,9 +295,8 @@ extension UnevenRoundedRectangle: RoundedRectangularShape {
     }
 }
 
-/// A rectangle whose corners fit the ones of the `containerShape` around it. They have the container's
-/// radius: how far away its edges are isn't known here, so give an inner one its padding with
-/// `inset(by:)` for parallel edges.
+/// A rectangle whose corners are parallel to the ones of the `containerShape` around it: their radii are the container's,
+/// less the distance to it.
 public struct ConcentricRectangle: RoundedRectangularShape, _EnvironmentShape {
     public typealias Style = Edge.Corner.Style
     nonisolated let styles: RoundedRectangularShapeCorners
@@ -291,15 +340,14 @@ public struct ConcentricRectangle: RoundedRectangularShape, _EnvironmentShape {
         return shape
     }
 
-    nonisolated public func path(in rect: CGRect) -> Path { path(in: rect, container: 0) }
+    nonisolated public func path(in rect: CGRect) -> Path { path(in: rect, container: RectangleCornerRadii()) }
 
-    func path(in rect: CGRect, environment: EnvironmentValues) -> Path {
-        let shape = environment.containerShape
-        return path(in: rect, container: shape.map { $0.kind == "capsule" ? min(rect.width, rect.height) / 2 : CGFloat($0.cornerRadius ?? 0) } ?? 0)
-    }
+    var followsContainer: Bool { true }
+    func path(in rect: CGRect, environment: EnvironmentValues) -> Path { path(in: rect, container: environment.concentricRadii(in: rect)) }
 
-    nonisolated private func path(in rect: CGRect, container: CGFloat) -> Path {
-        var radii = Edge.Corner.allCases.map { styles[$0].resolved(container) }
+    nonisolated private func path(in rect: CGRect, container: RectangleCornerRadii) -> Path {
+        let own = [container.topLeading, container.topTrailing, container.bottomLeading, container.bottomTrailing]
+        var radii = zip(Edge.Corner.allCases, own).map { styles[$0].resolved($1) }
         if isUniform, let most = radii.max() { radii = radii.map { _ in most } }
         return _InsetShape(
             shape: UnevenRoundedRectangle(cornerRadii: RectangleCornerRadii(
@@ -311,8 +359,18 @@ public struct ConcentricRectangle: RoundedRectangularShape, _EnvironmentShape {
 }
 
 extension ContainerRelativeShape: _EnvironmentShape {
+    var followsContainer: Bool { true }
+
     func path(in rect: CGRect, environment: EnvironmentValues) -> Path {
-        let shape = resolved(in: environment)
+        var shape = resolved(in: environment)
+        if environment.containerBounds != nil, ["roundedRectangle", "custom", "capsule"].contains(shape.kind) {
+            // All corners have the radius of the roundest.
+            let radii = environment.concentricRadii(in: rect)
+            shape = _ContainerShape(
+                kind: "roundedRectangle",
+                cornerRadius: max(0, Double(max(radii.topLeading, radii.topTrailing, radii.bottomLeading, radii.bottomTrailing)) - insetAmount)
+            )
+        }
         let inner = _InsetShape(shape: Rectangle(), amount: CGFloat(insetAmount)).path(in: rect).boundingRect
         return switch shape.kind {
         case "circle": Circle().path(in: inner)

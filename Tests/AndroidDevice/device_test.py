@@ -1610,6 +1610,19 @@ def screens():
         time.sleep(0.5)
     check("the index can be hidden", not any(n.get("text") == "B" for n in nodes()) and find("Names in T") is not None)
 
+    show("containerShapes", "Wider")
+    picture = Picture()
+    picture.shows("a canvas fills with a mesh at places of the canvas", "mesh", (0.02, 0.5, "white"), (0.3, 0.04, "red"), (0.3, 0.96, "blue"), (0.7, 0.5, "green"), (0.98, 0.5, "white"))
+    for name in ("filled", "clipped", "relative"):
+        # 40 inside a corner of 60 is one of 20: nothing 2 inside of it, and color at 8.
+        picture.shows(f"a corner fits the container's ({name})", name, (0.21, 0.21, "white"), (0.24, 0.24, "red"), (0.5, 0.21, "red"))
+    tap("Wider")
+    time.sleep(1.5)
+    picture.take()
+    for name in ("filled", "clipped", "relative"):
+        # 10 inside it is one of 50.
+        picture.shows(f"and again when it moves ({name})", name, (0.1, 0.1, "white"), (0.15, 0.15, "red"), (0.5, 0.06, "red"))
+
     show("scrollStops", "middle 0 single 0")
     left, top, right, bottom = bounds(find("middle tiles"))
     y = (top + bottom) // 2

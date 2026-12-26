@@ -980,14 +980,15 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .canvas, properties: props))
             return
         }
-        if shape.isDrawn(in: modifiers.frame) || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty {
+        let followsContainer = shape is ContainerRelativeShape && environment.containerShape != nil
+        if shape.isDrawn(in: modifiers.frame) || followsContainer || isRadialGradient || paint != nil || strokePaint != nil || eoFill || !dash.isEmpty {
             let start = gradientStart ?? (isRadialGradient ? .center : .top)
             let stops = gradientStops.map {
                 isRadialGradient ? _ShapePaint(kind: .radial, stops: $0, start: start, to: 100)
                     : _ShapePaint(kind: .linear, stops: $0, start: start, end: gradientEnd ?? .bottom)
             }
             _ShapeDrawing(
-                path: { shape.outline(in: $0, environment) }, fill: fillColor, paint: paint ?? stops, eoFill: eoFill,
+                path: shape.outline(following: environment), fill: fillColor, paint: paint ?? stops, eoFill: eoFill,
                 stroke: strokeColor, strokePaint: strokePaint, lineWidth: strokeWidth ?? 1, dash: dash, ends: ends
             )
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
@@ -1224,6 +1225,8 @@ public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
 struct _ContainerShape: Equatable, Sendable {
     var kind: String
     var cornerRadius: Double?
+    /// Of the corners, if they aren't all the same.
+    var radii: RectangleCornerRadii?
 }
 
 private struct ContainerShapeKey: EnvironmentKey {
@@ -1279,6 +1282,11 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         if reconcilePainted(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers) { return }
+        if isDrawn(in: modifiers.frame) || environment.containerShape != nil {
+            _ShapeDrawing(path: outline(following: environment), fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
+                .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
         var props = WidgetProperties()
         let shape = resolved(in: environment)
         props.shapeKind = shape.kind
@@ -1527,12 +1535,13 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         // The reader fills the space offered to it and its host reports the size it was laid out
         // at; until then (and on hosts that never report) the viewport stands in.
         let laidOut = node.lastGeometryValue as? CGSize
-        let width: Double = modifiers.frame?.width ?? laidOut.map { Double($0.width) } ?? Double(environment.viewportWidth)
-        let height: Double = modifiers.frame?.height ?? laidOut.map { Double($0.height) } ?? Double(environment.viewportHeight)
+        let width: Double = modifiers.widthInFrame ?? laidOut.map { Double($0.width) } ?? Double(environment.viewportWidth)
+        let height: Double = modifiers.heightInFrame ?? laidOut.map { Double($0.height) } ?? Double(environment.viewportHeight)
         let source = node.positionSource ?? PositionSource()
         node.positionSource = source
         source.spaces = environment.coordinateSpaces
         source.windowSize = environment.sizeOfWindow
+        source.containerShape = environment.containerShape
         source.onChange = { [weak node] in node?.markDirty() }
         source.onFirstUse = { [weak node] in node?.markDirty() }
         source.isBuilding = true
@@ -1571,8 +1580,8 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         let size = node.containerSize ?? ContainerSize()
         node.containerSize = size
         // A side that it doesn't know is that of what it is in.
-        let knowsWidth = width > 1 && (laidOut != nil || modifiers.frame?.width != nil)
-        let knowsHeight = height > 1 && (laidOut != nil || modifiers.frame?.height != nil)
+        let knowsWidth = width > 1 && (laidOut != nil || modifiers.widthInFrame != nil)
+        let knowsHeight = height > 1 && (laidOut != nil || modifiers.heightInFrame != nil)
         let (oldWidth, oldHeight) = (size.width, size.height)
         size.width = knowsWidth ? CGFloat(width) : environment.ownViewportWidth ?? environment.container?.readWidth
         size.height = knowsHeight ? CGFloat(height) : environment.ownViewportHeight ?? environment.container?.readHeight
@@ -1739,14 +1748,14 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             node.stateBackings[_ViewThatFitsState.slot] = state
         }
         let availW: Double = {
-            if let w = modifiers.frame?.width, w.isFinite { return w }
-            if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
+            if let w = modifiers.widthInFrame, w.isFinite { return w }
+            if let mw = modifiers.maxWidthInFrame, mw.isFinite { return mw }
             if let proposed = state.proposedWidth { return proposed }
             return Double(environment.viewportWidth)
         }()
         let availH: Double = {
-            if let h = modifiers.frame?.height, h.isFinite { return h }
-            if let mh = modifiers.frame?.maxHeight, mh.isFinite { return mh }
+            if let h = modifiers.heightInFrame, h.isFinite { return h }
+            if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
             return Double(environment.viewportHeight)
         }()
 

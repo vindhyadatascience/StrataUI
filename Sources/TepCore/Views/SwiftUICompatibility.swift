@@ -638,14 +638,14 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         state.resolveNaturalLimits()
 
         let availW: Double? = {
-            if let w = modifiers.frame?.width, w.isFinite { return w }
-            if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
+            if let w = modifiers.widthInFrame, w.isFinite { return w }
+            if let mw = modifiers.maxWidthInFrame, mw.isFinite { return mw }
             if let reported = state.containerWidth { return reported }
             return Double(environment.viewportWidth)
         }()
         let availH: Double? = {
-            if let h = modifiers.frame?.height, h.isFinite { return h }
-            if let mh = modifiers.frame?.maxHeight, mh.isFinite { return mh }
+            if let h = modifiers.heightInFrame, h.isFinite { return h }
+            if let mh = modifiers.maxHeightInFrame, mh.isFinite { return mh }
             return Double(environment.viewportHeight)
         }()
         let proposalW: CGFloat? = availW.map { CGFloat($0) }
@@ -2222,9 +2222,10 @@ public extension View {
         }
     }
 
-    /// The shape that a `ContainerRelativeShape` in this view has.
-    func containerShape<S: Shape>(_ shape: S) -> some View {
-        transformEnvironment(\.containerShape) { $0 = _ContainerShape(kind: shape.shapeKind, cornerRadius: shape.shapeCornerRadius) }
+    /// The shape that a `ContainerRelativeShape` or `ConcentricRectangle` in this view follows.
+    nonisolated func containerShape<S: Shape>(_ shape: S) -> some View {
+        let uneven = (shape as? UnevenRoundedRectangle)?.cornerRadii
+        return _ShapeContainer(content: self, shape: _ContainerShape(kind: shape.shapeKind, cornerRadius: shape.shapeCornerRadius, radii: uneven))
     }
 }
 

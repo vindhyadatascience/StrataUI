@@ -244,6 +244,7 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
         node.positionSource = source
         source.spaces = environment.coordinateSpaces
         source.windowSize = environment.sizeOfWindow
+        source.containerShape = environment.containerShape
         if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
 
         let transform = transform

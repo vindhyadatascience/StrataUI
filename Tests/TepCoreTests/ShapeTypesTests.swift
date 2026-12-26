@@ -42,6 +42,39 @@ struct ShapeTypesTests {
         #expect(ConcentricRectangle().path(in: frame).contains(CGPoint(x: 1, y: 1)), "no container has no round corners")
     }
 
+    @Test("A corner's radius is the container's less the distance to it, as on macOS")
+    func concentricRadii() {
+        let container = CGRect(x: 0, y: 0, width: 200, height: 100)
+        func radii(_ shape: _ContainerShape, _ left: CGFloat, _ top: CGFloat, _ right: CGFloat, _ bottom: CGFloat) -> [CGFloat] {
+            var environment = EnvironmentValues()
+            environment.containerShape = shape
+            environment.containerBounds = container
+            let all = environment.concentricRadii(in: CGRect(x: left, y: top, width: 200 - left - right, height: 100 - top - bottom))
+            return [all.topLeading, all.topTrailing, all.bottomLeading, all.bottomTrailing]
+        }
+        let round = _ContainerShape(kind: "roundedRectangle", cornerRadius: 30)
+        #expect(radii(round, 0, 0, 0, 0) == [30, 30, 30, 30])
+        #expect(radii(round, 10, 4, 10, 4) == [20, 20, 20, 20])
+        #expect(radii(round, 28, 5, 0, 0) == [2, 25, 2, 30])
+        #expect(radii(round, 40, 40, 40, 40) == [0, 0, 0, 0])
+        #expect(radii(_ContainerShape(kind: "capsule", cornerRadius: 9999), 10, 10, 10, 10) == [40, 40, 40, 40])
+        let uneven = RectangleCornerRadii(topLeading: 40, bottomLeading: 0, bottomTrailing: 20, topTrailing: 0)
+        #expect(radii(_ContainerShape(kind: "custom", radii: uneven), 10, 10, 10, 10) == [30, 0, 0, 10])
+    }
+
+    @Test("A shape in AnyShape animates, and one of another kind doesn't")
+    func anyShapeAnimates() {
+        var from = AnyShape(RoundedRectangle(cornerRadius: 0).trim(from: 0, to: 0.2))
+        let to = AnyShape(RoundedRectangle(cornerRadius: 0).trim(from: 0, to: 0.6))
+        var step = to.animatableData - from.animatableData
+        step.scale(by: 0.5)
+        from.animatableData += step
+        #expect(abs((from.base as? _TrimmedShape<RoundedRectangle>)?.end ?? 0) - 0.4 < 0.001)
+        #expect(from.animatableData + .zero == from.animatableData && .zero - step + step == _AnyAnimatableData(value: step.value.map { var zero = $0; zero.scale(by: 0); return zero }))
+        let circle = AnyShape(Circle()).animatableData
+        #expect((from.animatableData + circle) == from.animatableData)
+    }
+
     @Test("A gradient as the foreground reaches texts, symbols and bare shapes, until another style")
     func foregroundGradients() throws {
         struct Line: Shape { func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width, height: 2)) } }

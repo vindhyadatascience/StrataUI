@@ -748,6 +748,21 @@ public struct GraphicsContext: Sendable {
         /// The gradient of a style, placed in the frame of what it fills.
         var style: _ShapePaint?
         var tile: Tile?
+        var mesh: Mesh?
+
+        struct Mesh: Equatable, Hashable, Sendable {
+            var gradient: MeshGradient
+            /// Whether its points are parts of what it fills, and not places in the canvas.
+            var isPlaced: Bool
+        }
+
+        /// Its points are places in the canvas, not parts of the path's frame as with `.style`.
+        nonisolated public static func meshGradient(_ mesh: MeshGradient) -> Shading { Shading(mesh, isPlaced: false) }
+
+        nonisolated private init(_ gradient: MeshGradient, isPlaced: Bool) {
+            self.init(color: gradient.resolvedColorValue ?? .primary)
+            mesh = Mesh(gradient: gradient, isPlaced: isPlaced)
+        }
 
         struct Tile: Equatable, Hashable, Sendable {
             var name: String
@@ -829,6 +844,7 @@ public struct GraphicsContext: Sendable {
 
         /// The color or gradient of a style. A gradient is as large as the path.
         nonisolated public static func style<S: ShapeStyle>(_ style: S) -> Shading {
+            if let mesh = style as? MeshGradient { return Shading(mesh, isPlaced: true) }
             var shading = Shading(color: style.resolvedColorValue ?? .primary)
             if let paint = style.gradientPaint, paint.stops.count > 1 || !paint.isPlain { shading.style = paint }
             return shading
@@ -958,6 +974,7 @@ public struct GraphicsContext: Sendable {
 
     public func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
         if let tile = shading.tile { return emit(tiles(tile, in: path, style), opacity: opacity) }
+        if let mesh = shading.mesh { return fill(path, with: mesh, style) }
         emit(painting(path, with: shading, eoFill: style.isEOFilled))
     }
 
@@ -966,6 +983,14 @@ public struct GraphicsContext: Sendable {
             return style.commands(path.elements, placed: style.placed(in: path.boundingRect), stroke: stroke, eoFill: eoFill)
         }
         return CanvasDrawCommand.painting(path.elements, with: shading.paint(for: path).opacity(opacity), stroke: stroke, eoFill: eoFill)
+    }
+
+    private func fill(_ path: Path, with mesh: Shading.Mesh, _ style: FillStyle) {
+        let area = path.boundingRect
+        guard !area.isEmpty else { return }
+        var inside = self
+        inside.clip(to: path, style: style)
+        mesh.gradient.draw(in: inside, mesh.isPlaced ? area : CGRect(x: 0, y: 0, width: 1, height: 1), over: area)
     }
 
     func draw(_ mesh: CanvasMesh) {
@@ -979,6 +1004,7 @@ public struct GraphicsContext: Sendable {
     }
 
     public func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
+        if let mesh = shading.mesh { return fill(path.strokedPath(style), with: mesh, FillStyle()) }
         let stroke = CanvasStroke(lineWidth: style.lineWidth, dash: style.dash, ends: StrokeEnds(style))
         emit(painting(path, with: shading, stroke: stroke))
     }
@@ -1258,7 +1284,7 @@ public struct Canvas: _BuiltinView {
     ) {
         let pictures = node.stateBackings[_CanvasPictures.slot] as? _CanvasPictures ?? _CanvasPictures()
         node.stateBackings[_CanvasPictures.slot] = pictures
-        guard let width = modifiers.frame?.width, let height = modifiers.frame?.height else {
+        guard let width = modifiers.widthInFrame, let height = modifiers.heightInFrame else {
             // Drawn at the size it gets.
             GeometryReader { proxy in
                 _CommandsView(commands: commands(in: proxy.size, reconciler.backend, environment, pictures), opaque: opaque)
