@@ -182,6 +182,8 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        var modifiers = modifiers
+        if fillColor == nil, gradientStops == nil, paint == nil { modifiers.letTouchesThrough() }
         let fillPaint = paint ?? gradientStops.map {
             _ShapePaint(kind: .linear, stops: $0, start: gradientStart ?? .top, end: gradientEnd ?? .bottom)
         }

@@ -283,3 +283,14 @@ extension EllipticalGradient: _PaintingStyle {
         _ShapePaint(kind: .elliptical, stops: gradient.stops, start: center, from: Double(startRadiusFraction), to: Double(endRadiusFraction))
     }
 }
+
+extension ModifierContext {
+    /// Touches go through what draws nothing, such as the inside of an outline and a clear color, unless something
+    /// around it asks for them. The line of an outline takes none here either.
+    mutating func letTouchesThrough() {
+        guard self.allowsHitTesting == nil, self.backgroundColor == nil, self.helpText == nil, self.dragPayload == nil,
+              self.movableRow == nil, self.rowDrop == nil
+        else { return }
+        self.allowsHitTesting = false
+    }
+}

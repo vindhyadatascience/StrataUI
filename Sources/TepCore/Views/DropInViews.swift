@@ -947,6 +947,8 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        var modifiers = modifiers
+        if viewStyle == nil, paint == nil, gradientStops == nil, fillColor.opacity == 0 { modifiers.letTouchesThrough() }
         if let painting = viewStyle?.painting {
             let outline = strokeColor.map { color in
                 var view = StrokedShapeView(shape: shape, strokeColor: color, lineWidth: strokeWidth ?? 1)

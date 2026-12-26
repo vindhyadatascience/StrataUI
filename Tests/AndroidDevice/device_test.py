@@ -1694,6 +1694,9 @@ def screens_of_the_second_half():
     tap("Import")
     tap("Paste game")
     expect("a menu in a bar has a name, and its items their words", "did paste")
+    for name in ("Outlined", "Dashed", "Measured"):
+        tap(name)
+        expect(f"a button under what draws nothing there can be tapped ({name})", f"did {name.lower()}")
     tap("Open sheet")
     title, cancel, first = (bounds(find(name)) for name in ("Setup", "Cancel", "first in the sheet"))
     check("a button of the toolbar is in the sheet's bar, beside the title", cancel[1] < title[3] and title[1] < cancel[3], (title, cancel))

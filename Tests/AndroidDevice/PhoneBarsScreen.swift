@@ -27,6 +27,12 @@ struct PhoneBarsScreen: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                HStack { Button("Outlined") { last = "outlined" } }
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.1), lineWidth: 0.5))
+                HStack { Button("Dashed") { last = "dashed" } }
+                    .overlay(Capsule().stroke(Color.red, style: StrokeStyle(lineWidth: 1, dash: [3])))
+                HStack { Button("Measured") { last = "measured" } }
+                    .overlay(GeometryReader { _ in Color.clear })
                 Divider()
                 Text("below the line").foregroundStyle(.red)
                 Spacer()

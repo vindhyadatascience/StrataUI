@@ -1175,6 +1175,8 @@ extension Color: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        var modifiers = modifiers
+        if value.opacity == 0 { modifiers.letTouchesThrough() }
         var props = WidgetProperties()
         props.color = value
         modifiers.applying(to: &props, environment: environment)
