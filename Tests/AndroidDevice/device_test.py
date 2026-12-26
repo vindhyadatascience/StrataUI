@@ -664,6 +664,20 @@ def screens():
     picture = Picture(places)
     picture.shows("matchedGeometryEffect moves from the old view", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
     if is_emulator():
+        # The setting is changed while the app is in the background.
+        shell("settings put global animator_duration_scale 0")
+        shell(f"am force-stop {PACKAGE}")
+        follow("tepuitest://screen/effects")
+        expect("the screen opens without animations", "page 0")
+        shell("input keyevent HOME")
+        time.sleep(3)
+        shell("settings put global animator_duration_scale 1")
+        follow("tepuitest://screen/effects")
+        expect("the app comes back", "page 0")
+        places = Picture().places
+        tap("Match")
+        time.sleep(2.5)
+        Picture(places).shows("views move again once animations are on", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
         shell("settings put global animator_duration_scale 0")
     left, top, right, bottom = bounds(find("first page"))
     y = (top + bottom) // 2
