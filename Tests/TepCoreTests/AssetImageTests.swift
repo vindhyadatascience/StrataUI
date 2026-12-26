@@ -100,6 +100,24 @@ struct AssetImageTests {
         #expect(file(shown(image.environment(\.colorScheme, .dark))) == "dark.png")
         #expect(shown(image)?.isTemplateImage == true && shown(image.renderingMode(.original))?.isTemplateImage == nil)
 
+        // In a text and in a canvas too.
+        for (scheme, name) in [(ColorScheme.light, "light.png"), (.dark, "dark.png")] {
+            for text in [Text(image), Text("A \(Text(image))")] {
+                let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+                reconciler.mount(text.environment(\.colorScheme, scheme))
+                let runs = backend.findFirst(kind: .text)?.descriptor.properties.textRuns ?? []
+                guard case .filePath(let path)? = runs.compactMap(\.image).first else { throw CancellationError() }
+                #expect(path.hasSuffix(name))
+                reconciler.unmount()
+            }
+            var context = GraphicsContext()
+            context.environment.colorScheme = scheme
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 5, height: 5))
+            guard case .drawImage(let drawn, _, _, _)? = context.commands.first else { throw CancellationError() }
+            #expect(drawn.hasSuffix(name))
+            #expect(context.resolve(image).size == CGSize(width: 4, height: 4))
+        }
+
         let plain = Image(decorativeRGBA: Data(repeating: 255, count: 16), width: 2, height: 2)
         #expect(shown(plain)?.isTemplateImage == nil && shown(plain.renderingMode(.template))?.isTemplateImage == true)
         #expect(shown(Image(systemName: "star").renderingMode(.template))?.isTemplateImage == nil, "a symbol is one already")

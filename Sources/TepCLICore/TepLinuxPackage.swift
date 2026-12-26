@@ -194,6 +194,11 @@ enum TepLinuxStaging {
             cp /usr/share/glib-2.0/schemas/org.gtk.gtk4.*.xml "$SHARE/glib-2.0/schemas/"
             cp /usr/share/glib-2.0/schemas/org.gnome.desktop.* "$SHARE/glib-2.0/schemas/" 2>/dev/null || true
             glib-compile-schemas "$SHARE/glib-2.0/schemas"
+            # GdkPixbuf knows by it that an icon is an SVG. Not every system has it.
+            if [ -e /usr/share/mime/mime.cache ]; then
+                mkdir -p "$SHARE/mime"
+                cp /usr/share/mime/mime.cache "$SHARE/mime/"
+            fi
             for theme in Adwaita hicolor; do
                 if [ -d "/usr/share/icons/$theme" ]; then cp -R "/usr/share/icons/$theme" "$SHARE/icons/"; fi
             done

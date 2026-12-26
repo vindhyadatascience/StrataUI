@@ -38,6 +38,23 @@ private struct Parts: View {
     }
 }
 
+private final class Found { var texts: [String] = [] }
+private struct Asking<Content: View>: View {
+    let content: Content, found: Found
+    var body: some View {
+        Group(sections: content) { sections in
+            let _ = found.texts = sections.map { "\($0.header.count) \($0.content.count) \($0.footer.count)" }
+            ForEach(sections) { section in
+                VStack {
+                    section.header
+                    ForEach(section.content) { $0 }
+                    section.footer
+                }
+            }
+        }
+    }
+}
+
 private struct Switching: View {
     @State private var isShown = true
     var body: some View {
@@ -48,7 +65,9 @@ private struct Switching: View {
 
 @Suite("Views whose body is several views")
 @MainActor
-struct SeveralViewsTests {
+final class SeveralViewsTests {
+    private var padded: [String] = [], sheets = 0
+
     private func mount(_ view: some View) -> (MockBackend, Reconciler) {
         let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
         reconciler.mount(view)
@@ -71,6 +90,49 @@ struct SeveralViewsTests {
         backend.tap(try #require(buttons(backend).last).handle)
         reconciler.flushIfNeeded()
         #expect(buttons(backend).count == 4)
+    }
+
+    /// What each section has, with the size that a text in it says.
+    private func sections(_ view: some View) -> [String] {
+        let found = Found()
+        let (backend, reconciler) = mount(Asking(content: view, found: found))
+        defer { reconciler.unmount() }
+        padded = backend.findWidgets { $0.descriptor.kind == .text }.filter { $0.descriptor.properties.padding != nil }.compactMap(\.descriptor.properties.text)
+        sheets = backend.findWidgets { $0.descriptor.kind == .sheet }.count
+        return found.texts
+    }
+
+    @Test("A modifier around sections is around the header, each row and the footer, as on macOS")
+    func modifiersAroundSections() {
+        @ViewBuilder var parts: some View {
+            Section { Text("a"); Text("b") } header: { Text("h") } footer: { Text("f") }
+            Section { Text("c") } header: { Text("i") }
+        }
+        let all = ["h", "a", "b", "f", "i", "c"]
+        #expect(sections(parts) == ["1 2 1", "1 1 0"] && padded == [])
+        #expect(sections(parts.padding(5)) == ["1 2 1", "1 1 0"] && padded == all)
+        #expect(sections(Section { Text("a") } header: { Text("h") }.padding(5)) == ["1 1 0"] && padded == ["h", "a"])
+        // Views before a section are one of their own, whichever of them the modifier is around.
+        #expect(sections(Group { Text("x"); parts }.padding(5)) == ["0 1 0", "1 2 1", "1 1 0"] && padded == ["x"] + all)
+        #expect(sections(Group { Text("x"); Group { Text("y"); parts }.padding(5) }) == ["0 2 0", "1 2 1", "1 1 0"] && padded == ["y"] + all)
+        #expect(sections(parts.phaseAnimator([0]) { view, _ in view.padding(5) }) == ["1 2 1", "1 1 0"] && padded == all)
+        #expect(sections(parts.onAppear {}.environment(\.lineLimit, 2)) == ["1 2 1", "1 1 0"])
+        #expect(sections(parts.sheet(isPresented: .constant(true)) { Text("s") }) == ["1 2 1", "1 1 0"] && sheets == 1)
+        #expect(sections(Section("none") {}) == ["1 0 0"] && sections(Section {} header: { EmptyView() }) == ["0 0 0"])
+        // Asked for its views, a section stays one.
+        #expect(texts(mount(Counted { parts.padding(5) }).0).first == "2 views")
+    }
+
+    @Test("Animators go around each of several views, as on macOS")
+    func animatorsAroundEach() {
+        @ViewBuilder var two: some View { Text("a"); Text("b") }
+        func count(_ view: some View) -> String? { texts(mount(Counted { view }).0).first }
+        #expect(count(two.phaseAnimator([0, 1]) { view, phase in view.opacity(Double(phase)) }) == "2 views")
+        #expect(count(two.phaseAnimator([0, 1], trigger: 1) { view, _ in VStack { view } }) == "2 views")
+        #expect(count(two.phaseAnimator([0, 1]) { view, _ in view; Text("x") }) == "2 views")
+        #expect(count(two.keyframeAnimator(initialValue: 0.0, repeating: false) { view, x in view.opacity(x) } keyframes: { _ in LinearKeyframe(1, duration: 1) }) == "2 views")
+        #expect(count(PhaseAnimator([0, 1]) { _ in two }) == "1 views")
+        #expect(texts(mount(HStack { two.phaseAnimator([0]) { view, _ in view } }).0) == ["a", "b"])
     }
 
     @Test("Group(subviews:) and Group(sections:) find them")

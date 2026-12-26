@@ -23,6 +23,9 @@ struct _InheritedStyles {
     var textFieldStyleName: String?
     var hasCapsuleFields = false
     var pickerStyleName: String?
+    /// They change the fonts that are set inside too.
+    var fontWidth: Font.Width?
+    var fontDesign: Font.Design?
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
@@ -198,16 +201,6 @@ extension EnvironmentValues {
     }
 }
 
-/// Views as large as what they show, which a larger frame around them does not stretch.
-@MainActor
-protocol _HuggingContent {
-    var _hugsContent: Bool { get }
-}
-
-extension Text: _HuggingContent {
-    var _hugsContent: Bool { true }
-}
-
 extension ModifierContext {
     /// Effects that add up instead of replacing the ones outside them.
     mutating func accumulate(_ own: ModifierContext, over outer: ModifierContext) {
@@ -225,13 +218,10 @@ extension ModifierContext {
     /// Whether these modifiers, which come after `own` in the chain and so are outside it, must
     /// be drawn by a widget of their own. One widget has one background, padding, frame, border,
     /// corner radius and shadow, in a fixed order.
-    func needsOwnBox(around own: Self, hugging: Bool) -> Bool {
+    func needsOwnBox(around own: Self) -> Bool {
         if own.frame != nil, self.frame != nil { return true }
-        if own.backgroundColor != nil {
-            if self.backgroundColor != nil { return true }
-            // A frame around a colored label does not grow the color.
-            if self.frame != nil, hugging { return true }
-        }
+        // A frame around a colored view doesn't grow the color.
+        if own.backgroundColor != nil, self.backgroundColor != nil || self.frame != nil { return true }
         if own.padding != nil, self.padding != nil {
             let insideBackground = self.backgroundColor != nil
             let insideFrame = self.frame?.countsPadding == true

@@ -24,6 +24,17 @@ struct FramesScreen: View {
     @State private var ticks = Ticks()
     @State private var ticked = "no ticks"
 
+    private final class Halves { var seen = 0 }
+    @State private var first = 0
+    @State private var second = 0
+    @State private var halves = Halves()
+
+    /// Counts how often it is made between the two changes of a task.
+    private func pair() -> Text {
+        if first != second { halves.seen += 1 }
+        return Text("pair \(first) \(second), \(halves.seen) halves")
+    }
+
     private func tick() -> Text {
         ticks.count += 1
         return Text("clock")
@@ -48,6 +59,14 @@ struct FramesScreen: View {
                 }
             }
             Text(ticked)
+            pair()
+            Button("Pair") {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    first += 1
+                    second += 1
+                }
+            }
         }
     }
 }

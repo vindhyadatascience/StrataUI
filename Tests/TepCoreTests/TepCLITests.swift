@@ -26,6 +26,30 @@ struct TepCLITests {
         }
     }
 
+    @Test("A swift build that crashed itself is run once more, and nothing else is")
+    func crashedBuildRunsAgain() {
+        final class Runner: TepCommandRunner, @unchecked Sendable {
+            var codes: [Int32], runs = 0
+            init(_ codes: [Int32]) { self.codes = codes }
+            func run(executable: String, arguments: [String], environment: [String: String]) -> TepCommandResult {
+                defer { runs += 1 }
+                return TepCommandResult(exitCode: codes[runs], stdout: "", stderr: "")
+            }
+            func fileExists(atPath path: String) -> Bool { false }
+            func environmentValue(for key: String) -> String? { nil }
+        }
+        func result(_ codes: [Int32], _ executable: String = "swift", _ arguments: [String] = ["build"]) -> [Int32] {
+            let runner = Runner(codes)
+            let code = runner.run(TepPlannedCommand(executable: executable, arguments: arguments, description: ""), log: { _ in }).exitCode
+            return [code, Int32(runner.runs)]
+        }
+        #expect(result([0]) == [0, 1])
+        #expect(result([11, 0]) == [0, 2] && result([139, 0], "swiftly", ["run", "+6.4.4", "swift", "build"]) == [0, 2])
+        #expect(result([11, 11]) == [11, 2] && result([11, 1]) == [1, 2])
+        // Errors in the app's code, and other programs.
+        #expect(result([1]) == [1, 1] && result([11], "gradle", ["build"]) == [11, 1] && result([11], "swift", ["sdk"]) == [11, 1])
+    }
+
     @Test("Target matrix covers all 11 x86_64 and arm64 triples across Windows, Linux, macOS, iOS (+ Simulator), and Android")
     func fullTargetMatrix() {
         let matrix = TepTargetSpec.fullMatrix

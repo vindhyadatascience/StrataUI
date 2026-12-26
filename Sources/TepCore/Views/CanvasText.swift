@@ -9,6 +9,9 @@ public struct CanvasText: Equatable, Hashable, Sendable, Codable {
         public var weight: Int
         public var isItalic: Bool?
         public var isMonospaced: Bool?
+        public var isSerif: Bool?
+        /// Below 0 for narrow letters, as in `Font.Width`.
+        public var fontWidth: Double?
         public var isUnderlined: Bool?
         public var isStruckThrough: Bool?
         public var tracking: Double?
@@ -36,7 +39,7 @@ public struct CanvasText: Equatable, Hashable, Sendable, Codable {
     var isPlain: Bool {
         guard runs.count == 1, width == nil, lineLimit == nil else { return runs.isEmpty }
         let run = runs[0]
-        return (run.weight == 400 || run.weight == 600) && run.isItalic != true && run.isMonospaced != true && run.isUnderlined != true
+        return (run.weight == 400 || run.weight == 600) && run.isItalic != true && run.isMonospaced != true && run.isSerif != true && (run.fontWidth ?? 0) == 0 && run.isUnderlined != true
             && run.isStruckThrough != true && (run.tracking ?? 0) == 0 && (run.baselineOffset ?? 0) == 0 && run.background == nil
             && !run.text.contains("\n")
     }
@@ -159,6 +162,7 @@ extension CanvasText {
             let font = filled.isSecondaryScale == true ? (filled.font ?? Font.body.pointSize(14)).secondaryScale : filled.font
             var canvas = Run(text: run.text, size: font.map(size) ?? 14, weight: run.weight?.cssValue ?? 400, color: own)
             (canvas.isItalic, canvas.isMonospaced, canvas.background) = (run.isItalic, run.isMonospaced, background)
+            (canvas.isSerif, canvas.fontWidth) = (run.isSerif, run.fontWidth.map { Double($0.value) })
             (canvas.isUnderlined, canvas.isStruckThrough) = (run.isUnderlined, run.isStruckThrough)
             (canvas.tracking, canvas.baselineOffset) = (run.tracking, run.baselineOffset)
             return canvas

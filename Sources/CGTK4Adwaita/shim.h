@@ -6351,7 +6351,8 @@ static inline void tepui_attach_secondary_drag_gesture(GtkWidget *w, tepui_drag_
     g_object_set_data(G_OBJECT(w), "tepui-secondary-drag-ctrl", gesture);
 }
 
-typedef void (*tepui_scroll_wheel_fn)(void *ctx, double dx, double dy);
+/* In notches of a wheel, with the pointer's place in the widget. */
+typedef void (*tepui_scroll_wheel_fn)(void *ctx, double dx, double dy, double x, double y);
 
 typedef struct {
     tepui_scroll_wheel_fn fn;
@@ -6359,10 +6360,27 @@ typedef struct {
 } tepui_scroll_wheel_closure;
 
 static inline gboolean tepui_on_scroll_wheel(GtkEventControllerScroll *ctrl, double dx, double dy, gpointer user_data) {
-    (void)ctrl;
     tepui_scroll_wheel_closure *c = (tepui_scroll_wheel_closure *)user_data;
     if (c && c->fn) {
-        c->fn(c->ctx, dx, dy);
+        /* A trackpad tells of points. */
+        if (gtk_event_controller_scroll_get_unit(ctrl) == GDK_SCROLL_UNIT_SURFACE) {
+            dx /= 50;
+            dy /= 50;
+        }
+        GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl));
+        GdkEvent *event = gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(ctrl));
+        GtkNative *native = gtk_widget_get_native(w);
+        graphene_point_t place = GRAPHENE_POINT_INIT(0, 0);
+        double x = 0, y = 0, left = 0, top = 0;
+        /* The event itself has no position. Its device is the mouse, which X11 can't ask for one; the seat's pointer can. */
+        GdkSeat *seat = event ? gdk_event_get_seat(event) : NULL;
+        GdkDevice *pointer = seat ? gdk_seat_get_pointer(seat) : NULL;
+        if (native && pointer && gdk_surface_get_device_position(gtk_native_get_surface(native), pointer, &x, &y, NULL)) {
+            gtk_native_get_surface_transform(native, &left, &top);
+            graphene_point_t in_window = GRAPHENE_POINT_INIT((float)(x - left), (float)(y - top));
+            if (!gtk_widget_compute_point(GTK_WIDGET(native), w, &in_window, &place)) place = GRAPHENE_POINT_INIT(0, 0);
+        }
+        c->fn(c->ctx, dx, dy, place.x, place.y);
         return TRUE;
     }
     return FALSE;

@@ -222,6 +222,17 @@ final class CoreSemanticsTests {
         #expect(text.descriptor.properties.backgroundColor == TepCore.Color.red.value)
     }
 
+    @Test("Nor that of a view with a height of its own, or of one of the app's", arguments: [true, false])
+    func frameAroundOwnHeight(isOfApp: Bool) throws {
+        struct Row: View { var body: some View { TepCore.HStack { TepCore.Text("x") } } }
+        let color = TepCore.Color.red
+        let (backend, _) = isOfApp ? mount(Row().background(color).frame(width: 200, height: 80))
+            : mount(TepCore.Color.clear.frame(height: 40).background(color).frame(width: 200, height: 80))
+        let (box, inside) = (all(backend)[0].descriptor.properties, all(backend)[1].descriptor.properties)
+        #expect(box.frame?.width == 200 && box.frame?.height == 80 && box.backgroundColor == nil)
+        #expect(inside.frame?.height == (isOfApp ? nil : 40) && inside.backgroundColor == color.value)
+    }
+
     @Test("Ordinary chains still use one widget")
     func simpleChainsStayFlat() {
         let (backend, _) = mount(

@@ -44,6 +44,8 @@ struct Screens: View {
         case "styles": StylesScreen()
         case "drawing": DrawingScreen()
         case "charts": ChartsScreen()
+        case "chartLabels": ChartLabelsScreen()
+        case "boxes": BoxesScreen()
         case "chartTouch": ChartTouchScreen()
         case "sliders": SlidersScreen()
         case "reorder": ReorderScreen()
@@ -81,6 +83,9 @@ struct Screens: View {
         case "locked": LockedScreen()
         case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
+        case "drawnImages": DrawnImagesScreen()
+        case "fonts": FontsScreen()
+        case "shortcuts": ShortcutsScreen()
         default: Text(verbatim: "no screen \(name)")
         }
     }

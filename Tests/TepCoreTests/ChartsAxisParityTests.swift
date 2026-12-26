@@ -76,8 +76,9 @@ struct ChartsAxisParityTests {
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(Screen())
         let drawn = texts(backend)
-        for text in ["0 pcs", "25 pcs", "50 pcs", "forty", "Apple", "Pear", "Fruits"] { #expect(drawn.contains(text), "\(text) in \(drawn)") }
+        for text in ["0 pcs", "25 pcs", "50 pcs", "forty", "Apple", "Pear"] { #expect(drawn.contains(text), "\(text) in \(drawn)") }
         #expect(!drawn.contains("40"))
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Fruits" }, "the title is a view")
     }
 
     @MainActor

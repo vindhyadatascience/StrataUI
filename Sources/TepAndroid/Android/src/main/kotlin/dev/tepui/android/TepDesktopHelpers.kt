@@ -55,6 +55,7 @@ import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -113,6 +114,26 @@ internal fun computeTableNextFocusIndex(
     }
 }
 
+/** The name of a shortcut's key, which Swift sends as a character. Others are their own name, in lower case. */
+internal fun tepShortcutKeyName(key: String): String = when (key) {
+    "\r", "\n" -> "return"
+    "\u001B" -> "escape"
+    "\u007F", "\b" -> "delete"
+    "\t" -> "tab"
+    " " -> "space"
+    "\uF700" -> "uparrow"
+    "\uF701" -> "downarrow"
+    "\uF702" -> "leftarrow"
+    "\uF703" -> "rightarrow"
+    "\uF728" -> "deleteforward"
+    "\uF729" -> "home"
+    "\uF72B" -> "end"
+    "\uF72C" -> "pageup"
+    "\uF72D" -> "pagedown"
+    "\uF739" -> "clear"
+    else -> if (key.length == 1 && key[0] in '\uF704'..'\uF70F') "f${key[0] - '\uF703'}" else key.lowercase(Locale.ROOT)
+}
+
 /**
  * Maps a Jetpack Compose hardware [Key] into the normalized TepUI wire key name used by
  * `KeyboardShortcutDescriptor` (`"a"`..`"z"`, `"0"`..`"9"`, `"return"`, `"escape"`, `"delete"`,
@@ -157,7 +178,8 @@ internal fun normalizeComposeKeyToWire(key: Key): String? = when (key) {
     Key.Nine, Key.NumPad9 -> "9"
     Key.Enter, Key.NumPadEnter -> "return"
     Key.Escape -> "escape"
-    Key.Backspace, Key.Delete -> "delete"
+    Key.Backspace -> "delete"
+    Key.Delete -> "deleteForward"
     Key.Tab -> "tab"
     Key.Spacebar -> "space"
     Key.DirectionUp -> "upArrow"
@@ -170,7 +192,21 @@ internal fun normalizeComposeKeyToWire(key: Key): String? = when (key) {
     Key.Comma -> ","
     Key.Period -> "."
     Key.Slash, Key.NumPadDivide -> "/"
-    else -> null
+    Key.LeftBracket -> "["
+    Key.RightBracket -> "]"
+    Key.Backslash -> "\\"
+    Key.Semicolon -> ";"
+    Key.Apostrophe -> "'"
+    Key.Grave -> "`"
+    Key.MoveHome -> "home"
+    Key.MoveEnd -> "end"
+    Key.PageUp -> "pageUp"
+    Key.PageDown -> "pageDown"
+    Key.Clear -> "clear"
+    else -> {
+        val code = key.nativeKeyCode
+        if (code in AndroidKeyEvent.KEYCODE_F1..AndroidKeyEvent.KEYCODE_F12) "f${code - AndroidKeyEvent.KEYCODE_F1 + 1}" else null
+    }
 }
 
 /**
@@ -185,6 +221,7 @@ internal fun matchShortcutNode(
     shift: Boolean,
     alt: Boolean,
     isTextInputFocused: Boolean,
+    typed: String? = null,
 ): Long? {
     val root = store.rootHandle ?: return null
     val normalizedTarget = keyName.lowercase(Locale.ROOT)
@@ -199,15 +236,13 @@ internal fun matchShortcutNode(
 
         val nodeKey = node.acceleratorKey?.takeIf { it.isNotEmpty() }
         if (!node.isDisabled && nodeKey != null) {
-            val normalizedNodeKey = when (nodeKey) {
-                "\r", "\n" -> "return"
-                "\u001B" -> "escape"
-                "\u007F", "\b" -> "delete"
-                "\t" -> "tab"
-                " " -> "space"
-                else -> nodeKey.lowercase(Locale.ROOT)
-            }
-            if (normalizedNodeKey == normalizedTarget) {
+            val normalizedNodeKey = tepShortcutKeyName(nodeKey)
+            // As the key types it with Shift, such as a question mark. Letters and digits are by their key.
+            val isTyped = typed == nodeKey && nodeKey.length == 1 && !nodeKey[0].isLetterOrDigit() && nodeKey[0] > ' ' && nodeKey[0] < '\uE000'
+            // As on macOS, a plus works without Shift too, and .delete also with the key that deletes forward.
+            val isKey = normalizedNodeKey == normalizedTarget || (nodeKey == "+" && normalizedTarget == "=") ||
+                (normalizedNodeKey == "delete" && normalizedTarget == "deleteforward")
+            if (isTyped || isKey) {
                 val wantsCtrl = node.acceleratorModifiers.any {
                     it.equals("Ctrl", ignoreCase = true) || it.equals("Command", ignoreCase = true)
                 }
@@ -215,7 +250,7 @@ internal fun matchShortcutNode(
                 val wantsAlt = node.acceleratorModifiers.any {
                     it.equals("Alt", ignoreCase = true) || it.equals("Option", ignoreCase = true)
                 }
-                val modifiersMatch = (ctrlOrMeta == wantsCtrl) && (shift == wantsShift) && (alt == wantsAlt)
+                val modifiersMatch = (ctrlOrMeta == wantsCtrl) && (shift == wantsShift || (isTyped && shift)) && (alt == wantsAlt)
                 if (modifiersMatch) {
                     val isUnmodifiedOrShiftOnly = !wantsCtrl && !wantsAlt
                     val isEscape = normalizedNodeKey == "escape"
@@ -272,7 +307,7 @@ internal fun findPoppableNavigationStackHandle(store: TepStore): Long? {
     return found
 }
 
-internal fun wireKeyToAndroidKeyCode(key: String): Int? = when (key.lowercase(Locale.ROOT)) {
+internal fun wireKeyToAndroidKeyCode(key: String): Int? = when (tepShortcutKeyName(key)) {
     "a" -> AndroidKeyEvent.KEYCODE_A
     "b" -> AndroidKeyEvent.KEYCODE_B
     "c" -> AndroidKeyEvent.KEYCODE_C
@@ -323,8 +358,21 @@ internal fun wireKeyToAndroidKeyCode(key: String): Int? = when (key.lowercase(Lo
     "=" -> AndroidKeyEvent.KEYCODE_EQUALS
     "," -> AndroidKeyEvent.KEYCODE_COMMA
     "." -> AndroidKeyEvent.KEYCODE_PERIOD
-    "/" -> AndroidKeyEvent.KEYCODE_SLASH
-    else -> null
+    "/", "?" -> AndroidKeyEvent.KEYCODE_SLASH
+    "[" -> AndroidKeyEvent.KEYCODE_LEFT_BRACKET
+    "]" -> AndroidKeyEvent.KEYCODE_RIGHT_BRACKET
+    "\\" -> AndroidKeyEvent.KEYCODE_BACKSLASH
+    ";" -> AndroidKeyEvent.KEYCODE_SEMICOLON
+    "'" -> AndroidKeyEvent.KEYCODE_APOSTROPHE
+    "`" -> AndroidKeyEvent.KEYCODE_GRAVE
+    "deleteforward" -> AndroidKeyEvent.KEYCODE_FORWARD_DEL
+    "home" -> AndroidKeyEvent.KEYCODE_MOVE_HOME
+    "end" -> AndroidKeyEvent.KEYCODE_MOVE_END
+    "pageup" -> AndroidKeyEvent.KEYCODE_PAGE_UP
+    "pagedown" -> AndroidKeyEvent.KEYCODE_PAGE_DOWN
+    "clear" -> AndroidKeyEvent.KEYCODE_CLEAR
+    else -> tepShortcutKeyName(key).removePrefix("f").toIntOrNull()?.takeIf { key.length == 1 && it in 1..12 }
+        ?.let { AndroidKeyEvent.KEYCODE_F1 + it - 1 }
 }
 
 internal fun wireModifiersToAndroidMetaState(modifiers: List<String>): Int {

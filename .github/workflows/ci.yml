@@ -242,7 +242,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP "winui-harness"
           $failed = @()
           foreach ($scenario in "demo", "layout", "showcase", "spacer", "presentation", "grid", "search", "split", "navigation", "theme", "unavailable", "decor", "symbols", "toolbar", "a11y", "commands", "styles", "motion", "table", "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-              "sidebar", "vector", "scrollto", "scrollanchors", "nativepage", "form", "layoutlabels", "changes", "longtitle", "longlists", "files", "clipboard", "canvas", "paint", "canvaslayers", "lostfocus", "filledmenus", "shortsections", "aspectratio", "paddedframes", "stackframes", "spokenactions", "scenephase", "pages", "sliders", "movingrows", "dragitems", "fixedsize", "overlaysizes", "spacerpriority", "pointer", "windowtabs", "styledtext", "dialogs", "moved", "appservices", "windows", "positions", "undokeys", "textediting", "searchsuggestions", "textsuggestions", "suggestionkeys", "resize") {
+              "sidebar", "vector", "scrollto", "scrollanchors", "nativepage", "form", "layoutlabels", "changes", "longtitle", "longlists", "files", "clipboard", "canvas", "paint", "canvaslayers", "canvaspictures", "manypictures", "lostfocus", "filledmenus", "shortsections", "aspectratio", "paddedframes", "stackframes", "spokenactions", "scenephase", "pages", "sliders", "movingrows", "dragitems", "fixedsize", "overlaysizes", "spacerpriority", "pointer", "windowtabs", "styledtext", "dialogs", "moved", "appservices", "windows", "positions", "undokeys", "textediting", "searchsuggestions", "textsuggestions", "suggestionkeys", "resize") {
             $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; $failed += "$scenario (timeout)" }
             elseif ($p.ExitCode -ne 0) { $failed += "$scenario (exit $($p.ExitCode))" }
@@ -370,11 +370,34 @@ jobs:
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)" verify --print-certs dist/*.apk | tee certs.txt
           grep -q 'CN=CI' certs.txt
 
+  linux-packages:
+    name: Linux packages of a new app (.deb and AppImage)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Swift 6.4.4 Linux toolchain
+        run: |
+          curl -fSL -o swift.tar.gz https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz
+          mkdir -p "$HOME/swift-6.4.4"
+          tar -xzf swift.tar.gz -C "$HOME/swift-6.4.4" --strip-components=1
+          echo "$HOME/swift-6.4.4/usr/bin" >> "$GITHUB_PATH"
+      - name: Package it, and open it on an Ubuntu without Swift and GTK
+        run: Tests/LinuxPackages/test.sh x86_64 "$RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-packages
+          path: ${{ runner.temp }}/packages/packages/*.png
+          retention-days: 1
+          if-no-files-found: ignore
+
   android-apps:
     name: Android release build of the ${{ matrix.app }} app
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
+      fail-fast: false
       matrix:
         include:
           - app: test

@@ -31,6 +31,7 @@ public final class Reconciler {
     private var waitingStates: [ViewIdentity: (viewTypeID: ObjectIdentifier, states: [Int: AnyObject])] = [:]
     /// While such rows are unmounted: the views whose state was kept.
     private(set) var keptIdentities: [ViewIdentity]?
+    private var flushAfterTurn = false
     private var flushAfterBatch = false
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
@@ -416,7 +417,8 @@ public final class Reconciler {
             batchDepth -= 1
             if batchDepth == 0, flushAfterBatch {
                 flushAfterBatch = false
-                scheduleFlushIfNeeded()
+                // Not after the tasks that are running: a dialog can wait for this event in one of them.
+                scheduleFlushIfNeeded(isAfterTasks: true)
             }
         }
         return handler()
@@ -440,10 +442,18 @@ public final class Reconciler {
         }
     }
 
-    private func scheduleFlushIfNeeded() {
+    private func scheduleFlushIfNeeded(isAfterTasks: Bool = false) {
         guard batchDepth == 0 else {
             flushAfterBatch = true
             return
+        }
+        if TepUIThread.isInTurn, !isAfterTasks {
+            guard !flushAfterTurn else { return }
+            flushAfterTurn = true
+            return TepUIThread.afterTurn { [weak self] in
+                self?.flushAfterTurn = false
+                self?.scheduleFlushIfNeeded(isAfterTasks: true)
+            }
         }
         guard !flushScheduled else { return }
         flushScheduled = true
@@ -1276,6 +1286,9 @@ public struct ModifierContext {
         public var toolbarPlacement: String?
         public var frame: FrameConstraints?
         public var font: Font?
+        /// A text's own, which counts more than those from around it.
+        var fontWidth: Font.Width?
+        var fontDesign: Font.Design?
         public var foregroundColor: ColorValue? { didSet { (foregroundPaint, foregroundLevels) = (nil, nil) } }
         /// If the style has several levels. Set after the color.
         var foregroundLevels: [ColorValue]?
@@ -1433,7 +1446,13 @@ public struct ModifierContext {
             if let paddingInsideFrame { properties.paddingInsideFrame = paddingInsideFrame }
             if let toolbarPlacement { properties.toolbarPlacement = toolbarPlacement }
             if let frame { properties.frame = frame }
-            let resolvedFont = font ?? environment.font
+            var resolvedFont = font ?? environment.font
+            // Measured on macOS: `fontWidth` counts more than the font's own, and `fontDesign` less.
+            if let width = fontWidth ?? environment.inheritedStyles.fontWidth { resolvedFont = (resolvedFont ?? .body).width(width) }
+            if let design = fontDesign ?? environment.inheritedStyles.fontDesign, (resolvedFont?.design ?? .default) == .default {
+                resolvedFont = resolvedFont ?? .body
+                resolvedFont?.design = design
+            }
             if let resolvedFont {
                 properties.font = resolvedFont
                 if resolvedFont.hasMonospacedDigits { properties.isMonospacedDigit = true }

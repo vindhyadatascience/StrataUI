@@ -680,6 +680,9 @@ public protocol DesktopBackend: AnyObject {
     /// Whether `.aspectRatio(_, contentMode: .fit)` needs a group around the view, with the
     /// `gestureKind` "ratio", because the host's views can't take less than they are offered.
     var boxesFixedRatios: Bool { get }
+    /// Whether a frame of fixed size around such a view, with its background, needs a widget of its own: the host's
+    /// views have either the ratio or the frame.
+    var boxesFramesOfRatios: Bool { get }
 
     /// Where the lines and characters of a text are that a canvas draws. Nil if the host can't say, and it is estimated.
     func layout(_ text: CanvasText) -> CanvasTextLayout?
@@ -747,6 +750,7 @@ public extension DesktopBackend {
     var showsProgressTitles: Bool { true }
     var boxesFramedStacks: Bool { false }
     var boxesFixedRatios: Bool { false }
+    var boxesFramesOfRatios: Bool { false }
     func layout(_ text: CanvasText) -> CanvasTextLayout? { nil }
     func shownSize(of font: Font) -> Double { font.pointSize }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}

@@ -897,6 +897,22 @@ class TepStoreTest {
         // Disabled shortcut is never triggered
         assertNull(matchShortcutNode(store, "d", ctrlOrMeta = true, shift = false, alt = false, isTextInputFocused = false))
 
+        fun match(shortcut: String, pressed: String, shift: Boolean = false, typed: String? = null): Boolean {
+            val keys = TepStore()
+            keys.applyMutationBatchJson(
+                """{"abiVersion":1,"mutations":[{"op":"create","handle":1,"widget":{"kind":"button","title":"A","acceleratorKey":${org.json.JSONObject.quote(shortcut)},"acceleratorModifiers":["Ctrl"]}},{"op":"setRoot","handle":1}]}""",
+            )
+            return matchShortcutNode(keys, pressed, ctrlOrMeta = true, shift = shift, alt = false, isTextInputFocused = false, typed = typed) == 1L
+        }
+        assertTrue(match("\uF700", "upArrow") && match("[", "[") && match("\uF704", "f1") && match("\u007F", "deleteForward"))
+        assertTrue(match("+", "=") && match("+", "=", shift = true, typed = "+") && match("?", "/", shift = true, typed = "?"))
+        assertFalse(match("s", "s", shift = true, typed = "S") || match("=", "=", shift = true, typed = "+") || match("\uF728", "delete"))
+        assertEquals("Ctrl+↑", formatShortcutHint("\uF700", listOf("Ctrl")))
+        assertEquals("Ctrl+Enter", formatShortcutHint("\r", listOf("Ctrl")))
+        assertEquals("F5", formatShortcutHint("\uF708", emptyList()))
+        assertEquals(android.view.KeyEvent.KEYCODE_F5, wireKeyToAndroidKeyCode("\uF708"))
+        assertEquals(android.view.KeyEvent.KEYCODE_DPAD_UP, wireKeyToAndroidKeyCode("\uF700"))
+
         assertEquals(206L, findDismissableModalHandle(store))
         assertEquals(205L, findPoppableNavigationStackHandle(store))
 

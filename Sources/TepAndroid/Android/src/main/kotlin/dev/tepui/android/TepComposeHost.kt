@@ -388,6 +388,9 @@ fun TepComposeHost(
                 shift = keyEvent.isShiftPressed,
                 alt = keyEvent.isAltPressed,
                 isTextInputFocused = textInputFocused.value,
+                // Without Ctrl, with which a key types nothing.
+                typed = keyEvent.nativeKeyEvent.run { getUnicodeChar(metaState and android.view.KeyEvent.META_SHIFT_MASK) }
+                    .takeIf { it > 0 }?.let { String(Character.toChars(it)) },
             )
             if (matched != null) {
                 val targetNode = store.nodes[matched]
@@ -743,6 +746,7 @@ internal fun TepRenderNode(
                 TextStyle(
                     shadow = glyphShadow,
                     fontFeatureSettings = if (node.isMonospacedDigit) "tnum" else null,
+                    textGeometricTransform = tepFontTransform(node.isMonospaced, node.isSerif, node.fontWidth),
                 ),
             )
             // How much smaller the text is so that it fits (.minimumScaleFactor).
@@ -768,7 +772,7 @@ internal fun TepRenderNode(
                     softWrap = !node.fixedSizeHorizontal,
                     fontWeight = resolvedWeight,
                     fontStyle = if (node.isItalic) FontStyle.Italic else null,
-                    fontFamily = if (node.isMonospaced) FontFamily.Monospace else null,
+                    fontFamily = tepFontFamily(node.isMonospaced, node.isSerif, node.fontWidth),
                     style = composedStyle,
                     textAlign = when (node.textAlignment) {
                         "center" -> TextAlign.Center
@@ -4488,7 +4492,11 @@ private fun TepGroupNode(
                     ),
                     propagateMinConstraints = node.children.firstOrNull()?.let { tepFillsRoomOf(node, it, store) } == true,
                 ) {
-                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child ->
+                        val room = tepRoomOf(node, child, store)
+                        if (room == null) TepRenderNode(child, store, bridge)
+                        else Box(room, propagateMinConstraints = true) { TepRenderNode(child, store, bridge) }
+                    }
                 }
             } else {
                 Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
@@ -6319,19 +6327,21 @@ internal fun partitionCommandMenuHostChildren(
 }
 
 internal fun formatShortcutHint(key: String?, modifiers: List<String>): String? {
-    val raw = key?.trim().orEmpty()
-    if (raw.isEmpty()) return null
-    val formattedKey = when (raw) {
+    if (key.isNullOrEmpty()) return null
+    val formattedKey = when (val name = tepShortcutKeyName(key)) {
         "return" -> "Enter"
         "escape" -> "Esc"
-        "delete" -> "Del"
-        "space", " " -> "Space"
+        "delete" -> "Backspace"
+        "deleteforward" -> "Del"
+        "space" -> "Space"
         "tab" -> "Tab"
-        "upArrow" -> "↑"
-        "downArrow" -> "↓"
-        "leftArrow" -> "←"
-        "rightArrow" -> "→"
-        else -> if (raw.length == 1) raw.uppercase() else raw
+        "uparrow" -> "↑"
+        "downarrow" -> "↓"
+        "leftarrow" -> "←"
+        "rightarrow" -> "→"
+        "pageup" -> "Page Up"
+        "pagedown" -> "Page Down"
+        else -> name.replaceFirstChar { it.uppercase() }
     }
     return (modifiers + formattedKey).joinToString("+")
 }
@@ -6852,7 +6862,9 @@ internal fun tepFills(handle: Long, store: TepStore, horizontal: Boolean, depth:
         "group", "hStack", "vStack", "button", "navigationLink" -> node.children
         else -> return false
     }
-    return node.gestureKind != "geometry" && sizing.any { tepFills(it, store, horizontal, depth + 1) }
+    // The slot of a custom layout tells the size that its view wants. Other views that report theirs change nothing about it.
+    if (node.gestureKind == "geometry" && (node.kind != "group" || node.measuresIdealHeight)) return false
+    return sizing.any { tepFills(it, store, horizontal, depth + 1) }
 }
 
 /** Whether the only view of a group is as large as the group in each direction in which that has a size from outside. */
@@ -6861,6 +6873,14 @@ private fun tepFillsRoomOf(group: TepWidgetNode, child: Long, store: TepStore): 
     val down = tepFills(child, store, horizontal = false)
     return (across || down) && (across || (group.widthDp == null && group.minWidthDp == null && !group.fillMaxWidth)) &&
         (down || (group.heightDp == null && group.minHeightDp == null && !group.fillMaxHeight))
+}
+
+/** For a view that fills its group in one direction and has a size of its own in the other. */
+private fun tepRoomOf(group: TepWidgetNode, child: Long, store: TepStore): Modifier? = when {
+    tepFillsRoomOf(group, child, store) -> null
+    (group.widthDp != null || group.fillMaxWidth) && tepFills(child, store, horizontal = true) -> Modifier.fillMaxWidth()
+    (group.heightDp != null || group.fillMaxHeight) && tepFills(child, store, horizontal = false) -> Modifier.fillMaxHeight()
+    else -> null
 }
 
 private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =
@@ -7054,7 +7074,8 @@ private fun tepSpanStyle(run: TepTextRun, baseSizeSp: Float, colorScheme: ColorS
         fontSize = sizeSp?.let { (it / baseSizeSp).em } ?: TextUnit.Unspecified,
         fontWeight = resolveComposeFontWeight(run.fontWeight, false) ?: textStyle?.fontWeight,
         fontStyle = run.isItalic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
-        fontFamily = if (run.isMonospaced) FontFamily.Monospace else null,
+        fontFamily = tepFontFamily(run.isMonospaced, run.isSerif, run.fontWidth),
+        textGeometricTransform = tepFontTransform(run.isMonospaced, run.isSerif, run.fontWidth),
         letterSpacing = run.trackingSp?.sp ?: TextUnit.Unspecified,
         baselineShift = run.baselineOffsetSp?.let { BaselineShift(it / (sizeSp ?: baseSizeSp)) },
         background = run.background?.resolve(colorScheme) ?: Color.Unspecified,
@@ -7395,8 +7416,8 @@ private fun TepListRowBody(
         }
     }
     val nextNode = next?.let { store.nodes[it] }
-    val hidesSeparator = rowNode?.hidesSeparatorBelow == true || nextNode?.hidesSeparatorAbove == true
-    val separatorTint = (rowNode?.separatorTintBelow ?: nextNode?.separatorTintAbove)?.resolve(MaterialTheme.colorScheme)
+    val hidesSeparator = rowNode?.separators?.hidesBelow == true || nextNode?.separators?.hidesAbove == true
+    val separatorTint = (rowNode?.separators?.tintBelow ?: nextNode?.separators?.tintAbove)?.resolve(MaterialTheme.colorScheme)
     if (isInsetCard && next != null && !hidesSeparator) {
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp),

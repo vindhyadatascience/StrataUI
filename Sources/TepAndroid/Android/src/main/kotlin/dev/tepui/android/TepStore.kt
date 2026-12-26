@@ -22,6 +22,9 @@ data class TepTextRun(
     val fontWeight: String? = null,
     val isItalic: Boolean? = null,
     val isMonospaced: Boolean = false,
+    val isSerif: Boolean = false,
+    /** Below 0 for narrow letters: -0.5, -0.25, 0 and 0.25 have names in Swift. */
+    val fontWidth: Float = 0f,
     val foreground: TepColor? = null,
     val background: TepColor? = null,
     val isUnderlined: Boolean = false,
@@ -89,6 +92,16 @@ data class TepGradientStop(
     val location: Float,
 )
 
+/** The lines above and below a row of a list. */
+data class TepRowSeparators(
+    val hidesAbove: Boolean = false,
+    val hidesBelow: Boolean = false,
+    val tintAbove: TepColor? = null,
+    val tintBelow: TepColor? = null,
+)
+
+// A constructor has at most 255 slots on the JVM, with two for each Long and Double and one for each 32 defaults, and this
+// one is close to that: what belongs together goes into a class of its own.
 data class TepWidgetNode(
     val handle: Long,
     val kind: String,
@@ -183,6 +196,9 @@ data class TepWidgetNode(
     val isBold: Boolean = false,
     val isItalic: Boolean = false,
     val isMonospaced: Boolean = false,
+    val isSerif: Boolean = false,
+    /** Below 0 for narrow letters: -0.5, -0.25, 0 and 0.25 have names in Swift. */
+    val fontWidth: Float = 0f,
     val isMonospacedDigit: Boolean = false,
     val textRuns: List<TepTextRun> = emptyList(),
     val lineLimit: Int? = null,
@@ -274,10 +290,7 @@ data class TepWidgetNode(
     val autocorrectionDisabled: Boolean = false,
     val detentFractions: List<Double> = emptyList(),
     val detentHeights: List<Double> = emptyList(),
-    val hidesSeparatorAbove: Boolean = false,
-    val hidesSeparatorBelow: Boolean = false,
-    val separatorTintAbove: TepColor? = null,
-    val separatorTintBelow: TepColor? = null,
+    val separators: TepRowSeparators = TepRowSeparators(),
     val listRowSpacing: Double? = null,
     val accessibilityTraits: Set<String> = emptySet(),
     val accessibilitySortPriority: Float? = null,
@@ -324,6 +337,7 @@ data class TepWidgetNode(
     val offsetYDp: Float? = null,
     val aspectRatio: Float? = null,
     val aspectRatioContentMode: String? = null,
+    val measuresIdealHeight: Boolean = false,
     val fixedSizeHorizontal: Boolean = false,
     val fixedSizeVertical: Boolean = false,
     val webHTML: String? = null,
@@ -696,6 +710,8 @@ class TepStore {
             isBold = obj.optBoolean("isBold", false) || obj.optString("fontWeight") in listOf("bold", "semibold", "heavy", "black"),
             isItalic = obj.optBoolean("isItalic", false),
             isMonospaced = obj.optBoolean("isMonospaced", false),
+            isSerif = obj.optBoolean("isSerif", false),
+            fontWidth = obj.optDouble("fontWidth", 0.0).toFloat(),
             isMonospacedDigit = obj.optBoolean("isMonospacedDigit", false),
             textRuns = parseTextRuns(obj.optJSONArray("textRuns")),
             lineLimit = if (obj.has("lineLimit")) obj.optInt("lineLimit") else null,
@@ -787,10 +803,12 @@ class TepStore {
                 ?.let { a -> (0 until a.length()).map(a::getDouble) } ?: emptyList(),
             detentHeights = obj.optJSONArray("detentHeights")
                 ?.let { a -> (0 until a.length()).map(a::getDouble) } ?: emptyList(),
-            hidesSeparatorAbove = obj.optBoolean("hidesSeparatorAbove", false),
-            hidesSeparatorBelow = obj.optBoolean("hidesSeparatorBelow", false),
-            separatorTintAbove = parseColor(obj.optJSONObject("separatorTintAbove")),
-            separatorTintBelow = parseColor(obj.optJSONObject("separatorTintBelow")),
+            separators = TepRowSeparators(
+                hidesAbove = obj.optBoolean("hidesSeparatorAbove", false),
+                hidesBelow = obj.optBoolean("hidesSeparatorBelow", false),
+                tintAbove = parseColor(obj.optJSONObject("separatorTintAbove")),
+                tintBelow = parseColor(obj.optJSONObject("separatorTintBelow")),
+            ),
             listRowSpacing = if (obj.has("listRowSpacing")) obj.getDouble("listRowSpacing") else null,
             accessibilitySortPriority = if (obj.has("accessibilitySortPriority")) obj.optDouble("accessibilitySortPriority").toFloat() else null,
             layoutDirection = obj.optStringOrNull("layoutDirection"),
@@ -835,6 +853,7 @@ class TepStore {
             offsetYDp = if (obj.has("offsetY")) obj.optDouble("offsetY").toFloat() else null,
             aspectRatio = if (obj.has("aspectRatio")) obj.optDouble("aspectRatio").toFloat() else null,
             aspectRatioContentMode = obj.optStringOrNull("aspectRatioContentMode"),
+            measuresIdealHeight = obj.optBoolean("measuresIdealHeight", false),
             fixedSizeHorizontal = obj.optBoolean("fixedSizeHorizontal", false),
             fixedSizeVertical = obj.optBoolean("fixedSizeVertical", false),
             webHTML = obj.optStringOrNull("webHTML"),
@@ -867,6 +886,8 @@ class TepStore {
                 fontWeight = run.optStringOrNull("fontWeight"),
                 isItalic = if (run.has("isItalic")) run.getBoolean("isItalic") else null,
                 isMonospaced = run.optBoolean("isMonospaced", false),
+                isSerif = run.optBoolean("isSerif", false),
+                fontWidth = run.optDouble("fontWidth", 0.0).toFloat(),
                 foreground = parseColor(run.optJSONObject("foreground")),
                 background = parseColor(run.optJSONObject("background")),
                 isUnderlined = run.optBoolean("isUnderlined", false),

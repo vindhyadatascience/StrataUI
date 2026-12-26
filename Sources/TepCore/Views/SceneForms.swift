@@ -62,17 +62,19 @@ extension Scene {
         return self
     }
 
-    /// The shortcut that opens the window. Hosts don't list an app's windows in a menu yet.
+    /// The shortcut of the command that opens the window, or another one of a window group with a name. The command is
+    /// in a menu of the app's first window, and the shortcut works there.
     public func keyboardShortcut(
         _ key: KeyEquivalent, modifiers: EventModifiers = .command, localization: KeyboardShortcut.Localization = .automatic
     ) -> some Scene {
-        _hasNoEffectYet()
-        return self
+        keyboardShortcut(KeyboardShortcut(key, modifiers: modifiers))
     }
 
+    /// Nil takes the shortcut away that settings have by themselves.
     public func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> some Scene {
-        if shortcut != nil { _hasNoEffectYet() }
-        return self
+        var scene = _EnvironmentScene(content: self)
+        scene.shortcut = .some(shortcut)
+        return scene
     }
 
     /// There are no such overlays here.

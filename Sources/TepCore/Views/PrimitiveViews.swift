@@ -78,6 +78,7 @@ public struct Text: Sendable {
     }
 
     nonisolated public init(_ image: Image) {
+        if image.drawing != nil { TepDiagnostics.report("A Text can't show an image that the app draws (Image(size:renderer:)) yet. It is left out.") }
         switch image.source {
         case .systemSymbol(""), .named(""), .filePath(""), .url, .data:
             self.content = ""
@@ -87,6 +88,7 @@ public struct Text: Sendable {
             var piece = TextPiece(text: "•")
             piece.style.image = image.source
             piece.style.imageSize = image.assetSize
+            piece.style.darkImage = image.asset?.dark.map { .filePath($0.path) }
             self.source = .pieces([piece])
         }
     }
@@ -145,9 +147,10 @@ extension Text: _BuiltinView {
                     // The widget's font has the size already if all of the text is secondary.
                     own.font = own.font?.secondaryScale ?? (style.isSecondaryScale == true ? nil : (props.font ?? .body).secondaryScale)
                 }
+                if environment.colorScheme == .dark { own.image = own.darkImage ?? own.image }
                 return TextRun(TextPiece(text: piece.text, style: own))
             }
-            if let image = style.image {
+            if let image = environment.colorScheme == .dark ? style.darkImage ?? style.image : style.image {
                 props.textRuns?[0].image = image
                 props.textRuns?[0].imageSize = style.imageSize
             }

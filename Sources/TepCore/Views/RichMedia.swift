@@ -247,6 +247,8 @@ public struct Image: Sendable {
     /// The files it has in the app's resources.
     nonisolated var asset: TepAssetCatalog.ImageAsset? = nil
     nonisolated var templateMode: TemplateRenderingMode? = nil
+    /// If the app draws it.
+    nonisolated private(set) var drawing: Drawing? = nil
     nonisolated public let accessibilityLabelText: String?
     nonisolated public let isDecorative: Bool
     nonisolated public var explicitAspectRatio: Double? = nil
@@ -460,6 +462,14 @@ public struct Image: Sendable {
         self.imageInterpolation = imageInterpolation
     }
 
+    nonisolated init(drawing: Drawing, label: Text?) {
+        self.init(
+            source: .named(""), storedData: nil, largeCGImage: nil, isResizable: false, contentMode: nil,
+            accessibilityLabelText: label?.content, isDecorative: label == nil
+        )
+        self.drawing = drawing
+    }
+
     public enum Interpolation: String, Equatable, Hashable, Sendable {
         case none
         case low
@@ -577,6 +587,9 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if let drawing {
+            return _reconcile(drawing, into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        }
         var props = WidgetProperties()
         // The file for the appearance.
         let file = asset.map { environment.colorScheme == .dark ? $0.dark ?? $0.light : $0.light }

@@ -26,10 +26,12 @@ extension _SeveralWrapping {
     func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
         var inside: [Subview] = []
         _collectSubviews(from: content, into: &inside, nextID: &nextID, inheritedValues: inheritedValues)
-        for (index, subview) in inside.enumerated() {
-            result.append(Self.isAtFirstOnly && index > 0 ? subview : Subview(
-                id: subview.id, view: around(subview), containerValues: subview.containerValues, isSpacer: subview.isSpacer && keepsSpacers
-            ))
+        var isWrapped = false
+        for subview in inside {
+            // The mark of where a section starts isn't shown.
+            guard subview.sectionPart?.kind != .start, !(Self.isAtFirstOnly && isWrapped) else { result.append(subview); continue }
+            isWrapped = true
+            result.append(subview.inside(around(subview), isSpacer: subview.isSpacer && keepsSpacers))
         }
     }
 }
@@ -58,6 +60,14 @@ extension _OnceForSeveral {
 
 // MARK: - Around each
 
+/// What `phaseAnimator` and `keyframeAnimator` make of a view, which their closure knows as a placeholder for `Value`.
+struct _AroundPlaceholder<Value: View, Content: View, Result: View>: View, _SeveralWrapping {
+    let content: Content
+    let make: (PlaceholderContentView<Value>) -> Result
+    var body: some View { make(PlaceholderContentView<Value>(content)) }
+    func around(_ subview: Subview) -> some View { _AroundPlaceholder<Value, Subview, Result>(content: subview, make: make) }
+}
+
 extension ModifierView: _SeveralWrapping {
     func around(_ subview: Subview) -> some View { ModifierView<Subview>(content: subview, transform: transform) }
     var keepsSpacers: Bool {
@@ -76,7 +86,7 @@ extension EnvironmentModifierView: _SeveralWrapping {
         _SubviewOwner.with(transform) {
             _collectSubviews(from: content, into: &inside, nextID: &nextID, inheritedValues: inheritedValues)
         }
-        result += inside.map { Subview(id: $0.id, view: around($0), containerValues: $0.containerValues, isSpacer: $0.isSpacer) }
+        result += inside.map { $0.inside(around($0), isSpacer: $0.isSpacer) }
     }
 }
 

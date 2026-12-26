@@ -677,7 +677,8 @@ public struct ScrollWheelModifierView<Content: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     let content: Content
-    let action: @MainActor (CGSize) -> Void
+    /// How many notches the wheel turned, and where the pointer is.
+    let action: @MainActor (CGSize, CGPoint) -> Void
 
     func _reconcile(
         into node: ViewNode,
@@ -693,7 +694,7 @@ public struct ScrollWheelModifierView<Content: View>: _BuiltinView {
         let action = self.action
         let handler: (@MainActor (GestureEvent) -> Void)? = disabled ? nil : { @MainActor event in
             guard event.kind == .scrollWheel else { return }
-            action(CGSize(width: CGFloat(event.deltaX), height: CGFloat(event.deltaY)))
+            action(CGSize(width: event.deltaX, height: event.deltaY), CGPoint(x: event.x, y: event.y))
         }
 
         _ = reconciler.upsertWidget(
@@ -733,8 +734,13 @@ public extension View {
         )
     }
 
-    /// Observes unmodified mouse-wheel or trackpad scroll deltas on an interactive surface.
+    /// Observes unmodified mouse-wheel or trackpad scroll deltas on an interactive surface, in notches of a wheel.
     func onScrollWheel(_ action: @escaping @MainActor (CGSize) -> Void) -> ScrollWheelModifierView<Self> {
+        ScrollWheelModifierView(content: self) { turned, _ in action(turned) }
+    }
+
+    /// The same with the pointer's place in the view.
+    package func _onScrollWheel(at action: @escaping @MainActor (CGSize, CGPoint) -> Void) -> some View {
         ScrollWheelModifierView(content: self, action: action)
     }
 }

@@ -273,6 +273,8 @@ private struct _MapView: View {
         }
     }
 
+    @State private var wheelStops: Task<Void, Never>?
+
     private var zooms: ClosedRange<Double> { 0...Double(source.maximumZoom + 1) }
 
     private var viewport: Viewport {
@@ -350,6 +352,17 @@ private struct _MapView: View {
                         go(to: viewport.zoomed(by: log2(value.magnification / pinched), at: CGPoint(x: size.width / 2, y: size.height / 2), in: self.zooms))
                         pinched = value.magnification
                     }.onEnded { _ in settle() })
+                    ._onScrollWheel(at: { turned, place in
+                        guard turned.height != 0 else { return }
+                        isMoving = true
+                        go(to: viewport.zoomed(by: -turned.height / 2, at: place, in: self.zooms))
+                        // A wheel doesn't tell when it is let go.
+                        wheelStops?.cancel()
+                        wheelStops = Task {
+                            try? await Task.sleep(for: .milliseconds(250))
+                            if !Task.isCancelled { settle() }
+                        }
+                    })
             } else { taps }
         }
         if modes.contains(.pan) {

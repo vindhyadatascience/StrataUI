@@ -4371,6 +4371,95 @@ public func tepui_demo_create_winui_canvas_layers_session() -> UInt64 {
     } ?? 0
 }
 
+/// Pictures in canvases that get another size, one of them in a layer with a filter.
+public struct TepCanvasPicturesDemoView: View {
+    @State private var side = 40.0
+
+    public init() {}
+
+    private func canvas(_ picture: String, _ name: String, isFiltered: Bool = false) -> some View {
+        Canvas { context, _ in
+            if isFiltered { context.addFilter(.shadow(color: Color(red: 0, green: 0, blue: 1), radius: 0, x: 4, y: 0)) }
+            context.draw(Image(picture), in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        .frame(width: 120, height: 120).background(Color(red: 1, green: 1, blue: 1)).accessibilityIdentifier(name)
+    }
+
+    public var body: some View {
+        VStack {
+            Button("Size") { side = side < 100 ? side + 7 : 40 }
+            HStack {
+                canvas("tepui-styled", "vector")
+                canvas("tepui-pixels", "pixels")
+                canvas("tepui-styled", "filtered", isFiltered: true)
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_canvas_pictures_session")
+public func tepui_demo_create_winui_canvas_pictures_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepCanvasPicturesDemoView()
+        }
+    } ?? 0
+}
+
+/// Many pictures of a few files, in a canvas that another one takes the place of.
+public struct TepManyPicturesDemoView: View {
+    @State private var step = 0
+    @State private var isOther = false
+    @State private var isShown = true
+    private static let sides = [40.0, 62, 38, 55, 40, 47, 62, 33, 58, 38, 65, 51, 44, 62, 36, 40, 60, 53, 42, 65]
+
+    public init() {}
+
+    private var canvas: some View {
+        let side = Self.sides[step % Self.sides.count]
+        return Canvas { context, _ in
+            for file in 0..<6 {
+                for column in 0..<8 {
+                    context.draw(context.resolve(Image("tepui-many-\(file)")), in: CGRect(x: Double(column) * 70, y: Double(file) * 70, width: side, height: side))
+                }
+            }
+            // Tells that the canvas is on the screen; it has moved when it was drawn anew.
+            context.fill(Path(CGRect(x: 500, y: step % 2 == 0 ? 430 : 460, width: 40, height: 20)), with: .color(Color(red: 1, green: 0, blue: 0)))
+            // As large as the others, in a drawing that is three times as large.
+            var enlarged = context
+            enlarged.scaleBy(x: 3, y: 3)
+            enlarged.draw(context.resolve(Image("tepui-many-0")), in: CGRect(x: 0, y: 140, width: side / 3, height: side / 3))
+        }
+        .frame(width: 560, height: 490).background(Color(red: 1, green: 1, blue: 1)).accessibilityIdentifier("many")
+    }
+
+    public var body: some View {
+        VStack {
+            HStack {
+                Button("Size") { step += 1 }
+                Button("Other") { step += 1; isOther.toggle() }
+                Button("Hide") { isShown.toggle() }
+            }
+            if isShown {
+                if isOther { HStack { canvas } } else { canvas }
+            }
+            Canvas { context, _ in
+                context.draw(context.resolve(Image("tepui-many-0")), in: CGRect(x: 0, y: 0, width: 40.0 / 3, height: 40.0 / 3))
+            }
+            .frame(width: 20, height: 14).accessibilityIdentifier("effect").scaleEffect(3, anchor: .topLeading)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_many_pictures_session")
+public func tepui_demo_create_winui_many_pictures_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepManyPicturesDemoView()
+        }
+    } ?? 0
+}
+
 /// What had the focus goes away, or can't be used for a while.
 public struct TepLostFocusDemoView: View {
     @State private var first = ""

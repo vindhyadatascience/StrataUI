@@ -3,6 +3,8 @@ import CGTK4Adwaita
 import Foundation
 import TepCore
 
+func pangoStretch(_ width: Font.Width) -> String { GTK4StyleRenderer.stretch(width).replacingOccurrences(of: "-", with: "") }
+
 /// Measures and draws the texts of canvases with Pango.
 enum GTK4CanvasText {
     /// The text with its styles. Without colors it is as large.
@@ -13,6 +15,8 @@ enum GTK4CanvasText {
             var attributes = ["size='\(units(run.size * 72 / tepui_canvas_text_resolution()))'", "weight='\(run.weight)'"]
             if run.isItalic == true { attributes.append("style='italic'") }
             if run.isMonospaced == true { attributes.append("face='monospace'") }
+            if run.isSerif == true { attributes.append("face='serif'") }
+            if let width = run.fontWidth { attributes.append("stretch='\(pangoStretch(Font.Width(width)))'") }
             if run.isUnderlined == true { attributes.append("underline='single'") }
             if run.isStruckThrough == true { attributes.append("strikethrough='true'") }
             if let tracking = run.tracking { attributes.append("letter_spacing='\(units(tracking))'") }

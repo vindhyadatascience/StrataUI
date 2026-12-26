@@ -177,7 +177,7 @@ public struct TepCLI {
                     writeOut("[dry-run] \(cmd.description)\n  \(cmd.displayString)")
                 } else {
                     writeOut("==> \(cmd.description)")
-                    let result = runner.run(executable: cmd.executable, arguments: cmd.arguments, environment: cmd.environment)
+                    let result = runner.run(cmd, log: writeOut)
                     if !result.stdout.isEmpty { writeOut(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) }
                     if !result.succeeded {
                         writeErr(result.stderr.isEmpty ? "command failed with exit code \(result.exitCode)" : result.stderr)
@@ -259,7 +259,7 @@ public struct TepCLI {
                 writeOut("[dry-run] \(cmd.description)\n  \(cmd.displayString)")
             } else {
                 writeOut("==> \(cmd.description)")
-                let result = runner.run(executable: cmd.executable, arguments: cmd.arguments, environment: cmd.environment)
+                let result = runner.run(cmd, log: writeOut)
                 if !result.stdout.isEmpty { writeOut(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) }
                 if !result.succeeded {
                     writeErr(result.stderr.isEmpty ? "build failed with exit code \(result.exitCode)" : result.stderr)
@@ -607,12 +607,7 @@ public struct TepCLI {
 
         for cmd in plan.launchCommands {
             writeOut("==> \(cmd.description)")
-            let result = runner.run(
-                executable: cmd.executable,
-                arguments: cmd.arguments,
-                environment: cmd.environment,
-                workingDirectory: cmd.workingDirectory
-            )
+            let result = runner.run(cmd, log: writeOut)
             if !result.stdout.isEmpty {
                 writeOut(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
             }

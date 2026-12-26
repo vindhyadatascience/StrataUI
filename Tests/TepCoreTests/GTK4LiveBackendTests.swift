@@ -270,6 +270,9 @@ struct GTK4LiveBackendTests {
             for: KeyboardShortcutDescriptor(key: "\r", modifiers: .command)
         )
         #expect(returnAccel == "<Control>Return")
+        for (key, name) in [(",", "comma"), ("-", "minus"), ("[", "bracketleft"), ("\u{F700}", "Up"), ("\u{F704}", "F1"), ("7", "7")] {
+            #expect(GTK4StyleRenderer.gtkAccelerator(for: KeyboardShortcutDescriptor(key: key, modifiers: .command)) == "<Control>\(name)")
+        }
 
         let adaptivePlan = GTK4StyleRenderer.lazyGridTrackPlan(
             specs: ["adaptive:80:160"],
@@ -4193,6 +4196,24 @@ struct GTK4LiveBackendTests {
         #expect(SemanticSymbol.lookup("lungs").freedesktopIconName == "emoji-body-symbolic")
         #expect(SemanticSymbol.lookup("cross.case").freedesktopIconName == "applications-science-symbolic")
     }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    @Test("GTK knows the key of every shortcut, and the app's come before the text zoom")
+    func shortcutKeys() throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        for key in ["r", "0", ",", "+", "-", "=", "?", "[", "]", "/", "\\", ";", "'", "`", "!", "é", "\u{F700}", "\u{F728}", "\u{F739}", "\u{F70F}"] {
+            let accelerator = GTK4StyleRenderer.gtkAccelerator(for: KeyboardShortcutDescriptor(key: key, modifiers: .command))
+            let trigger = gtk_shortcut_trigger_parse_string(accelerator)
+            #expect(trigger != nil, "\(accelerator)")
+            if let trigger { g_object_unref(UnsafeMutableRawPointer(trigger)) }
+        }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Button("Fit") {}.keyboardShortcut("0"))
+        #expect(!backend.handleWindowZoomKeyPress(keyval: 0x30, state: 0x4) && backend.handleWindowZoomKeyPress(keyval: 0x3d, state: 0x4))
+        #expect(abs(backend.textZoomScale - 1.1) < 0.001)
+    }
+    #endif
 
     @Test("GTK4 text zoom responds to Ctrl +/-/0 shortcuts, scales explicit font CSS, and updates DynamicTypeSize")
     func textZoomShortcutsAndDynamicTypeSize() {

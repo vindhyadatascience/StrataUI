@@ -304,6 +304,8 @@ public struct Subview: _BuiltinView, Identifiable {
     public internal(set) var containerValues: ContainerValues
     private let content: AnyView
     let isSpacer: Bool
+    /// Where it belongs, while sections are asked for.
+    var sectionPart: SubviewSectionPart?
 
     @MainActor
     init<V: View>(id: ID, view: V, containerValues: ContainerValues = ContainerValues(), isSpacer: Bool? = nil) {
@@ -311,6 +313,14 @@ public struct Subview: _BuiltinView, Identifiable {
         self.containerValues = containerValues
         self.isSpacer = isSpacer ?? (view is Spacer)
         self.content = AnyView(view)
+    }
+
+    /// The same subview with something around it.
+    @MainActor
+    func inside(_ view: some View, isSpacer: Bool) -> Subview {
+        var result = Subview(id: id, view: view, containerValues: containerValues, isSpacer: isSpacer)
+        result.sectionPart = sectionPart
+        return result
     }
 
     func _reconcile(
@@ -331,6 +341,15 @@ public struct Subview: _BuiltinView, Identifiable {
         )
         reconciler.replaceChildren(of: node, with: [childNode])
     }
+}
+
+/// Which section a subview is of, and what it is there.
+struct SubviewSectionPart {
+    enum Kind { case start, header, content, footer }
+    let section: [IdentityComponent]
+    let kind: Kind
+    /// The section's own.
+    let values: ContainerValues
 }
 
 public struct SubviewsCollection: RandomAccessCollection, _BuiltinView {
@@ -455,17 +474,6 @@ extension _SubviewContainerExtractable {
 }
 
 @MainActor
-private protocol _SectionContainerExtractable {
-    func _extractSections(
-        into result: inout [SectionConfiguration],
-        pendingContent: inout [Subview],
-        nextSectionID: inout _PlaceCounter,
-        nextSubviewID: inout _PlaceCounter,
-        inheritedValues: ContainerValues
-    )
-}
-
-@MainActor
 func _collectSubviews<V: View>(
     from view: V,
     into result: inout [Subview],
@@ -487,39 +495,6 @@ func _collectSubviews<V: View>(
     result.append(Subview(id: Subview.ID(path: nextID.next()), view: view, containerValues: inheritedValues))
 }
 
-@MainActor
-private func _collectSections<V: View>(
-    from view: V,
-    into result: inout [SectionConfiguration],
-    pendingContent: inout [Subview],
-    nextSectionID: inout _PlaceCounter,
-    nextSubviewID: inout _PlaceCounter,
-    inheritedValues: ContainerValues
-) {
-    if let sectionExtractable = view as? _SectionContainerExtractable {
-        sectionExtractable._extractSections(
-            into: &result,
-            pendingContent: &pendingContent,
-            nextSectionID: &nextSectionID,
-            nextSubviewID: &nextSubviewID,
-            inheritedValues: inheritedValues
-        )
-        return
-    }
-    if view is EmptyView {
-        return
-    }
-    if _SubviewOwner.isSeveral(V.self, { $0 is any _SectionContainerExtractable.Type }), let owner = _SubviewOwner.current {
-        var innerSection = nextSectionID.inner(.slot(0)), innerSubview = nextSubviewID.inner(.slot(0))
-        _collectSections(
-            from: owner.body(of: view, at: innerSubview), into: &result, pendingContent: &pendingContent,
-            nextSectionID: &innerSection, nextSubviewID: &innerSubview, inheritedValues: inheritedValues
-        )
-        return
-    }
-    _collectSubviews(from: view, into: &pendingContent, nextID: &nextSubviewID, inheritedValues: inheritedValues)
-}
-
 /// The view that is being evaluated, while it may ask for the subviews of others.
 ///
 /// A view of the app's own can be several, when its body is a `ForEach` or a list of views. Its body is evaluated
@@ -527,6 +502,15 @@ private func _collectSections<V: View>(
 @MainActor
 final class _SubviewOwner {
     private(set) static var current: _SubviewOwner?
+    /// Whether what is collected now is for `Group(sections:)`.
+    private(set) static var asksForSections = false
+
+    static func asking(forSections: Bool, _ collect: () -> Void) {
+        let outer = asksForSections
+        asksForSections = forSections
+        defer { asksForSections = outer }
+        collect()
+    }
 
     private let node: ViewNode
     private let reconciler: Reconciler
@@ -613,36 +597,42 @@ final class _SubviewOwner {
 }
 
 @MainActor
-func _extractSubviewsCollection<V: View>(from view: V) -> SubviewsCollection {
+private func _allSubviews<V: View>(of view: V, asksForSections: Bool) -> [Subview] {
     _SubviewOwner.current?.requests += 1
     var result: [Subview] = []
     var nextID = _PlaceCounter()
-    _collectSubviews(from: view, into: &result, nextID: &nextID, inheritedValues: ContainerValues())
-    return SubviewsCollection(result)
+    _SubviewOwner.asking(forSections: asksForSections) {
+        _collectSubviews(from: view, into: &result, nextID: &nextID, inheritedValues: ContainerValues())
+    }
+    return result
+}
+
+@MainActor
+func _extractSubviewsCollection<V: View>(from view: V) -> SubviewsCollection {
+    SubviewsCollection(_allSubviews(of: view, asksForSections: false))
 }
 
 @MainActor
 func _extractSectionCollection<V: View>(from view: V) -> SectionCollection {
-    _SubviewOwner.current?.requests += 1
     var sections: [SectionConfiguration] = []
-    var pending: [Subview] = []
-    var nextSectionID = _PlaceCounter()
-    var nextSubviewID = _PlaceCounter()
-    _collectSections(
-        from: view,
-        into: &sections,
-        pendingContent: &pending,
-        nextSectionID: &nextSectionID,
-        nextSubviewID: &nextSubviewID,
-        inheritedValues: ContainerValues()
-    )
-    if !pending.isEmpty {
-        sections.append(SectionConfiguration(id: nextSectionID.next(), content: SubviewsCollection(pending)))
+    let subviews = _allSubviews(of: view, asksForSections: true)
+    var rest = subviews[...]
+    while let first = rest.first {
+        let section = first.sectionPart?.section
+        let own = rest.prefix { $0.sectionPart?.section == section }
+        rest = rest.dropFirst(own.count)
+        func part(_ kind: SubviewSectionPart.Kind) -> SubviewsCollection { SubviewsCollection(own.filter { $0.sectionPart?.kind == kind }) }
+        // Views between sections are one of their own, known by the section before.
+        sections.append(section == nil
+            ? SectionConfiguration(id: (sections.last?.id.path ?? []) + [.slot(-1)], content: SubviewsCollection(Array(own)))
+            : SectionConfiguration(
+                id: section!, header: part(.header), content: part(.content), footer: part(.footer), containerValues: first.sectionPart!.values
+            ))
     }
     return SectionCollection(sections)
 }
 
-extension TupleView: _SubviewContainerExtractable, _SectionContainerExtractable {
+extension TupleView: _SubviewContainerExtractable {
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
@@ -653,29 +643,9 @@ extension TupleView: _SubviewContainerExtractable, _SectionContainerExtractable 
             _collectSubviews(from: child, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
         }
     }
-
-    @MainActor
-    func _extractSections(
-        into result: inout [SectionConfiguration],
-        pendingContent: inout [Subview],
-        nextSectionID: inout _PlaceCounter,
-        nextSubviewID: inout _PlaceCounter,
-        inheritedValues: ContainerValues
-    ) {
-        for child in repeat each value {
-            _collectSections(
-                from: child,
-                into: &result,
-                pendingContent: &pendingContent,
-                nextSectionID: &nextSectionID,
-                nextSubviewID: &nextSubviewID,
-                inheritedValues: inheritedValues
-            )
-        }
-    }
 }
 
-extension Group: _SubviewContainerExtractable, _SectionContainerExtractable {
+extension Group: _SubviewContainerExtractable {
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
@@ -684,27 +654,9 @@ extension Group: _SubviewContainerExtractable, _SectionContainerExtractable {
     ) {
         _collectSubviews(from: content, into: &result, nextID: &nextID, inheritedValues: inheritedValues)
     }
-
-    @MainActor
-    func _extractSections(
-        into result: inout [SectionConfiguration],
-        pendingContent: inout [Subview],
-        nextSectionID: inout _PlaceCounter,
-        nextSubviewID: inout _PlaceCounter,
-        inheritedValues: ContainerValues
-    ) {
-        _collectSections(
-            from: content,
-            into: &result,
-            pendingContent: &pendingContent,
-            nextSectionID: &nextSectionID,
-            nextSubviewID: &nextSubviewID,
-            inheritedValues: inheritedValues
-        )
-    }
 }
 
-extension OptionalView: _SubviewContainerExtractable, _SectionContainerExtractable {
+extension OptionalView: _SubviewContainerExtractable {
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
@@ -716,30 +668,9 @@ extension OptionalView: _SubviewContainerExtractable, _SectionContainerExtractab
             _collectSubviews(from: content, into: &result, nextID: &inner, inheritedValues: inheritedValues)
         }
     }
-
-    @MainActor
-    func _extractSections(
-        into result: inout [SectionConfiguration],
-        pendingContent: inout [Subview],
-        nextSectionID: inout _PlaceCounter,
-        nextSubviewID: inout _PlaceCounter,
-        inheritedValues: ContainerValues
-    ) {
-        var innerSection = nextSectionID.inner(.branch(true)), innerSubview = nextSubviewID.inner(.branch(true))
-        if let content {
-            _collectSections(
-                from: content,
-                into: &result,
-                pendingContent: &pendingContent,
-                nextSectionID: &innerSection,
-                nextSubviewID: &innerSubview,
-                inheritedValues: inheritedValues
-            )
-        }
-    }
 }
 
-extension ConditionalView: _SubviewContainerExtractable, _SectionContainerExtractable {
+extension ConditionalView: _SubviewContainerExtractable {
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
@@ -755,41 +686,9 @@ extension ConditionalView: _SubviewContainerExtractable, _SectionContainerExtrac
             _collectSubviews(from: content, into: &result, nextID: &inner, inheritedValues: inheritedValues)
         }
     }
-
-    @MainActor
-    func _extractSections(
-        into result: inout [SectionConfiguration],
-        pendingContent: inout [Subview],
-        nextSectionID: inout _PlaceCounter,
-        nextSubviewID: inout _PlaceCounter,
-        inheritedValues: ContainerValues
-    ) {
-        switch self {
-        case .first(let content):
-            var innerSection = nextSectionID.inner(.branch(true)), innerSubview = nextSubviewID.inner(.branch(true))
-            _collectSections(
-                from: content,
-                into: &result,
-                pendingContent: &pendingContent,
-                nextSectionID: &innerSection,
-                nextSubviewID: &innerSubview,
-                inheritedValues: inheritedValues
-            )
-        case .second(let content):
-            var innerSection = nextSectionID.inner(.branch(false)), innerSubview = nextSubviewID.inner(.branch(false))
-            _collectSections(
-                from: content,
-                into: &result,
-                pendingContent: &pendingContent,
-                nextSectionID: &innerSection,
-                nextSubviewID: &innerSubview,
-                inheritedValues: inheritedValues
-            )
-        }
-    }
 }
 
-extension ForEach: _SubviewContainerExtractable, _SectionContainerExtractable {
+extension ForEach: _SubviewContainerExtractable {
     /// The elements' IDs. Elements with the same one are told apart by their order.
     private func parts() -> [[IdentityComponent]] {
         var seen: [ID: Int] = [:]
@@ -812,31 +711,9 @@ extension ForEach: _SubviewContainerExtractable, _SectionContainerExtractable {
             _collectSubviews(from: content(element), into: &result, nextID: &inner, inheritedValues: inheritedValues)
         }
     }
-
-    @MainActor
-    func _extractSections(
-        into result: inout [SectionConfiguration],
-        pendingContent: inout [Subview],
-        nextSectionID: inout _PlaceCounter,
-        nextSubviewID: inout _PlaceCounter,
-        inheritedValues: ContainerValues
-    ) {
-        let section = nextSectionID.next(), subview = nextSubviewID.next()
-        for (element, part) in zip(data, parts()) {
-            var innerSection = _PlaceCounter(section + part), innerSubview = _PlaceCounter(subview + part)
-            _collectSections(
-                from: content(element),
-                into: &result,
-                pendingContent: &pendingContent,
-                nextSectionID: &innerSection,
-                nextSubviewID: &innerSubview,
-                inheritedValues: inheritedValues
-            )
-        }
-    }
 }
 
-extension ContainerValueModifierView: _SubviewContainerExtractable, _SectionContainerExtractable {
+extension ContainerValueModifierView: _SubviewContainerExtractable {
     @MainActor
     func _extractSubviews(
         into result: inout [Subview],
@@ -847,66 +724,37 @@ extension ContainerValueModifierView: _SubviewContainerExtractable, _SectionCont
         transform(&nextValues)
         _collectSubviews(from: content, into: &result, nextID: &nextID, inheritedValues: nextValues)
     }
-
-    @MainActor
-    func _extractSections(
-        into result: inout [SectionConfiguration],
-        pendingContent: inout [Subview],
-        nextSectionID: inout _PlaceCounter,
-        nextSubviewID: inout _PlaceCounter,
-        inheritedValues: ContainerValues
-    ) {
-        var nextValues = inheritedValues
-        transform(&nextValues)
-        _collectSections(
-            from: content,
-            into: &result,
-            pendingContent: &pendingContent,
-            nextSectionID: &nextSectionID,
-            nextSubviewID: &nextSubviewID,
-            inheritedValues: nextValues
-        )
-    }
 }
 
-extension Section: _SectionContainerExtractable {
-    @MainActor
-    func _extractSections(
-        into result: inout [SectionConfiguration],
-        pendingContent: inout [Subview],
-        nextSectionID: inout _PlaceCounter,
-        nextSubviewID: inout _PlaceCounter,
-        inheritedValues: ContainerValues
-    ) {
-        if !pendingContent.isEmpty {
-            result.append(SectionConfiguration(id: nextSectionID.next(), content: SubviewsCollection(pendingContent)))
-            pendingContent.removeAll()
+/// While sections are asked for, a section is the views in its header, content and footer. A modifier around it is
+/// around each of them, as on macOS. Otherwise a section is one view.
+extension Section: _SubviewContainerExtractable {
+    static var _isSeveral: Bool { _SubviewOwner.asksForSections }
+    var _holdsSeveral: Bool { _SubviewOwner.asksForSections }
+
+    func _extractSubviews(into result: inout [Subview], nextID: inout _PlaceCounter, inheritedValues: ContainerValues) {
+        let place = nextID.next()
+        func add(_ part: SubviewSectionPart.Kind, _ index: Int, _ collect: (inout [Subview], inout _PlaceCounter) -> Void) {
+            var inside: [Subview] = [], inner = _PlaceCounter(place + [.slot(index)])
+            _SubviewOwner.asking(forSections: false) { collect(&inside, &inner) }
+            for var subview in inside {
+                subview.sectionPart = SubviewSectionPart(section: place, kind: part, values: inheritedValues)
+                result.append(subview)
+            }
         }
-
-        var headerSubviews: [Subview] = []
-        if let headerView {
-            _collectSubviews(from: headerView, into: &headerSubviews, nextID: &nextSubviewID, inheritedValues: inheritedValues)
-        } else if let header, !header.isEmpty {
-            headerSubviews.append(Subview(id: Subview.ID(path: nextSubviewID.next()), view: Text(header), containerValues: inheritedValues))
+        // A section is there without any views too.
+        add(.start, 0) { $0.append(Subview(id: Subview.ID(path: $1.next()), view: EmptyView())) }
+        add(.header, 1) {
+            if let headerView {
+                _collectSubviews(from: headerView, into: &$0, nextID: &$1, inheritedValues: inheritedValues)
+            } else if let header, !header.isEmpty {
+                $0.append(Subview(id: Subview.ID(path: $1.next()), view: Text(header), containerValues: inheritedValues))
+            }
         }
-
-        var bodySubviews: [Subview] = []
-        _collectSubviews(from: content, into: &bodySubviews, nextID: &nextSubviewID, inheritedValues: inheritedValues)
-
-        var footerSubviews: [Subview] = []
-        if let footerView {
-            _collectSubviews(from: footerView, into: &footerSubviews, nextID: &nextSubviewID, inheritedValues: inheritedValues)
+        add(.content, 2) { _collectSubviews(from: content, into: &$0, nextID: &$1, inheritedValues: inheritedValues) }
+        add(.footer, 3) {
+            if let footerView { _collectSubviews(from: footerView, into: &$0, nextID: &$1, inheritedValues: inheritedValues) }
         }
-
-        result.append(
-            SectionConfiguration(
-                id: nextSectionID.next(),
-                header: SubviewsCollection(headerSubviews),
-                content: SubviewsCollection(bodySubviews),
-                footer: SubviewsCollection(footerSubviews),
-                containerValues: inheritedValues
-            )
-        )
     }
 }
 
@@ -1405,10 +1253,11 @@ public extension View {
         _TransactionView(content: body(PlaceholderContentView(self))) { if !$0.disablesAnimations { $0.animation = animation } }
     }
 
-    nonisolated func fontWidth(_ width: Font.Width?) -> Self {
-        _ = width
-        _hasNoEffectYet()
-        return self
+    nonisolated func fontWidth(_ width: Font.Width?) -> some View {
+        #if os(Windows)
+        if let width, width != .standard { _hasNoEffectYet() }
+        #endif
+        return EnvironmentModifierView(content: self) { $0.inheritedStyles.fontWidth = width }
     }
 
     /// For what isn't `Transferable`, which Apple's doesn't take: its description is dragged.
@@ -1500,8 +1349,9 @@ public extension Font {
     nonisolated func lowercaseSmallCaps() -> Font { self }
     nonisolated func uppercaseSmallCaps() -> Font { self }
     nonisolated func width(_ width: Font.Width) -> Font {
-        if width != .standard { _hasNoEffectYet() }
-        return self
+        var copy = self
+        copy.fontWidth = width
+        return copy
     }
 }
 
@@ -2884,11 +2734,10 @@ public extension View {
         _ phases: some Sequence<Phase>,
         @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Phase) -> Content,
         animation: @escaping (Phase) -> Animation? = { _ in .default }
-    ) -> PhaseAnimator<Phase, Content> {
-        let placeholder = PlaceholderContentView<Self>(self)
-        return PhaseAnimator(phases, content: { phase in
+    ) -> some View {
+        _AroundPlaceholder<Self, Self, _>(content: self) { placeholder in PhaseAnimator(phases, content: { phase in
             content(placeholder, phase)
-        }, animation: animation)
+        }, animation: animation) }
     }
 
     func phaseAnimator<Phase: Equatable, Content: View>(
@@ -2896,11 +2745,10 @@ public extension View {
         trigger: some Equatable,
         @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Phase) -> Content,
         animation: @escaping (Phase) -> Animation? = { _ in .default }
-    ) -> PhaseAnimator<Phase, Content> {
-        let placeholder = PlaceholderContentView<Self>(self)
-        return PhaseAnimator(phases, trigger: trigger, content: { phase in
+    ) -> some View {
+        _AroundPlaceholder<Self, Self, _>(content: self) { placeholder in PhaseAnimator(phases, trigger: trigger, content: { phase in
             content(placeholder, phase)
-        }, animation: animation)
+        }, animation: animation) }
     }
 
     func keyframeAnimator<Value, Content: View, Tracks: Keyframes>(
@@ -2908,14 +2756,13 @@ public extension View {
         repeating: Bool = true,
         @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Value) -> Content,
         @KeyframesBuilder<Value> keyframes: @escaping (Value) -> Tracks
-    ) -> KeyframeAnimator<Value, Tracks, Content> where Tracks.Value == Value {
-        let placeholder = PlaceholderContentView<Self>(self)
-        return KeyframeAnimator(
+    ) -> some View where Tracks.Value == Value {
+        _AroundPlaceholder<Self, Self, _>(content: self) { placeholder in KeyframeAnimator(
             initialValue: initialValue,
             repeating: repeating,
             content: { value in content(placeholder, value) },
             keyframes: keyframes
-        )
+        ) }
     }
 
     func keyframeAnimator<Value, Content: View, Tracks: Keyframes>(
@@ -2923,14 +2770,13 @@ public extension View {
         trigger: some Equatable,
         @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Value) -> Content,
         @KeyframesBuilder<Value> keyframes: @escaping (Value) -> Tracks
-    ) -> KeyframeAnimator<Value, Tracks, Content> where Tracks.Value == Value {
-        let placeholder = PlaceholderContentView<Self>(self)
-        return KeyframeAnimator(
+    ) -> some View where Tracks.Value == Value {
+        _AroundPlaceholder<Self, Self, _>(content: self) { placeholder in KeyframeAnimator(
             initialValue: initialValue,
             trigger: trigger,
             content: { value in content(placeholder, value) },
             keyframes: keyframes
-        )
+        ) }
     }
 }
 
@@ -3483,13 +3329,7 @@ public extension View {
         return self
     }
 
-    nonisolated func fontDesign(_ design: Font.Design?) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            if let design {
-                var current = $0.font ?? .body
-                current.design = design
-                $0.font = current
-            }
-        }
+    nonisolated func fontDesign(_ design: Font.Design?) -> some View {
+        EnvironmentModifierView(content: self) { $0.inheritedStyles.fontDesign = design }
     }
 }

@@ -211,6 +211,35 @@ struct MapTests {
         #expect(close(seen.last!.center.longitude, moved.center.longitude, 1e-6))
     }
 
+    @Test("A wheel zooms around the pointer, and the camera is told once it stops")
+    func wheel() async throws {
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        let region = MKCoordinateRegion(center: paris, latitudinalMeters: 1000, longitudinalMeters: 1000)
+        var seen: [MKCoordinateRegion] = [], ends = 0
+        reconciler.mount(
+            Map(initialPosition: .region(region))
+                .onMapCameraChange(frequency: .continuous) { seen.append($0.region) }
+                .onMapCameraChange { _ in ends += 1 }
+                .mapTileSource(source()).frame(width: 400, height: 400))
+        reconciler.flushIfNeeded()
+        let before = try #require(seen.last), endsBefore = ends
+        let wheel = try #require(backend.findWidgets { $0.descriptor.properties.gestureKind == "scrollWheel" }.first).handle
+        // Two notches away from the person, with the pointer at the right edge.
+        for _ in 0..<2 {
+            backend.sendGestureEvent(wheel, event: GestureEvent(kind: .scrollWheel, phase: .changed, x: 400, y: 200, deltaX: 0, deltaY: -1))
+            reconciler.flushIfNeeded()
+        }
+        let after = try #require(seen.last), span = before.span.longitudeDelta
+        #expect(close(after.span.longitudeDelta, span / 2, 1e-6))
+        #expect(close(after.center.longitude + after.span.longitudeDelta / 2, before.center.longitude + span / 2, 1e-6))
+        #expect(ends == endsBefore)
+        for _ in 0..<100 where ends == endsBefore {
+            try await Task.sleep(for: .milliseconds(20))
+            reconciler.flushIfNeeded()
+        }
+        #expect(ends == endsBefore + 1)
+    }
+
     @Test("Choosing a marker sets the selection, and a map without gestures has none")
     func selection() throws {
         struct Screen: View {
@@ -235,7 +264,7 @@ struct MapTests {
         reconciler.flushIfNeeded()
         #expect(texts(backend).contains("Tower"))
         let kinds = Set(backend.findWidgets { _ in true }.compactMap(\.descriptor.properties.gestureKind))
-        #expect(kinds.isDisjoint(with: ["drag", "magnification"]), "\(kinds)")
+        #expect(kinds.isDisjoint(with: ["drag", "magnification", "scrollWheel"]), "\(kinds)")
         #expect(backend.findWidgets { $0.descriptor.properties.accessibilityLabel == "Zoom in" }.isEmpty)
         let taps = backend.findWidgets { $0.descriptor.properties.gestureKind == "tap" }
         #expect(taps.count == 2) // the marker, and the map around it

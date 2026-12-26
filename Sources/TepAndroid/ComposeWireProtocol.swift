@@ -41,6 +41,9 @@ public struct WireTextRun: Codable, Equatable, Sendable {
     public let fontWeight: String?
     public let isItalic: Bool?
     public let isMonospaced: Bool?
+    public let isSerif: Bool?
+    /// Below 0 for narrow letters, as in `Font.Width`.
+    public let fontWidth: Double?
     public let foreground: WireRGBA?
     public let background: WireRGBA?
     public let isUnderlined: Bool?
@@ -62,6 +65,8 @@ public struct WireTextRun: Codable, Equatable, Sendable {
         fontWeight = run.weight?.rawValue
         isItalic = run.isItalic
         isMonospaced = run.isMonospaced
+        isSerif = run.isSerif
+        fontWidth = run.fontWidth.map { Double($0.value) }
         foreground = run.foregroundColor.map(WireRGBA.init)
         background = run.backgroundColor.map(WireRGBA.init)
         isUnderlined = run.isUnderlined
@@ -196,6 +201,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let fontTextStyle: String?
     public let fontWeight: String?
     public let isMonospaced: Bool?
+    public let isSerif: Bool?
+    /// Below 0 for narrow letters, as in `Font.Width`.
+    public let fontWidth: Double?
     public let isMonospacedDigit: Bool?
     public let isBold: Bool?
     public let isItalic: Bool?
@@ -334,6 +342,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let offsetY: Double?
     public let aspectRatio: Double?
     public let aspectRatioContentMode: String?
+    public let measuresIdealHeight: Bool?
     public let fixedSizeHorizontal: Bool?
     public let fixedSizeVertical: Bool?
     public let webHTML: String?
@@ -477,6 +486,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.fontTextStyle = p.font?.style?.rawValue
         self.fontWeight = p.font?.fontWeight.rawValue
         self.isMonospaced = p.font.map { $0.design == .monospaced }
+        self.isSerif = p.font?.design == .serif ? true : nil
+        self.fontWidth = p.font?.fontWidth.map { Double($0.value) }
         self.isMonospacedDigit = p.isMonospacedDigit
         self.isBold = p.isBold
         self.isItalic = (p.isItalic == true || p.font?.isItalic == true) ? true : nil
@@ -624,6 +635,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.offsetY = p.offsetY
         self.aspectRatio = p.aspectRatio
         self.aspectRatioContentMode = p.aspectRatioContentMode
+        self.measuresIdealHeight = p.measuresIdealHeight
         self.fixedSizeHorizontal = p.fixedSizeHorizontal
         self.fixedSizeVertical = p.fixedSizeVertical
         self.webHTML = p.webHTML

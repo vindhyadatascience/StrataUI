@@ -85,6 +85,16 @@ public enum GTK4StyleRenderer {
         }
     }
 
+    /// The name in CSS and Pango. It shows in fonts that have such letters, and others keep theirs.
+    static func stretch(_ width: Font.Width) -> String {
+        switch width.value {
+        case ..<(-0.375): "extra-condensed"
+        case ..<(-0.0625): "condensed"
+        case ..<0.0625: "normal"
+        default: "expanded"
+        }
+    }
+
     /// SwiftUI's sizes are in the units of its layout, 96 to an inch here, and typographic points are 72 to an inch.
     /// GTK gets those, not pixels, as only they grow with the desktop's setting for large text.
     static func typographicPoints(_ size: Double) -> Double { size * 0.75 }
@@ -110,6 +120,7 @@ public enum GTK4StyleRenderer {
                 declarations.append(String(format: "font-size: %gpt;", typographicPoints(font.pointSize * textZoomScale)))
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
+            if let width = font.fontWidth { declarations.append("font-stretch: \(stretch(width));") }
             if font.design == .serif {
                 declarations.append("font-family: serif;")
             } else if font.design == .monospaced && font.style == nil {
@@ -316,17 +327,30 @@ public enum GTK4StyleRenderer {
         if shortcut.modifiers.contains(.option) {
             prefix += "<Alt>"
         }
-        let keyName: String
-        switch shortcut.key {
-        case "\r", "\n": keyName = "Return"
-        case "\u{1B}": keyName = "Escape"
-        case " ": keyName = "space"
-        case "\t": keyName = "Tab"
-        case "\u{7F}": keyName = "BackSpace"
-        default: keyName = shortcut.key.lowercased()
-        }
-        return "\(prefix)\(keyName)"
+        // As on macOS, a plus also works without Shift, where it shares its key with the equals sign.
+        if shortcut.key == "+" { return ["plus", "equal", "KP_Add"].map { prefix + $0 }.joined(separator: "|") }
+        return prefix + keyName(shortcut.key)
     }
+
+    /// GTK's name of a key. It doesn't take the character for most of them, and has no shortcut then.
+    static func keyName(_ key: String) -> String {
+        guard key.unicodeScalars.count == 1, let scalar = key.lowercased().unicodeScalars.first else { return key.lowercased() }
+        if let name = keyNames[scalar] { return name }
+        // F1 to F35.
+        if (0xF704...0xF726).contains(scalar.value) { return "F\(scalar.value - 0xF703)" }
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        if let name = gdk_keyval_name(gdk_unicode_to_keyval(scalar.value)) { return String(cString: name) }
+        #endif
+        return String(scalar)
+    }
+
+    private static let keyNames: [Unicode.Scalar: String] = [
+        "\r": "Return", "\n": "Return", "\u{1B}": "Escape", " ": "space", "\t": "Tab", "\u{7F}": "BackSpace",
+        "\u{F700}": "Up", "\u{F701}": "Down", "\u{F702}": "Left", "\u{F703}": "Right", "\u{F728}": "Delete", "\u{F729}": "Home",
+        "\u{F72B}": "End", "\u{F72C}": "Page_Up", "\u{F72D}": "Page_Down", "\u{F739}": "Clear",
+        ",": "comma", ".": "period", "/": "slash", "\\": "backslash", "-": "minus", "=": "equal", "+": "plus", "?": "question",
+        ";": "semicolon", ":": "colon", "'": "apostrophe", "\"": "quotedbl", "`": "grave", "[": "bracketleft", "]": "bracketright",
+    ]
 
     /// Resolved column/row track layout for `LazyVGrid` / `LazyHGrid`.
     public struct LazyGridTrackPlan: Equatable, Sendable {
@@ -1042,14 +1066,24 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let ctrlPressed = (state & 0x4) != 0
         let altPressed = (state & 0x8) != 0
         guard ctrlPressed && !altPressed else { return false }
+        // The app's own shortcuts come first, such as those that zoom its drawing.
+        func isTaken(_ keys: Set<String>) -> Bool {
+            liveWidgets.values.contains {
+                guard let shortcut = $0.properties.keyboardShortcut, keys.contains(shortcut.key) else { return false }
+                return !shortcut.modifiers.isDisjoint(with: [.command, .control]) && !shortcut.modifiers.contains(.option)
+            }
+        }
         switch keyval {
         case 0x002b, 0x003d, 0xffab: // +, =, KP_Add
+            if isTaken(["+", "="]) { return false }
             zoomIn()
             return true
         case 0x002d, 0x005f, 0xffad: // -, _, KP_Subtract
+            if isTaken(["-", "_"]) { return false }
             zoomOut()
             return true
         case 0x0030, 0xffb0: // 0, KP_0
+            if isTaken(["0"]) { return false }
             resetZoom()
             return true
         default:
@@ -2787,11 +2821,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
             } else if kind == "scrollWheel" {
-                tepui_attach_scroll_wheel_controller(ptr, { raw, dx, dy in
+                tepui_attach_scroll_wheel_controller(ptr, { raw, dx, dy, x, y in
                     guard let raw else { return }
                     let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                     MainActor.assumeIsolated {
-                        box.backend?.handleNativeScrollWheel(box.handle, deltaX: dx, deltaY: dy)
+                        box.backend?.handleNativeScrollWheel(box.handle, deltaX: dx, deltaY: dy, x: x, y: y)
                     }
                 }, rawCtx)
             }
@@ -2829,11 +2863,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         )
     }
 
-    public func handleNativeScrollWheel(_ handle: WidgetHandle, deltaX: Double, deltaY: Double) {
+    public func handleNativeScrollWheel(_ handle: WidgetHandle, deltaX: Double, deltaY: Double, x: Double = 0, y: Double = 0) {
         gestureHandlers[handle]?(
             GestureEvent(
                 kind: .scrollWheel,
                 phase: .changed,
+                x: x,
+                y: y,
                 pointerKind: .mouse,
                 deltaX: deltaX,
                 deltaY: deltaY
@@ -6827,6 +6863,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let weight = run.weight { attributes.append("weight='\(GTK4StyleRenderer.cssFontWeight(weight))'") }
             if let isItalic = run.isItalic { attributes.append("style='\(isItalic ? "italic" : "normal")'") }
             if run.isMonospaced == true { attributes.append("face='monospace'") }
+            if run.isSerif == true { attributes.append("face='serif'") }
+            if let width = run.fontWidth { attributes.append("stretch='\(pangoStretch(width))'") }
             if run.isUnderlined == true { attributes.append("underline='single'") }
             if run.isStruckThrough == true { attributes.append("strikethrough='true'") }
             if let tracking = run.tracking { attributes.append("letter_spacing='\(points(tracking))'") }

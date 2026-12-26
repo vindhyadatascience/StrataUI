@@ -309,6 +309,10 @@ def run():
         print(f"FAIL  the saved file has {content!r}", flush=True)
         failures.append("saved file")
     tap("Import")
+    # A slow emulator loses a touch right after the system's own screen.
+    if find(os.path.basename(SAVED), seconds=15) is None and find("Import", seconds=1) is not None:
+        print("       (tapped twice)", flush=True)
+        tap("Import")
     tap(os.path.basename(SAVED))
     # The dialog can still be listing what is there, and then loses the touch.
     if find("file from the app", seconds=8) is None and find(os.path.basename(SAVED), seconds=1) is not None:
@@ -1059,7 +1063,9 @@ def screens():
     expect("the find bar goes to the next", "2 of 2")
     stands_still()
     # The bar's fields come after the editor or before it.
-    picture = Picture({"editor": max((bounds(node) for node in nodes() if node.get("class") == "android.widget.EditText"), key=lambda place: place[3] - place[1])})
+    latest.clear()
+    control("EditText")
+    picture = Picture({"editor": max((bounds(node) for node in latest if node.get("class") == "android.widget.EditText"), key=lambda place: place[3] - place[1])})
     marked = {picture.color("editor", (x + 0.5) / 200, (y + 0.5) / 100) for x in range(200) for y in range(100)}
     check("what is found is marked in the text", (255, 230, 102) in marked, len(marked))
     tap("All")
@@ -1076,6 +1082,13 @@ def screens():
         shell("input keycombination SHIFT_LEFT B")
         expect("a key with Shift types a capital", "pressed /-down /-up B-down [Bb]-up")  # Shift can come up first.
         expect("the held modifier keys are told", "held shift none")
+
+    show("shortcuts", "used none")
+    if int(shell("getprop ro.build.version.sdk")) >= 31:
+        for keys in ("DPAD_UP", "LEFT_BRACKET", "EQUALS", "MINUS", "SHIFT_LEFT DPAD_LEFT"):
+            shell("input keycombination CTRL_LEFT " + keys)
+            time.sleep(0.5)
+        expect("shortcuts are on other keys than letters too", "used none up bracket larger smaller shifted")
 
     show("clipboardImages", "clipboard images")
     tap("Copy image")
@@ -1483,6 +1496,8 @@ def screens():
         scale = shell("settings get global animator_duration_scale").strip()
         shell("settings put global animator_duration_scale 0")
         time.sleep(1)
+    tap("Pair")
+    expect("two changes in a task are shown together", "pair 1 1, 0 halves")
     tap("Tick")
     ticks = find(r"ticks: \d+", seconds=30)
     count = int(ticks.get("text").split()[-1]) if ticks is not None else 0
@@ -1543,6 +1558,35 @@ def screens():
     picture = Picture()
     check("a view in a canvas follows its object", *all_about("symbols", (0.5, 0.5, (0, 0, 255)), (0.85, 0.2, (128, 128, 255))))
 
+    show("drawnImages", "drawn images")
+    picture = Picture()
+    red, white = (255, 0, 0), (255, 255, 255)
+    check("an image that the app draws has its size", *all_about(
+        "own", (0.1, 0.2, red), (0.9, 0.4, red), (0.5, 0.7, white)))
+    check("it can fill another size", *all_about("resized", (0.05, 0.1, red), (0.95, 0.4, red), (0.5, 0.6, white)))
+    check("or keep its ratio", *all_about("fitted", (0.05, 0.1, red), (0.95, 0.4, red), (0.5, 0.7, white)))
+    left, top, right, bottom = bounds(find("fitted"))
+    check("within its frame", abs((right - left) - 2 * (bottom - top)) <= 3, (left, top, right, bottom))
+    check("and a canvas draws it", *all_about("inCanvas", (0.3, 0.45, red), (0.7, 0.45, red), (0.8, 0.45, white), (0.5, 0.55, white)))
+
+    show("boxes", "boxes")
+    for name, inside, outside in [("ownHeight", (0.1, 0.5), (0.5, 0.1)), ("ownSize", (0.4, 0.5), (0.1, 0.5)),
+                                  ("stack", (0.5, 0.5), (0.1, 0.5)), ("spread", (0.9, 0.5), (0.9, 0.1))]:
+        picture = Picture()
+        check(f"a color keeps to its view in a larger frame: {name}", *all_about(name, (*inside, (230, 51, 51)), (*outside, (255, 255, 255))))
+    for words in ("is 200 by 40", "has 200 by 40"):
+        check(f"a color reports the size it was given: {words}", find(words, seconds=5) is not None)
+
+    show("chartLabels", "chart labels")
+    legend, day, visits = (bounds(find(t)) for t in ("Our legend", "Weekday", "Visits"))
+    middle = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+    check("a chart's legend is above it at the end, and the title of its x axis below in the middle",
+          legend[3] < visits[1] and day[1] > visits[3] and middle(legend)[0] > middle(day)[0], (legend, day, visits))
+    check("a title at the side is read along it", visits[0] < day[0] and visits[3] - visits[1] > visits[2] - visits[0], visits)
+    picture = Picture()
+    check("a plot has its own height and background", *all_about(
+        "styled", (0.5, 0.1, (255, 255, 255)), (0.5, 0.35, (230, 51, 51)), (0.5, 0.9, (255, 255, 255))))
+
     show("modifierForms", "search false .*")
     picture = Picture()
     red, _, blue = picture.color("multiplied", 0.5, 0.5)
@@ -1569,6 +1613,15 @@ def screens():
     expect("and removed again", "search true '' ")
     tap("Stop")
     expect("the app ends the search", "search false '' ")
+
+    show("fonts", "Hamburgefonts s")
+    widths = {}
+    for letter in "scpefr":
+        left, _, right, _ = bounds(find("Hamburgefonts " + letter))
+        widths[letter] = right - left
+    check("condensed, compressed and expanded letters differ in width", widths["p"] < widths["c"] < widths["s"] < widths["e"], widths)
+    check("a serif font is another one", widths["f"] != widths["s"], widths)
+    check("a part of a text can be condensed", abs(widths["r"] - widths["c"]) < widths["s"] * 0.05, widths)
 
     show("textDetails", "selected nothing")
     tap("Select word")
