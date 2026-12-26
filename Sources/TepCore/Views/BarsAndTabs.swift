@@ -104,18 +104,12 @@ extension View {
 
     /// What is selected in the field of a `.searchable` inside.
     public func searchSelection(_ selection: Binding<TextSelection?>) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return environment(\.searchSelection, selection)
+        environment(\.searchSelection, selection)
     }
 
     /// Whether the field of a `.searchable` inside is a button until it is used.
     public func searchToolbarBehavior(_ behavior: SearchToolbarBehavior) -> some View {
-        #if os(Windows)
-        if behavior == .minimize { _hasNoEffectYet() }
-        #endif
-        return environment(\.searchToolbarBehavior, behavior)
+        environment(\.searchToolbarBehavior, behavior)
     }
 }
 
@@ -199,10 +193,7 @@ extension View {
     }
 
     private func _sidebarPart(_ name: String, _ part: AnyView) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.tabDetails) { $0.parts[name] = part }
+        transformEnvironment(\.tabDetails) { $0.parts[name] = part }
     }
 }
 
@@ -451,10 +442,7 @@ extension View {
 
     /// The width of an inspector, on its content.
     public func inspectorColumnWidth(_ width: CGFloat) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return navigationSplitViewColumnWidth(width)
+        navigationSplitViewColumnWidth(width)
     }
 
     /// Inspectors have the ideal width, and can't be dragged to another.

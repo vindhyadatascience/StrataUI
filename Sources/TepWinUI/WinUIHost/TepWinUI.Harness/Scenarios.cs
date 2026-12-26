@@ -99,6 +99,10 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_titlemenu_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_searchbutton_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_inspector_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_textpictures_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
@@ -255,6 +259,8 @@ public static class Scenarios
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
         ["tabsidebar"] = new Scenario("tabsidebar", tepui_demo_create_winui_tabsidebar_session, CheckTabSidebarAsync),
         ["titlemenu"] = new Scenario("titlemenu", tepui_demo_create_winui_titlemenu_session, CheckTitleMenuAsync),
+        ["searchbutton"] = new Scenario("searchbutton", tepui_demo_create_winui_searchbutton_session, CheckSearchButtonAsync),
+        ["inspector"] = new Scenario("inspector", tepui_demo_create_winui_inspector_session, CheckInspectorAsync),
         ["textpictures"] = new Scenario("textpictures", tepui_demo_create_winui_textpictures_session, CheckTextPicturesAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
@@ -3490,6 +3496,78 @@ public static class Scenarios
     }
 
     /// <summary>TepTabSidebarDemoView: titles and views around the tabs of a sidebar, and hiding a tab.</summary>
+    private static async Task CheckInspectorAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        var window = ctx.Root.XamlRoot.Size;
+        void IsLaidOut(double panel, string when)
+        {
+            // Compared in the window: the root view can be smaller than it without the panel.
+            double? Left(string text) => ctx.TextBlockWith(text) is { } block ? block.TransformToVisual(null).TransformPoint(default).X : null;
+            var page = ctx.TextBlockWith("The page");
+            if (Left("The page") is not { } left || page is null) { ctx.Expect(false, $"containers.inspector-width: {when}: the page should show"); return; }
+            var middle = left + page.ActualWidth / 2;
+            var expected = (window.Width - (panel > 0 ? panel + 1 : 0)) / 2;
+            ctx.Expect(Math.Abs(middle - expected) < 1.5, $"containers.inspector-width: {when}: the page is in the middle of the rest ({middle:F0} vs {expected:F0})");
+            if (panel == 0) ctx.Expect(!ctx.HasText("The panel"), $"containers.inspector-width: {when}: no panel");
+            else ctx.Expect(Left("The panel") is { } at && Math.Abs(at - (window.Width - panel)) < 1.5, $"containers.inspector-width: {when}: the panel is {panel} wide, at the end ({Left("The panel"):F0} of {window.Width:F0})");
+        }
+        IsLaidOut(0, "at first");
+        await ctx.InvokeButtonAsync("Panel");
+        await Task.Delay(300);
+        IsLaidOut(220, "with its panel");
+        await ctx.CaptureAsync("panel");
+        await ctx.InvokeButtonAsync("Width");
+        await Task.Delay(300);
+        IsLaidOut(360, "with another width");
+        await ctx.InvokeButtonAsync("Panel");
+        await Task.Delay(300);
+        IsLaidOut(0, "with the panel gone");
+    }
+
+    private static async Task CheckSearchButtonAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("folded");
+        var search = ctx.Find<AutoSuggestBox>(_ => true);
+        var button = ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Search trees");
+        if (search is null || button is null) { ctx.Expect(false, $"search.minimized: no field or button ({search is not null}, {button is not null})"); return; }
+        void IsFolded(bool folded, string when) => ctx.Expect(IsShown(button) == folded && IsShown(search) != folded,
+            $"search.minimized: {when}: {(folded ? "only the button" : "only the field")} should show (button {IsShown(button)}, field {IsShown(search)})");
+        IsFolded(true, "before it is used");
+        ctx.ExpectText("Query '', selected nothing");
+        var top = ctx.BoundsOfText("Query '', selected nothing")?.Top;
+
+        await ctx.InvokeAsync(button, "the search button");
+        await Task.Delay(400);
+        IsFolded(false, "once pressed");
+        await ctx.CaptureAsync("open");
+        var opened = ctx.Find<TextBlock>(t => t.Text.StartsWith("Query '', selected", StringComparison.Ordinal)) is { } line ? ctx.BoundsOf(line).Top : (double?)null;
+        ctx.Expect(opened is { } now && top is { } then && Math.Abs(now - then) < 1, $"search.minimized: the page should stay where it is ({top} vs {opened}; button {button.ActualHeight}, field {search.ActualHeight})");
+        var field = VisualTreeDump.Walk(search).OfType<TextBox>().FirstOrDefault();
+        if (field is null) { ctx.Expect(false, "search.minimized: the box has no text field"); return; }
+        ctx.Expect(field.FocusState != FocusState.Unfocused, "search.minimized: the field should have the focus, to type at once");
+
+        // Left empty it is a button again; with a text it stays.
+        ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Fill")!.Focus(FocusState.Programmatic);
+        await Task.Delay(400);
+        IsFolded(true, "left empty");
+        await ctx.InvokeButtonAsync("Fill");
+        await Task.Delay(400);
+        IsFolded(false, "with a text from the app");
+        ctx.Expect(field.Text == "pear tree", $"search.minimized: the field should show the text (was '{field.Text}')");
+
+        field.Select(5, 4);
+        await ctx.ExpectSoonAsync("Query 'pear tree', selected 'tree'", "search.selection: the app should know what is selected");
+        await ctx.InvokeButtonAsync("Select");
+        await Task.Delay(300);
+        ctx.Expect(field.SelectedText == "pear", $"search.selection: the app can select (was '{field.SelectedText}')");
+        await ctx.CaptureAsync("selected");
+        await ctx.InvokeButtonAsync("Empty");
+        await Task.Delay(400);
+        IsFolded(true, "emptied by the app");
+    }
+
     private static async Task CheckTitleMenuAsync(HarnessContext ctx)
     {
         await Task.Delay(300);

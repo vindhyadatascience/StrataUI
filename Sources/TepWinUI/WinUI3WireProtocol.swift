@@ -278,6 +278,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let isSelected: Bool?
     public let navigationTitle: String?
     public let titleAlignment: String?
+    public let isSearchMinimized: Bool?
     public let canGoBack: Bool?
     public let navigationDepth: Int?
     public let gridColumnCount: Int?
@@ -485,6 +486,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isSelected = p.isSelected
         self.navigationTitle = p.navigationTitle
         self.titleAlignment = p.titleAlignment
+        self.isSearchMinimized = p.isSearchMinimized
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth
         self.gridColumnCount = p.gridColumnCount
