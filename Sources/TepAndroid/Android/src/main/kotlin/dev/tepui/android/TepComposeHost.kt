@@ -265,6 +265,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -5165,8 +5166,11 @@ private fun Modifier.tepMatchedGeometry(id: String, handle: Long, animation: Str
     // Read before the old view goes, which is after the new one is composed.
     val from = remember(handle, id) { if (animation == null) null else store.matchedPlaces[id]?.takeIf { it.first != handle }?.second }
     val progress = remember(handle, id) { Animatable(if (from == null) 1f else 0f) }
+    val context = LocalContext.current
     LaunchedEffect(handle, id) {
-        if (progress.value < 1f) progress.animateTo(1f, tween(durationMillis = parseAnimationDurationMs(animation)))
+        if (progress.value < 1f) withContext(TepMotionScale(context)) {
+            progress.animateTo(1f, tween(durationMillis = parseAnimationDurationMs(animation)))
+        }
     }
     DisposableEffect(handle, id) {
         onDispose { if (store.matchedPlaces[id]?.first == handle) store.matchedPlaces.remove(id) }

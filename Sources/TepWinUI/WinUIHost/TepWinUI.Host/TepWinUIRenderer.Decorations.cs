@@ -80,7 +80,7 @@ public sealed partial class TepWinUIRenderer
 
     /// <summary>One line that gets smaller to fit, in a <see cref="TepShrinkHost"/> inside its wrapper.</summary>
     private static bool WantsShrinking(TepWinUIWidgetNode node, UIElement content) =>
-        node is { MinimumScaleFactor: not null, LineLimit: 1, FixedSizeHorizontal: false } && content is TextBlock;
+        node is { MinimumScaleFactor: not null, LineLimit: 1, FixedSizeHorizontal: false } && content is TextBlock or RichTextBlock;
 
     /// <summary>More than a spinner's own size: it sits in such a frame rather than stretching to it.</summary>
     private static bool IsRoomy(double? size) => size > 32;

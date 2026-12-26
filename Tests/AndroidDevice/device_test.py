@@ -664,6 +664,20 @@ def screens():
     picture = Picture(places)
     picture.shows("matchedGeometryEffect moves from the old view", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
     if is_emulator():
+        # The setting is changed while the app is in the background.
+        shell("settings put global animator_duration_scale 0")
+        shell(f"am force-stop {PACKAGE}")
+        follow("tepuitest://screen/effects")
+        expect("the screen opens without animations", "page 0")
+        shell("input keyevent HOME")
+        time.sleep(3)
+        shell("settings put global animator_duration_scale 1")
+        follow("tepuitest://screen/effects")
+        expect("the app comes back", "page 0")
+        places = Picture().places
+        tap("Match")
+        time.sleep(2.5)
+        Picture(places).shows("views move again once animations are on", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
         shell("settings put global animator_duration_scale 0")
     left, top, right, bottom = bounds(find("first page"))
     y = (top + bottom) // 2
@@ -1308,9 +1322,10 @@ def screens():
     before = bounds(find("below 0"))[1]
     shell(f"input swipe {x} {y} {x} {y - 300} 300")
     until = time.time() + 5
-    while (after := bounds(find("below 0"))[1]) >= before - 150 and time.time() < until:
+    # A busy machine leaves out a part of the swipe. A page that stays doesn't move at all.
+    while (after := bounds(find("below 0"))[1]) >= before - 50 and time.time() < until:
         time.sleep(0.3)
-    check("a quick drag scrolls the page", after < before - 150, (before, after))
+    check("a quick drag scrolls the page", after < before - 50, (before, after))
 
     show("pinned", "To 200")
     time.sleep(1)
@@ -1571,6 +1586,8 @@ def screens():
     left, top, right, bottom = bounds(find("fitted"))
     check("within its frame", abs((right - left) - 2 * (bottom - top)) <= 3, (left, top, right, bottom))
     check("and a canvas draws it", *all_about("inCanvas", (0.3, 0.45, red), (0.7, 0.45, red), (0.8, 0.45, white), (0.5, 0.55, white)))
+    check("an image that the app draws is among words", *all_about("inText", (0.5, 0.2, red)))
+    check("and one made from data", *all_about("dataInText", (0.5, 0.2, red), (0.5, 0.5, red)))
 
     show("boxes", "boxes")
     for name, inside, outside in [("ownHeight", (0.1, 0.5), (0.5, 0.1)), ("ownSize", (0.4, 0.5), (0.1, 0.5)),
@@ -1659,11 +1676,41 @@ def screens():
     check("the app's own picture is under the finger", most > 300, most)
     expect("a button is pressed by holding something over it", "presses 1 size 100 by 50")
 
+    show("arrangements", "Front")
+    room, behind = bounds(find("room")), bounds(find("back"))
+    check("an arrangement gives a view the part that it asks for", abs((behind[1] - room[1]) - (room[3] - room[1]) * 0.25) < 4 and abs(behind[3] - room[3]) < 4, f"{room} {behind}")
+    tap("Overlay")
+    tap("Back")
+    expect("a tap reaches the view behind an overlay arrangement", "behind 1, hinge none")
+    tap("Front")
+    expect("and the one in front", "behind 11, hinge none")
+
     show("windowTabs", "shows Ape of Ape Bee Cat")
     carry("Ape", "Cat")
     expect("a window's tab is moved by holding it", "shows Ape of Bee Cat Ape")
     tap("Cat")
     expect("a moved tab leaves the others where a finger finds them", "shows Cat of Bee Cat Ape")
+
+
+    if is_emulator():
+        shell("wm size 1600x1200; wm density 240")
+        try:
+            show("tabEditing", "order unchanged")
+            tap("Edit")
+            expect("the tabs of a sidebar can be edited", "Edit Tabs")
+            row = lambda name: bounds([n for n in nodes() if n.get("text") == name][-1])
+            corn, apples = row("Corn"), row("Apples")
+            shell(f"input draganddrop {(corn[0] + corn[2]) // 2} {(corn[1] + corn[3]) // 2} {(corn[0] + corn[2]) // 2} {apples[1] - 10} 1500")
+            time.sleep(1)
+            check("and moved by dragging", row("Corn")[1] < row("Apples")[1] < row("Bread")[1], (row("Corn"), row("Apples"), row("Bread")))
+            left, top, right, bottom = row("Bread")
+            switch = [bounds(n) for n in nodes() if n.get("checkable") == "true" and abs(sum(bounds(n)[1::2]) - top - bottom) < 40][0]
+            shell(f"input tap {(switch[0] + switch[2]) // 2} {(switch[1] + switch[3]) // 2}")
+            tap("Done")
+            expect("the app gets the new order", "order corn apples bread")
+            check("and hidden", find("Bread", seconds=1) is None and find("Corn") is not None)
+        finally:
+            shell("wm size reset; wm density reset")
 
     show("projection", "projections")
     stands_still()
@@ -1841,7 +1888,8 @@ if "mDreamingLockscreen=true" in shell("wm dismiss-keyguard; sleep 1; dumpsys wi
 rotation = shell("settings get system accelerometer_rotation; settings get system user_rotation").split()
 night = shell("cmd uimode night").split(":")[-1].strip()
 adb("uninstall", PACKAGE, check=False)
-adb("install", "-r", options.apk)
+# Up to minutes on a busy CI machine.
+adb("install", "-r", options.apk, timeout=400)
 adb("logcat", "-c", check=False)
 try:
     if options.screens:

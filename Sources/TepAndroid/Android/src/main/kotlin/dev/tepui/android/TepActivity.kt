@@ -121,6 +121,7 @@ abstract class TepActivity : ComponentActivity() {
         foldObserver = TepFoldObserver(this) { snapshot ->
             bridge.onFoldingFeatureChanged(snapshot.posture, snapshot.hingeStartDp, snapshot.hingeEndDp)
         }.also { it.start() }
+        tepObserveHinge(this) { bridge.onHingeAngle(it.toDouble()) }
     }
 
     private var heldModifiers = 0

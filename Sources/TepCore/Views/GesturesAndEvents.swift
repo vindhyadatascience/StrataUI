@@ -245,6 +245,8 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
         source.spaces = environment.coordinateSpaces
         source.windowSize = environment.sizeOfWindow
         source.containerShape = environment.containerShape
+        let hasNewFold = source.fold != environment.foldingFeature
+        (source.fold, source.layoutDirection) = (environment.foldingFeature, environment.layoutDirection)
         if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
 
         let transform = transform
@@ -287,6 +289,7 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
             parent: node
         )
         reconciler.attachChildren([childNode], to: node)
+        if hasNewFold { source.onChange?() }
     }
 }
 
@@ -540,12 +543,19 @@ struct _GestureHost {
     /// One, or two around each other.
     static func hosts(for leaves: [_GestureLeaf], reportsTouchDown: Bool) -> [_GestureHost] {
         var hosts: [_GestureHost] = []
+        func dragKind(_ leaf: _GestureLeaf) -> String {
+            #if os(Windows)
+            // There a view that follows the mouse as for other drags keeps it from the window.
+            if leaf.movesWindow { return "windowDrag" }
+            #endif
+            return "drag"
+        }
         let touches = leaves.filter { $0.kind != .pinch }
         func host(_ leaf: _GestureLeaf) -> _GestureHost {
             switch leaf.kind {
             case .tap: _GestureHost(kind: "tap", amount: leaf.amount)
             case .longPress: _GestureHost(kind: "longPress")
-            case .drag, .pinch: _GestureHost(kind: "drag", amount: leaf.amount)
+            case .drag, .pinch: _GestureHost(kind: dragKind(leaf), amount: leaf.amount)
             }
         }
         if let leaf = touches.first, touches.count == 1 || !reportsTouchDown,

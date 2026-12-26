@@ -4,6 +4,10 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.util.Log
 import android.view.Window
@@ -14,13 +18,16 @@ import androidx.annotation.RequiresApi
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Resolved display hinge posture and crease bounds in dp relative to the window content area. */
 data class TepFoldSnapshot(
@@ -61,6 +68,32 @@ internal fun resolveTepFoldSnapshot(
         val end = maxOf(start, (bottomPx - insetTopPx) / density)
         TepFoldSnapshot(TepFoldSnapshot.POSTURE_TABLETOP, start, end)
     }
+}
+
+/** Tells of each whole degree that the hinge of a foldable device moves, while the activity is seen. */
+internal fun tepObserveHinge(activity: ComponentActivity, onAngle: (Int) -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    val sensors = activity.getSystemService(SensorManager::class.java) ?: return
+    val hinge = sensors.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE) ?: return
+    val listener = object : SensorEventListener {
+        private var last = -1
+
+        override fun onSensorChanged(event: SensorEvent) {
+            val angle = event.values.firstOrNull()?.takeIf { it.isFinite() }?.roundToInt() ?: return
+            if (angle == last) return
+            last = angle
+            onAngle(angle)
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
+    }
+    activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+        override fun onStart(owner: LifecycleOwner) {
+            sensors.registerListener(listener, hinge, SensorManager.SENSOR_DELAY_UI)
+        }
+
+        override fun onStop(owner: LifecycleOwner) = sensors.unregisterListener(listener)
+    })
 }
 
 /** Observes Jetpack WindowManager `FoldingFeature` transitions for a `ComponentActivity`. */

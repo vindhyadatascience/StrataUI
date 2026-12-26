@@ -68,7 +68,7 @@ struct TabCustomizationTests {
         let model = Model()
         reconciler.mount(Tabs(model: model))
         #expect(titles(backend) == ["A", "B", "C"])
-        let button = try #require(backend.widgets.first { $0.value.descriptor.kind == .button }?.key)
+        let button = try #require(backend.widgets.first { $0.value.descriptor.properties.title == "b 0" }?.key)
         backend.tap(button)
         try await settle(reconciler)
 

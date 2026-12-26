@@ -53,7 +53,9 @@ struct Screens: View {
         case "containerShapes": ContainerShapesScreen()
         case "rowDrops": RowDropsScreen()
         case "projection": ProjectionScreen()
+        case "arrangements": ArrangementsScreen()
         case "windowTabs": WindowTabsScreen()
+        case "tabEditing": TabEditingScreen()
         case "chartTouch": ChartTouchScreen()
         case "sliders": SlidersScreen()
         case "reorder": ReorderScreen()
@@ -996,6 +998,8 @@ private struct ControlStylesScreen: View {
                 .tabViewStyle(.page(indexDisplayMode: .never)).frame(height: 120)
             ArrangementView { Text("primary") } secondary: { Text("secondary") }
                 .arrangementViewStyle(.split.axes(.horizontal)).frame(height: 60)
+                // With the compact width of a phone there would only be the primary view.
+                .environment(\.horizontalSizeClass, .regular)
         }
     }
 }

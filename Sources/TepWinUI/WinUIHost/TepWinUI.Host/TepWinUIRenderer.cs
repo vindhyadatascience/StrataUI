@@ -77,6 +77,7 @@ public sealed partial class TepWinUIRenderer
         SyncDecoration(node, attached: false);
         SyncRatioBox(node, attached: false);
         PrepareInsertionTransition(node);
+        SyncRowDrags(node);
         SyncPositioned(node);
         if (node.Kind == "divider") _dividers.Add(node.Handle);
     }
@@ -84,11 +85,16 @@ public sealed partial class TepWinUIRenderer
     private void OnNodeUpdated(TepWinUIWidgetNode node)
     {
         _changed.Add(node.Handle);
-        if (_elements.TryGetValue(node.Handle, out var element))
+        if (_elements.TryGetValue(node.Handle, out var element) && IsOtherText(node, ContentElementOf(node.Handle, element)))
+        {
+            ReplaceElement(node);
+        }
+        else if (element is not null)
         {
             ApplyProperties(node, ContentElementOf(node.Handle, element));
             SyncDecoration(node, attached: true);
             SyncRatioBox(node, attached: true);
+            SyncRowDrags(node);
             SyncPositioned(node);
         }
         _dividersChanged |= node.Kind == "divider";
@@ -109,6 +115,7 @@ public sealed partial class TepWinUIRenderer
         _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
         _positioned.Remove(handle);
+        _draggedRows.Remove(handle);
         _ratioBoxes.Remove(handle);
         _listRows.Remove(handle);
         _tables.Remove(handle);
@@ -650,10 +657,10 @@ public sealed partial class TepWinUIRenderer
     /// keeps its own size and sits at the frame's alignment (center unless it says otherwise).
     /// </summary>
     private static HorizontalAlignment FillHorizontal(TepWinUIWidgetNode? node, FrameworkElement element) =>
-        element is TextBlock && node is { FillMaxWidth: true } ? ToHorizontal(node.FrameHorizontalAlignment) : HorizontalAlignment.Stretch;
+        element is TextBlock or RichTextBlock && node is { FillMaxWidth: true } ? ToHorizontal(node.FrameHorizontalAlignment) : HorizontalAlignment.Stretch;
 
     private static VerticalAlignment FillVertical(TepWinUIWidgetNode? node, FrameworkElement element) =>
-        element is TextBlock && node is { FillMaxHeight: true } ? ToVertical(node.FrameVerticalAlignment) : VerticalAlignment.Stretch;
+        element is TextBlock or RichTextBlock && node is { FillMaxHeight: true } ? ToVertical(node.FrameVerticalAlignment) : VerticalAlignment.Stretch;
 
     /// <summary>
     /// Mirrors SwiftUI stack layout: children sit at the stack's alignment on the cross axis
@@ -1060,7 +1067,7 @@ public sealed partial class TepWinUIRenderer
         switch (node.Kind)
         {
             case "text":
-                return new TextBlock();
+                return node.HasPicturesInText ? new RichTextBlock() : new TextBlock();
 
             case "button":
             case "navigationLink":
@@ -1569,6 +1576,7 @@ public sealed partial class TepWinUIRenderer
                     };
                     return dragHost;
                 }
+                if (node.GestureKind == "windowDrag") return CreateWindowDragHost(handle);
                 if (node.GestureKind == "secondaryDrag") return CreateSecondaryDragHost(handle);
                 if (node.GestureKind == "scrollWheel") return CreateScrollWheelHost(handle);
                 if (node.GestureKind == "magnification")
@@ -1775,7 +1783,8 @@ public sealed partial class TepWinUIRenderer
                 ApplyTint(fe, node.TintHex);
                 if (fe is TepTapGestureHost clicked && node.GestureKind == "tap") clicked.Count = Math.Max(1, (int)node.DoubleValue);
                 if (fe is TepLongPressHost pressed) pressed.Duration = node.DoubleValue;
-                if (node.ListRowIndex is null) SyncDragAndDrop(node, fe); // else the whole row, in StyleListRows
+                // Of a row it is all that drags and takes drops: SyncRowDrags, and StyleListRows in lists that number them.
+                if (node.ListRowIndex is null && !IsDraggedAsRow(node)) SyncDragAndDrop(node, fe);
                 SyncClip(node.IsClipped, fe);
                 SetOptional(fe, AutomationProperties.HeadingLevelProperty, !node.IsHeading ? null
                     : node.HeadingLevel is >= 1 and <= 6 ? (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)node.HeadingLevel.Value
@@ -1833,6 +1842,10 @@ public sealed partial class TepWinUIRenderer
                     });
                     SetOptional(tb, TextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
                     ApplyText(tb, node);
+                    break;
+
+                case RichTextBlock pictured when node.HasPicturesInText:
+                    ApplyPicturedText(pictured, node);
                     break;
 
                 case MenuBarItem menuBarItem:
@@ -2035,6 +2048,10 @@ public sealed partial class TepWinUIRenderer
                             scroller.VerticalScrollMode = ScrollMode.Auto;
                             break;
                     }
+                    // Windows keeps a finger's drag to the direction it starts in, unless told not to.
+                    (scroller.IsHorizontalRailEnabled, scroller.IsVerticalRailEnabled) = (node.ScrollLocksAxis, node.ScrollLocksAxis);
+                    SnapScroll(scroller, node);
+                    FlashBars(scroller, node.ScrollBarFlashes);
                     HoldScroll(scroller, node.ScrollAnchorX, node.ScrollAnchorY, node.ScrollSizeAnchorX, node.ScrollSizeAnchorY);
                     if (node.ScrollIndicatorsHidden)
                     {

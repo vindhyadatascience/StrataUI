@@ -26,10 +26,19 @@ public sealed record TepWinUITextRun(
     double? Tracking = null,
     string? Link = null,
     string? FluentIcon = null,
-    string? FluentGlyph = null)
+    string? FluentGlyph = null,
+    string? ImageName = null,
+    double? ImageWidth = null,
+    double? ImageHeight = null)
 {
     /// <summary>Whether a symbol is shown in place of <see cref="Text"/>.</summary>
     public bool IsSymbol => !string.IsNullOrEmpty(FluentIcon) || !string.IsNullOrEmpty(FluentGlyph);
+
+    /// <summary>Whether an image is shown in place of <see cref="Text"/>.</summary>
+    public bool IsPicture => !string.IsNullOrEmpty(ImageName);
+
+    /// <summary>Whether <see cref="Text"/> only stands for something that isn't words.</summary>
+    public bool IsStandIn => IsSymbol || IsPicture;
 }
 
 public sealed record TepWinUIWidgetNode(
@@ -63,6 +72,13 @@ public sealed record TepWinUIWidgetNode(
     bool MenuIndicatorHidden = false,
     bool ScrollIndicatorsHidden = false,
     bool ScrollDisabled = false,
+    string? ScrollSnap = null,
+    double? ScrollSnapX = null,
+    double? ScrollSnapY = null,
+    bool ScrollSnapsByOne = false,
+    bool ScrollLocksAxis = false,
+    int ScrollBarFlashes = 0,
+    bool IsScrollTargetLayout = false,
     bool SectionHasHeaderView = false,
     bool IsCollapsible = false,
     string? ButtonRole = null,
@@ -90,6 +106,7 @@ public sealed record TepWinUIWidgetNode(
     string? DragPayload = null,
     bool AcceptsDrop = false,
     bool IsMovable = false,
+    string? RowDrop = null,
     int? ListRowIndex = null,
     bool ListRowIsSelected = false,
     bool SelectsSeveral = false,
@@ -233,13 +250,16 @@ public sealed record TepWinUIWidgetNode(
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
 
-    /// <summary>The text as it is read out: without the stand-ins of its symbols, unless there is nothing else.</summary>
+    /// <summary>Whether there are images among its words.</summary>
+    public bool HasPicturesInText => TextRuns?.Any(run => run.IsPicture) == true;
+
+    /// <summary>The text as it is read out: without the stand-ins of its symbols and images, unless there is nothing else.</summary>
     public string? SpokenText
     {
         get
         {
-            if (TextRuns?.Any(run => run.IsSymbol) != true) return Text;
-            var words = string.Concat(TextRuns.Where(run => !run.IsSymbol).Select(run => run.Text)).Trim();
+            if (TextRuns?.Any(run => run.IsStandIn) != true) return Text;
+            var words = string.Concat(TextRuns.Where(run => !run.IsStandIn).Select(run => run.Text)).Trim();
             return words.Length > 0 ? words : Text;
         }
     }
@@ -432,7 +452,10 @@ public sealed class TepWinUIStore
                 GetDouble(run, "tracking"),
                 GetString(run, "link"),
                 GetString(run, "fluentIcon"),
-                GetString(run, "fluentGlyph"))).ToList();
+                GetString(run, "fluentGlyph"),
+                GetString(run, "imageName"),
+                GetDouble(run, "imageWidth"),
+                GetDouble(run, "imageHeight"))).ToList();
         }
 
         string? canvasCommandsJson = null;
@@ -472,6 +495,13 @@ public sealed class TepWinUIStore
             MenuIndicatorHidden: GetBool(el, "menuIndicatorHidden") ?? false,
             ScrollIndicatorsHidden: GetBool(el, "scrollIndicatorsHidden") ?? false,
             ScrollDisabled: GetBool(el, "scrollDisabled") ?? false,
+            ScrollSnap: GetString(el, "scrollSnap"),
+            ScrollSnapX: GetDouble(el, "scrollSnapX"),
+            ScrollSnapY: GetDouble(el, "scrollSnapY"),
+            ScrollSnapsByOne: GetBool(el, "scrollSnapsByOne") ?? false,
+            ScrollLocksAxis: GetBool(el, "scrollLocksAxis") ?? false,
+            ScrollBarFlashes: GetInt(el, "scrollBarFlashes") ?? 0,
+            IsScrollTargetLayout: GetBool(el, "isScrollTargetLayout") ?? false,
             SectionHasHeaderView: GetBool(el, "sectionHasHeaderView") ?? false,
             IsCollapsible: GetBool(el, "isCollapsible") ?? false,
             ButtonRole: GetString(el, "buttonRole"),
@@ -499,6 +529,7 @@ public sealed class TepWinUIStore
             DragPayload: GetString(el, "dragPayload"),
             AcceptsDrop: GetBool(el, "acceptsDrop") ?? false,
             IsMovable: GetBool(el, "isMovable") ?? false,
+            RowDrop: GetString(el, "rowDrop"),
             ListRowIndex: GetInt(el, "listRowIndex"),
             ListRowIsSelected: GetBool(el, "listRowIsSelected") ?? false,
             SelectsSeveral: GetBool(el, "selectsSeveral") ?? false,

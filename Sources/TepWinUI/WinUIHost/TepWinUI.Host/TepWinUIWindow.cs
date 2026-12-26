@@ -137,7 +137,11 @@ public sealed partial class TepWinUIWindow : Window
         // Never leave a window hidden, should no frame be reported.
         timer.Interval = TimeSpan.FromSeconds(2);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) => Uncover();
+        timer.Tick += (_, _) =>
+        {
+            WasShownUndrawn = true;
+            Uncover();
+        };
         void OnActivated(object sender, WindowActivatedEventArgs e)
         {
             Activated -= OnActivated;
@@ -161,6 +165,9 @@ public sealed partial class TepWinUIWindow : Window
     }
 
     private const int FramesBeforeShown = 3;
+
+    /// <summary>Whether the window was shown because its content took too long, for tests.</summary>
+    internal bool WasShownUndrawn { get; private set; }
 
     private void SetCloaked(bool cloaked)
     {

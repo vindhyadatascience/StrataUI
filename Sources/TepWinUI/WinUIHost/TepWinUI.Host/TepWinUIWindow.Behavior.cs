@@ -3,6 +3,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using TepWinUI.Core;
 using Windows.Foundation;
 
@@ -85,9 +86,67 @@ public sealed partial class TepWinUIWindow
         // Controls keep a press for themselves, so this one is on nothing.
         if (e.Handled || !e.GetCurrentPoint(RootHost).Properties.IsLeftButtonPressed) return;
         e.Handled = true;
-        ReleaseCapture();
-        PostMessageW(Handle, WM_SYSCOMMAND, SC_MOVE + HTCAPTION, 0);
+        MoveWithMouse();
     }
+
+    /// <summary>How far the last move by a view got, for tests.</summary>
+    internal string MoveReport { get; private set; } = "never asked to move";
+
+    private bool _isFollowingMouse;
+
+    /// <summary>
+    /// The window follows the mouse until its button is up; Escape puts it back. Windows' own move (SC_MOVE)
+    /// can't do it: WinUI often keeps the mouse that was pressed in it, and the window then stays, or sticks to the mouse.
+    /// </summary>
+    internal void MoveWithMouse()
+    {
+        if (_isFollowingMouse) return;
+        if (!IsMouseDown()) { MoveReport = "asked, but no button was down"; return; }
+        if (AppWindow.Presenter is not OverlappedPresenter presenter) { MoveReport = "asked, but it has no frame"; return; }
+        GetCursorPos(out var start);
+        var from = AppWindow.Position;
+        if (presenter.State == OverlappedPresenterState.Maximized)
+        {
+            // It gets its own size back, with the mouse as far along its top as before.
+            var along = (start.X - from.X) / (double)Math.Max(1, AppWindow.Size.Width);
+            var top = from.Y;
+            presenter.Restore();
+            from = new((int)(start.X - along * AppWindow.Size.Width), top);
+            AppWindow.Move(from);
+        }
+        var steps = 0;
+        _isFollowingMouse = true;
+        MoveReport = "following the mouse";
+        void Stop(string why)
+        {
+            CompositionTarget.Rendering -= Follow;
+            Closed -= OnClosed;
+            _isFollowingMouse = false;
+            MoveReport = $"moved {steps} times, until {why}";
+        }
+        void OnClosed(object sender, WindowEventArgs e) => Stop("it closed");
+        void Follow(object? sender, object e)
+        {
+            if (!IsMouseDown()) { Stop("the button was up"); return; }
+            if (GetAsyncKeyState(0x1B) < 0) { AppWindow.Move(from); Stop("Escape"); return; }
+            GetCursorPos(out var now);
+            var to = new Windows.Graphics.PointInt32(from.X + now.X - start.X, from.Y + now.Y - start.Y);
+            if (to == AppWindow.Position) return;
+            AppWindow.Move(to);
+            steps++;
+        }
+        CompositionTarget.Rendering += Follow;
+        Closed += OnClosed;
+    }
+
+    /// <summary>The first button, or the second for someone who has them swapped.</summary>
+    private static bool IsMouseDown() => GetAsyncKeyState(0x01) < 0 || GetAsyncKeyState(0x02) < 0;
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out Windows.Graphics.PointInt32 at);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     // Rooted for as long as the window calls it.
     private SubclassProc? _resizeProc;
@@ -184,9 +243,8 @@ public sealed partial class TepWinUIWindow
         AppWindow.Move(new Windows.Graphics.PointInt32(x, y));
     }
 
-    private const uint WM_SETTINGCHANGE = 0x001A, WM_SYSCOMMAND = 0x0112, WM_SIZING = 0x0214, WM_EXITSIZEMOVE = 0x0232;
+    private const uint WM_SETTINGCHANGE = 0x001A, WM_SIZING = 0x0214, WM_EXITSIZEMOVE = 0x0232;
     private const uint SC_CLOSE = 0xF060, MF_GRAYED = 1;
-    private const nint SC_MOVE = 0xF010, HTCAPTION = 2;
     private const int GWLP_HWNDPARENT = -8;
 
     private delegate nint SubclassProc(nint hwnd, uint message, nint wParam, nint lParam, nuint id, nuint data);
@@ -208,10 +266,4 @@ public sealed partial class TepWinUIWindow
 
     [DllImport("user32.dll")]
     private static extern int EnableMenuItem(nint menu, uint item, uint flags);
-
-    [DllImport("user32.dll")]
-    private static extern bool ReleaseCapture();
-
-    [DllImport("user32.dll")]
-    private static extern bool PostMessageW(nint hwnd, uint message, nint wParam, nint lParam);
 }

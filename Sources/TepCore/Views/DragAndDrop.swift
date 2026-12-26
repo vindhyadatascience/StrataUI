@@ -270,9 +270,11 @@ public enum _DragCenter {
 
     /// What the app wants under the pointer during the drag that has begun. Nil: the view itself.
     public static func picture(scale: Double) -> _ViewPicture? {
-        guard let preview = (current?.source as? _DragSource)?.preview else { return nil }
-        return _ViewPictures.draw?(preview, .unspecified, scale)
+        preview.flatMap { _ViewPictures.draw?($0, .unspecified, scale) }
     }
+
+    /// The same, for hosts that take a while to draw a view.
+    public static var preview: AnyView? { (current?.source as? _DragSource)?.preview }
 
     /// The drag is over; `accepted` if something took it, here or in another app.
     public static func ended(accepted: Bool) {
@@ -465,7 +467,7 @@ extension View {
         _DraggableView(content: self, item: payload, plain: T.self == String.self || T.self == URL.self ? { _DragCenter.text(of: payload()) } : nil)
     }
 
-    /// `preview` is under the finger or the pointer while it is dragged. Windows still shows the view itself.
+    /// `preview` is under the finger or the pointer while it is dragged.
     public func draggable<V: View, T: Transferable>(_ payload: @autoclosure @escaping () -> T, @ViewBuilder preview: () -> V) -> some View {
         _PreviewedDraggableView(_DraggableView(content: self, item: payload), preview: AnyView(preview()))
     }
@@ -532,7 +534,7 @@ extension View {
 
     public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View { _DraggableView(content: self, item: data) }
 
-    /// `preview` is under the finger or the pointer while it is dragged. Windows still shows the view itself.
+    /// `preview` is under the finger or the pointer while it is dragged.
     public func onDrag<V: View>(_ data: @escaping () -> NSItemProvider, @ViewBuilder preview: () -> V) -> some View {
         _PreviewedDraggableView(_DraggableView(content: self, item: data), preview: AnyView(preview()))
     }

@@ -43,6 +43,10 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
     /// A symbol shown in place of `text`, as `fluentIcon` and `fluentGlyph` of a widget.
     public let fluentIcon: String?
     public let fluentGlyph: String?
+    /// An image shown in place of `text`, by its name or path, and its size if a pixel of it isn't a point.
+    public let imageName: String?
+    public let imageWidth: Double?
+    public let imageHeight: Double?
 
     public init(_ run: TextRun) {
         text = run.text
@@ -65,6 +69,12 @@ public struct WinUITextRunPayload: Codable, Equatable, Sendable {
         } else {
             (fluentIcon, fluentGlyph) = (nil, nil)
         }
+        imageName = switch run.image {
+        case .named(let name)?: name
+        case .filePath(let path)?: path
+        default: nil
+        }
+        (imageWidth, imageHeight) = (run.imageSize?.width, run.imageSize?.height)
     }
 }
 
@@ -104,6 +114,13 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let menuIndicatorHidden: Bool?
     public let scrollIndicatorsHidden: Bool?
     public let scrollDisabled: Bool?
+    public let scrollSnap: String?
+    public let scrollSnapX: Double?
+    public let scrollSnapY: Double?
+    public let scrollSnapsByOne: Bool?
+    public let scrollLocksAxis: Bool?
+    public let scrollBarFlashes: Int?
+    public let isScrollTargetLayout: Bool?
     public let sectionHasHeaderView: Bool?
     public let isCollapsible: Bool?
     public let buttonRole: String?
@@ -147,6 +164,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let acceptsDrop: Bool?
     /// One of the items that are dragged onto each other to change their order.
     public let isMovable: Bool?
+    /// "between" for a row that takes drops before and after itself, "on" for one that takes them itself.
+    public let rowDrop: String?
     /// A row of a `List(selection:)`: which one, for the list's selectionChanged, and whether it is selected.
     public let listRowIndex: Int?
     public let listRowIsSelected: Bool?
@@ -333,6 +352,13 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.menuIndicatorHidden = p.menuIndicatorHidden
         self.scrollIndicatorsHidden = p.scrollIndicatorsHidden
         self.scrollDisabled = p.scrollDisabled
+        self.scrollSnap = p.scrollSnap
+        self.scrollSnapX = p.scrollSnapAnchor.map { Double($0.x) }
+        self.scrollSnapY = p.scrollSnapAnchor.map { Double($0.y) }
+        self.scrollSnapsByOne = p.scrollSnapsByOne
+        self.scrollLocksAxis = p.scrollLocksAxis
+        self.scrollBarFlashes = p.scrollBarFlashes
+        self.isScrollTargetLayout = p.isScrollTargetLayout
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.isCollapsible = p.isCollapsible
         self.buttonRole = p.buttonRole
@@ -373,6 +399,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.dragPayload = p.dragPayload
         self.acceptsDrop = p.acceptsDrop
         self.isMovable = p.movableRow == nil ? nil : true
+        self.rowDrop = p.rowDrop.map { row in MainActor.assumeIsolated { row.isBetween } ? "between" : "on" }
         self.listRowIndex = p.listRowIndex
         self.listRowIsSelected = p.listRowIsSelected
         self.selectsSeveral = p.selectedIndices == nil ? nil : true

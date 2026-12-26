@@ -1871,9 +1871,6 @@ public extension View {
         axis: Axis? = nil,
         transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
     ) -> _VisualEffectModifierView<Self> {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
         var view = _VisualEffectModifierView(content: self) { _ in transition(EmptyVisualEffect(), .identity) }
         if configuration.name != "identity" { view.scrollEffect = { transition(EmptyVisualEffect(), $0) } }
         view.scrollAxis = axis

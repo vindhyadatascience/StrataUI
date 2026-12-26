@@ -68,6 +68,9 @@ interface TepEventBridge {
     fun setAccessibility(settings: Int) {}
     /** Whether the window is in front, for `scenePhase`. */
     fun setScenePhase(phase: TepScenePhase) {}
+    /** The angle of the device's hinge, from 0 (closed) to 180. */
+    fun onHingeAngle(degrees: Double) {}
+
     /** Updates `@Environment(\.foldingFeature)` when a foldable display changes posture. */
     fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {}
 }
@@ -551,6 +554,10 @@ class TepJniBridge(
 
     override fun onSoundFinished(id: Long, isWhole: Boolean) {
         sendEvent(JSONObject().put("type", "soundFinished").put("handle", id).put("boolValue", isWhole))
+    }
+
+    override fun onHingeAngle(degrees: Double) {
+        sendEvent(JSONObject().put("type", "hinge").put("handle", 0L).put("doubleValue", degrees))
     }
 
     override fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {

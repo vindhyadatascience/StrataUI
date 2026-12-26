@@ -16,7 +16,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | --- | ---: | ---: | ---: |
 | Shared logic | 122 | 5 | 38 |
 | Linux | 102 | 40 | 23 |
-| Windows | 99 | 31 | 35 |
+| Windows | 100 | 30 | 35 |
 | Android | 146 | 12 | 7 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
@@ -42,7 +42,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `Canvas / GraphicsContext / Path` | Windows | a text drawn in a canvas ignores .baselineOffset |
 | `Canvas / GraphicsContext / Path` | Windows | the symbols of a canvas are nil (strata-q94) |
 | `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
-| `.visualEffect / .scrollTransition` | Windows | .scrollTransition does nothing (strata-roi.17) |
 | `ImageRenderer` | Windows | the image is nil (strata-q94) |
 | `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-4tg) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-4tg) |
@@ -276,7 +275,7 @@ Chosen by the same rule. Their errors aren't looked at, so this is the fairest n
 | `.transition / AnyTransition` | ✅ works | ✅ works | 🟡 shown (gap) | ✅ works |
 | `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.matchedGeometryEffect` | untested | 🟡 shown | 🟡 shown | ✅ works |
-| `.visualEffect / .scrollTransition` | ✅ works | 🟡 shown | 🟡 shown (gap) | ✅ works |
+| `.visualEffect / .scrollTransition` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `ImageRenderer` | ✅ works | ✅ works | untested (gap) | ✅ works |
 
 ### Styling & Modifiers

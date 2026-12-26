@@ -2740,6 +2740,48 @@ public func tepui_demo_create_winui_styledtext_session() -> UInt64 {
     } ?? 0
 }
 
+/// Texts with images among their words (`text.picture`).
+public struct TepTextPicturesDemoView: View {
+    @State private var opened = "nothing"
+    @State private var isPlain = false
+    private static var marked: AttributedString {
+        var words = AttributedString("highlighted")
+        words[AttributeScopes.TepTextAttributes.BackgroundColorAttribute.self] = .yellow
+        return words
+    }
+    /// 80 by 40 red pixels.
+    private static let red = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAQ0lEQVR42u3PMQ0AAAgDsEmZf1VIwQUPTWqgmfaVCAsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsL31pKqhDTItne2gAAAABJRU5ErkJggg==")!
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            isPlain ? Text("No picture") : Text("A \(Image(data: Self.red, scale: 2)) picture")
+            (Text("Mark \(Image(data: Self.red, scale: 2)) ") + Text(Self.marked) + Text(" [a link](https://example.com/pictured)"))
+            Text("\(Image(data: Self.red, scale: 2)) one line that has to get smaller to fit")
+                .lineLimit(1).minimumScaleFactor(0.5).frame(width: 200)
+            List {
+                Section { Text("Row") } header: { Text("\(Image(data: Self.red, scale: 4)) Heading") }
+            }
+            .frame(height: 120)
+            Text("Opened \(opened)")
+            Button("Switch") { isPlain.toggle() }
+        }
+        .padding(16)
+        .environment(\.openURL, OpenURLAction { url in
+            opened = url.absoluteString
+            return .handled
+        })
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_textpictures_session")
+public func tepui_demo_create_winui_textpictures_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepTextPicturesDemoView() }
+    } ?? 0
+}
+
 /// An alert with a field, a warning sign and a box to tick (`present.alert.options`), and a window
 /// that asks before it closes (`present.close-question`).
 public struct TepDialogOptionsDemoView: View {
@@ -3863,6 +3905,58 @@ public func tepui_demo_create_winui_dragitems_session() -> UInt64 {
     } ?? 0
 }
 
+/// Drops between the rows of a list and on those of a table, and a view over another one that lets clicks through.
+public struct TepRowDropsDemoView: View {
+    private struct Plank: Identifiable { let id: String }
+
+    @State private var got = "nothing"
+    @State private var presses = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Got \(got)")
+            Text("Presses \(presses)")
+            HStack {
+                Text("Chip").frame(width: 100, height: 32).border(.secondary).draggable("chip")
+                Text("Move me").frame(width: 100, height: 32).border(.secondary).gesture(WindowDragGesture())
+                Text("Pictured").frame(width: 100, height: 32).border(.secondary).draggable("pictured") {
+                    Color.red.frame(width: 120, height: 40).padding(10)
+                }
+                Button("Hold here") { presses += 1 }.springLoadingBehavior(.enabled)
+            }
+            List {
+                ForEach(["Row one", "Row two"], id: \.self) { Text($0).frame(height: 40) }
+                    .dropDestination(for: String.self) { items, index in got = "\(items.joined()) at \(index)" }
+            }
+            .frame(height: 120)
+            Table(of: Plank.self) {
+                TableColumn("Name") { Text($0.id) }
+            } rows: {
+                TableRow(Plank(id: "Plank one")).dropDestination(for: String.self) { items in got = "\(items.joined()) on it" }
+                TableRow(Plank(id: "Plank two"))
+            }
+            .frame(height: 110)
+            ArrangementView {
+                VStack { Text("In front"); Spacer() }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } secondary: {
+                Button { presses += 1 } label: { Text("Behind").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            }
+            .arrangementViewStyle(.overlay)
+            .frame(width: 300, height: 120)
+        }
+        .padding(16)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_rowdrops_session")
+public func tepui_demo_create_winui_rowdrops_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepRowDropsDemoView() }
+    } ?? 0
+}
+
 /// Sliders with ticks, a neutral value and enabled bounds, one without a step and one without a thumb.
 public struct TepSlidersDemoView: View {
     @State private var level = 5.0
@@ -4859,6 +4953,89 @@ public struct TepScrollAnchorsDemoView: View {
 public func tepui_demo_create_winui_scrollanchors_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepScrollAnchorsDemoView() }
+    } ?? 0
+}
+
+/// Stops every 70 points, which no behavior of the framework does.
+private struct TepEverySeventyBehavior: ScrollTargetBehavior {
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        target.rect.origin.y = (target.rect.minY / 70).rounded() * 70
+    }
+}
+
+/// Scroll views that stop at pages or views, and bars that show when asked.
+public struct TepScrollStopsDemoView: View {
+    @State private var flashes = 0
+    @State private var place = 0
+    @State private var isTall = false
+    @State private var position = ScrollPosition(idType: Int.self)
+    @State private var shown: [Int] = []
+    @State private var isFirstShown = false
+    @State private var phases = ""
+
+    public init() {}
+
+    private func rows(_ name: String) -> some View {
+        VStack(spacing: 0) { ForEach(0..<40, id: \.self) { Text("\(name) \($0)").frame(height: 50) } }.scrollTargetLayout()
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button("Flash") { flashes += 1 }
+                Button("Taller") { isTall.toggle() }
+                Text("Own at \(place)")
+                Button("To 500") { position.scrollTo(y: 500) }
+                Text("At row \(position.viewID(type: Int.self) ?? -1)")
+                Text("Showing \(shown.first ?? -1) to \(shown.last ?? -1)")
+                Text(verbatim: "Phases\(phases)")
+                Text(isFirstShown ? "The first shows" : "The first is away")
+            }
+            HStack {
+                ScrollView { rows("Page") }.scrollTargetBehavior(.paging)
+                ScrollView { rows("View") }.scrollTargetBehavior(.viewAligned)
+                ScrollView { rows("Center") }.scrollTargetBehavior(.viewAligned(anchor: .center))
+                ScrollView { rows("One") }.scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+                ScrollView { rows("Own") }.scrollTargetBehavior(TepEverySeventyBehavior())
+                    .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.y.rounded()) }) { _, new in place = new }
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(0..<2000, id: \.self) { Text("Lazy \($0)").frame(height: 50) }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.viewAligned)
+            }
+            .frame(height: isTall ? 260 : 220)
+            HStack {
+                ScrollView { rows("Flashed") }.scrollIndicatorsFlash(trigger: flashes)
+                ScrollView { rows("Quiet") }
+                ScrollView { rows("Followed") }.scrollPosition($position)
+                    .onScrollTargetVisibilityChange(idType: Int.self) { shown = $0 }
+                    .onScrollPhaseChange { _, new in phases += " \(new)" }
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(0..<40, id: \.self) { row in
+                            Text("Faded \(row)").frame(height: 50)
+                                .scrollTransition { effect, phase in effect.opacity(phase.isIdentity ? 1 : 0.2) }
+                                .onScrollVisibilityChange { if row == 0 { isFirstShown = $0 } }
+                        }
+                    }
+                }
+                ScrollView([.horizontal, .vertical]) { Text("Both ways").frame(width: 2000, height: 2000) }
+                ScrollView([.horizontal, .vertical]) { Text("One way").frame(width: 2000, height: 2000) }
+                    .scrollGestureAxisLock(.directional)
+            }
+            .frame(height: 150)
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_scrollstops_session")
+public func tepui_demo_create_winui_scrollstops_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepScrollStopsDemoView() }
     } ?? 0
 }
 
