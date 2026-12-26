@@ -3674,4 +3674,25 @@ class TepComposeConformanceTest {
         fontScale = 1.6f
         composeRule.onNodeWithText("Drag me").assertIsDisplayed()
     }
+
+    /** What "Display size" in the settings does: the window has the pixels that it had. */
+    @Test
+    fun theAppIsToldOfTheWindowsSizeWhenOnlyTheDensityChanges() {
+        val store = TepStore()
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [
+            { "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Here" } },
+            { "op": "setRoot", "handle": 1 } ] }""")
+        val widths = mutableListOf<Double>()
+        val bridge = object : TepEventBridge by RecordingBridge() {
+            override fun setViewportSize(widthDp: Double, heightDp: Double) { widths += widthDp }
+        }
+        var density by mutableStateOf(1f)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density)) { TepComposeHost(store = store, bridge = bridge) }
+        }
+        composeRule.waitForIdle()
+        density = 2f
+        composeRule.waitForIdle()
+        assertEquals(listOf(widths[0], widths[0] / 2), widths)
+    }
 }

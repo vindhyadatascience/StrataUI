@@ -424,7 +424,7 @@ fun TepComposeHost(
         onDispose { hostView.removeOnUnhandledKeyEventListener(listener) }
     }
     val root = store.rootHandle
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    TepSizedBox(modifier = modifier.fillMaxSize()) {
         val (horizontalRegular, verticalRegular) = resolveWindowSizeClasses(maxWidth.value, maxHeight.value)
         LaunchedEffect(bridge, horizontalRegular, verticalRegular) {
             bridge.setSizeClasses(horizontalRegular, verticalRegular)
@@ -1437,7 +1437,7 @@ internal fun TepRenderNode(
             modifier = baseModifier,
         )
 
-        "lazyVGrid" -> BoxWithConstraints(modifier = baseModifier.fillMaxWidth()) {
+        "lazyVGrid" -> TepSizedBox(modifier = baseModifier.fillMaxWidth()) {
             val cols = computeLazyGridColumnCount(
                 specs = node.gridColumnSpecs,
                 fallbackCount = node.gridColumnCount,
@@ -1818,7 +1818,7 @@ internal fun TepRenderNode(
         "vStack" -> {
             if (node.kind == "vStack" && node.commandMenuRole == "bar") {
                 val parts = partitionCommandMenuHostChildren(node.children, store)
-                BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
+                TepSizedBox(modifier = baseModifier.fillMaxSize()) {
                     val showMenuBar = parts.menus.isNotEmpty() && maxWidth >= 600.dp && maxHeight >= 500.dp
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (showMenuBar) {
@@ -2640,7 +2640,7 @@ internal fun TepRenderNode(
             modifier = baseModifier,
         )
 
-        "navigationSplitView" -> BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
+        "navigationSplitView" -> TepSizedBox(modifier = baseModifier.fillMaxSize()) {
             val isExpandedWidth = maxWidth >= 600.dp
             val isDetailOnly = node.columnVisibility == "detailOnly"
             val isThreeColumn = !isDetailOnly && node.children.size >= 3 && maxWidth >= 840.dp
@@ -2858,7 +2858,7 @@ internal fun TepRenderNode(
                         }
                     }
                 } else {
-                    BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
+                    TepSizedBox(modifier = baseModifier.fillMaxSize()) {
                         val parts = node.bars.tabParts.zip(node.children.drop(1)).toMap()
                         val pages = if (parts.isEmpty()) node.children else node.children.take(1)
                         when (resolveTabChromeMode(maxWidth.value, style, node.bars.prefersTabSidebar)) {

@@ -4,7 +4,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +37,7 @@ internal val tepSectionIndexWidth = 24.dp
 internal fun TepSectionIndex(entries: List<Pair<String, Int>>, listState: LazyListState, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(entries)
-    BoxWithConstraints(modifier.width(tepSectionIndexWidth).fillMaxHeight(), contentAlignment = Alignment.Center) {
+    TepSizedBox(modifier.width(tepSectionIndexWidth).fillMaxHeight(), contentAlignment = Alignment.Center) {
         val line = 16.dp
         // Where not all have room, every second or third one stands for those after it.
         val step = generateSequence(1) { it + 1 }.first { line * ((entries.size + it - 1) / it) <= maxHeight || it >= entries.size }
