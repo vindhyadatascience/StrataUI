@@ -33,7 +33,7 @@ extension GTK4LiveBackendTests {
                     return picked == button || gtk_widget_is_ancestor(picked, button) != 0
                 }
                 for _ in 0..<20 where isButtonPicked() != isReached { try? await Task.sleep(for: .milliseconds(50)) }
-                #expect(isButtonPicked() == isReached, "\(name)")
+                #expect(isButtonPicked() == isReached, Comment(rawValue: name))
             }
         }
     }

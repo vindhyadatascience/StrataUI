@@ -21,6 +21,8 @@ struct _ShapeDrawing {
     func reconcile(
         into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
     ) {
+        var environment = environment
+        if modifiers.allowsHitTesting == false { environment.inheritedStyles.allowsHitTesting = false }
         GeometryReader { proxy in
             let (commands, outside) = commands(in: proxy)
             if outside == EdgeInsets() {

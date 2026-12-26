@@ -9956,6 +9956,7 @@ static inline void tepui_clip_box_class_init(gpointer klass, gpointer data) {
     wc->snapshot = tepui_clip_box_snapshot;
     wc->measure = tepui_clip_box_measure;
     wc->size_allocate = tepui_clip_box_size_allocate;
+    wc->contains = tepui_stack_contains;
 }
 
 static inline GtkWidget *tepui_clip_box_new(void) {
@@ -10173,32 +10174,34 @@ static inline void tepui_clip_box_take_path(GtkWidget *w, cairo_t *cr) {
 }
 
 static inline GtkWidget *tepui_geometry_clamp_new(void) {
-    GtkWidget *clamp = adw_clamp_new();
-    gtk_widget_set_layout_manager(clamp, gtk_bin_layout_new());
+    GtkWidget *clamp = GTK_WIDGET(g_object_new(tepui_stack_type(ADW_TYPE_BIN, "TepuiGeometryClamp"), NULL));
     // Else the clamp expands as the box does, and takes room from a Spacer beside it.
     gtk_widget_set_hexpand(clamp, FALSE);
     GtkWidget *box = tepui_clip_box_new();
     gtk_widget_set_hexpand(box, TRUE);
-    adw_clamp_set_child(ADW_CLAMP(clamp), box);
+    adw_bin_set_child(ADW_BIN(clamp), box);
     return clamp;
 }
 
+static inline gboolean tepui_is_geometry_clamp(GtkWidget *w) {
+    return w && strcmp(G_OBJECT_TYPE_NAME(w), "TepuiGeometryClamp") == 0;
+}
+
 static inline GtkWidget *tepui_geometry_clamp_get_box(GtkWidget *w) {
-    if (!w || !ADW_IS_CLAMP(w)) return NULL;
-    return adw_clamp_get_child(ADW_CLAMP(w));
+    return tepui_is_geometry_clamp(w) ? adw_bin_get_child(ADW_BIN(w)) : NULL;
 }
 
 static inline void tepui_geometry_clamp_set_max_width(GtkWidget *w, int max_width) {
-    if (!w || !ADW_IS_CLAMP(w)) return;
+    if (!tepui_is_geometry_clamp(w)) return;
     GtkLayoutManager *layout = gtk_widget_get_layout_manager(w);
     // Before libadwaita 1.6, a clamp's natural width is its maximum, however small its child.
     if (max_width <= 0) {
         if (!GTK_IS_BIN_LAYOUT(layout)) gtk_widget_set_layout_manager(w, gtk_bin_layout_new());
         return;
     }
-    if (!ADW_IS_CLAMP_LAYOUT(layout)) gtk_widget_set_layout_manager(w, adw_clamp_layout_new());
-    adw_clamp_set_maximum_size(ADW_CLAMP(w), max_width);
-    adw_clamp_set_tightening_threshold(ADW_CLAMP(w), max_width);
+    if (!ADW_IS_CLAMP_LAYOUT(layout)) gtk_widget_set_layout_manager(w, layout = adw_clamp_layout_new());
+    adw_clamp_layout_set_maximum_size(ADW_CLAMP_LAYOUT(layout), max_width);
+    adw_clamp_layout_set_tightening_threshold(ADW_CLAMP_LAYOUT(layout), max_width);
 }
 
 // 17. Scrolling to a widget
