@@ -345,6 +345,12 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var scrollAlignment: UnitPoint?
         /// Where a scroll view stops: "paging", or "aligned" to the views in a stack with `isScrollTargetLayout`.
         public var scrollSnap: String?
+        /// The part of an "aligned" view that stops at the same part of the scroll view. Nil is its beginning.
+        public var scrollSnapAnchor: UnitPoint?
+        /// Whether one gesture gets to the next view at most.
+        public var scrollSnapsByOne: Bool?
+        /// How often the app has asked a scroll view or list to show its bars for a moment.
+        public var scrollBarFlashes: Int?
         public var isScrollTargetLayout: Bool?
         public var toggleStyleName: String?
         public var textFieldStyleName: String?

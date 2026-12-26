@@ -771,6 +771,16 @@ class TepStoreTest {
     }
 
     @Test
+    fun aFlingStopsAtTheNearestPlaceOrTheNextOne() {
+        val places = listOf(0f, 100f, 200f, 300f, 400f)
+        assertEquals(300f, tepSnapPlace(places, 20f, 310f, 2000f, false))
+        assertEquals(100f, tepSnapPlace(places, 20f, 310f, 2000f, true))
+        assertEquals(300f, tepSnapPlace(places, 380f, 10f, -2000f, true))
+        assertEquals(0f, tepSnapPlace(places, 20f, 60f, 100f, true))
+        assertEquals(null, tepSnapPlace(emptyList(), 20f, 60f, 100f, true))
+    }
+
+    @Test
     fun parsesShadowOffsetsStepFlagsAndComputesSliderStepsAndGradientStops() {
         val store = TepStore()
         val batch = """

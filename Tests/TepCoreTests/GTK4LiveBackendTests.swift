@@ -5607,6 +5607,71 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Views stop with their anchor at the scroll view's, and one at a time if asked")
+    func scrollSnappingAnchors() async throws {
+        for (behavior, stops) in [
+            (ViewAlignedScrollTargetBehavior(anchor: .center), [(12.0, 15.0), (240, 215)]),
+            (ViewAlignedScrollTargetBehavior(anchor: .bottom), [(12, 30), (240, 230)]),
+            (ViewAlignedScrollTargetBehavior(limitBehavior: .alwaysByOne), [(12, 50), (240, 100), (20, 50)]),
+        ] {
+            let backend = GTK4AdwaitaBackend()
+            guard backend.isLiveDisplayActive else { return }
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(ScrollView {
+                VStack(spacing: 0) { ForEach(0..<40, id: \.self) { _ in Color.red.frame(height: 50) } }.scrollTargetLayout()
+            }.scrollTargetBehavior(behavior))
+            @MainActor func settle(_ frames: Int) async {
+                for _ in 0..<frames {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+            }
+            await backend.withLiveTestWindow(width: 300, height: 220) {
+                await settle(12)
+                let scroller = backend.liveWidgets.first { $0.value.kind == .scrollView }!.key
+                for (offset, end) in stops {
+                    backend.scrollLive(scroller, to: offset)
+                    await settle(30)
+                    #expect(abs(backend.liveScrollOffset(for: scroller) - end) < 1, "\(behavior) \(offset): \(backend.liveScrollOffset(for: scroller))")
+                }
+            }
+            reconciler.unmount()
+        }
+    }
+
+    @Test("Scroll bars show for a moment when the app asks")
+    func flashingBars() async throws {
+        final class Asked { var again: () -> Void = {} }
+        struct Screen: View {
+            let asked: Asked
+            @State private var count = 0
+            var body: some View {
+                ScrollView { Color.red.frame(height: 2000) }.scrollIndicatorsFlash(trigger: count).onAppear { asked.again = { count += 1 } }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(), asked = Asked()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Screen(asked: asked))
+        await backend.withLiveTestWindow(width: 300, height: 220) {
+            let scroller = backend.liveWidgets.first { $0.value.kind == .scrollView }!.key
+            @MainActor func wait(for isShown: Bool) async -> Bool {
+                for _ in 0..<250 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    if (backend.liveBarOpacity(for: scroller) > 0.5) == isShown { return true }
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                return false
+            }
+            #expect(await wait(for: false))
+            asked.again()
+            #expect(await wait(for: true))
+            #expect(await wait(for: false))
+        }
+    }
+
     @Test("Views in a scroll view know how much of them shows")
     func scrollTransitions() async throws {
         final class Seen { var visible = Set<Int>() }

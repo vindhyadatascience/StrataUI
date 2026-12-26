@@ -16,7 +16,7 @@ struct _InheritedStyles {
     var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
     var scrollDisabled: Bool?
     var scrollAnchors = _ScrollAnchors()
-    var scrollSnap: String?
+    var scrollSnap: _ScrollSnap?
     var textContentType: String?
     var toggleStyleName: String?
     var customToggleStyle: _CustomToggleStyle?

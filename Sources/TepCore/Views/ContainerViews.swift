@@ -252,7 +252,11 @@ public struct ScrollView<Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.scrollAxes = axes
         if !showsIndicators || environment.hidesScrollIndicators(along: axes) { props.scrollIndicatorsHidden = true }
-        props.scrollSnap = modifiers.scrollSnap ?? environment.inheritedStyles.scrollSnap
+        if let snap = modifiers.scrollSnap ?? environment.inheritedStyles.scrollSnap {
+            props.scrollSnap = snap.kind
+            props.scrollSnapAnchor = snap.anchor
+            props.scrollSnapsByOne = snap.isByOne ? true : nil
+        }
         var environment = environment
         environment.inheritedStyles.scrollSnap = nil
         _ScrollAnchors.take(modifiers, &environment, into: &props)

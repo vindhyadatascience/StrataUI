@@ -1610,6 +1610,30 @@ def screens():
         time.sleep(0.5)
     check("the index can be hidden", not any(n.get("text") == "B" for n in nodes()) and find("Names in T") is not None)
 
+    show("scrollStops", "middle 0 single 0")
+    left, top, right, bottom = bounds(find("middle tiles"))
+    y = (top + bottom) // 2
+    shell(f"input swipe {right - 20} {y} {left + 20} {y} 900")
+    expect("a view stops in the middle if its anchor is there", "middle [1-9]?25 single 0")
+    left, top, right, bottom = bounds(find("single tiles"))
+    y = (top + bottom) // 2
+    for place in (100, 200):
+        shell(f"input swipe {(left + right) // 2 + 40} {y} {(left + right) // 2 - 40} {y} 40")
+        expect(f"a fling gets one view on, to {place}", f"middle [0-9]+ single {place}")
+    time.sleep(2)
+    picture = Picture()
+    picture.shows("scroll bars don't show by themselves", "bars", (0.975, 0.1, "white"))
+    seen = []
+    for _ in range(4):
+        tap("Flash")
+        picture.take()
+        seen.append(min(picture.color("bars", 0.975, 0.1)))
+        if seen[-1] < 235: break
+    check("scrollIndicatorsFlash shows them", seen[-1] < 235, seen)
+    time.sleep(3)
+    picture.take()
+    picture.shows("for a moment", "bars", (0.975, 0.1, "white"))
+
     show("listSections", "First")
     names = ("First", "one", "Second", "two", "Third", "three", "Fourth", "four")
     first, one, second, two, third, three, fourth, four = (bounds(find(n)) for n in names)

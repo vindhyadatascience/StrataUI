@@ -516,6 +516,9 @@ internal fun Modifier.shiftWheelHorizontalScroll(scrollState: ScrollState): Modi
         }
     }
 
+/** How often the app has asked the scroll view or list here to show its bars. */
+internal val LocalTepScrollBarFlashes = androidx.compose.runtime.compositionLocalOf { 0 }
+
 /**
  * Auto-hiding, draggable Material 3 vertical scrollbar for `ScrollState`.
  */
@@ -530,6 +533,14 @@ internal fun TepVerticalScrollbar(
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var recentlyActive by remember { mutableStateOf(false) }
+    val flashes = LocalTepScrollBarFlashes.current
+    LaunchedEffect(flashes) {
+        if (flashes > 0) {
+            recentlyActive = true
+            delay(1500)
+            recentlyActive = false
+        }
+    }
     LaunchedEffect(scrollState.isScrollInProgress, scrollState.value) {
         if (scrollState.isScrollInProgress) {
             recentlyActive = true
@@ -592,6 +603,14 @@ internal fun TepHorizontalScrollbar(
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var recentlyActive by remember { mutableStateOf(false) }
+    val flashes = LocalTepScrollBarFlashes.current
+    LaunchedEffect(flashes) {
+        if (flashes > 0) {
+            recentlyActive = true
+            delay(1500)
+            recentlyActive = false
+        }
+    }
     LaunchedEffect(scrollState.isScrollInProgress, scrollState.value) {
         if (scrollState.isScrollInProgress) {
             recentlyActive = true
@@ -662,6 +681,14 @@ internal fun TepLazyVerticalScrollbar(
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var recentlyActive by remember { mutableStateOf(false) }
+    val flashes = LocalTepScrollBarFlashes.current
+    LaunchedEffect(flashes) {
+        if (flashes > 0) {
+            recentlyActive = true
+            delay(1500)
+            recentlyActive = false
+        }
+    }
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress to listState.firstVisibleItemIndex }
             .collect { (scrolling, _) ->

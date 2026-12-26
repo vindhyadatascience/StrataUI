@@ -48,6 +48,8 @@ struct ScrollBehaviorTests {
         #expect(snap(TepCore.PagingScrollTargetBehavior()) == "paging")
         #expect(snap(TepCore.AnyScrollTargetBehavior(TepCore.ViewAlignedScrollTargetBehavior())) == "aligned")
         #expect(snap(Own()) == nil)
+        let one = scrollViews(TepCore.ScrollView { TepCore.Text("a") }.scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne, anchor: .center))).first
+        #expect(one?.scrollSnap == "aligned" && one?.scrollSnapAnchor == .center && one?.scrollSnapsByOne == true)
         let anchored = scrollViews(TepCore.ScrollView { TepCore.Text("a") }.defaultScrollAnchor(.bottom, for: .initialOffset))
         #expect(anchored.first?.scrollAnchor == .bottom)
     }

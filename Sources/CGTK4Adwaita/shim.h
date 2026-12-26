@@ -557,6 +557,8 @@ typedef struct {
     GtkAdjustment *adjustment;
     int mode; // 0: free, 1: pages, 2: at the children of the widget with "tepui-snap-layout"
     double settled;
+    double anchor; // 0 to 1: the part of a view that stops at the same part of the scroll view
+    gboolean by_one;
     guint timeout;
 } tepui_scroll_snap;
 
@@ -592,7 +594,12 @@ static inline gboolean tepui_on_scroll_settled(gpointer data) {
         for (GtkWidget *child = layout ? gtk_widget_get_first_child(layout) : NULL; child; child = gtk_widget_get_next_sibling(child)) {
             graphene_point_t zero = GRAPHENE_POINT_INIT(0, 0), at;
             if (!gtk_widget_compute_point(child, snap->scroller, &zero, &at)) continue;
-            tepui_snap_consider(CLAMP(value + (is_vertical ? at.y : at.x), 0, most), value, snap->settled, &best);
+            double length = is_vertical ? gtk_widget_get_height(child) : gtk_widget_get_width(child);
+            double place = CLAMP(value + (is_vertical ? at.y : at.x) + (length - page) * snap->anchor, 0, most);
+            // The next one is the nearest to where it was, in the direction it moved.
+            gboolean moved = ABS(value - snap->settled) > 5;
+            if (snap->by_one && moved) tepui_snap_consider(place, value > snap->settled ? snap->settled + 6 : snap->settled - 6, snap->settled, &best);
+            else tepui_snap_consider(place, value, snap->settled, &best);
         }
     }
     if (best < 0) best = snap->mode == 1 ? value : CLAMP(value, 0, most);
@@ -620,7 +627,7 @@ static inline void tepui_scroll_snap_free(gpointer data) {
 }
 
 /// Where a scroll view stops: 0 anywhere, 1 at pages, 2 at the views of its target layout.
-static inline void tepui_scrolled_window_snap(GtkWidget *w, int mode) {
+static inline void tepui_scrolled_window_snap(GtkWidget *w, int mode, double x, double y, gboolean by_one) {
     if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return;
     GtkAdjustment *both[2] = { gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(w)), gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)) };
     const char *keys[2] = { "tepui-snap-h", "tepui-snap-v" };
@@ -635,7 +642,23 @@ static inline void tepui_scrolled_window_snap(GtkWidget *w, int mode) {
             g_signal_connect(both[i], "value-changed", G_CALLBACK(tepui_on_snapping_scroll), snap);
         }
         snap->mode = mode;
+        snap->anchor = i ? y : x;
+        snap->by_one = by_one;
     }
+}
+
+/// Shows the bars of a scroll view, or of the one that a list is in, for a moment, as when something scrolls. GTK does it
+/// when a value is said to have changed.
+static inline void tepui_scrolled_window_flash_bars(GtkWidget *w) {
+    if (w && !GTK_IS_SCROLLED_WINDOW(w)) w = gtk_widget_get_ancestor(w, GTK_TYPE_SCROLLED_WINDOW);
+    if (!w) return;
+    g_signal_emit_by_name(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(w)), "value-changed");
+    g_signal_emit_by_name(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)), "value-changed");
+}
+
+/// How much the vertical bar shows, from 0 to 1.
+static inline double tepui_scrolled_window_bar_opacity(GtkWidget *w) {
+    return w && GTK_IS_SCROLLED_WINDOW(w) ? gtk_widget_get_opacity(gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(w))) : 0;
 }
 
 static inline void tepui_widget_set_snap_layout(GtkWidget *w, gboolean is_layout) {

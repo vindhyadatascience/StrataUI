@@ -2351,7 +2351,7 @@ internal fun TepRenderNode(
             // Else it is only as high as what is in it, where nothing asks for more.
             val scrollModifier = if ((node.scrollAnchors.alignY ?: 0.0) > 0) baseModifier.fillMaxHeight() else baseModifier
             val snapTargets = remember { TepSnapTargets() }
-            CompositionLocalProvider(LocalTepScrollViewport provides viewport, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }) {
+            CompositionLocalProvider(LocalTepScrollViewport provides viewport, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }, LocalTepScrollBarFlashes provides node.scrollAnchors.barFlashes) {
             when (node.scrollAxes) {
             "horizontal" -> {
                 val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
@@ -2456,6 +2456,7 @@ internal fun TepRenderNode(
                     LocalTepInList provides true,
                     LocalTepInHorizontalRow provides false,
                     LocalTepList provides handle,
+                    LocalTepScrollBarFlashes provides node.scrollAnchors.barFlashes,
                     LocalTepInInsetList provides isInsetCard,
                     LocalTepListColor provides listColor,
                     LocalTepAlternatesRows provides node.alternatesRows,

@@ -972,15 +972,19 @@ data class TepBars(
     }
 }
 
-/** Where a scroll view starts, where it stays as sizes change, and where content is that is smaller; from 0 to 1. */
+/** Where a scroll view starts, where it stays as sizes change, and where content is that is smaller; from 0 to 1. Also what
+ * of a view stops at the same part of the scroll view, and how often its bars were asked to show. */
 data class TepScrollAnchors(
     val startX: Double? = null, val startY: Double? = null,
     val heldX: Double? = null, val heldY: Double? = null,
     val alignX: Double? = null, val alignY: Double? = null,
+    val snapX: Double? = null, val snapY: Double? = null, val snapsByOne: Boolean = false,
+    val barFlashes: Int = 0,
 ) {
     constructor(obj: JSONObject) : this(
         obj.place("scrollAnchorX"), obj.place("scrollAnchorY"), obj.place("scrollSizeAnchorX"), obj.place("scrollSizeAnchorY"),
         obj.place("scrollAlignmentX"), obj.place("scrollAlignmentY"),
+        obj.place("scrollSnapX"), obj.place("scrollSnapY"), obj.optBoolean("scrollSnapsByOne", false), obj.optInt("scrollBarFlashes", 0),
     )
 
     private companion object {

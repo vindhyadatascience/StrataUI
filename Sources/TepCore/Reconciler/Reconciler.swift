@@ -994,6 +994,9 @@ public final class Reconciler {
             let visibility = node.environment.menuIndicatorVisibility
             if visibility == .hidden || (visibility == .automatic && descriptor.properties.buttonStyleName == "plain") { descriptor.properties.menuIndicatorHidden = true }
         }
+        if [.list, .scrollView].contains(descriptor.kind), node.environment.scrollBarFlashes > 0 {
+            descriptor.properties.scrollBarFlashes = node.environment.scrollBarFlashes
+        }
         if descriptor.kind == .list {
             descriptor.properties.minListRowHeight = node.environment.minListRowHeight
             if node.environment.hidesSectionIndex { descriptor.properties.hidesSectionIndex = true }
@@ -1422,7 +1425,7 @@ public struct ModifierContext {
         public var scrollDisabled: Bool?
         var scrollAnchor: UnitPoint??
         var scrollAnchorRoles: [ScrollAnchorRole: UnitPoint?]?
-        var scrollSnap: String??
+        var scrollSnap: _ScrollSnap??
         var blendMode: String?
         var isScrollTargetLayout: Bool?
         public var toggleStyleName: String?

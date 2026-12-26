@@ -1147,6 +1147,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var tableBodies: [WidgetHandle: TableBody] = [:]
     private var appliedFocus: [WidgetHandle: Bool] = [:]
     private var appliedPointers: [WidgetHandle: String] = [:]
+    private var shownBarFlashes: [WidgetHandle: Int] = [:]
     private var positionTickIDs: [WidgetHandle: guint] = [:]
     private var lastDropdownOptions: [WidgetHandle: [String]] = [:]
     private var pickerKinds: [WidgetHandle: String] = [:]
@@ -1434,6 +1435,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         appliedFocus.removeValue(forKey: handle)
         appliedPointers.removeValue(forKey: handle)
+        shownBarFlashes.removeValue(forKey: handle)
         if let body = tableBodies.removeValue(forKey: handle) {
             tepui_lazy_unwatch(body.rows)
             for widget in [body.above, body.below, body.scroller] { tepui_unref_widget(widget) }
@@ -2984,6 +2986,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     /// How far a scroll view or list is scrolled down.
+    /// How much a scroll view's vertical bar shows, for tests.
+    func liveBarOpacity(for handle: WidgetHandle) -> Double { tepui_scrolled_window_bar_opacity(nativePointers[handle]) }
+
     public func liveScrollOffset(for handle: WidgetHandle) -> Double {
         tepui_scrolled_window_get_offset(tableBodies[handle]?.scroller ?? nativePointers[handle])
     }
@@ -7554,7 +7559,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_scrolled_window_set_axes(ptr, 0, 1)
             }
             tepui_scrolled_window_hide_bars(ptr, props.scrollIndicatorsHidden == true ? 1 : 0)
-            tepui_scrolled_window_snap(ptr, props.scrollSnap == "paging" ? 1 : props.scrollSnap == "aligned" ? 2 : 0)
+            tepui_scrolled_window_snap(ptr, props.scrollSnap == "paging" ? 1 : props.scrollSnap == "aligned" ? 2 : 0,
+                Double(props.scrollSnapAnchor?.x ?? 0), Double(props.scrollSnapAnchor?.y ?? 0), props.scrollSnapsByOne == true ? 1 : 0)
             holdScroll(of: ptr, props)
         case .menu:
             let hasCustomLabel = (props.title ?? "").isEmpty && (childMap[handle]?.count ?? 0) >= 2
@@ -7707,6 +7713,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             gtk_widget_set_tooltip_text(ptr, help)
         } else if props.helpText != nil {
             gtk_widget_set_tooltip_text(ptr, nil)
+        }
+        if let flashes = props.scrollBarFlashes, flashes != shownBarFlashes.updateValue(flashes, forKey: handle) {
+            tepui_scrolled_window_flash_bars(ptr)
         }
         if props.pointerStyle != appliedPointers[handle] {
             appliedPointers[handle] = props.pointerStyle
