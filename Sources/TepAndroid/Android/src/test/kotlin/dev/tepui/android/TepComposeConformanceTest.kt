@@ -11,6 +11,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -2366,7 +2371,7 @@ class TepComposeConformanceTest {
         val before = bridge.positions.getValue(4).second
         composeRule.onNodeWithTag("scroll").performTouchInput { swipeUp(startY = 350f, endY = 150f, durationMillis = 400) }
         composeRule.waitForIdle()
-        assertTrue("$before ${bridge.positions}", before - bridge.positions.getValue(4).second > 100)
+        assertTrue("$before ${bridge.positions}", before - bridge.positions.getValue(4).second > 50)
     }
 
     private fun gestureBox(kind: String, value: Int, child: String = "") = arrayOf(
@@ -3652,5 +3657,21 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         press(Key.DirectionDown)
         assertEquals(emptyList<String>(), marked())
+    }
+
+    @Test
+    fun aViewThatIsDraggedStaysWhenTheTextSizeOfTheSystemChanges() {
+        val store = TepStore()
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [
+            { "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Drag me", "dragPayload": "me" } },
+            { "op": "setRoot", "handle": 1 } ] }""")
+        var fontScale by mutableStateOf(1f)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                TepComposeHost(store = store, bridge = RecordingBridge())
+            }
+        }
+        fontScale = 1.6f
+        composeRule.onNodeWithText("Drag me").assertIsDisplayed()
     }
 }

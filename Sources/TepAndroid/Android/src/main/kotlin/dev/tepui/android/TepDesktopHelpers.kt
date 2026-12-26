@@ -744,7 +744,7 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridge: TepEventBridge, view: View): Modifier =
-    dragAndDropSource {
+    dragAndDropSource(block = {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val isMouse = down.type == PointerType.Mouse
@@ -793,7 +793,7 @@ internal fun Modifier.tepDraggableSource(payload: String, store: TepStore, bridg
                 }
             }
         }
-    }
+    })
 
 /** The app's own picture, around the finger. */
 private fun tepDragShadow(picture: TepDragPicture, density: Float): View.DragShadowBuilder? {
