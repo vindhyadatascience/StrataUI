@@ -69,6 +69,9 @@ internal fun TepCanvasNode(
     Canvas(modifier.clipToBounds().defaultMinSize(minWidth = 100.dp, minHeight = 100.dp), draw)
 }
 
+/** How many times smaller the picture is in which a layer is looked for. */
+private const val SHRUNK = 8
+
 private class TepCanvasPainter(
     private val commands: JSONArray,
     private val colors: ColorScheme,
@@ -306,27 +309,36 @@ private class TepCanvasPainter(
             3 * radius + max(abs(shadow?.optDouble("x") ?: 0.0), abs(shadow?.optDouble("y") ?: 0.0))
         }.times(density).roundToInt().coerceIn(0, 1000)
         val room = margin + reach
-        val width = size.width.roundToInt() + 2 * room
-        val height = size.height.roundToInt() + 2 * room
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val image = bitmap.asImageBitmap()
-        val inner = Canvas(image)
-        inner.translate(room.toFloat(), room.toFloat())
-        inner.nativeCanvas.concat(matrix)
         var end = first
-        CanvasDrawScope().draw(this, layoutDirection, inner, size) { end = drawFrom(first, Matrix(matrix), room) }
-
-        val area = if (effects.any(::fillsClear)) Rect(0, 0, width, height) else drawnArea(bitmap, reach) ?: return end
+        fun picture(area: Rect, shrunk: Int): Bitmap {
+            val bitmap = Bitmap.createBitmap((area.width() - 1) / shrunk + 1, (area.height() - 1) / shrunk + 1, Bitmap.Config.ARGB_8888)
+            val inner = Canvas(bitmap.asImageBitmap())
+            inner.scale(1f / shrunk)
+            inner.translate(-area.left.toFloat(), -area.top.toFloat())
+            inner.nativeCanvas.concat(matrix)
+            CanvasDrawScope().draw(this, layoutDirection, inner, size) { end = drawFrom(first, Matrix(matrix), room) }
+            return bitmap
+        }
+        // A small picture tells where something is drawn, so that the large one has only that and what the effects reach.
+        val area = Rect(-room, -room, size.width.roundToInt() + room, size.height.roundToInt() + room)
+        if (effects.none(::fillsClear)) {
+            val drawn = drawnArea(picture(area, SHRUNK)) ?: return end
+            drawn.set(drawn.left * SHRUNK, drawn.top * SHRUNK, drawn.right * SHRUNK, drawn.bottom * SHRUNK)
+            drawn.offset(area.left, area.top)
+            drawn.inset(-reach - SHRUNK, -reach - SHRUNK)
+            if (!area.intersect(drawn)) return end
+        }
+        val bitmap = picture(area, 1)
         val pixels = IntArray(area.width() * area.height())
-        bitmap.getPixels(pixels, 0, area.width(), area.left, area.top, area.width(), area.height())
+        bitmap.getPixels(pixels, 0, area.width(), 0, 0, area.width(), area.height())
         effects.forEach { apply(it, pixels, area.width(), area.height(), density) }
-        bitmap.setPixels(pixels, 0, area.width(), area.left, area.top, area.width(), area.height())
+        bitmap.setPixels(pixels, 0, area.width(), 0, 0, area.width(), area.height())
 
         val back = Matrix()
         if (!matrix.invert(back)) return end
         canvas.save()
         canvas.nativeCanvas.concat(back)
-        mixed(paint) { canvas.drawImage(image, Offset(-room.toFloat(), -room.toFloat()), it) }
+        mixed(paint) { canvas.drawImage(bitmap.asImageBitmap(), Offset(area.left.toFloat(), area.top.toFloat()), it) }
         canvas.restore()
         return end
     }
@@ -336,8 +348,8 @@ private class TepCanvasPainter(
         effect.optJSONObject("shadow")?.optJSONObject("_0")?.optBoolean("isInverse") == true ||
             effect.optJSONObject("threshold")?.let { it.optDouble("min") <= 0 } == true
 
-    /** What is drawn in the picture, and as far around it as its effects reach. Null if nothing is. */
-    private fun drawnArea(bitmap: Bitmap, reach: Int): Rect? {
+    /** The part of the picture that isn't clear. Null if all of it is. */
+    private fun drawnArea(bitmap: Bitmap): Rect? {
         val row = IntArray(bitmap.width)
         var area: Rect? = null
         for (y in 0 until bitmap.height) {
@@ -347,10 +359,7 @@ private class TepCanvasPainter(
             val right = row.indexOfLast { it != 0 } + 1
             area = area?.apply { union(left, y, right, y + 1) } ?: Rect(left, y, right, y + 1)
         }
-        return area?.apply {
-            inset(-reach, -reach)
-            intersect(0, 0, bitmap.width, bitmap.height)
-        }
+        return area
     }
 
     /**
