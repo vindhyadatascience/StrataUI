@@ -187,7 +187,8 @@ struct WindowManagementTests {
     func launchBehavior() {
         let welcome = Host(WelcomeApp())
         #expect(texts(welcome.backend).contains("welcome"))
-        #expect(welcome.backend.findWidgets { $0.descriptor.properties.isCommandMenu == true }.map(\.descriptor.properties.title) == ["Extra"])
+        #expect(welcome.backend.findWidgets { $0.descriptor.properties.isCommandMenu == true }.compactMap(\.descriptor.properties.title).sorted()
+            == ["Extra", "File", "View", "Window"])
         #expect(TepAppLauncher.primaryTitle(of: WelcomeApp()) == "Welcome")
         #expect(TepAppLauncher.primaryWindowSize(of: WelcomeApp()) == CGSize(width: 300, height: 200))
         #expect(!welcome.window.endsApp)
@@ -363,6 +364,34 @@ struct WindowManagementTests {
             UtilityWindow("Tools", id: "tools") { Text("tools") }
             Settings { Text("settings") }
         }
+    }
+
+    private struct ShortcutsApp: App {
+        var body: some Scene {
+            WindowGroup { Text("main") }
+            WindowGroup("Note", id: "note") { Text("note") }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Window("Log", id: "log") { Text("log") }.keyboardShortcut("0").defaultSize(width: 300, height: 200)
+            Window("Plain", id: "plain") { Text("plain") }
+            Window("Hidden", id: "hidden") { Text("hidden") }.keyboardShortcut("h").commandsRemoved()
+            UtilityWindow("Tools", id: "tools") { Text("tools") }.keyboardShortcut("t")
+            Settings { Text("settings") }.keyboardShortcut(nil)
+        }
+    }
+
+    @Test("A window's command opens it with its shortcut")
+    func shortcuts() throws {
+        let host = Host(ShortcutsApp())
+        defer { host.end() }
+        func shortcut(_ title: String) throws -> KeyboardShortcutDescriptor? {
+            try #require(host.backend.widgets.values.filter { $0.descriptor.kind == .button }.first { $0.descriptor.properties.title == title }).descriptor.properties.keyboardShortcut
+        }
+        #expect(try shortcut("Log") == KeyboardShortcutDescriptor(key: "0", modifiers: .command))
+        #expect(try shortcut("New Note Window") == KeyboardShortcutDescriptor(key: "n", modifiers: [.command, .shift]))
+        #expect(try shortcut("Plain") == nil && shortcut("Settings…") == nil)
+        #expect(!host.backend.widgets.values.filter { $0.descriptor.kind == .button }.contains { $0.descriptor.properties.title == "Hidden" })
+        for title in ["Log", "New Note Window", "New Note Window", "Plain", "Show Tools"] { try tap(title, in: host.backend) }
+        #expect(host.requests.map(\.id) == ["log", "note", "note (2)", "plain", "tools"])
+        #expect(host.requests.first?.defaultWidth == 300)
     }
 
     @Test("Links open settings and windows, and say whether a window is open")

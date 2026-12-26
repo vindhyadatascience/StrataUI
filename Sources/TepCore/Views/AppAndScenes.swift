@@ -813,6 +813,10 @@ public struct _AuxiliarySceneRegistration {
     var valueType: Any.Type?
     var makeViewForValue: (@MainActor (AnyHashable) -> AnyView?)?
     var launch = SceneLaunchBehavior.automatic
+    /// Of the command that opens it. Nil unless the app said something, which can be that there is none.
+    var shortcut: KeyboardShortcut??
+    /// Whether the app removed that command.
+    var isUnlisted = false
 }
 
 @MainActor
@@ -1104,6 +1108,7 @@ public struct _EnvironmentScene<Content: Scene>: Scene {
     let menus: [CommandMenuDescriptor]
     /// Whether the commands of the scenes in it are left out.
     var removesMenus = false
+    var shortcut: KeyboardShortcut??
     let wrap: @MainActor (AnyView) -> AnyView
 
     public init(content: Content, size: CGSize? = nil, transform: @escaping @MainActor (inout EnvironmentValues) -> Void) {
@@ -1157,12 +1162,16 @@ extension _EnvironmentScene: _SceneContentProvider, _SceneTitleProvider {
                 makeView: { apply(to: withMenus(scene.makeView())) },
                 valueType: scene.valueType,
                 makeViewForValue: forValue,
-                launch: launch ?? scene.launch
+                launch: launch ?? scene.launch,
+                shortcut: scene.shortcut ?? shortcut,
+                isUnlisted: scene.isUnlisted || removesMenus
             )
         }
         var inner = _CollectedScenes()
         content._collectAllScenes(into: &inner)
         if removesMenus { inner.primaryCommandMenus = [] }
+        // A window group without a name can't be opened again, and documents have their own command.
+        if case .some(.some) = shortcut, inner.auxiliaryByID.isEmpty { _hasNoEffectYet("keyboardShortcut") }
         if let view = inner.primaryView {
             let boost = launch == .presented ? 10 : launch == .suppressed ? -10 : 0
             collected.offer(
@@ -1562,6 +1571,33 @@ public struct AppSceneView<A: App>: _BuiltinView {
         TepApplicationDelegates.shared.finishLaunching()
     }
 
+    /// The commands that open the app's other windows, in the menus that macOS has them in. Without a shortcut they are
+    /// only there if the app has menus anyway, and other windows can be open beside this one.
+    private func windowCommands(
+        of collected: _CollectedScenes, hasMenus: Bool, state: _AppSceneWindowState
+    ) -> [CommandMenuDescriptor] {
+        let listsAll = hasMenus && TepPlatformWindowManager.shared.onOpenWindow != nil
+        let scenes = collected.auxiliaryByID.values
+            .filter { $0.kind != "settings" && !$0.isUnlisted }
+            .sorted { ($0.title, $0.id) < ($1.title, $1.id) }
+        return scenes.compactMap { scene in
+            let id = scene.id, isGroup = scene.kind == "windowGroup", shortcut = scene.shortcut ?? nil
+            guard shortcut != nil || (listsAll && id != collected.primaryID && scene.valueType == nil) else { return nil }
+            let isUtility = scene.kind == _AuxiliarySceneRegistration.utilityKind
+            let title = isGroup ? "New \(scene.title) Window" : isUtility ? "Show \(scene.title)" : scene.title
+            let placement: CommandGroupPlacement = isGroup ? .newItem : isUtility ? .sidebar : .singleWindowList
+            let button = isUtility ? AnyView(WindowVisibilityToggle(windowID: id)) : AnyView(Button(title) { [weak state] in state?.open(id: id) })
+            return CommandMenuDescriptor(
+                title: placement.menuTitle,
+                items: [MenuCommandItem(
+                    title: title, shortcut: shortcut.map { KeyboardShortcutDescriptor(key: String($0.key.character), modifiers: $0.modifiers) })],
+                placement: placement,
+                content: AnyView(button.keyboardShortcut(shortcut)),
+                isStandard: true
+            )
+        }
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
@@ -1614,12 +1650,13 @@ public struct AppSceneView<A: App>: _BuiltinView {
         }
 
         var menus = collected.primaryCommandMenus
-        if collected.settingsScene != nil {
+        if let settings = collected.settingsScene, !settings.isUnlisted {
+            let shortcut = settings.shortcut ?? KeyboardShortcut(",")
             let settingsItemView = AnyView(
                 Button("Settings…") { [weak windowState] in
                     windowState?.open(id: TepSceneIDs.settings)
                 }
-                .keyboardShortcut(",", modifiers: .command)
+                .keyboardShortcut(shortcut)
             )
             menus.append(
                 CommandMenuDescriptor(
@@ -1627,7 +1664,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
                     items: [
                         MenuCommandItem(
                             title: "Settings…",
-                            shortcut: KeyboardShortcutDescriptor(key: ",", modifiers: .command),
+                            shortcut: shortcut.map { KeyboardShortcutDescriptor(key: String($0.key.character), modifiers: $0.modifiers) },
                             role: "settings"
                         )
                     ],
@@ -1637,6 +1674,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
                 )
             )
         }
+        menus += windowCommands(of: collected, hasMenus: !menus.isEmpty, state: windowState)
         menus = CommandMenuDescriptor.resolved(menus)
 
         windowState.menus = menus
