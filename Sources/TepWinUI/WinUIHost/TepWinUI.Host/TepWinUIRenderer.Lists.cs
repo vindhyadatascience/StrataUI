@@ -74,9 +74,11 @@ public sealed partial class TepWinUIRenderer
         List<int> chosen = [index];
         if (extends && _rowAnchors.TryGetValue(list, out var anchor))
         {
-            chosen = _listRows.Where(r => r.Value.List == list && r.Value.IsEnabled)
-                .Select(r => _store.Nodes.TryGetValue(r.Key, out var n) ? n.ListRowIndex ?? -1 : -1)
-                .Where(i => i >= Math.Min(anchor, index) && i <= Math.Max(anchor, index)).Order().ToList();
+            chosen = ListRowRange.Between(
+                list, anchor, index,
+                view => _store.Nodes.TryGetValue(view, out var n) ? n.SafeChildren : [],
+                view => _listRows.TryGetValue(view, out var r) && r.List == list && r.IsEnabled &&
+                    _store.Nodes.TryGetValue(view, out var n) ? n.ListRowIndex : null);
         }
         else
         {
