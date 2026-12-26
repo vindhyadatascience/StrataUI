@@ -340,14 +340,16 @@ public sealed partial class TepWinUIRenderer
         foreach (var node in _store.Nodes.Values)
         {
             if (node.Kind != "tabView" || !_elements.TryGetValue(node.Handle, out var el) || el is not NavigationView nav) continue;
-            var children = node.SafeChildren;
-            for (var i = 0; i < nav.MenuItems.Count && i < children.Count; i++)
+            // The shown page is the first child. Its overlay may have been made before the node knew it was a tab's content.
+            var page = node.SafeChildren.FirstOrDefault();
+            if (_decorations.TryGetValue(page, out var d) && d.ShadowHost is { } host)
+                foreach (var stale in host.Children.OfType<InfoBadge>().ToList()) host.Children.Remove(stale);
+            var tabs = TabPaneOf(nav).Tabs;
+            for (var i = 0; i < tabs.Count; i++)
             {
-                if (nav.MenuItems[i] is not NavigationViewItem item) continue;
-                // The overlay may have been made before the node knew it was a tab's content.
-                if (_decorations.TryGetValue(children[i], out var d) && d.ShadowHost is { } host)
-                    foreach (var stale in host.Children.OfType<InfoBadge>().ToList()) host.Children.Remove(stale);
-                var text = _store.Nodes.TryGetValue(children[i], out var c) ? c.BadgeText : null;
+                var item = tabs[i];
+                var text = node.TabBadges?.ElementAtOrDefault(i);
+                if (string.IsNullOrEmpty(text)) text = i == node.SelectedIndex ? _store.Nodes.GetValueOrDefault(page)?.BadgeText : null;
                 var current = item.InfoBadge is { } b ? (b.Value >= 0 ? b.Value.ToString() : "•") : null;
                 var wanted = text is null ? null : (int.TryParse(text, out var n) ? n.ToString() : "•");
                 if (current != wanted) item.InfoBadge = text is null ? null : MakeBadge(text);

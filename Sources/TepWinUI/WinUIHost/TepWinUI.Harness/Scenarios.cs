@@ -95,6 +95,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_tabsidebar_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_textpictures_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
@@ -249,6 +251,7 @@ public static class Scenarios
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
+        ["tabsidebar"] = new Scenario("tabsidebar", tepui_demo_create_winui_tabsidebar_session, CheckTabSidebarAsync),
         ["textpictures"] = new Scenario("textpictures", tepui_demo_create_winui_textpictures_session, CheckTextPicturesAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
@@ -3481,6 +3484,72 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Switch");
         await Task.Delay(200);
         ctx.Expect(Pictured() is not null && ctx.TextBlockWith("No picture") is null, "text.picture: and get it back");
+    }
+
+    /// <summary>TepTabSidebarDemoView: titles and views around the tabs of a sidebar, and hiding a tab.</summary>
+    private static async Task CheckTabSidebarAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("start");
+        var nav = ctx.Find<NavigationView>(_ => true);
+        if (nav is null) { ctx.Expect(false, "tabs.sections: no NavigationView"); return; }
+        string Rows() => string.Join(", ", nav.MenuItems.Select(m => m switch
+        {
+            NavigationViewItemSeparator => "-",
+            NavigationViewItemHeader { Content: Grid row } => $"[{((TextBlock)row.Children[0]).Text}+{row.Children.Count - 1}]",
+            NavigationViewItem tab => tab.Content as string,
+            _ => m.GetType().Name,
+        }));
+        NavigationViewItem Tab(string title) => nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Content as string == title);
+        bool Shows(string text) => ctx.TextBlockWith(text) is { } block && IsShown(block);
+
+        ctx.Expect(nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left, $"tabs.sections: a wide window should have a sidebar ({nav.ActualWidth:F0} wide, {nav.PaneDisplayMode})");
+        ctx.Expect(Rows() == "Home, [Library+1], Songs, Albums, -, About", $"tabs.sections: titles above the tabs, and a line after a section ({Rows()})");
+        ctx.Expect(Shows("Pane header") && Shows("Pane footer"), "tabs.sections: views above and below the tabs");
+        if (ctx.BoundsOfText("Pane header") is { } above && ctx.BoundsOfText("Pane footer") is { } below && ctx.BoundsOfText("Page home, added 0") is { } page)
+        {
+            var (first, last) = (ctx.BoundsOf(Tab("Home")), ctx.BoundsOf(Tab("About")));
+            ctx.Expect(above.Bottom <= first.Top && below.Top >= last.Bottom, "tabs.sections: they are around the tabs, not over them");
+            ctx.Expect(above.Right <= page.Left && below.Right <= page.Left, "tabs.sections: they are in the sidebar");
+        }
+        else ctx.Expect(false, "tabs.sections: header, footer and page should be shown");
+        ctx.Expect(Tab("Songs").InfoBadge is { Value: 4 } && Tab("Home").InfoBadge is null, "tabs.sections: the badge is on its own tab, also while another one shows");
+        await ctx.InvokeButtonAsync("Add");
+        await ctx.ExpectSoonAsync("Page home, added 1", "tabs.sections: the action of a section should run");
+        nav.SelectedItem = Tab("About");
+        await ctx.ExpectSoonAsync("Page about", "tabs.sections: a tab after a section should show its own page");
+        ctx.Expect(ReferenceEquals(nav.SelectedItem, Tab("About")), "tabs.sections: and stay chosen");
+
+        // Folded, there is room for icons only.
+        nav.IsPaneOpen = false;
+        await Task.Delay(400);
+        ctx.Expect(!Shows("Pane header") && !Shows("Pane footer") && !Shows("Library"), "tabs.sections: a folded sidebar shows only its tabs");
+        nav.IsPaneOpen = true;
+        await Task.Delay(400);
+        ctx.Expect(Shows("Pane header") && Shows("Library"), "tabs.sections: and all again when it opens");
+
+        // A narrow one is a tab bar, which has only the tabs.
+        nav.Width = 600;
+        await Task.Delay(400);
+        ctx.Expect(nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Top && Rows() == "Home, Songs, Albums, About" && !Shows("Pane header"), $"tabs.sections: a tab bar has only the tabs ({nav.PaneDisplayMode}: {Rows()})");
+        nav.Width = double.NaN;
+        await Task.Delay(400);
+        ctx.Expect(Rows() == "Home, [Library+1], Songs, Albums, -, About" && Shows("Pane header"), $"tabs.sections: the sidebar comes back whole ({Rows()})");
+
+        // tabs.editing: people hide a tab.
+        await ctx.InvokeButtonAsync("Edit");
+        await Task.Delay(800);
+        await ctx.CaptureAsync("editing");
+        List<FrameworkElement> Boxes() => ctx.AllIncludingPopups().Where(e => e is ToggleSwitch or CheckBox).Cast<FrameworkElement>().Distinct().ToList();
+        var boxes = Boxes();
+        ctx.Expect(boxes.Count == 2, $"tabs.editing: a box for each tab that can be changed ({boxes.Count})");
+        if (boxes.Count != 2) return;
+        if (boxes[0] is ToggleSwitch toggle) toggle.IsOn = false; else ((CheckBox)boxes[0]).IsChecked = false;
+        await Task.Delay(300);
+        ctx.Expect(Boxes().Count == 2, "tabs.editing: what is hidden can be shown again");
+        await ctx.InvokePopupButtonAsync("Done");
+        await Task.Delay(800);
+        ctx.Expect(Rows() == "Home, [Library+1], Albums, -, About" && ReferenceEquals(nav.SelectedItem, Tab("About")), $"tabs.editing: a hidden tab goes, and the chosen one stays ({Rows()})");
     }
 
     /// <summary>TepStyledTextDemoView: the parts of a text have their own styles, and a link is the view's to open.</summary>
