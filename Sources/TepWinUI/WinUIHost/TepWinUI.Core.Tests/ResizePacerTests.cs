@@ -31,6 +31,29 @@ public class ResizePacerTests
     }
 
     [Fact]
+    public void SizesOfAQuickAppAreOverdueAfterAWhileInTheQueue()
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(10));
+        pacer.Resized(Ms(1190));
+        Assert.False(pacer.IsOverdue(queuedAt: Ms(1000), Ms(1190)));
+        pacer.Resized(Ms(1200));
+        Assert.True(pacer.IsOverdue(queuedAt: Ms(1000), Ms(1200)));
+    }
+
+    [Fact]
+    public void SizesThatWaitForTheDragToRestAreNeverOverdue()
+    {
+        var pacer = new ResizePacer();
+        pacer.Sent(Ms(100));
+        for (var now = 1000; now <= 3000; now += 16)
+        {
+            pacer.Resized(Ms(now));
+            Assert.False(pacer.IsOverdue(queuedAt: Ms(1000), Ms(now)));
+        }
+    }
+
+    [Fact]
     public void SizesThatNoResizeCausedAreNotHeldBack()
     {
         var pacer = new ResizePacer();

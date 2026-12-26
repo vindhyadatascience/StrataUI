@@ -25,6 +25,12 @@ public sealed class ResizePacer
     /// <summary>The share of the time they may take beyond that, as when a list grows and gets rows.</summary>
     private const double FirstSizesShare = 0.25;
 
+    /// <summary>
+    /// The longest that sizes the app may have wait for a moment in which the window has nothing to do.
+    /// The steps of a drag can leave none for seconds. Waiting less costs the window more of its steps.
+    /// </summary>
+    public static readonly TimeSpan LongestWait = TimeSpan.FromMilliseconds(200);
+
     private const double StepsInARest = 3;
     private static readonly TimeSpan LongestRest = TimeSpan.FromMilliseconds(600);
 
@@ -103,4 +109,10 @@ public sealed class ResizePacer
         var left = resizedAt + rest - now;
         return left > TimeSpan.Zero ? left : TimeSpan.Zero;
     }
+
+    /// <summary>
+    /// Whether sizes have waited too long for their turn. Those that wait for the drag to rest never have.
+    /// </summary>
+    /// <param name="queuedAt">When the first of them was queued: newer ones don't put it off.</param>
+    public bool IsOverdue(TimeSpan queuedAt, TimeSpan now) => Delay(now) == TimeSpan.Zero && now - queuedAt >= LongestWait;
 }
