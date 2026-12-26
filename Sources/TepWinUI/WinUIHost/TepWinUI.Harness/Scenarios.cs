@@ -3832,6 +3832,54 @@ public static class Scenarios
         other.Close();
         await Task.Delay(2500);
         ctx.Expect(left.SelectedIndex == 1, "scenes.window-tabs: a closed window's strip should be left alone");
+        await CheckRoomBesideTabsAsync(ctx);
+    }
+
+    /// <summary>The strip's arrow and + stay clear of the window's own buttons, however many tabs there are and whatever width it has.</summary>
+    private static async Task CheckRoomBesideTabsAsync(HarnessContext ctx)
+    {
+        var store = new TepWinUIStore();
+        var window = new TepWinUIWindow("Many", store, new SentMessages());
+        void Resize(int width)
+        {
+            var scale = ctx.Root.XamlRoot.RasterizationScale;
+            window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(width * scale), (int)(500 * scale)));
+        }
+        void Show(string op, int count, string after = "")
+        {
+            var tabs = string.Join(",", Enumerable.Range(1, count).Select(i => $$"""{ "key": "t{{i}}", "title": "Document {{i}}", "isClosable": true }"""));
+            store.ApplyMutationBatchJson($$"""
+                { "abiVersion": 1, "mutations": [
+                    { "op": "{{op}}", "handle": 1, "widget": { "kind": "group", "windowTabs": { "canAdd": true, "canMove": false, "selected": "t1", "tabs": [ {{tabs}} ] } } }{{after}}] }
+                """);
+        }
+        Resize(960);
+        Show("create", 15, """, { "op": "setRoot", "handle": 1 }"""); // more than fit from the start
+        window.Activate();
+        await Task.Delay(900);
+        DependencyObject top = window.Content;
+        while (VisualTreeHelper.GetParent(top) is { } above) top = above;
+        var strip = VisualTreeDump.Walk(top).OfType<TabView>().First();
+        void ExpectRoom(string when)
+        {
+            Windows.Foundation.Rect Place(FrameworkElement e) => e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+            var add = Place(VisualTreeDump.Walk(strip).OfType<FrameworkElement>().First(e => e.Name == "AddButton"));
+            var last = Place((TabViewItem)strip.TabItems[^1]);
+            var width = strip.XamlRoot.Size.Width;
+            var buttons = window.AppWindow.TitleBar.RightInset / strip.XamlRoot.RasterizationScale; // in pixels of the screen
+            var state = $"{when}, {width:F0} px wide: + is at {add.Left:F0} to {add.Right:F0}, the last tab ends at {last.Right:F0}, the window's buttons take {buttons:F0}";
+            ctx.Expect(buttons > 100 && add.Right <= width - buttons, $"scenes.window-tabs: the strip should end before the window's buttons: {state}");
+            if (last.Right <= add.Left) ctx.Expect(add.Left - last.Right < 12, $"scenes.window-tabs: + should follow the last tab: {state}");
+        }
+        ExpectRoom("15 tabs from the start");
+        foreach (var (count, width) in new[] { (15, 1200), (15, 500), (15, 960), (7, 960), (6, 960), (8, 700), (8, 1200), (3, 1200) })
+        {
+            Resize(width);
+            Show("update", count);
+            await Task.Delay(600);
+            ExpectRoom($"{count} tabs");
+        }
+        window.Close();
     }
 
     /// <summary>search.suggestions: over what is found while the field is used, and only if there are any.</summary>

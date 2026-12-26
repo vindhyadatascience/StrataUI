@@ -36,7 +36,7 @@ public sealed partial class TepWinUIWindow
             return;
         }
         if (_tabs is null) AddTabs();
-        UpdateTabs();
+        if (_tabs is { IsLoaded: true }) UpdateTabs();
     }
 
     /// <summary>Ends a long title in an ellipsis; a tab without a template cuts it off within a letter.</summary>
@@ -61,6 +61,14 @@ public sealed partial class TepWinUIWindow
         tabs.TabCloseRequested += (_, e) => Wish("close", e.Tab);
         tabs.SelectionChanged += (_, _) => QueueTabCheck();
         tabs.TabItemsChanged += (_, _) => QueueTabCheck();
+        // The strip keeps as much room for its footer as the footer had when it was last measured. With more tabs than fit from
+        // the start that's none, and the window's own buttons lie over the strip's arrow and +. So the tabs come after it.
+        tabs.Loaded += (_, _) =>
+        {
+            if (_tabs != tabs) return;
+            tabs.UpdateLayout();
+            UpdateTabs();
+        };
         _titleBar.Children.Add(tabs);
         _tabs = tabs;
         SetTitleBar(drag); // all else in the row takes clicks
@@ -94,10 +102,15 @@ public sealed partial class TepWinUIWindow
         if (_tabs is not { } strip || _shownTabs is not { } shown) return;
         _wishTimer?.Stop();
         _isUpdatingTabs = true;
-        strip.IsAddTabButtonVisible = shown.CanAdd;
+        if (strip.IsAddTabButtonVisible != shown.CanAdd)
+        {
+            strip.IsAddTabButtonVisible = shown.CanAdd;
+            strip.UpdateLayout(); // the tabs' share is what this leaves
+        }
         strip.CanReorderTabs = shown.CanMove;
         strip.AllowDropTabs = shown.CanMove;
         var keys = shown.Tabs.Select(t => t.Key).ToHashSet();
+        var isShorter = shown.Tabs.Count < strip.TabItems.Count;
         foreach (var gone in strip.TabItems.OfType<TabViewItem>().Where(i => !keys.Contains((string)i.Tag)).ToList()) strip.TabItems.Remove(gone);
         for (var index = 0; index < shown.Tabs.Count; index++)
         {
@@ -117,7 +130,18 @@ public sealed partial class TepWinUIWindow
             item.IsClosable = tab.IsClosable;
         }
         strip.SelectedItem = strip.TabItems.OfType<TabViewItem>().FirstOrDefault(i => (string)i.Tag == shown.Selected);
+        if (isShorter) ShareOutWidth(strip);
         _isUpdatingTabs = false;
+    }
+
+    /// <summary>The strip does it before it has laid out a change, so its arrows would stay when all tabs fit again. It does it anew for another width.</summary>
+    private static void ShareOutWidth(TabView strip)
+    {
+        strip.UpdateLayout();
+        strip.Margin = new Thickness(0, 0, 1, 0);
+        strip.UpdateLayout();
+        strip.Margin = new Thickness(0);
+        strip.UpdateLayout();
     }
 
     /// <summary>
