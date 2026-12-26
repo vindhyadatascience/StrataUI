@@ -3332,6 +3332,20 @@ public static class Scenarios
         ctx.Expect(ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Add item") is not null, "text.symbol: a button is named by its words");
         ctx.Expect(Spoken(Ending("One symbol")!) == "One symbol", "text.symbol: read out before the switch");
 
+        // text.picture: an image stands on the line of the words, in its own size, and isn't read out.
+        RichTextBlock? Pictured() => ctx.Find<RichTextBlock>(_ => true);
+        var framed = Pictured();
+        var picture = framed is null ? null : VisualTreeDump.Walk(framed).OfType<Image>().FirstOrDefault();
+        ctx.Expect(picture is { ActualWidth: 40, ActualHeight: 20 }, $"text.picture: 80 by 40 pixels at scale 2 are 40 by 20 points, not {picture?.ActualWidth} by {picture?.ActualHeight}");
+        ctx.Expect(picture?.Source is Microsoft.UI.Xaml.Media.Imaging.BitmapImage { PixelWidth: 80 }, "text.picture: the image should be loaded");
+        ctx.Expect(framed is not null && FrameworkElementAutomationPeer.CreatePeerForElement(framed).GetName() == "A  picture", "text.picture: only the words are read out");
+        if (framed is not null && picture is not null)
+        {
+            var bottom = ctx.BoundsOf(picture).Bottom - ctx.BoundsOf(framed).Top;
+            var line = framed.BaselineOffset;
+            ctx.Expect(Math.Abs(bottom - line) < 1.5, $"text.picture: its lower edge should be on the baseline ({bottom:F1}, baseline {line:F1})");
+        }
+
         // The same words, in one style and back.
         ctx.Expect(Runs(Block("Same words")!).Count == 2, "text.runs: two parts at first");
         await ctx.InvokeButtonAsync("Switch");
@@ -3340,10 +3354,12 @@ public static class Scenarios
         ctx.Expect(same.Text == "Same words" && Runs(same).All(r => r.FontWeight.Weight == same.FontWeight.Weight), $"text.runs: the style goes when its part does ('{same.Text}')");
         var without = Ending("No symbol");
         ctx.Expect(without is not null && Spoken(without) == "No symbol", "text.symbol: its name goes when it does");
+        ctx.Expect(Pictured() is null && Block("No picture") is not null, "text.picture: a text can lose its image");
         await ctx.InvokeButtonAsync("Switch");
         await Task.Delay(200);
         same = Block("Same words")!;
         ctx.Expect(Runs(same).Count == 2 && Runs(same)[1].FontWeight.Weight == 700, "text.runs: and comes back with it");
+        ctx.Expect(Pictured() is not null && Block("No picture") is null, "text.picture: and get it back");
     }
 
     /// <summary>

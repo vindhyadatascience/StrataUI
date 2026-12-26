@@ -11,7 +11,7 @@ Material icon name. A variant without its own entry resolves to its base symbol 
 | `symbols.gallery` | `TepSymbolGalleryDemoView`: every mapped symbol draws a real icon, never the placeholder. | harness `symbols` | harness `symbols` (Freedesktop symbolic icon theme) | verified on device (all 544 Material names mapped; `help_outline` fallback) |
 | `symbols.size` | A symbol with no `.font` is sized to go with body text. | harness `styles` (16, beside 14-point text) | platform default | platform default |
 | `symbols.fill` | `.fill` symbols draw the filled form. | harness `symbols` | harness `symbols` (Freedesktop icon lookup) | verified (`heart.fill`, `star.fill`, `circle.fill`, `bookmark.fill`) |
-| `symbols.in-text` | `Text(Image(systemName:)) + Text(" words")`: the symbol is drawn in the line, in its own color and at the size of its text, and only the words are read out. An image by name or path is not drawn on Windows yet; a bullet stands in for it. | harness `styledtext` (`Run` in an icon font) | drawn, not checked by the harness | drawn, not checked by the harness |
+| `symbols.in-text` | `Text(Image(systemName:)) + Text(" words")`: the symbol is drawn in the line, in its own color and at the size of its text, and only the words are read out. An image by name, path or data stands on the baseline in its own size. | harness `styledtext` (`Run` in an icon font) | drawn, not checked by the harness | drawn, not checked by the harness |
 
 Entry points: `tepui_demo_create_winui_symbols_session`, `tepui_demo_create_android_symbols_session`.
 

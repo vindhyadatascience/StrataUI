@@ -2698,11 +2698,14 @@ public func tepui_demo_create_winui_layoutlabels_session() -> UInt64 {
 public struct TepStyledTextDemoView: View {
     @State private var opened = "nothing"
     @State private var isPlain = false
+    /// 80 by 40 red pixels.
+    private static let red = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAQ0lEQVR42u3PMQ0AAAgDsEmZf1VIwQUPTWqgmfaVCAsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsL31pKqhDTItne2gAAAABJRU5ErkJggg==")!
 
     public init() {}
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            isPlain ? Text("No picture") : Text("A \(Image(data: Self.red, scale: 2)) picture")
             (Text("Plain, ") + Text("bold").bold() + Text(", ") + Text("italic").italic() + Text(", ")
                 + Text("large").font(.title) + Text(", ") + Text("struck").strikethrough() + Text(", ")
                 + Text("under").underline() + Text(", ") + Text("code").monospaced() + Text(" and ")
