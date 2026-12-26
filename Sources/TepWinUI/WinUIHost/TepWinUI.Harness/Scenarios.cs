@@ -114,6 +114,9 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_firstwindow_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_windowvalues_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_appservices_session();
 
     [DllImport("kernel32.dll")]
@@ -258,6 +261,7 @@ public static class Scenarios
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
         ["firstwindow"] = new Scenario("firstwindow", tepui_demo_create_winui_firstwindow_session, CheckFirstWindowAsync),
+        ["windowvalues"] = new Scenario("windowvalues", tepui_demo_create_winui_windowvalues_session, CheckWindowValuesAsync),
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
@@ -3508,6 +3512,54 @@ public static class Scenarios
         Application.Current.DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         await PressCloseAsync(third.Window);
         ctx.Expect(isClosed && TepWinUIApplication.OpenWindows.Count == 0, $"scenes.first-window: all windows should be gone ({TepWinUIApplication.OpenWindows.Count} left)");
+        foreach (var failure in failures) ctx.Expect(false, failure);
+    }
+
+    /// <summary>TepWindowValuesDemoApp: a value whose window is there brings that window forward, the first one too.</summary>
+    private static async Task CheckWindowValuesAsync(HarnessContext ctx)
+    {
+        var main = (TepWinUIWindow)ctx.Window;
+        static nint Handle(Window window) => WinRT.Interop.WindowNative.GetWindowHandle(window);
+        static bool IsMinimized(Window window) => ((Microsoft.UI.Windowing.OverlappedPresenter)window.AppWindow.Presenter).State == Microsoft.UI.Windowing.OverlappedPresenterState.Minimized;
+        var failures = new List<string>();
+        ctx.ExpectText("Map 1 is ");
+        await ctx.InvokeButtonAsync("Open 2");
+        for (var i = 0; i < 40 && TepWinUIApplication.OpenWindows.Count < 2; i++) await Task.Delay(100);
+        await Task.Delay(700);
+        if (TepWinUIApplication.OpenWindows.FirstOrDefault(window => window != main) is not { } opened)
+        {
+            ctx.Expect(false, "scenes.window-values: a value without a window should open one");
+            return;
+        }
+        var second = new HarnessContext(opened.RootHost, failures, window: opened);
+        second.ExpectText("Map 2 is ");
+
+        async Task ExpectForwardAsync(HarnessContext from, string button, Window window, string what)
+        {
+            // Restoring the window puts it in front, whatever had the keyboard: only a program in front may bring others there.
+            var presenter = (Microsoft.UI.Windowing.OverlappedPresenter)from.Window.AppWindow.Presenter;
+            presenter.Minimize();
+            await Task.Delay(500);
+            presenter.Restore(true);
+            await Task.Delay(700);
+            ctx.Expect(TepWinUIApplication.WindowInFront() == from.Window, $"scenes.window-values: {what}: the other window should be in front before");
+            await from.InvokeButtonAsync(button);
+            await Task.Delay(900);
+            ctx.Expect(TepWinUIApplication.OpenWindows.Count == 2, $"scenes.window-values: {what}: no other window should open ({TepWinUIApplication.OpenWindows.Count})");
+            ctx.Expect(TepWindows.IsVisible(Handle(window)) && !IsMinimized(window) && TepWinUIApplication.WindowInFront() == window,
+                $"scenes.window-values: {what}: its window should come forward (shown {TepWindows.IsVisible(Handle(window))}, minimized {IsMinimized(window)})");
+        }
+        await ExpectForwardAsync(second, "Open 1", main, "the first window");
+        ctx.ExpectText("Map 1 is active");
+        await ExpectForwardAsync(ctx, "Open 2", opened, "another window");
+        second.ExpectText("Map 2 is active");
+        ((Microsoft.UI.Windowing.OverlappedPresenter)main.AppWindow.Presenter).Minimize();
+        await ExpectForwardAsync(second, "Open 1", main, "the first window, minimized");
+        PostMessageW(Handle(main), 0x0112, 0xF060, 0);
+        await Task.Delay(700);
+        ctx.Expect(!TepWindows.IsVisible(Handle(main)), "scenes.window-values: the first window should close");
+        await ExpectForwardAsync(second, "Open 1", main, "the first window, closed");
+        ctx.ExpectText("Map 1 is active");
         foreach (var failure in failures) ctx.Expect(false, failure);
     }
 
