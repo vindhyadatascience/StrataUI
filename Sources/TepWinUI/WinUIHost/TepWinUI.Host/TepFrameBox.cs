@@ -24,7 +24,7 @@ public sealed class TepFrameBox : Grid
     protected override Size ArrangeOverride(Size finalSize)
     {
         var size = base.ArrangeOverride(finalSize);
-        foreach (var child in Children.OfType<FrameworkElement>())
+        foreach (var child in this.ChildrenNow().OfType<FrameworkElement>())
         {
             var width = child.HorizontalAlignment == HorizontalAlignment.Stretch
                 ? Math.Min(finalSize.Width, child.MaxWidth + child.Margin.Left + child.Margin.Right) : finalSize.Width;

@@ -143,7 +143,7 @@ public sealed class TepStackLayoutPanel : Panel
     private Size MakeSize(double main, double cross) => IsVertical ? new Size(cross, main) : new Size(main, cross);
 
     private List<UIElement> VisibleChildren() =>
-        Children.Where(c => c.Visibility == Visibility.Visible).ToList();
+        this.ChildrenNow().Where(c => c.Visibility == Visibility.Visible).ToList();
 
     protected override Size MeasureOverride(Size availableSize)
     {
