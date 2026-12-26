@@ -6383,7 +6383,7 @@ internal fun parseAnimationDurationMs(animationName: String?): Int {
     if (match != null) {
         val sec = match.groupValues[1].toDoubleOrNull()
         if (sec != null && sec > 0.0) {
-            return (sec * 1000.0).toInt().coerceIn(50, 10_000)
+            return (sec * 1000.0).toInt().coerceAtLeast(50)
         }
     }
     return if (animationName.contains("spring", ignoreCase = true)) 500 else 350

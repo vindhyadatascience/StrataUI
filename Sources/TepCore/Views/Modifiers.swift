@@ -241,7 +241,7 @@ public struct OnAppearView<Content: View>: _BuiltinView {
         reconciler.replaceChildren(of: node, with: [childNode])
         if !reconciler.isMeasurementProbe, !environment.isPageCovered, !node.hasAppeared {
             node.hasAppeared = true
-            action()
+            reconciler.afterRuns(action)
         }
     }
 }
@@ -341,7 +341,7 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
         if node.hasObservedValue, let previous = node.previousObservedValue as? Value {
             if previous != value {
                 node.previousObservedValue = value
-                action(previous, value)
+                reconciler.afterRuns { action(previous, value) }
             }
         } else {
             node.hasObservedValue = true

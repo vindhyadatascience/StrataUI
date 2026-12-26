@@ -908,7 +908,8 @@ private struct EffectsScreen: View {
         VStack(spacing: 8) {
             Text(verbatim: "page \(page)")
             Button("Show") { withAnimation(.linear(duration: 10)) { shows.toggle() } }
-            Button("Match") { withAnimation(.linear(duration: 10)) { moved = true } }
+            // Long, as it can be ten seconds until an emulator's picture is taken.
+            Button("Match") { withAnimation(.linear(duration: 40)) { moved = true } }
             Color.white.frame(width: 300, height: 30).overlay(alignment: .leading) {
                 if shows { red.frame(width: 300, height: 30).transition(.move(edge: .leading)) }
             }

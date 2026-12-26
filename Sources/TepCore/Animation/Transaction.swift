@@ -75,16 +75,12 @@ public final class TepAnimationContext {
 
     /// Makes `transaction` the current one, and returns the one before.
     func begin(_ transaction: Transaction) -> Transaction? {
-        if currentTransaction == nil { TepUIThread.renderWaiting() }
         defer { currentTransaction = transaction }
         if let animation = transaction.animation, !transaction.disablesAnimations { pendingBatchAnimation = animation }
         return currentTransaction
     }
 
-    func end(restoring previous: Transaction?) {
-        currentTransaction = previous
-        if previous == nil { TepUIThread.renderWaiting() }
-    }
+    func end(restoring previous: Transaction?) { currentTransaction = previous }
 
     func perform<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
         let previous = begin(transaction)

@@ -81,13 +81,6 @@ public enum TepUIThread {
         isInTurn = true
         tasks()
         isInTurn = false
-        renderWaiting()
-    }
-
-    /// Shows what the tasks have changed so far. Changes with another animation are an update of their own, as in SwiftUI,
-    /// so this also comes before and after a `withAnimation` in a task.
-    @MainActor
-    static func renderWaiting() {
         let renders = waiting
         waiting = []
         for render in renders { render() }

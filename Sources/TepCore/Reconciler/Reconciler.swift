@@ -24,6 +24,9 @@ public final class Reconciler {
     /// The one of what is being updated now.
     private(set) var transaction = Transaction()
     private(set) lazy var animator = Animator(reconciler: self)
+    private var runs = _UpdateRuns()
+    /// Those of `onChange` and `onAppear`, while an update comes that others follow.
+    private var actionsAfterRuns: [@MainActor () -> Void]?
     private var flushScheduled: Bool = false
     private var batchDepth = 0
     private var scrollRequests: [ScrollRequest] = []
@@ -251,6 +254,7 @@ public final class Reconciler {
             backend.setRoot(nil)
         }
         dirtyNodes.removeAll()
+        _ = runs.take()
         nodesByID.removeAll()
         animator.leaveDisplay()
         TepAppLifecycle.shared.windowClosed(ObjectIdentifier(self))
@@ -263,9 +267,52 @@ public final class Reconciler {
         PreferencesChangeHub.shared.noticeDirectWrites()
         isFlushing = false
         TepAnimationContext.shared.outsideTransaction {
-            updateDirtyNodes()
+            let runs = runs.take()
+            if runs.count > 1 { update(in: runs) } else { updateDirtyNodes() }
             performScrollRequests()
         }
+    }
+
+    /// Changes with different animations get an update each.
+    private func update(in runs: [_UpdateRun]) {
+        drainObservationQueue()
+        for run in runs {
+            for node in run.nodes.values {
+                node.isDirty = false
+                dirtyNodes[node.nodeID] = nil
+                dirtyTransactions[node.nodeID] = nil
+            }
+        }
+        for run in runs.dropFirst().reversed() {
+            for write in run.writes.values { write.undo() }
+        }
+        for (index, run) in runs.enumerated() {
+            if index > 0 { for write in run.writes.values { write.redo() } }
+            for node in run.nodes.values where isMounted(node) {
+                node.isDirty = true
+                addDirty(node)
+                dirtyTransactions[node.nodeID] = run.transaction
+            }
+            if index < runs.count - 1, actionsAfterRuns == nil { actionsAfterRuns = [] }
+            updateDirtyNodes()
+        }
+        guard let actions = actionsAfterRuns else { return }
+        actionsAfterRuns = nil
+        // What they change is part of this update, as it is for actions during one.
+        isFlushing = true
+        for action in actions { action() }
+        isFlushing = false
+        updateDirtyNodes()
+    }
+
+    /// Runs what an app does about a change. Measured on macOS: it comes after the updates of all changes that were made
+    /// together, and so sees the last values.
+    func afterRuns(_ action: @escaping @MainActor () -> Void) {
+        if actionsAfterRuns == nil { action() } else { actionsAfterRuns?.append(action) }
+    }
+
+    func note(_ write: any _StateWrite, of state: AnyObject) {
+        if !isFlushing { runs.note(write, of: state) }
     }
 
     func isMounted(_ node: ViewNode) -> Bool { nodesByID[node.nodeID] === node }
@@ -394,6 +441,7 @@ public final class Reconciler {
         addDirty(node)
         if let transaction = TepAnimationContext.shared.currentTransaction { dirtyTransactions[node.nodeID] = transaction }
         if !isFlushing {
+            runs.note(node)
             scheduleFlushIfNeeded()
         }
     }
@@ -403,6 +451,11 @@ public final class Reconciler {
     /// observe the dirty node reliably on macOS, Linux, Windows, and Android.
     nonisolated func enqueueDirtyNodeFromAnyThread(_ nodeID: UInt64) {
         observationQueue.markDirty(nodeID, transaction: TepAnimationContext.transactionHere)
+        if TepUIThread.isMainActorContext {
+            MainActor.assumeIsolated {
+                if !isFlushing, let node = nodesByID[nodeID] { runs.note(node) }
+            }
+        }
         Task { @MainActor [weak self] in
             self?.scheduleFlushIfNeeded()
         }
