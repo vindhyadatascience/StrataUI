@@ -3071,6 +3071,33 @@ public func tepui_demo_create_winui_firstwindow_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepFirstWindowDemoApp()) } ?? 0
 }
 
+/// An app with a window for each value, which starts with that of the first (`scenes.window-values`).
+struct TepWindowValuesDemoApp: App {
+    private struct Page: View {
+        let map: Int
+        @Environment(\.openWindow) private var openWindow
+        @Environment(\.appearsActive) private var isActive
+        var body: some View {
+            VStack(spacing: 8) {
+                Text("Map \(map) is \(isActive ? "active" : "not active")")
+                Button("Open 1") { openWindow(value: 1) }
+                Button("Open 2") { openWindow(value: 2) }
+            }
+            .padding(20)
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup("Map", id: "map", for: Int.self) { $map in Page(map: map) } defaultValue: { 1 }
+            .defaultSize(width: 520, height: 420)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_windowvalues_session")
+public func tepui_demo_create_winui_windowvalues_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepWindowValuesDemoApp()) } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_dialogs_session")
 public func tepui_demo_create_winui_dialogs_session() -> UInt64 {
     TepUIThread.withUIThread {
