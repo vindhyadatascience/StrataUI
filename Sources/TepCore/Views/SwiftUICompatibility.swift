@@ -1460,11 +1460,13 @@ public extension View {
         ModifierView(content: self) { $0.scrollDismissesKeyboard = mode }
     }
 
-    func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {
-        let reachesTop = edges.contains(.top) && regions.contains(.container)
-        return ModifierView(content: self) {
+    /// The keyboard's region alone changes nothing: only Android has one, and there it always makes the window smaller.
+    nonisolated func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            guard regions.contains(.container), !edges.isEmpty else { return }
             $0.ignoresSafeArea = true
-            if reachesTop { $0.ignoresTopSafeArea = true }
+            $0.safeAreaEdges = ($0.safeAreaEdges ?? 0) | Int(edges.rawValue)
+            if edges.contains(.top) { $0.ignoresTopSafeArea = true }
         }
     }
 
@@ -2063,7 +2065,7 @@ private struct DynamicTypeSizeKey: EnvironmentKey {
 }
 
 private struct ControlActiveStateKey: EnvironmentKey {
-    static let defaultValue: ControlActiveState = .key
+    static let defaultValue: ControlActiveState? = nil
 }
 
 public extension EnvironmentValues {
@@ -2088,7 +2090,7 @@ public extension EnvironmentValues {
     }
 
     var controlActiveState: ControlActiveState {
-        get { self[ControlActiveStateKey.self] }
+        get { self[ControlActiveStateKey.self] ?? (appearsActive ? .key : .inactive) }
         set { self[ControlActiveStateKey.self] = newValue }
     }
 
@@ -2289,6 +2291,13 @@ public struct ContentTransitionSymbolEffect: Equatable, Hashable, Sendable {
     public let name: String
     public static let replace = ContentTransitionSymbolEffect(name: "replace")
     public static let automatic = ContentTransitionSymbolEffect(name: "automatic")
+    public var downUp: Self { Self(name: "replace") }
+    public var upUp: Self { Self(name: "replace.upUp") }
+    public var offUp: Self { Self(name: "replace.offUp") }
+    // Symbols have no layers here, and none that they share with another.
+    public var byLayer: Self { self }
+    public var wholeSymbol: Self { self }
+    public func magic(fallback: Self) -> Self { fallback }
 }
 
 public struct ContentTransition: Equatable, Hashable, Sendable {
@@ -2297,15 +2306,22 @@ public struct ContentTransition: Equatable, Hashable, Sendable {
     public static let interpolate = ContentTransition(name: "interpolate")
     public static let opacity = ContentTransition(name: "opacity")
     public static func numericText(countsDown: Bool = false) -> ContentTransition {
-        ContentTransition(name: "numericText(\(countsDown))")
+        ContentTransition(name: "numericText(\(countsDown))", countsDown: countsDown)
     }
     public static func numericText(value: Double) -> ContentTransition {
-        ContentTransition(name: "numericText(value:\(value))")
+        ContentTransition(name: "numericText(value:\(value))", value: value)
     }
     public static let symbolEffect = ContentTransition(name: "symbolEffect")
-    public static func symbolEffect(_ effect: ContentTransitionSymbolEffect) -> ContentTransition {
-        ContentTransition(name: "symbolEffect(\(effect.name))")
+    public static func symbolEffect(_ effect: ContentTransitionSymbolEffect, options: SymbolEffectOptions = .default) -> ContentTransition {
+        ContentTransition(name: "symbolEffect(\(effect.name))", speed: options.speed)
     }
+    var speed = 1.0
+    var countsDown = false
+    var value: Double?
+    /// Whether the digits of a text roll to the next ones.
+    var rolls: Bool { name.hasPrefix("numericText") }
+    /// Whether a symbol gives way to the next one with an effect.
+    var replacesSymbols: Bool { name.hasPrefix("symbolEffect") }
 }
 
 public enum ContentMarginPlacement: String, Equatable, Hashable, Sendable {
@@ -2811,9 +2827,10 @@ public extension View {
         return self
     }
 
-    nonisolated func contentTransition(_ transition: ContentTransition) -> Self {
-        _ = transition
-        return self
+    /// How a symbol or text inside gives way to another one. A text does so only under an animation.
+    nonisolated func contentTransition(_ transition: ContentTransition) -> some View {
+        transformEnvironment(\.symbolReplacement) { $0 = transition.replacesSymbols ? transition : nil }
+            .transformEnvironment(\.textTransition) { $0 = transition.replacesSymbols || transition == .identity ? nil : transition }
     }
 
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {

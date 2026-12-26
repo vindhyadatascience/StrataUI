@@ -41,6 +41,7 @@ public final class Reconciler {
     private var lastRootHandle: WidgetHandle?
     private let observationQueue = ObservationDirtyQueue()
     private let windowSize: WindowSize
+    let windowActivity: _WindowActivity
     /// The views that read the window's size when they were last evaluated, or before that.
     private var windowSizeReaders: Set<UInt64> = []
     private(set) var evaluationCount: UInt64 = 0
@@ -59,6 +60,9 @@ public final class Reconciler {
         }
         windowSize = WindowSize(env.viewportSize)
         env.follow(windowSize)
+        windowActivity = env.windowActivity ?? _WindowActivity()
+        env.windowActivity = windowActivity
+        env.defaultEditModeStorage = _EditModeStorage()
         self.rootEnvironment = env
     }
 
@@ -103,6 +107,16 @@ public final class Reconciler {
             rootNode.markDirty()
             flushIfNeeded()
         }
+    }
+
+    /// Whether this is the app's window that was in front last.
+    public var isWindowInFront: Bool { _WindowActivity.front === windowActivity }
+
+    /// Tells whether the window is the one that people work in, for `appearsActive`, and for what goes to one
+    /// window of several: links, and what the menus act on.
+    public func setWindowActive(_ isActive: Bool) {
+        windowActivity.set(isActive)
+        flushIfNeeded()
     }
 
     /// Dynamically updates `@Environment(\.dynamicTypeSize)` when the host adjusts text zoom,
@@ -268,6 +282,7 @@ public final class Reconciler {
         guard !isFlushing else { return }
         isFlushing = true
         PreferencesChangeHub.shared.noticeDirectWrites()
+        TepDefaultsPersistence.saveSoon()
         isFlushing = false
         TepAnimationContext.shared.outsideTransaction {
             let runs = runs.take()
@@ -1468,6 +1483,8 @@ public struct ModifierContext {
         public var keyboardShortcut: KeyboardShortcutDescriptor?
         public var accessibilityLabel: String?
         public var accessibilityHint: String?
+        /// Texts of `.accessibilityCustomContent`, the innermost first.
+        var accessibilityContent: [(text: String, isImportant: Bool)]?
         public var accessibilityValue: String?
         public var accessibilityHidden: Bool?
         public var allowsHitTesting: Bool?
@@ -1499,6 +1516,7 @@ public struct ModifierContext {
         public var fixedSizeVertical: Bool?
         public var layoutPriority: Double?
         public var ignoresSafeArea: Bool?
+        public var safeAreaEdges: Int?
         public var ignoresTopSafeArea: Bool?
         public var hidesWindowToolbar: Bool?
         public var removesSidebarToggle: Bool?
@@ -1673,6 +1691,7 @@ public struct ModifierContext {
             if let fixedSizeVertical { properties.fixedSizeVertical = fixedSizeVertical }
             if let layoutPriority { properties.layoutPriority = layoutPriority }
             if let ignoresSafeArea { properties.ignoresSafeArea = ignoresSafeArea }
+            if let safeAreaEdges { properties.safeAreaEdges = safeAreaEdges }
             if let ignoresTopSafeArea { properties.ignoresTopSafeArea = ignoresTopSafeArea }
             if let hidesWindowToolbar { properties.hidesWindowToolbar = hidesWindowToolbar }
             if let removesSidebarToggle { properties.removesSidebarToggle = removesSidebarToggle }
@@ -1695,6 +1714,18 @@ public struct ModifierContext {
             if let headingLevel { properties.headingLevel = headingLevel }
             if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
             if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
+            for (text, isImportant) in accessibilityContent ?? [] {
+                func added(to old: String?) -> String { old.map { "\($0), \(text)" } ?? text }
+                if isImportant {
+                    properties.accessibilityValue = added(to: properties.accessibilityValue)
+                } else {
+                    #if os(Android)
+                    properties.accessibilityActions = (properties.accessibilityActions ?? []) + [AccessibilityActionEntry(kind: .named, name: text) { _ in }]
+                    #else
+                    properties.accessibilityHint = added(to: properties.accessibilityHint)
+                    #endif
+                }
+            }
             if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
             if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
         }

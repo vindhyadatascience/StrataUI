@@ -16,7 +16,7 @@ titled "Message".
 | `tabs.editing` | With `.tabViewCustomization($_)`, a sidebar has an Edit button below its tabs. People show and hide the tabs that have a `.customizationID`, and move them within a `TabSection` that has one too. `.customizationBehavior(.disabled)` prevents it. | harness `tabsidebar` (hiding a tab) | shared tests `TabEditingTests` | device screen `windowTabs` (emulator, wide screen) |
 | `tabs.search` | Choosing the tab with `role: .search` can move the focus to its search field (`.tabViewSearchActivation(.searchTabSelection)`). | not checked | shared test `TabSidebarTests` | device screen `hidingBars` |
 | `nav.page-room` | A page fills the room under its title; what is smaller is in the middle. | not checked | test `GTK4LiveBarsTests` | not checked |
-| `nav.title-menu` | `.toolbarTitleMenu` opens from the title, and `.toolbarTitleAlignment` places the title. | not yet | test `GTK4LiveBarsTests` | device screen `hidingBars` |
+| `nav.title-menu` | `.toolbarTitleMenu` opens from the title, and `.toolbarTitleAlignment` places the title. | harness `titlemenu` | test `GTK4LiveBarsTests` | device screen `hidingBars` |
 | `nav.bar-minimize` | `.tabBarMinimizeBehavior` and `.toolbarMinimizationBehavior`: bars go away while a page is scrolled down, and come back when it is scrolled up. | no effect on a desktop | no effect on a desktop | device screen `hidingBars` |
 | `split.title` | A NavigationSplitView sidebar's `.navigationTitle` heads the sidebar (see split-view.md). | harness `split` | harness `split` (`Menu` page title) | verified on device |
 

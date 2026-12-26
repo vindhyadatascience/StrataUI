@@ -77,8 +77,19 @@ public final class TepPlatformIncomingURLCenter {
     public static var shared: TepPlatformIncomingURLCenter { _OwnWindows.links ?? app }
     private static let app = TepPlatformIncomingURLCenter()
 
-    private var handlers: [UInt64: @MainActor (URL) -> Void] = [:]
-    private var orderedKeys: [UInt64] = []
+    private struct Handler {
+        weak var window: _WindowActivity?
+        let action: @MainActor (URL) -> Void
+    }
+
+    /// Each window counts its views on its own.
+    private struct Key: Hashable {
+        let window: ObjectIdentifier?
+        let view: UInt64
+    }
+
+    private var handlers: [Key: Handler] = [:]
+    private var orderedKeys: [Key] = []
     private var pendingURLs: [URL] = []
     /// The windows of a `DocumentGroup`, by their session, from the oldest to the newest.
     private var documentWindows: [_DocumentWindow] = []
@@ -114,43 +125,44 @@ public final class TepPlatformIncomingURLCenter {
         documentWindows.removeAll { $0.id == id }
     }
 
-    /// Delivers an incoming external URL to all mounted `.onOpenURL` handlers, or queues it
-    /// until the first handler registers.
+    /// Delivers a URL to the `.onOpenURL` handlers of one window, the one that was in front last, or keeps it
+    /// until there is a handler.
     public func deliver(_ url: URL) {
         let isOpen = url.isFileURL && openDocument(at: url)
         if orderedKeys.isEmpty {
-            if isOpen { return }
-            pendingURLs.append(url)
-            return
-        }
-        let snapshot = orderedKeys.compactMap { handlers[$0] }
-        for handler in snapshot {
-            handler(url)
+            if !isOpen { pendingURLs.append(url) }
+        } else {
+            handle(url)
         }
     }
 
-    /// Registers or updates an `.onOpenURL` handler for a reconciled view node key, immediately
-    /// draining any URLs queued prior to mount.
+    private func handle(_ url: URL) {
+        let all = orderedKeys.compactMap { handlers[$0] }
+        // The first of those that were in front as long ago as each other.
+        let window = all.compactMap(\.window).reduce(nil) { best, next -> _WindowActivity? in
+            next.lastFront > best?.lastFront ?? -1 ? next : best
+        }
+        for handler in all where handler.window == nil || handler.window === window { handler.action(url) }
+    }
+
+    /// Registers or updates the handler of a view. The first one gets the URLs that came before it.
     public func setHandler(forKey key: UInt64, _ handler: @escaping @MainActor (URL) -> Void) {
-        let isNew = handlers[key] == nil
-        handlers[key] = handler
-        if isNew {
-            orderedKeys.append(key)
-        }
-        if !pendingURLs.isEmpty {
-            let queued = pendingURLs
-            pendingURLs.removeAll()
-            let snapshot = orderedKeys.compactMap { handlers[$0] }
-            for url in queued {
-                for registered in snapshot {
-                    registered(url)
-                }
-            }
-        }
+        setHandler(forKey: key, in: nil, handler)
+    }
+
+    func setHandler(forKey key: UInt64, in window: _WindowActivity?, _ handler: @escaping @MainActor (URL) -> Void) {
+        let key = Key(window: window.map(ObjectIdentifier.init), view: key)
+        if handlers.updateValue(Handler(window: window, action: handler), forKey: key) == nil { orderedKeys.append(key) }
+        let waiting = pendingURLs
+        pendingURLs.removeAll()
+        waiting.forEach(handle)
     }
 
     /// Unregisters an `.onOpenURL` handler when its view node unmounts.
-    public func removeHandler(forKey key: UInt64) {
+    public func removeHandler(forKey key: UInt64) { removeHandler(forKey: key, in: nil) }
+
+    func removeHandler(forKey key: UInt64, in window: _WindowActivity?) {
+        let key = Key(window: window.map(ObjectIdentifier.init), view: key)
         handlers.removeValue(forKey: key)
         orderedKeys.removeAll { $0 == key }
     }

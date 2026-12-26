@@ -25,8 +25,8 @@ public abstract partial class TepWinUIApplication
     private static extern bool SetForegroundWindow(nint window);
 
     /// <summary>
-    /// Runs the app as <see cref="Run"/> does, but once: starting it again brings the running
-    /// window forward instead, as macOS does. A link with one of <paramref name="linkSchemes"/>
+    /// Runs the app as <see cref="Run"/> does, but once: starting it again brings the window that
+    /// was in front last forward instead, as macOS does. A link with one of <paramref name="linkSchemes"/>
     /// reaches <c>.onOpenURL</c>, whether it started the app or found it running.
     /// <para>Windows has to know that the app opens the scheme. A packaged app declares
     /// <c>windows.protocol</c> in its manifest; an installer writes
@@ -82,7 +82,7 @@ public abstract partial class TepWinUIApplication
 
     private static void BringForward()
     {
-        if (_mainWindow is not { } window) return;
+        if (WindowInFront() is not { } window) return;
         if (window.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
         window.Activate();
         SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));

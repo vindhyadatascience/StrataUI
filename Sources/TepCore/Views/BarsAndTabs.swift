@@ -104,18 +104,12 @@ extension View {
 
     /// What is selected in the field of a `.searchable` inside.
     public func searchSelection(_ selection: Binding<TextSelection?>) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return environment(\.searchSelection, selection)
+        environment(\.searchSelection, selection)
     }
 
     /// Whether the field of a `.searchable` inside is a button until it is used.
     public func searchToolbarBehavior(_ behavior: SearchToolbarBehavior) -> some View {
-        #if os(Windows)
-        if behavior == .minimize { _hasNoEffectYet() }
-        #endif
-        return environment(\.searchToolbarBehavior, behavior)
+        environment(\.searchToolbarBehavior, behavior)
     }
 }
 
@@ -199,10 +193,7 @@ extension View {
     }
 
     private func _sidebarPart(_ name: String, _ part: AnyView) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return transformEnvironment(\.tabDetails) { $0.parts[name] = part }
+        transformEnvironment(\.tabDetails) { $0.parts[name] = part }
     }
 }
 
@@ -419,18 +410,10 @@ public struct ToolbarTitleMenu<Content: View>: ToolbarContent {
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     public var body: some View {
-        ToolbarItem(placement: Self.placement) {
+        ToolbarItem(placement: ._titleMenu) {
             Menu { content } label: { Image(systemName: "chevron.down").accessibilityLabel("Title menu") }.menuIndicator(.hidden)
         }
     }
-}
-
-extension ToolbarTitleMenu {
-    #if os(Windows)
-    private static var placement: ToolbarItemPlacement { .navigation } // beside the title there
-    #else
-    private static var placement: ToolbarItemPlacement { ._titleMenu }
-    #endif
 }
 
 /// Hosts place these themselves: the button for the sidebar, the title and the search field.
@@ -459,10 +442,7 @@ extension View {
 
     /// The width of an inspector, on its content.
     public func inspectorColumnWidth(_ width: CGFloat) -> some View {
-        #if os(Windows)
-        _hasNoEffectYet()
-        #endif
-        return navigationSplitViewColumnWidth(width)
+        navigationSplitViewColumnWidth(width)
     }
 
     /// Inspectors have the ideal width, and can't be dragged to another.
@@ -474,10 +454,7 @@ extension View {
 
     /// Where the title of this page is in its bar.
     public func toolbarTitleAlignment(_ alignment: ToolbarTitleAlignment) -> some View {
-        #if os(Windows)
-        if alignment != .automatic { _hasNoEffectYet() }
-        #endif
-        return ModifierView(content: self) { $0.titleAlignment = alignment == .automatic ? nil : alignment.name }
+        ModifierView(content: self) { $0.titleAlignment = alignment == .automatic ? nil : alignment.name }
             .environment(\.toolbarTitleAlignment, alignment)
     }
 

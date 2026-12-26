@@ -393,7 +393,7 @@ public extension View {
         _ titleKey: LocalizedStringKey,
         _ value: String,
         importance: AXCustomContent.Importance = .default
-    ) -> Self {
+    ) -> some View {
         accessibilityCustomContent(titleKey.stringValue, value, importance: importance)
     }
 

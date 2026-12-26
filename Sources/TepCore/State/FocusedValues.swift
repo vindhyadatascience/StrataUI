@@ -17,7 +17,8 @@ public struct FocusedValues {
 
 /// What views offer to `@FocusedValue`. A view offers its value from when it is shown. Of several, the
 /// one that last had the focus in it wins; before that, the one built last. (On Apple platforms a
-/// `.focusedValue` counts only while the focus is in its view.)
+/// `.focusedValue` counts only while the focus is in its view.) With several windows, only what is in the one in
+/// front counts, as people use the menus of that one.
 @MainActor
 public final class FocusedValuesStore {
     public static let shared = FocusedValuesStore()
@@ -25,6 +26,7 @@ public final class FocusedValuesStore {
     private struct Offer {
         /// A view that is gone without a word can leave its address to another.
         weak var node: ViewNode?
+        weak var window: _WindowActivity?
         var order: Int
         var lastFocus = 0
         /// Nil if the view offers nothing now.
@@ -46,7 +48,8 @@ public final class FocusedValuesStore {
     public var values: FocusedValues {
         get {
             var result = own
-            for offer in offers.values.filter({ $0.node != nil }).sorted(by: { ($0.lastFocus, $0.order) < ($1.lastFocus, $1.order) }) { offer.apply?(&result) }
+            let front = _WindowActivity.front
+            for offer in offers.values.filter({ $0.node != nil && (front == nil || $0.window === front) }).sorted(by: { ($0.lastFocus, $0.order) < ($1.lastFocus, $1.order) }) { offer.apply?(&result) }
             return result
         }
         set {
@@ -55,12 +58,12 @@ public final class FocusedValuesStore {
         }
     }
 
-    func offer<Value>(_ value: Value?, at keyPath: WritableKeyPath<FocusedValues, Value?>, from node: ViewNode) {
+    func offer<Value>(_ value: Value?, at keyPath: WritableKeyPath<FocusedValues, Value?>, from node: ViewNode, in window: _WindowActivity? = nil) {
         let id = ObjectIdentifier(node)
         let old = offers[id].flatMap { $0.node === node ? $0 : nil }
         if old == nil { node.cleanupActions.append { [weak self] in self?.withdraw(id) } }
         clock += 1
-        var offer = old ?? Offer(node: node, order: clock)
+        var offer = old ?? Offer(node: node, window: window, order: clock)
         offer.value = Self.comparable(value)
         offer.apply = value.map { value in { $0[keyPath: keyPath] = value } }
         offers[id] = offer
@@ -77,6 +80,10 @@ public final class FocusedValuesStore {
 
     func addReader(_ node: ViewNode) {
         readers[ObjectIdentifier(node)] = Reader(node: node)
+    }
+
+    func windowChanged() {
+        if !offers.isEmpty { tellReaders() }
     }
 
     private func withdraw(_ id: ObjectIdentifier) {
@@ -130,7 +137,7 @@ public struct FocusedValueModifierView<Content: View, Value>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         node.offersFocusedValue = true
-        if !reconciler.isMeasurementProbe { FocusedValuesStore.shared.offer(value, at: keyPath, from: node) }
+        if !reconciler.isMeasurementProbe { FocusedValuesStore.shared.offer(value, at: keyPath, from: node, in: reconciler.windowActivity) }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,

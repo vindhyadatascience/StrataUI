@@ -784,6 +784,7 @@ gtk shown theme.material
 winui works theme: AcrylicInAppFillColorDefaultBrush
 android shown test: scenesAndMediaConformanceLiveRendering
 [.scaleEffect / .rotationEffect / .offset]
+android works device: an effect scales a symbol
 shared works What is outside of a turned or moved view stays as it is
 android works device: rotation keeps its anchor
 android works device: transformEffect moves

@@ -821,6 +821,67 @@ public struct TepSearchDemoView: View {
     }
 }
 
+/// A page with a panel beside it, whose width can change (`containers.inspector-width`).
+struct TepInspectorDemoView: View {
+    @State private var isShown = false
+    @State private var isWide = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("The page")
+            Button("Panel") { isShown.toggle() }
+            Button("Width") { isWide.toggle() }
+        }
+        .inspector(isPresented: $isShown) {
+            Text("The panel")
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .inspectorColumnWidth(isWide ? 360 : 220)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_inspector_session")
+public func tepui_demo_create_winui_inspector_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepInspectorDemoView() }
+    } ?? 0
+}
+
+/// A search field that is a button until it is used (`search.minimized`), and tells what is selected in it
+/// (`search.selection`).
+struct TepSearchButtonDemoView: View {
+    @State private var query = ""
+    @State private var selection: TextSelection?
+
+    private var selected: String {
+        guard let selection, case .selection(let range) = selection.indices, range.upperBound <= query.endIndex else { return "nothing" }
+        return "'\(query[range])'"
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                Text("Query '\(query)', selected \(selected)")
+                Button("Fill") { query = "pear tree" }
+                Button("Select") { selection = TextSelection(range: query.startIndex..<query.index(query.startIndex, offsetBy: 4)) }
+                Button("Empty") { query = "" }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationTitle("Trees")
+            .searchable(text: $query, prompt: "Search trees")
+            .searchSelection($selection)
+            .searchToolbarBehavior(.minimize)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_searchbutton_session")
+public func tepui_demo_create_winui_searchbutton_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepSearchButtonDemoView() }
+    } ?? 0
+}
+
 /// A search field with suggestions, which are over what is found.
 struct TepSearchSuggestionsDemoView: View {
     @State private var query = ""
@@ -2815,6 +2876,49 @@ public func tepui_demo_create_winui_tabsidebar_session() -> UInt64 {
     } ?? 0
 }
 
+/// A menu that the title of a page opens, and a title in the middle, in windows with one to three
+/// columns (`nav.title-menu`).
+public struct TepTitleMenuDemoView: View {
+    @State private var columns = 1
+    @State private var renamed = 0
+    @State private var isCentered = false
+    @State private var isTitled = true
+
+    public init() {}
+
+    public var body: some View {
+        ZStack { // the same outer view for every layout
+            switch columns {
+            case 1: NavigationStack { page }
+            case 2: NavigationSplitView { side } detail: { page }
+            default: NavigationSplitView { side } content: { Text("Middle") } detail: { page.toolbar { Button("Extra") {} } }
+            }
+        }
+    }
+
+    private var side: some View { List { Text("Side") } }
+
+    private var page: some View {
+        VStack(spacing: 12) {
+            Text("Page \(columns), renamed \(renamed)")
+            Button("More Columns") { columns += 1 }
+            Button("Center") { isCentered.toggle() }
+            Button("Title") { isTitled.toggle() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle(isTitled ? "Report \(renamed)" : "")
+        .toolbarTitleAlignment(isCentered ? .center : .automatic)
+        .toolbarTitleMenu { Button("Rename") { renamed += 1 } }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_titlemenu_session")
+public func tepui_demo_create_winui_titlemenu_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepTitleMenuDemoView() }
+    } ?? 0
+}
+
 /// An alert with a field, a warning sign and a box to tick (`present.alert.options`), and a window
 /// that asks before it closes (`present.close-question`).
 public struct TepDialogOptionsDemoView: View {
@@ -2910,6 +3014,61 @@ struct TepWindowsDemoApp: App {
 @_cdecl("tepui_demo_create_winui_windows_session")
 public func tepui_demo_create_winui_windows_session() -> UInt64 {
     TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepWindowsDemoApp()) } ?? 0
+}
+
+@MainActor @Observable
+final class TepFirstWindowModel {
+    var pages = 0
+    var made = 0
+    var link = "none"
+}
+
+/// An app that goes on without its first window, and says which of several is active (`scenes.first-window`,
+/// `scenes.several-windows`).
+struct TepFirstWindowDemoApp: App {
+    private struct Page: View {
+        let model: TepFirstWindowModel
+        @Environment(\.openWindow) private var openWindow
+        @Environment(\.appearsActive) private var isActive
+        @Environment(\.supportsMultipleWindows) private var hasSeveral
+        @State private var number = 0
+
+        var body: some View {
+            VStack(spacing: 8) {
+                Text("Page \(number) is \(isActive ? "active" : "not active")")
+                Text("\(model.pages) shown")
+                Text("The last link came to \(model.link)")
+                Text(hasSeveral ? "More windows can open" : "This is the only window")
+                Button("New Page") { openWindow(id: "page") }
+                Button("Open Notes") { openWindow(id: "notes") }
+            }
+            .padding(20)
+            .onAppear {
+                model.made += 1
+                model.pages += 1
+                number = model.made
+            }
+            .onDisappear { model.pages -= 1 }
+            .onOpenURL { _ in model.link = "page \(number)" }
+        }
+    }
+
+    private struct Notes: View {
+        let model: TepFirstWindowModel
+        var body: some View { Text("Notes, pages: \(model.pages)").padding(20) }
+    }
+
+    @State private var model = TepFirstWindowModel()
+
+    var body: some Scene {
+        WindowGroup("Page", id: "page") { Page(model: model) }.defaultSize(width: 520, height: 420)
+        Window("Notes", id: "notes") { Notes(model: model) }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_firstwindow_session")
+public func tepui_demo_create_winui_firstwindow_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createAppSession(TepFirstWindowDemoApp()) } ?? 0
 }
 
 @_cdecl("tepui_demo_create_winui_dialogs_session")

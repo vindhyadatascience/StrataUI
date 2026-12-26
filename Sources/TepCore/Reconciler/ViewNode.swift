@@ -151,7 +151,11 @@ public final class ViewNode {
         self.reconciler = reconciler
     }
 
+    /// For the state of an app that several windows share: updates those instead.
+    var passesOnDirt: (@MainActor () -> Void)?
+
     func markDirty() {
+        if let passesOnDirt { return passesOnDirt() }
         isDirty = true
         reconciler?.scheduleDirtyNode(self)
     }

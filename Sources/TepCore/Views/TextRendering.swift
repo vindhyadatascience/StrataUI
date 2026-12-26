@@ -260,33 +260,61 @@ extension Text {
         let measuring = CanvasTextMeasuring(backend)
         defer { measuring.finish() }
         let proxy = TextProxy(text: text, measuring: measuring)
-        let own = renderer.sizeThatFits(proposal: .unspecified, text: proxy), usual = proxy.sizeThatFits(.unspecified)
-        let padding = renderer.displayPadding
-        let shown = unseen.lineLimit(limit).multilineTextAlignment(alignment)
-            .frame(width: own.width == usual.width ? nil : own.width, height: own.height == usual.height ? nil : own.height)
+        let usual = proxy.sizeThatFits(.unspecified)
+        var own = usual, change = renderer as? _TextChange, before: CanvasText?
+        /// Neither text breaks, so the view can grow from the size of the old one to that of the new one.
+        var isShort = false
+        if change != nil {
+            let old = CanvasText(change!.old, in: outer, size: { backend.shownSize(of: $0) })
+            let size = TextProxy(text: old, measuring: measuring).sizeThatFits(.unspecified), room = environment.viewportSize.width / 2
+            isShort = max(size.width, usual.width) < room && !text.string.contains(where: \.isNewline) && !old.string.contains(where: \.isNewline)
+            let progress = min(max(change!.progress, 0), 1)
+            if isShort {
+                own = CGSize(width: size.width + (usual.width - size.width) * progress, height: size.height + (usual.height - size.height) * progress)
+                change!.trailing = max(size.width, usual.width) - own.width
+            }
+            if change!.transition.rolls { change!.distance = usual.height * 0.4 }
+            before = old
+        } else {
+            own = renderer.sizeThatFits(proposal: .unspecified, text: proxy)
+        }
+        let (changing, old, whole) = (change, before, isShort ? max(usual.width, own.width + (change?.trailing ?? 0)) : nil)
+        let padding = changing?.displayPadding ?? renderer.displayPadding
+        func canvas(_ size: CGSize) -> some View {
+            Canvas { context, _ in
+                var text = text
+                // What the host rounds down must not break a line.
+                text.width = (whole ?? Double(size.width)) + 1
+                text.alignment = switch alignment {
+                case .center where whole == nil: 1
+                case .trailing where whole == nil: 2
+                default: 0
+                }
+                func layout(_ text: CanvasText, _ marks: [TextMarks?]) -> Text.Layout {
+                    let height = context._measuring.layout(text).height
+                    return Text.Layout(text, marks: marks, context._measuring, down: max(0, (Double(size.height) - height) / 2))
+                }
+                context.translateBy(x: padding.leading, y: padding.top)
+                if let changing, var old {
+                    (old.width, old.alignment, old.lineLimit) = (text.width, text.alignment, text.lineLimit)
+                    changing.draw(from: layout(old, old.runs.map { _ in nil }), to: layout(text, marks), in: context)
+                } else {
+                    renderer.draw(layout: layout(text, marks), in: &context)
+                }
+            }
+            .frame(width: size.width + padding.leading + padding.trailing, height: size.height + padding.top + padding.bottom)
+            .accessibilityLabel(text.string)
+            .offset(x: -padding.leading, y: -padding.top)
+        }
+        let shown = unseen.lineLimit(whole == nil ? limit : 1).multilineTextAlignment(alignment)
+            .frame(
+                width: own.width == usual.width && whole == nil ? nil : own.width,
+                height: own.height == usual.height && whole == nil ? nil : own.height)
             .opacity(0)
             .accessibilityHidden(true)
             .overlay(alignment: .topLeading) {
-                GeometryReader { geometry in
-                    let size = geometry.size
-                    Canvas { context, _ in
-                        var text = text
-                        // What the host rounds down must not break a line.
-                        text.width = Double(size.width) + 1
-                        text.alignment = switch alignment {
-                        case .leading: 0
-                        case .center: 1
-                        case .trailing: 2
-                        }
-                        let height = context._measuring.layout(text).height
-                        let down = max(0, (Double(size.height) - height) / 2)
-                        context.translateBy(x: padding.leading, y: padding.top)
-                        renderer.draw(layout: Text.Layout(text, marks: marks, context._measuring, down: down), in: &context)
-                    }
-                    .frame(width: size.width + padding.leading + padding.trailing, height: size.height + padding.top + padding.bottom)
-                    .accessibilityLabel(text.string)
-                    .offset(x: -padding.leading, y: -padding.top)
-                }
+                // What the host has not measured yet would be in the wrong place at first.
+                if whole != nil { canvas(own) } else { GeometryReader { canvas($0.size) } }
             }
         var inside = environment
         inside.textRenderer = nil

@@ -161,11 +161,6 @@ extension DocumentGroup: _SceneContentProvider, _PrimaryWindowScene, _SceneTitle
         collected.primaryCommandMenus.append(_DocumentMenuItems(items: [
             ("Save", "s", .command, { $0.onSave?() }), ("Save As...", "s", [.command, .shift], { $0.onSaveAs?() }),
         ]).asDescriptor(.saveItem))
-        let undo = [("Undo", EventModifiers.command), ("Redo", [.command, .shift])].map {
-            MenuCommandItem(title: $0.0, shortcut: KeyboardShortcutDescriptor(key: "z", modifiers: $0.1))
-        }
-        collected.primaryCommandMenus.append(CommandMenuDescriptor(
-            title: CommandGroupPlacement.undoRedo.menuTitle, items: undo, placement: .undoRedo, content: AnyView(_UndoMenuItems()), isStandard: true))
     }
 }
 
@@ -195,8 +190,17 @@ private struct _DocumentMenuItems: View {
     }
 }
 
-private struct _UndoMenuItems: View {
+/// Undo and Redo for the window that the menu is in.
+struct _UndoMenuItems: View {
     @Environment(\.hostWindow) private var hostWindow
+
+    static var descriptor: CommandMenuDescriptor {
+        let items = [("Undo", EventModifiers.command), ("Redo", [.command, .shift])].map {
+            MenuCommandItem(title: $0.0, shortcut: KeyboardShortcutDescriptor(key: "z", modifiers: $0.1))
+        }
+        return CommandMenuDescriptor(
+            title: CommandGroupPlacement.undoRedo.menuTitle, items: items, placement: .undoRedo, content: AnyView(Self()), isStandard: true)
+    }
 
     var body: some View {
         let undo = (hostWindow ?? .shared).documentCommands.undo

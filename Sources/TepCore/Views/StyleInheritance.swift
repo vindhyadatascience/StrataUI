@@ -317,6 +317,7 @@ extension ModifierContext {
         move(\.fixedSizeHorizontal)
         move(\.fixedSizeVertical)
         move(\.ignoresSafeArea)
+        move(\.safeAreaEdges)
         move(\.ignoresTopSafeArea)
         move(\.hidesWindowToolbar)
         move(\.removesSidebarToggle)

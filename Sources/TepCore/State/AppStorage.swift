@@ -169,6 +169,20 @@ public enum TepDefaultsPersistence {
     }
     /// Called when a window is no longer in front, for what was set without `@AppStorage`.
     public static var saveAll: () -> Void = { save(.standard) }
+
+    private static var saving: Task<Void, Never>?
+
+    /// Called after each event and change, as Foundation doesn't tell when an app sets a value itself.
+    static func saveSoon() {
+        #if !canImport(Darwin)
+        guard saving == nil else { return }
+        saving = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            saving = nil
+            saveAll()
+        }
+        #endif
+    }
 }
 
 /// Cross-platform JSON-backed `PreferencesStore` persisting atomically to a file URL

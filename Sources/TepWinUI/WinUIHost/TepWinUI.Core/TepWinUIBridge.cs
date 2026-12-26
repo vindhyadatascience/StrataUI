@@ -16,7 +16,8 @@ public sealed record TepWinUIHostCommand(
     [property: JsonPropertyName("clipboardText")] string? ClipboardText = null,
     [property: JsonPropertyName("clipboardIsLocal")] bool ClipboardIsLocal = false,
     [property: JsonPropertyName("files")] TepWinUIFileRequest? Files = null,
-    [property: JsonPropertyName("window")] TepWinUIWindowState? Window = null
+    [property: JsonPropertyName("window")] TepWinUIWindowState? Window = null,
+    [property: JsonPropertyName("isLikeMain")] bool IsLikeMain = false
 );
 
 /// <summary>What a window lets people do, and how it is.</summary>
@@ -188,6 +189,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint tepui_winui_set_scene_phase(ulong sessionId, int phase);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_set_window_active(ulong sessionId, int isActive);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_destroy_session(ulong sessionId);
@@ -458,11 +462,21 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         DrainHostCommands();
     }
 
-    /// <summary>Enables Swift multi-window, openURL, and clipboard host commands.</summary>
-    public void EnableMultiWindow()
+    /// <summary>Tells whether the window is the one that people work in.</summary>
+    public void SetWindowActive(bool isActive)
     {
         if (_disposed) return;
         VerifyThread();
+        if (ConsumeOwnedUtf8(tepui_winui_set_window_active(_sessionId, isActive ? 1 : 0)) is { } diffJson) _store.ApplyMutationBatchJson(diffJson);
+        DrainHostCommands();
+    }
+
+    /// <summary>
+    /// Enables Swift multi-window, openURL, and clipboard host commands. Call it before the first session is made: the
+    /// app is told whether it can have more windows, and opens those that it starts with. After <see cref="Preload"/>.
+    /// </summary>
+    public static void EnableMultiWindow()
+    {
         try
         {
             tepui_winui_enable_multi_window();

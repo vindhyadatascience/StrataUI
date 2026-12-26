@@ -359,6 +359,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let webJavaScriptEnabled: Bool?
     public let layoutPriority: Double?
     public let ignoresSafeArea: Bool?
+    public let safeAreaEdges: Int?
     public let progressViewStyle: String?
     public let blurRadius: Double?
     public let glassEffect: Bool?
@@ -391,7 +392,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     }
 
     public init(descriptor: WidgetDescriptor) {
-        let p = descriptor.properties
+        let p = descriptor.properties.values
         self.kind = descriptor.kind.rawValue
         self.text = p.text
         self.textRuns = p.textRuns?.map(WireTextRun.init)
@@ -660,6 +661,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.webJavaScriptEnabled = p.webJavaScriptEnabled
         self.layoutPriority = p.layoutPriority
         self.ignoresSafeArea = p.ignoresSafeArea
+        self.safeAreaEdges = p.safeAreaEdges
         self.progressViewStyle = p.progressViewStyleName
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect

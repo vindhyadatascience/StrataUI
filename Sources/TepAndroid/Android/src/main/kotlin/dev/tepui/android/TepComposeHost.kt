@@ -424,7 +424,7 @@ fun TepComposeHost(
         onDispose { hostView.removeOnUnhandledKeyEventListener(listener) }
     }
     val root = store.rootHandle
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    TepSizedBox(modifier = modifier.fillMaxSize()) {
         val (horizontalRegular, verticalRegular) = resolveWindowSizeClasses(maxWidth.value, maxHeight.value)
         LaunchedEffect(bridge, horizontalRegular, verticalRegular) {
             bridge.setSizeClasses(horizontalRegular, verticalRegular)
@@ -444,7 +444,7 @@ fun TepComposeHost(
             val rootHandlesSystemChrome = rootNode?.kind in setOf(
                 "navigationStack", "tabView", "navigationSplitView", "toolbar",
             )
-            val applyRootSafeInsets = rootNode != null && !rootHandlesSystemChrome && !rootNode.ignoresSafeArea
+            val applyRootSafeInsets = rootNode != null && !rootHandlesSystemChrome && rootNode.ignoredSafeEdges != ALL_EDGES
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
@@ -622,6 +622,10 @@ private fun TepRevealRow(listState: LazyListState, node: TepWidgetNode, store: T
 
 
 
+/** Android doesn't compile a method of more than about 10,000 instructions, and each block here is one. */
+@Composable
+private fun TepOwnMethod(content: @Composable () -> Unit) = content()
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun TepRenderNode(
@@ -655,8 +659,8 @@ internal fun TepRenderNode(
         skipOffset = skipOffset,
         onAccessibilityAction = { action, increments -> bridge.onAccessibilityAction(handle, action, increments) },
     )
-    if (node.ignoresSafeArea && !node.fixedSizeHorizontal && node.kind !in setOf("text", "label", "button", "image")) {
-        baseModifier = Modifier.tepIgnoreSafeArea().then(baseModifier)
+    if (node.ignoredSafeEdges != 0 && !node.fixedSizeHorizontal && node.kind !in setOf("text", "label", "button", "image")) {
+        baseModifier = Modifier.tepIgnoreSafeArea(node.ignoredSafeEdges).then(baseModifier)
     }
     baseModifier = Modifier.tepCollapses(node.collapses).tepDrawnWith(tepBlendMode(node.blendMode)).tepColorMatrix(node.colorMatrix).then(baseModifier)
     node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
@@ -965,6 +969,8 @@ internal fun TepRenderNode(
                                     text = node.placeholder,
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = colorScheme.onSurfaceVariant,
+                                    maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             inner()
@@ -975,7 +981,7 @@ internal fun TepRenderNode(
                 OutlinedTextField(
                     value = tfv,
                     onValueChange = onTfvChange,
-                    placeholder = node.placeholder?.let { { Text(it) } },
+                    placeholder = node.placeholder?.let { { Text(it, maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) } },
                     enabled = !node.isDisabled,
                     singleLine = singleLine,
                     maxLines = maxLines,
@@ -1045,6 +1051,8 @@ internal fun TepRenderNode(
                                             text = node.placeholder ?: "Search",
                                             style = MaterialTheme.typography.bodyLarge,
                                             color = colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     inner()
@@ -1199,7 +1207,7 @@ internal fun TepRenderNode(
             OutlinedTextField(
                 value = node.text.orEmpty(),
                 onValueChange = { bridge.onTextChanged(handle, it) },
-                placeholder = node.placeholder?.let { { Text(it) } },
+                placeholder = node.placeholder?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -1380,6 +1388,7 @@ internal fun TepRenderNode(
             LinearProgressIndicator(progress = { fraction }, color = tint, modifier = Modifier.fillMaxWidth())
         }
 
+        else -> TepOwnMethod { when (node.kind) {
         "linearGradient" -> {
             val colorStops = buildGradientColorStops(node.gradientStops, colorScheme)
             val sx = node.gradientStartX ?: 0f
@@ -1432,7 +1441,7 @@ internal fun TepRenderNode(
             modifier = baseModifier,
         )
 
-        "lazyVGrid" -> BoxWithConstraints(modifier = baseModifier.fillMaxWidth()) {
+        "lazyVGrid" -> TepSizedBox(modifier = baseModifier.fillMaxWidth()) {
             val cols = computeLazyGridColumnCount(
                 specs = node.gridColumnSpecs,
                 fallbackCount = node.gridColumnCount,
@@ -1813,7 +1822,7 @@ internal fun TepRenderNode(
         "vStack" -> {
             if (node.kind == "vStack" && node.commandMenuRole == "bar") {
                 val parts = partitionCommandMenuHostChildren(node.children, store)
-                BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
+                TepSizedBox(modifier = baseModifier.fillMaxSize()) {
                     val showMenuBar = parts.menus.isNotEmpty() && maxWidth >= 600.dp && maxHeight >= 500.dp
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (showMenuBar) {
@@ -1955,37 +1964,31 @@ internal fun TepRenderNode(
         }
 
         "hStack", "gridRow" -> {
-            val firstSpacerIdx = node.children.indexOfFirst { store.nodes[it]?.kind == "spacer" }
-            val hasMinSpacer = node.children.any { id ->
-                val c = store.nodes[id]
-                c?.kind == "spacer" && (c.minLengthDp ?: 0f) > 0f
+            val alignment = when (node.verticalAlignment) {
+                "top" -> Alignment.Top
+                "bottom" -> Alignment.Bottom
+                else -> Alignment.CenterVertically
             }
-            val hasUnweightedTrailingAfterSpacer = firstSpacerIdx >= 0 &&
-                firstSpacerIdx < node.children.lastIndex &&
-                node.children.drop(firstSpacerIdx + 1).any { id ->
-                    val c = store.nodes[id]
-                    c != null && c.kind != "spacer" && !containsHorizontalExpandingChild(id, store)
-                }
-            Row(
+            val sharesWidth = !LocalTepInHorizontalScroll.current || node.widthDp != null
+            val takesWidth = { id: Long ->
+                val view = store.nodes[id]
+                view != null && view.widthDp == null && !view.fixedSizeHorizontal &&
+                    (view.fillMaxWidth || view.kind in setOf("textField", "secureField") || containsHorizontalExpandingChild(id, store))
+            }
+            val isLimited = { id: Long -> !takesWidth(id) && tepIsLimited(id, store) }
+            val hasFillingSibling = sharesWidth && node.children.any { id ->
+                store.nodes[id]?.kind != "spacer" && (tepFills(id, store, horizontal = true) || takesWidth(id))
+            }
+            val sectionEnds = tepSectionEnds(node, store)
+            if (sharesWidth && !hasFillingSibling && sectionEnds == null && node.children.none(isLimited) &&
+                node.children.any { store.nodes[it]?.kind == "spacer" }
+            ) {
+                CompositionLocalProvider(LocalTepInHorizontalRow provides true) { TepSpacedRow(node, store, bridge, baseModifier, alignment) }
+            } else Row(
                 modifier = baseModifier,
-                verticalAlignment = when (node.verticalAlignment) {
-                    "top" -> Alignment.Top
-                    "bottom" -> Alignment.Bottom
-                    else -> Alignment.CenterVertically
-                },
+                verticalAlignment = alignment,
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
-                val sharesWidth = !LocalTepInHorizontalScroll.current || node.widthDp != null
-                val takesWidth = { id: Long ->
-                    val view = store.nodes[id]
-                    view != null && view.widthDp == null && !view.fixedSizeHorizontal &&
-                        (view.fillMaxWidth || view.kind in setOf("textField", "secureField") || containsHorizontalExpandingChild(id, store))
-                }
-                val isLimited = { id: Long -> !takesWidth(id) && tepIsLimited(id, store) }
-                val hasFillingSibling = sharesWidth && node.children.any { id ->
-                    store.nodes[id]?.kind != "spacer" && (tepFills(id, store, horizontal = true) || takesWidth(id))
-                }
-                val sectionEnds = tepSectionEnds(node, store)
                 // Beside a view that keeps its width, the longest text gets what is left and wraps.
                 val givesWay = if (sharesWidth && node.children.any { store.nodes[it]?.fixedSizeHorizontal == true }) {
                     node.children.filter { id -> store.nodes[id]?.let { it.widthDp == null && !it.fixedSizeHorizontal } == true }
@@ -1997,13 +2000,6 @@ internal fun TepRenderNode(
                     node.children.forEachIndexedKeyed { idx, child ->
                         val childNode = store.nodes[child]
                         val hasFollowingSibling = idx < node.children.lastIndex
-                        val isFlexibleBeforeSpacer = firstSpacerIdx > 0 &&
-                            idx < firstSpacerIdx &&
-                            hasUnweightedTrailingAfterSpacer &&
-                            childNode != null &&
-                            childNode.widthDp == null &&
-                            !childNode.fixedSizeHorizontal &&
-                            (childNode.kind == "menu" || childNode.kind == "hStack")
                         when {
                             sharesWidth && isLimited(child) -> {
                                 val sharing = node.children.withIndex().count { (at, id) ->
@@ -2024,7 +2020,7 @@ internal fun TepRenderNode(
                                 if (minLen != null && minLen > 0f) {
                                     Spacer(modifier = Modifier.width(minLen.dp))
                                 }
-                                Spacer(modifier = Modifier.weight(if (hasUnweightedTrailingAfterSpacer) 0.001f else 1f))
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                             tepFills(child, store, horizontal = true) || tepFills(child, store, horizontal = false) -> {
                                 Box(
@@ -2040,7 +2036,7 @@ internal fun TepRenderNode(
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            child == givesWay || sharesWidth && isFlexibleBeforeSpacer -> {
+                            child == givesWay -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
@@ -2051,7 +2047,7 @@ internal fun TepRenderNode(
                                 }
                             }
                             sharesWidth && childNode?.kind == "text" && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
-                                (childNode.lineLimit == 1 && hasFollowingSibling || (hasMinSpacer && (childNode.text?.length ?: 0) > 4)) -> {
+                                childNode.lineLimit == 1 && hasFollowingSibling -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
@@ -2075,6 +2071,7 @@ internal fun TepRenderNode(
             )
         }
 
+        else -> TepOwnMethod { when (node.kind) {
         "hSplitView" -> {
             val first = node.children.getOrNull(0)
             val second = node.children.getOrNull(1)
@@ -2634,7 +2631,7 @@ internal fun TepRenderNode(
             modifier = baseModifier,
         )
 
-        "navigationSplitView" -> BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
+        "navigationSplitView" -> TepSizedBox(modifier = baseModifier.fillMaxSize()) {
             val isExpandedWidth = maxWidth >= 600.dp
             val isDetailOnly = node.columnVisibility == "detailOnly"
             val isThreeColumn = !isDetailOnly && node.children.size >= 3 && maxWidth >= 840.dp
@@ -2799,6 +2796,7 @@ internal fun TepRenderNode(
             }
         }
 
+        else -> TepOwnMethod { when (node.kind) {
         "tabView" -> {
             if (node.options.isNotEmpty()) {
                 val selectedIdx = node.selectedIndex.coerceIn(0, node.options.lastIndex)
@@ -2851,7 +2849,7 @@ internal fun TepRenderNode(
                         }
                     }
                 } else {
-                    BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
+                    TepSizedBox(modifier = baseModifier.fillMaxSize()) {
                         val parts = node.bars.tabParts.zip(node.children.drop(1)).toMap()
                         val pages = if (parts.isEmpty()) node.children else node.children.take(1)
                         when (resolveTabChromeMode(maxWidth.value, style, node.bars.prefersTabSidebar)) {
@@ -3246,6 +3244,7 @@ internal fun TepRenderNode(
         else -> Column(modifier = baseModifier) {
             node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
         }
+        } } } } } }
     }
     }
 
@@ -5123,7 +5122,7 @@ private fun Modifier.tepCollapses(direction: String?): Modifier = if (direction 
 
 /** Reaches out from the edges of the safe area to those of the window, and keeps its place for its siblings. */
 @Composable
-private fun Modifier.tepIgnoreSafeArea(): Modifier {
+private fun Modifier.tepIgnoreSafeArea(edges: Int): Modifier {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -5136,10 +5135,10 @@ private fun Modifier.tepIgnoreSafeArea(): Modifier {
             val top = at.y.roundToInt()
             val right = root.width - left - place.size.width
             val bottom = root.height - top - place.size.height
-            fun toEdge(distance: Int, inset: Int) = if (distance in 1..(inset + 1)) distance else 0
+            fun toEdge(edge: Int, distance: Int, inset: Int) = if (edges and edge != 0 && distance in 1..(inset + 1)) distance else 0
             reach = androidx.compose.ui.unit.IntRect(
-                toEdge(left, insets.getLeft(density, direction)), toEdge(top, insets.getTop(density)),
-                toEdge(right, insets.getRight(density, direction)), toEdge(bottom, insets.getBottom(density)),
+                toEdge(if (direction == LayoutDirection.Ltr) 2 else 8, left, insets.getLeft(density, direction)), toEdge(1, top, insets.getTop(density)),
+                toEdge(if (direction == LayoutDirection.Ltr) 8 else 2, right, insets.getRight(density, direction)), toEdge(4, bottom, insets.getBottom(density)),
             )
         }
         .layout { measurable, constraints ->
@@ -5412,15 +5411,16 @@ private fun Modifier.applyTepWidgetModifiers(
     val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null || turn.rotationX != 0f || turn.rotationY != 0f
     turn.projection?.let { mod = mod.tepProjected(it) }
     if (hasExplicitTransform || shiftX != 0f || shiftY != 0f) {
+        // Inside the block these names are those of the layer.
+        val wide = scaleX ?: 1f
+        val high = scaleY ?: 1f
         mod = mod.graphicsLayer {
-            val baseScaleX = scaleX ?: 1f
-            val baseScaleY = scaleY ?: 1f
             rotationZ = rotationDegrees ?: 0f
             this.rotationX = turn.rotationX
             this.rotationY = turn.rotationY
             if (anchorX != null && anchorY != null) transformOrigin = TransformOrigin(anchorX, anchorY)
-            this.scaleX = baseScaleX
-            this.scaleY = baseScaleY
+            this.scaleX = wide
+            this.scaleY = high
             translationX = shiftX * size.width
             translationY = shiftY * size.height
             alpha = effectiveOpacity
@@ -5428,7 +5428,7 @@ private fun Modifier.applyTepWidgetModifiers(
     } else if (effectiveOpacity < 1f) {
         mod = mod.alpha(effectiveOpacity)
     }
-    if (ignoresSafeArea && !fixedSizeHorizontal && kind !in setOf("text", "label", "button", "image")) {
+    if (ignoredSafeEdges != 0 && !fixedSizeHorizontal && kind !in setOf("text", "label", "button", "image")) {
         mod = mod.fillMaxWidth()
     }
     if (blurRadiusDp != null && blurRadiusDp > 0.1f) {
@@ -7460,10 +7460,10 @@ private fun TepListRowBody(
 }
 
 /** How much text there is in a view that can wrap it. */
-private fun textLength(id: Long, store: TepStore): Int {
+internal fun textLength(id: Long, store: TepStore): Int {
     val node = store.nodes[id] ?: return 0
     return when (node.kind) {
-        "text" -> if (node.fixedSizeHorizontal) 0 else node.text?.length ?: 0
+        "text", "label" -> if (node.fixedSizeHorizontal) 0 else (node.text ?: node.title)?.length ?: 0
         "group", "vStack", "hStack", "zStack" -> node.children.maxOfOrNull { textLength(it, store) } ?: 0
         else -> 0
     }

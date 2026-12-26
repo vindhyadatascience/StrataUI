@@ -197,14 +197,14 @@ struct PlatformServicesTests {
         let opened = commands("open")
         try #require(opened.count == 2)
         // The other window keeps the app going without its main one, and the tools can go at any time.
-        #expect(registry.canClose(sessionID: main) && registry.canClose(sessionID: opened[0]) && delegate.asked == 0)
-        registry.destroySession(id: main)
-        #expect(quits.value == 0 && commands("close").isEmpty)
+        #expect(!registry.canClose(sessionID: main) && registry.canClose(sessionID: opened[0]) && delegate.asked == 0)
+        #expect(quits.value == 0 && commands("hide") == [main])
         #expect(!registry.canClose(sessionID: opened[1]) && delegate.asked == 1)
         delegate.answer = .terminateNow
         #expect(registry.canClose(sessionID: opened[1]) && delegate.asked == 2)
         registry.destroySession(id: opened[1])
-        #expect(quits.value == 1 && commands("close") == [opened[0]])
+        #expect(quits.value == 1 && commands("close") == [main, opened[0]])
+        registry.destroySession(id: main)
         registry.destroySession(id: opened[0])
         #expect(quits.value == 1)
     }

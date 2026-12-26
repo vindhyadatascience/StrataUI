@@ -71,11 +71,7 @@ public extension View {
 
     /// Classic SwiftUI alias for `.ignoresSafeArea(edges:)`.
     nonisolated func edgesIgnoringSafeArea(_ edges: Edge.Set) -> ModifierView<Self> {
-        let reachesTop = edges.contains(.top)
-        return ModifierView(content: self) {
-            $0.ignoresSafeArea = true
-            if reachesTop { $0.ignoresTopSafeArea = true }
-        }
+        ignoresSafeArea(edges: edges)
     }
 
     /// Classic SwiftUI alias for `.preferredColorScheme(_:)`.
@@ -957,44 +953,34 @@ public extension View {
     }
 
     @_disfavoredOverload
+    /// More about a view for screen readers. With `.high` importance it is read with the view. Otherwise Android has
+    /// it in the menu of the view's actions, and the desktops read it last.
     nonisolated func accessibilityCustomContent(
-        _ label: String,
-        _ value: String,
-        importance: AXCustomContent.Importance = .default
-    ) -> Self {
-        _ = (label, value, importance)
-        _hasNoEffectYet()
-        return self
+        _ key: AccessibilityCustomContentKey, _ value: Text?, importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        ModifierView(content: self) {
+            guard let value else { return }
+            let own = (text: "\(key.label), \(value.content)", isImportant: importance == .high)
+            $0.accessibilityContent = [own] + ($0.accessibilityContent ?? [])
+        }
     }
 
     nonisolated func accessibilityCustomContent(
-        _ label: Text,
-        _ value: Text,
-        importance: AXCustomContent.Importance = .default
-    ) -> Self {
-        _ = (label, value, importance)
-        _hasNoEffectYet()
-        return self
+        _ key: AccessibilityCustomContentKey, _ value: String, importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(key, Text(verbatim: value), importance: importance)
     }
 
     nonisolated func accessibilityCustomContent(
-        _ key: AccessibilityCustomContentKey,
-        _ value: String,
-        importance: AXCustomContent.Importance = .default
-    ) -> Self {
-        _ = (key, value, importance)
-        _hasNoEffectYet()
-        return self
+        _ label: Text, _ value: Text, importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(AccessibilityCustomContentKey(label), value, importance: importance)
     }
 
     nonisolated func accessibilityCustomContent(
-        _ key: AccessibilityCustomContentKey,
-        _ value: Text?,
-        importance: AXCustomContent.Importance = .default
-    ) -> Self {
-        _ = (key, value, importance)
-        _hasNoEffectYet()
-        return self
+        _ label: String, _ value: String, importance: AXCustomContent.Importance = .default
+    ) -> some View {
+        accessibilityCustomContent(AccessibilityCustomContentKey(label), Text(verbatim: value), importance: importance)
     }
 
     nonisolated func accessibilityIgnoresInvertColors(_ active: Bool = true) -> Self {
@@ -3249,54 +3235,6 @@ public struct AccessibilityActionKind: Equatable, Hashable, Sendable {
     nonisolated public static let magicTap = AccessibilityActionKind(named: "magicTap")
 }
 
-public struct SymbolEffectOptions: Equatable, Hashable, Sendable {
-    public let name: String
-
-    nonisolated public init(_ name: String) { self.name = name }
-
-    nonisolated public static let `default` = SymbolEffectOptions("default")
-    nonisolated public static let repeating = SymbolEffectOptions("repeating")
-    nonisolated public static let nonRepeating = SymbolEffectOptions("nonRepeating")
-
-    nonisolated public static func `repeat`(_ count: Int) -> SymbolEffectOptions {
-        SymbolEffectOptions("repeat(\(count))")
-    }
-
-    nonisolated public static func speed(_ speed: Double) -> SymbolEffectOptions {
-        SymbolEffectOptions("speed(\(speed))")
-    }
-
-    nonisolated public var repeating: SymbolEffectOptions { .repeating }
-    nonisolated public var nonRepeating: SymbolEffectOptions { .nonRepeating }
-    nonisolated public func speed(_ speed: Double) -> SymbolEffectOptions { .speed(speed) }
-    nonisolated public func `repeat`(_ count: Int) -> SymbolEffectOptions { .repeat(count) }
-}
-
-public struct SymbolEffectDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-
-    nonisolated public init(_ name: String) { self.name = name }
-
-    nonisolated public static let bounce = SymbolEffectDescriptor("bounce")
-    nonisolated public static let pulse = SymbolEffectDescriptor("pulse")
-    nonisolated public static let variableColor = SymbolEffectDescriptor("variableColor")
-    nonisolated public static let scale = SymbolEffectDescriptor("scale")
-    nonisolated public static let appear = SymbolEffectDescriptor("appear")
-    nonisolated public static let disappear = SymbolEffectDescriptor("disappear")
-    nonisolated public static let wiggle = SymbolEffectDescriptor("wiggle")
-    nonisolated public static let breathe = SymbolEffectDescriptor("breathe")
-    nonisolated public static let rotate = SymbolEffectDescriptor("rotate")
-
-    nonisolated public var up: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).up") }
-    nonisolated public var down: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).down") }
-    nonisolated public var wholeSymbol: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).wholeSymbol") }
-    nonisolated public var byLayer: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).byLayer") }
-    nonisolated public var iterative: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).iterative") }
-    nonisolated public var cumulative: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).cumulative") }
-    nonisolated public var reversing: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).reversing") }
-    nonisolated public var nonReversing: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).nonReversing") }
-}
-
 public extension View {
     nonisolated func accessibilityAction(
         _ actionKind: AccessibilityActionKind = .default,
@@ -3304,26 +3242,6 @@ public extension View {
     ) -> ModifierView<Self> {
         let kind = AccessibilityActionEntry.Kind(rawValue: actionKind.name)
         return _accessibilityAction(kind ?? .named, name: kind == nil ? actionKind.name : "") { _ in handler() }
-    }
-
-    nonisolated func symbolEffect<U: Equatable>(
-        _ effect: SymbolEffectDescriptor,
-        options: SymbolEffectOptions = .default,
-        value: U
-    ) -> Self {
-        _ = (effect, options, value)
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func symbolEffect(
-        _ effect: SymbolEffectDescriptor,
-        options: SymbolEffectOptions = .default,
-        isActive: Bool = true
-    ) -> Self {
-        _ = (effect, options, isActive)
-        _hasNoEffectYet()
-        return self
     }
 
     nonisolated func fontDesign(_ design: Font.Design?) -> some View {

@@ -238,7 +238,7 @@ public struct EnvironmentValues {
     var autoDismissOnButtonAction: (@MainActor () -> Void)? = nil
     var listOnDelete: (@MainActor (IndexSet) -> Void)? = nil
     var listOnMove: (@MainActor (IndexSet, Int) -> Void)? = nil
-    let defaultEditModeStorage: _EditModeStorage
+    var defaultEditModeStorage: _EditModeStorage
 
     public init() {
         self.defaultEditModeStorage = _EditModeStorage()
@@ -388,7 +388,7 @@ final class StateBacking<Value>: LastingState {
     var value: Value
     var onDidSet: (@MainActor () -> Void)?
     /// The views that read this through a binding. Those between them and the one it belongs to can be left alone.
-    private var readers: [UInt64: WeakNode] = [:]
+    private var readers: [ObjectIdentifier: WeakNode] = [:]
 
     private weak var owner: ViewNode?
     /// Whether the value is one from before, for an update that comes before the last change.
@@ -423,7 +423,7 @@ final class StateBacking<Value>: LastingState {
     }
 
     func readThroughBinding() -> Value {
-        if let node = Reconciler.reader { readers[node.nodeID] = WeakNode(node: node) }
+        if let node = Reconciler.reader { readers[ObjectIdentifier(node)] = WeakNode(node: node) }
         return value
     }
 

@@ -11,6 +11,9 @@ public sealed class ChangedNodes
 
     public void Add(ulong handle) => _changed.Add(handle);
 
+    /// <summary>Whether the node itself was created, updated or given other children.</summary>
+    public bool Has(ulong handle) => _changed.Contains(handle);
+
     /// <summary>
     /// Whether a node or anything in it was created, updated or given other children. If not, all of
     /// them are <see cref="IsKept"/> until <see cref="Clear"/>.

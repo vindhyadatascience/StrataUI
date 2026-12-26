@@ -116,17 +116,17 @@ extension Text: _BuiltinView {
         var style = style
         let now = Date()
         var pieces = pieces(for: environment.locale == Localization.locale ? nil : environment.locale, at: now)
+        pieces.apply(modifiers.textCase ?? environment.inheritedStyles.textCase ?? nil)
+        if let transition = environment.textTransition, environment.textRenderer == nil {
+            return _reconcile(
+                changingBy: transition, pieces, into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        }
         TextPiece.resolvePictures(in: &pieces, for: node, environment)
         node.refresh(at: pieces.lazy.compactMap { $0.clock?.nextChange(now, environment.locale) }.min())
         if pieces.count == 1 {
             // One style is that of the whole widget.
             style = pieces[0].style.filled(from: style)
             pieces[0].style = TextStyle()
-        }
-        switch modifiers.textCase ?? environment.inheritedStyles.textCase ?? nil {
-        case .uppercase: for index in pieces.indices { pieces[index].text = pieces[index].text.uppercased() }
-        case .lowercase: for index in pieces.indices { pieces[index].text = pieces[index].text.lowercased() }
-        case nil: break
         }
         props.text = pieces.count == 1 ? pieces[0].text : pieces.map(\.text).joined()
         var modifiers = modifiers

@@ -1208,19 +1208,32 @@ struct GTK4HarnessMain {
         struct Actions {
             var open: OpenWindowAction, push: PushWindowAction, dismiss: DismissWindowAction
         }
-        @MainActor final class Shared { static var actions: Actions? }
+        @MainActor final class Shared {
+            static var actions: Actions?
+            static var active: [String: Bool] = [:]
+            static var links: [String] = []
+        }
+        struct Note: View {
+            let name: String
+            @Environment(\.appearsActive) private var isActive
+            var body: some View {
+                Text(name)
+                    .onChange(of: isActive, initial: true) { Shared.active[name] = isActive }
+                    .onOpenURL { _ in Shared.links.append(name) }
+            }
+        }
         struct Welcome: View {
             @Environment(\.openWindow) private var openWindow
             @Environment(\.pushWindow) private var pushWindow
             @Environment(\.dismissWindow) private var dismissWindow
             var body: some View {
-                Text("Welcome").onAppear { Shared.actions = Actions(open: openWindow, push: pushWindow, dismiss: dismissWindow) }
+                Note(name: "Welcome").onAppear { Shared.actions = Actions(open: openWindow, push: pushWindow, dismiss: dismissWindow) }
             }
         }
         struct WindowsApp: App {
             var body: some Scene {
                 WindowGroup("Project", id: "project", for: Int.self) { number in
-                    Text("Project \(number.wrappedValue ?? 0)")
+                    Note(name: "Project \(number.wrappedValue ?? 0)")
                         .frame(minWidth: 200, minHeight: 100)
                         .windowDismissBehavior(.disabled).windowMinimizeBehavior(.disabled).windowResizeBehavior(.disabled)
                 }
@@ -1263,6 +1276,13 @@ struct GTK4HarnessMain {
             r.check("windows.push-returns", now["project 1"] == nil && now[""]?.isVisible == true, "\(now)")
 
             actions.open(value: 2)
+            await pause()
+            // Without a window manager, no window may get the focus.
+            if Shared.active.values.contains(false) {
+                r.check("windows.active", Shared.active["Project 2"] == true && Shared.active["Welcome"] == false, "\(Shared.active)")
+                TepPlatformIncomingURLCenter.shared.deliver(URL(string: "harness://note")!)
+                r.check("windows.link", Shared.links == ["Project 2"], "\(Shared.links)")
+            }
             actions.open(value: 2)
             actions.dismiss(id: "welcome")
             await pause()

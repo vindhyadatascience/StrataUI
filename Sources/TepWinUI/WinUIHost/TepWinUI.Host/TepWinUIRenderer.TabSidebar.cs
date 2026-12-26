@@ -12,6 +12,8 @@ public sealed partial class TepWinUIRenderer
     {
         /// <summary>One for each tab. The pane also has headers between them.</summary>
         public readonly List<NavigationViewItem> Tabs = new();
+        /// <summary>Every item made for a tab. They're used again and never dropped, see SidebarItems.</summary>
+        public readonly List<NavigationViewItem> Made = new();
         public string Shown = "";
         /// <summary>In the order of the node's <c>TabParts</c>.</summary>
         public IReadOnlyList<UIElement> Parts = Array.Empty<UIElement>();
@@ -51,9 +53,11 @@ public sealed partial class TepWinUIRenderer
             pane.Tabs.Clear();
             for (var i = 0; i < options.Count; i++)
             {
-                var tab = new NavigationViewItem { Content = options[i], Tag = i };
+                if (i == pane.Made.Count) pane.Made.Add(new NavigationViewItem { Tag = i });
+                var tab = pane.Made[i];
+                tab.Content = options[i];
                 var (glyph, icon) = (glyphs?.ElementAtOrDefault(i), icons?.ElementAtOrDefault(i));
-                if (!string.IsNullOrEmpty(glyph) || !string.IsNullOrEmpty(icon)) tab.Icon = SymbolIcon(icon, glyph);
+                tab.Icon = string.IsNullOrEmpty(glyph) && string.IsNullOrEmpty(icon) ? null : SymbolIcon(icon, glyph);
                 pane.Tabs.Add(tab);
             }
         }

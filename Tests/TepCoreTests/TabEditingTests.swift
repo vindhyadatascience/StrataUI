@@ -41,6 +41,38 @@ struct TabEditingTests {
         return (backend, reconciler)
     }
 
+    private struct Screen: View {
+        @State private var customization = TabViewCustomization()
+        var body: some View {
+            TabView {
+                TabSection("Shelves") { Tab("Apples", systemImage: "star") { Text("apples") }.customizationID("apples") }.customizationID("shelves")
+            }
+            .tabViewStyle(.sidebarAdaptable).defaultAdaptableTabBarPlacement(.sidebar).tabViewCustomization($customization)
+        }
+    }
+
+    private struct Around: View {
+        @Environment(\.horizontalSizeClass) private var width
+        var body: some View { NavigationStack { AnyView(Screen()) } }
+    }
+
+    @Test("A window that grows gets the parts of a sidebar, and loses them when it shrinks", arguments: [false, true])
+    func grows(_ sendsClass: Bool) {
+        let backend = MockBackend(autoFlush: true), reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.setViewportSize(CGSize(width: 390, height: 800))
+        reconciler.mount(Around())
+        func hasEdit() -> Bool { backend.widgets.values.contains { $0.descriptor.properties.title == "Edit" || $0.descriptor.properties.text == "Edit" } }
+        #expect(!hasEdit())
+        if sendsClass { reconciler.setSizeClasses(horizontal: .regular, vertical: .regular) }
+        reconciler.setViewportSize(CGSize(width: 1067, height: 800))
+        #expect(hasEdit())
+        reconciler.setViewportSize(CGSize(width: 581, height: 436))
+        #expect(!hasEdit())
+        reconciler.setViewportSize(CGSize(width: 1067, height: 800))
+        #expect(hasEdit())
+    }
+
     @Test("The tabs of a section have the order that people gave them, and the same page stays")
     func order() throws {
         let model = Model(), (backend, reconciler) = mounted(model)

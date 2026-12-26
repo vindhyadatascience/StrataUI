@@ -15,6 +15,7 @@ struct WinUIWindowsTests {
         var id: String
         var sessionID: UInt64?
         var window: State?
+        var isLikeMain: Bool?
     }
 
     @MainActor private final class Host {
@@ -124,11 +125,62 @@ struct WinUIWindowsTests {
         let opened = try host.commands().filter { $0.action == "open" }.compactMap(\.sessionID)
         try #require(opened.count == 2)
         Shared.dismiss?()
-        #expect(try host.commands().filter { $0.action == "close" }.map(\.sessionID) == [host.main])
-        host.registry.destroySession(id: host.main)
-        #expect(try host.commands().isEmpty)
+        #expect(try host.commands().map { "\($0.action) \($0.sessionID ?? 0)" } == ["hide \(host.main)"])
         host.registry.destroySession(id: opened[1])
-        #expect(try host.commands().filter { $0.action == "close" }.map(\.sessionID) == [opened[0]])
+        #expect(try host.commands().filter { $0.action == "close" }.map(\.sessionID) == [host.main, opened[0]])
+    }
+
+    private struct CountingApp: App {
+        @MainActor final class Log { var starts = 0, ends = 0, isGone = false }
+        @MainActor static var log = Log()
+        /// Lives as long as the app's state does.
+        @MainActor final class Model { deinit { MainActor.assumeIsolated { CountingApp.log.isGone = true } } }
+        @State private var model = Model()
+        struct Page: View {
+            let model: Model
+            var body: some View {
+                Main().onAppear { CountingApp.log.starts += 1 }.onDisappear { CountingApp.log.ends += 1 }
+            }
+        }
+        var body: some Scene {
+            WindowGroup("Main", id: "main") { Page(model: model) }
+            Window("Other", id: "other") { Text("Other") }
+            Window("Third", id: "third") { Text("Third") }
+        }
+    }
+
+    @Test("The app and what opens its windows outlive its first window, whose views go")
+    func mainWindowGoesFirst() throws {
+        CountingApp.log = CountingApp.Log()
+        let log = CountingApp.log
+        let host = Host(CountingApp())
+        defer { host.end() }
+        let registry = host.registry
+        Shared.open?(id: "other")
+        let other = try #require(try host.commands().first { $0.action == "open" }?.sessionID)
+        // The person closes it.
+        #expect(!registry.canClose(sessionID: host.main))
+        #expect(try host.commands().map(\.action) == ["hide"])
+        _ = registry.drainBatchJSON(sessionID: host.main)
+        #expect(log.starts == 1 && log.ends == 1 && !log.isGone)
+        // Another window still opens others, the first scene's too.
+        Shared.open?(id: "third")
+        let openedThird = try #require(try host.commands().first { $0.action == "open" }), third = try #require(openedThird.sessionID)
+        #expect(openedThird.isLikeMain == nil)
+        Shared.open?(id: "main")
+        let opened = try #require(try host.commands().first { $0.action == "open" }), again = try #require(opened.sessionID)
+        #expect(opened.isLikeMain == true && again != host.main && log.starts == 2 && !log.isGone)
+        // It ends with the last window.
+        for id in [other, third] {
+            #expect(registry.canClose(sessionID: id))
+            registry.destroySession(id: id)
+        }
+        #expect(try host.commands().isEmpty)
+        #expect(registry.canClose(sessionID: again))
+        registry.destroySession(id: again)
+        #expect(try host.commands().map { "\($0.action) \($0.sessionID ?? 0)" } == ["close \(host.main)"])
+        registry.destroySession(id: host.main)
+        #expect(log.isGone)
     }
 
     @Test("An app whose first scene is a Window ends with it")

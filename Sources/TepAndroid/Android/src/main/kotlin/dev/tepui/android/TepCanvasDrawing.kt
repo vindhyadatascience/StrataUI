@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.defaultMinSize
@@ -57,16 +58,19 @@ internal fun TepCanvasNode(
     val textMeasurer = rememberTextMeasurer()
     TepCanvasText.themeStyle = MaterialTheme.typography.bodyMedium
     val context = LocalContext.current
-    Canvas(
-        modifier = modifier
-            .clipToBounds()
-            .defaultMinSize(minWidth = 100.dp, minHeight = 100.dp),
-    ) {
-        if (size.minDimension <= 0f) return@Canvas
-        val commands = parsedCommands ?: return@Canvas
-        with(TepCanvasPainter(commands, colorScheme, textMeasurer, context)) { drawFrom(0, Matrix(), 0) }
+    // Compose draws again for another block, so there is a new one only when something else is to be drawn.
+    val draw: DrawScope.() -> Unit = remember(parsedCommands, colorScheme, textMeasurer, context) {
+        {
+            if (size.minDimension > 0f && parsedCommands != null) {
+                with(TepCanvasPainter(parsedCommands, colorScheme, textMeasurer, context)) { drawFrom(0, Matrix(), 0) }
+            }
+        }
     }
+    Canvas(modifier.clipToBounds().defaultMinSize(minWidth = 100.dp, minHeight = 100.dp), draw)
 }
+
+/** How many times smaller the picture is in which a layer is looked for. */
+private const val SHRUNK = 8
 
 private class TepCanvasPainter(
     private val commands: JSONArray,
@@ -299,33 +303,63 @@ private class TepCanvasPainter(
         }
 
         // What the paint of a layer can't do is done to its pixels.
-        val room = margin + effects.sumOf { effect ->
+        val reach = effects.sumOf { effect ->
             val shadow = effect.optJSONObject("shadow")?.optJSONObject("_0")
             val radius = shadow?.optDouble("radius") ?: effect.optJSONObject("blur")?.optDouble("radius") ?: 0.0
             3 * radius + max(abs(shadow?.optDouble("x") ?: 0.0), abs(shadow?.optDouble("y") ?: 0.0))
         }.times(density).roundToInt().coerceIn(0, 1000)
-        val width = size.width.roundToInt() + 2 * room
-        val height = size.height.roundToInt() + 2 * room
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val image = bitmap.asImageBitmap()
-        val inner = Canvas(image)
-        inner.translate(room.toFloat(), room.toFloat())
-        inner.nativeCanvas.concat(matrix)
+        val room = margin + reach
         var end = first
-        CanvasDrawScope().draw(this, layoutDirection, inner, size) { end = drawFrom(first, Matrix(matrix), room) }
-
-        val pixels = IntArray(width * height)
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        effects.forEach { apply(it, pixels, width, height, density) }
-        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        fun picture(area: Rect, shrunk: Int): Bitmap {
+            val bitmap = Bitmap.createBitmap((area.width() - 1) / shrunk + 1, (area.height() - 1) / shrunk + 1, Bitmap.Config.ARGB_8888)
+            val inner = Canvas(bitmap.asImageBitmap())
+            inner.scale(1f / shrunk)
+            inner.translate(-area.left.toFloat(), -area.top.toFloat())
+            inner.nativeCanvas.concat(matrix)
+            CanvasDrawScope().draw(this, layoutDirection, inner, size) { end = drawFrom(first, Matrix(matrix), room) }
+            return bitmap
+        }
+        // A small picture tells where something is drawn, so that the large one has only that and what the effects reach.
+        val area = Rect(-room, -room, size.width.roundToInt() + room, size.height.roundToInt() + room)
+        if (effects.none(::fillsClear)) {
+            val drawn = drawnArea(picture(area, SHRUNK)) ?: return end
+            drawn.set(drawn.left * SHRUNK, drawn.top * SHRUNK, drawn.right * SHRUNK, drawn.bottom * SHRUNK)
+            drawn.offset(area.left, area.top)
+            drawn.inset(-reach - SHRUNK, -reach - SHRUNK)
+            if (!area.intersect(drawn)) return end
+        }
+        val bitmap = picture(area, 1)
+        val pixels = IntArray(area.width() * area.height())
+        bitmap.getPixels(pixels, 0, area.width(), 0, 0, area.width(), area.height())
+        effects.forEach { apply(it, pixels, area.width(), area.height(), density) }
+        bitmap.setPixels(pixels, 0, area.width(), 0, 0, area.width(), area.height())
 
         val back = Matrix()
         if (!matrix.invert(back)) return end
         canvas.save()
         canvas.nativeCanvas.concat(back)
-        mixed(paint) { canvas.drawImage(image, Offset(-room.toFloat(), -room.toFloat()), it) }
+        mixed(paint) { canvas.drawImage(bitmap.asImageBitmap(), Offset(area.left.toFloat(), area.top.toFloat()), it) }
         canvas.restore()
         return end
+    }
+
+    /** Whether an effect gives a color to what is far from everything drawn. */
+    private fun fillsClear(effect: JSONObject): Boolean =
+        effect.optJSONObject("shadow")?.optJSONObject("_0")?.optBoolean("isInverse") == true ||
+            effect.optJSONObject("threshold")?.let { it.optDouble("min") <= 0 } == true
+
+    /** The part of the picture that isn't clear. Null if all of it is. */
+    private fun drawnArea(bitmap: Bitmap): Rect? {
+        val row = IntArray(bitmap.width)
+        var area: Rect? = null
+        for (y in 0 until bitmap.height) {
+            bitmap.getPixels(row, 0, row.size, 0, y, row.size, 1)
+            val left = row.indexOfFirst { it != 0 }
+            if (left < 0) continue
+            val right = row.indexOfLast { it != 0 } + 1
+            area = area?.apply { union(left, y, right, y + 1) } ?: Rect(left, y, right, y + 1)
+        }
+        return area
     }
 
     /**

@@ -188,7 +188,7 @@ struct WindowManagementTests {
         let welcome = Host(WelcomeApp())
         #expect(texts(welcome.backend).contains("welcome"))
         #expect(welcome.backend.findWidgets { $0.descriptor.properties.isCommandMenu == true }.compactMap(\.descriptor.properties.title).sorted()
-            == ["Extra", "File", "View", "Window"])
+            == ["Edit", "Extra", "File", "View", "Window"])
         #expect(TepAppLauncher.primaryTitle(of: WelcomeApp()) == "Welcome")
         #expect(TepAppLauncher.primaryWindowSize(of: WelcomeApp()) == CGSize(width: 300, height: 200))
         #expect(!welcome.window.endsApp)

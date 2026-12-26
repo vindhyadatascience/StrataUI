@@ -63,7 +63,7 @@ public sealed partial class TepWinUIRenderer
                 _lendingToolbars.Add(handle);
                 foreach (var child in _store.Nodes[handle].SafeChildren)
                 {
-                    if (!_elements.TryGetValue(child, out var element) || !_store.Nodes.TryGetValue(child, out var item) ||
+                    if (_titleMenus.ContainsKey(child) || !_elements.TryGetValue(child, out var element) || !_store.Nodes.TryGetValue(child, out var item) ||
                         item.ToolbarPlacement is not { } placement) continue;
                     if (SlotFor(placement) is var slot && slot <= ToolbarSlot.Trailing) items.Add((slots[(int)slot], element));
                 }
@@ -108,7 +108,7 @@ public sealed partial class TepWinUIRenderer
         TryGetContentElement(handle, out var element) && element is Grid host && _toolbarHosts.TryGetValue(host, out _) ? host : null;
 
     private bool HasRowItems(TepWinUIWidgetNode toolbar) => toolbar.SafeChildren.Any(c =>
-        _store.Nodes.TryGetValue(c, out var item) && item.ToolbarPlacement is { } placement && SlotFor(placement) <= ToolbarSlot.Trailing);
+        !_titleMenus.ContainsKey(c) && _store.Nodes.TryGetValue(c, out var item) && item.ToolbarPlacement is { } placement && SlotFor(placement) <= ToolbarSlot.Trailing);
 
     /// <summary>The toolbars of the page in a column, as FindNavigationTitle finds its title.</summary>
     private void FindPageToolbars(ulong handle, List<ulong> found, int depth)

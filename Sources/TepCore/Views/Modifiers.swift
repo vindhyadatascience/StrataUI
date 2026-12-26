@@ -299,10 +299,10 @@ public struct OnOpenURLView<Content: View>: _BuiltinView {
         )
         reconciler.replaceChildren(of: node, with: [childNode])
         if !reconciler.isMeasurementProbe {
-            let key = node.nodeID
-            TepPlatformIncomingURLCenter.shared.setHandler(forKey: key, action)
+            let key = node.nodeID, window = reconciler.windowActivity
+            TepPlatformIncomingURLCenter.shared.setHandler(forKey: key, in: window, action)
             node.onDisappear = {
-                TepPlatformIncomingURLCenter.shared.removeHandler(forKey: key)
+                TepPlatformIncomingURLCenter.shared.removeHandler(forKey: key, in: window)
             }
         } else {
             node.onDisappear = nil

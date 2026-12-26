@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Drives the app of ContentView.swift on a device or emulator through adb.
 
-    device_test.py app.apk [--serial SERIAL] [--out DIR]
+    device_test.py app.apk [--serial SERIAL] [--out DIR] [--half 1|2]
 """
 import argparse, os, re, shutil, subprocess, symtable, sys, threading, time
 import xml.etree.ElementTree as ET
+from collections import Counter
 
 parser = argparse.ArgumentParser()
 parser.add_argument("apk")
@@ -12,6 +13,7 @@ parser.add_argument("--package", default="com.example.device_test")
 parser.add_argument("--serial")
 parser.add_argument("--out", default="device-test")
 parser.add_argument("--screens", action="store_true", help="only the screens of Screens.swift")
+parser.add_argument("--half", type=int, choices=[1, 2], help="half of the checks, to run each on its own device at the same time")
 options = parser.parse_args()
 
 # A variable of a function hides the function of the same name in all of it, which shows only once it is called there.
@@ -290,7 +292,10 @@ def run():
     end = time.time() + 15
     while not any(node.get("focused") == "true" and "EditText" in node.get("class", "") for node in nodes()):
         if time.time() > end:
-            raise RuntimeError("the text field didn't get the focus")
+            # The screen can't be read while something on it keeps telling of changes.
+            events = shell("timeout 8 uiautomator events", check=False)
+            told = Counter(re.findall(r"EventType: (\w+);.*?PackageName: ([\w.]+);.*?ContentChangeTypes: (\[.*?\]).*?ClassName: ([\w.]+)", events))
+            raise RuntimeError(f"the text field didn't get the focus among {seen_on_screen('focus')}; events: {told.most_common(6)}")
     typed = "Abcdefghijklmnopqrstuvwxyz0123456789"
     shell(f"input text {typed}")
     expect("every letter typed arrives", f"hello {typed}")
@@ -374,6 +379,12 @@ def run():
     shell(f"am force-stop {PACKAGE}")
     start()
     expect("settings outlive a forced stop", r"saved \d 2 2 2 2")
+    tap("Tap")
+    expect("the app sets them again", r"saved \d 3 3 3 3")
+    time.sleep(2)
+    shell(f"am force-stop {PACKAGE}")
+    start()
+    expect("also those set just before, in front", r"saved \d 3 3 3 3")
 
     shell(f"am force-stop {PACKAGE}")
     follow("tepuitest://screen/tips")
@@ -393,6 +404,13 @@ def is_emulator():
 
 
 def screens():
+    if options.half != 2:
+        screens_of_the_first_half()
+    if options.half != 1:
+        screens_of_the_second_half()
+
+
+def screens_of_the_first_half():
     show("controls", "values .*")
     touch(control("Spinner"))
     tap("Pear")
@@ -733,7 +751,7 @@ def screens():
     tap("the whole text is a link")
     expect("a link in a Text goes through openURL", "opened app://whole")
     picture = Picture()
-    halves = [{picture.at("two colors", (start + x) / 100, y / 40) for x in range(1, 49) for y in range(40)} for start in (0, 50)]
+    halves = [{picture.at("two colors", (left + x) / 100, y / 40) for x in range(1, 49) for y in range(40)} for left in (0, 50)]
     check("Text + Text has the colors of both", "red" in halves[0] and "blue" not in halves[0]
           and "blue" in halves[1] and "red" not in halves[1], halves)
 
@@ -1151,6 +1169,9 @@ def screens():
         tap("Look")
         expect("what was copied since doesn't go with a secret", "found no image, false, typed")
 
+
+def screens_of_the_second_half():
+    shell("settings put global animator_duration_scale 0")
     show("alignmentCases", "alignment cases")
     stands_still()
     picture = Picture()
@@ -1654,6 +1675,15 @@ def screens():
         # 10 inside it is one of 50.
         picture.shows(f"and again when it moves ({name})", name, (0.1, 0.1, "white"), (0.15, 0.15, "red"), (0.5, 0.06, "red"))
 
+    show("narrow", "at the top")
+    height = {name: (lambda place: place[3] - place[1])(bounds(find(name))) for size in ("short", "long") for name in (f"{size} field", f"{size} plain", f"{size} secret")}
+    for kind in ("field", "plain", "secret"):
+        check(f"a placeholder has one line in a field of one ({kind})", abs(height[f"long {kind}"] - height[f"short {kind}"]) <= 2, height)
+    row, train, more = (bounds(find(name)) for name in ("row", "Train", "More"))
+    width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
+    check("a spacer gets all the width that its row has left", train[0] < width * 0.2 and more[2] > width * 0.8 and row[2] - row[0] > width * 0.8, (row, train, more))
+    check("ignoring no edge of the safe area changes nothing", bounds(find("at the top"))[1] > 40, bounds(find("at the top")))
+
     show("rowDrops", "got nothing")
     first = bounds(find("row one"))
     def drop(item, y, duration=1500):
@@ -1670,6 +1700,10 @@ def screens():
     plank = bounds(find("plank"))
     drop("own picture", (plank[1] + plank[3]) // 2)
     expect("and dropped on", "got new on it")
+    shell("settings put system font_scale 1.3")
+    time.sleep(1.5)
+    shell("settings put system font_scale 1.0")
+    expect("what can be dragged stays when the system's text size changes", "got new on it")
     carry("own picture", "measure")
     expect("a button isn't pressed by passing over it, and a drop session has the view's size", "presses 0 size 100 by 50")
     button = bounds(find("Hold here"))
@@ -1733,6 +1767,42 @@ def screens():
             check("and hidden", find("Bread", seconds=1) is None and find("Corn") is not None)
         finally:
             shell("wm size reset; wm density reset")
+
+    show("symbolEffects", "Effects start")
+    stands_still()
+    picture = Picture()
+    picture.shows("symbols are there before their effects", "grows", (0.5, 0.5, "red"), (0.97, 0.5, "white"))
+    tap("Effects start")
+    expect("their effects start", "Effects end")
+    stands_still()
+    picture.take()
+    picture.shows("an effect scales a symbol", "grows", (0.5, 0.5, "red"), (0.97, 0.5, "red"))
+    picture.shows("another hides one", "hides", (0.5, 0.5, "white"))
+    picture.shows("a symbol is upright after its turn", "turns", (0.5, 0.5, "red"), (0.97, 0.5, "white"))
+
+    shell("settings put global animator_duration_scale 1")
+    show("textChange", "Change them")
+    stands_still()
+    picture = Picture()
+
+    def ink(name):
+        """The left, top, right and bottom of the red in a view, in hundredths of it."""
+        places = [(x, y) for x in range(100) for y in range(100) if (lambda c: c[0] > 180 and c[1] < 130)(picture.color(name, x / 100, y / 100))]
+        assert places, f"nothing red in {name}"
+        return [min(x for x, _ in places), min(y for _, y in places), max(x for x, _ in places), max(y for _, y in places)]
+
+    was = {name: ink(name) for name in ("fading", "rolling")}
+    tap("Change them")
+    time.sleep(0.5)
+    picture.take()
+    # It takes 60 s, so little of the new text is to be seen yet.
+    check("a text that fades begins where it was", max(abs(a - b) for a, b in zip(ink("fading"), was["fading"])) <= 2, (ink("fading"), was["fading"]))
+    check("digits roll at once, however long the animation is", ink("rolling")[2] != was["rolling"][2], (ink("rolling"), was["rolling"]))
+    tap("End")
+    stands_still()
+    picture.take()
+    check("then the new texts are there", ink("fading")[2] < was["fading"][2] - 5 and ink("rolling")[2] < was["rolling"][2] - 5, (ink("fading"), ink("rolling"), was))
+    shell("settings put global animator_duration_scale 0")
 
     show("projection", "projections")
     stands_still()
@@ -1914,7 +1984,7 @@ adb("uninstall", PACKAGE, check=False)
 adb("install", "-r", options.apk, timeout=400)
 adb("logcat", "-c", check=False)
 try:
-    if options.screens:
+    if options.screens or options.half == 2:
         start()
         screens()
     else:

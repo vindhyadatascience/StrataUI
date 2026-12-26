@@ -344,7 +344,8 @@ data class TepWidgetNode(
     val webBaseURL: String? = null,
     val webJavaScriptEnabled: Boolean = true,
     val layoutPriority: Float? = null,
-    val ignoresSafeArea: Boolean = false,
+    /** The numbers of `Edge.Set`: top 1, leading 2, bottom 4, trailing 8. */
+    val ignoredSafeEdges: Int = 0,
     val progressViewStyle: String? = null,
     val blurRadiusDp: Float? = null,
     val glassEffect: Boolean = false,
@@ -865,7 +866,7 @@ class TepStore {
             webBaseURL = obj.optStringOrNull("webBaseURL"),
             webJavaScriptEnabled = obj.optBoolean("webJavaScriptEnabled", true),
             layoutPriority = if (obj.has("layoutPriority")) obj.optDouble("layoutPriority").toFloat() else null,
-            ignoresSafeArea = obj.optBoolean("ignoresSafeArea", false),
+            ignoredSafeEdges = if (obj.optBoolean("ignoresSafeArea")) obj.optInt("safeAreaEdges", ALL_EDGES) else 0,
             progressViewStyle = obj.optStringOrNull("progressViewStyle"),
             blurRadiusDp = if (obj.has("blurRadius")) obj.optDouble("blurRadius").toFloat() else null,
             glassEffect = obj.optBoolean("glassEffect", false),
@@ -1009,3 +1010,5 @@ internal class TepDragAnswer(val text: String?, val picture: TepDragPicture? = n
 
 /** A PNG in base 64 to show under the finger, and its size in points. */
 internal class TepDragPicture(val image: String, val width: Float, val height: Float)
+
+internal const val ALL_EDGES = 15

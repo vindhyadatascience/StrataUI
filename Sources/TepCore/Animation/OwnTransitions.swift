@@ -546,9 +546,6 @@ public extension View {
         return self
     }
 
-    /// Symbol effects do nothing here yet, so there are none to remove.
-    nonisolated func symbolEffectsRemoved(_ isEnabled: Bool = true) -> Self { self }
-
     nonisolated func symbolColorRenderingMode(_ mode: SymbolColorRenderingMode?) -> Self {
         _hasNoEffectYet()
         return self

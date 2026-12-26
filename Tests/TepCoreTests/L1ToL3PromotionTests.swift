@@ -24,6 +24,17 @@ struct L1ToL3PromotionTests {
         #expect(payload(ProgressView().ignoresSafeArea()).ignoresTopSafeArea == true)
         #expect(payload(ProgressView().ignoresSafeArea(edges: .bottom)).ignoresTopSafeArea == nil)
         #expect(payload(ProgressView().ignoresSafeArea(.keyboard)).ignoresTopSafeArea == nil)
+        func edges(_ view: some View) -> Int? {
+            let backend = MockBackend(), reconciler = Reconciler(backend: backend)
+            reconciler.mount(VStack { view })
+            let props = backend.findFirst(kind: .progress)!.descriptor.properties
+            return props.ignoresSafeArea == true ? props.safeAreaEdges : nil
+        }
+        #expect(edges(ProgressView().ignoresSafeArea()) == 15)
+        #expect(edges(ProgressView().ignoresSafeArea(edges: .top)) == 1)
+        #expect(edges(ProgressView().ignoresSafeArea(edges: .top).edgesIgnoringSafeArea(.bottom)) == 5)
+        #expect(edges(ProgressView().ignoresSafeArea(edges: [])) == nil, "an empty set changes nothing")
+        #expect(edges(ProgressView().ignoresSafeArea(.keyboard)) == nil, "nor does the keyboard's region")
     }
 
     @Test("layoutPriority, ignoresSafeArea, progressViewStyle, blur, and glassEffect propagate across wire protocols & GTK CSS")

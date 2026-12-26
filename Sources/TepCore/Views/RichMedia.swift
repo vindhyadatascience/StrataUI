@@ -590,6 +590,9 @@ extension Image: _BuiltinView, _LabelDescriptorProvider {
         if let drawing {
             return _reconcile(drawing, into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
         }
+        if case .systemSymbol = source, !environment.symbolEffects.isEmpty || environment.symbolReplacement != nil {
+            return _reconcileWithEffects(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+        }
         var props = WidgetProperties()
         // The file for the appearance.
         let file = asset.map { environment.colorScheme == .dark ? $0.dark ?? $0.light : $0.light }

@@ -59,6 +59,7 @@ public sealed partial class TepWinUIRenderer
     private static ToolbarSlot SlotFor(string placement) => placement switch
     {
         "navigation" or "navigationBarLeading" or "cancellationAction" => ToolbarSlot.Leading,
+        "titleMenu" => ToolbarSlot.Leading, // only without a title to be beside (Titles.cs)
         "principal" => ToolbarSlot.Principal,
         "bottomBar" or "status" => ToolbarSlot.Bottom,
         "keyboard" => ToolbarSlot.Hidden, // shown above an on-screen keyboard: none on desktop
@@ -106,7 +107,7 @@ public sealed partial class TepWinUIRenderer
 
         foreach (var handle in childHandles)
         {
-            if (!_elements.TryGetValue(handle, out var element)) continue;
+            if (!_elements.TryGetValue(handle, out var element) || _titleMenus.ContainsKey(handle)) continue;
             TakeBack(element);
             DetachFromParent(element); // a sheet shows some of these in its footer
             var placement = _store.Nodes.TryGetValue(handle, out var node) ? node.ToolbarPlacement : null;

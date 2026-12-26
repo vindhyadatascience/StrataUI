@@ -68,6 +68,9 @@ public sealed partial class TepWinUIRenderer
     /// <summary>How often the rows of a list or form and the items of a native sidebar were gone through, for tests.</summary>
     internal (int Lists, int Sidebars) RowPasses { get; private set; }
 
+    /// <summary>How often a view's alignment was written, for checks that a batch leaves the others alone.</summary>
+    internal int AlignmentWrites { get; private set; }
+
     private void OnNodeCreated(TepWinUIWidgetNode node)
     {
         _changed.Add(node.Handle);
@@ -110,6 +113,7 @@ public sealed partial class TepWinUIRenderer
             _splitSidebars.Remove(nav);
             _nativeSidebars.Remove(nav);
             _sidebarSelections.Remove(nav);
+            _sidebarItems.Remove(nav);
             _foldedPanes.Remove(nav);
         }
         _elements.Remove(handle);
@@ -175,7 +179,7 @@ public sealed partial class TepWinUIRenderer
             case Grid searchHost when parentNode.Kind == "searchBar":
                 for (var i = searchHost.Children.Count - 1; i >= 0; i--)
                 {
-                    if (searchHost.Children[i] is not AutoSuggestBox) searchHost.Children.RemoveAt(i);
+                    if (searchHost.Children[i] is not (AutoSuggestBox or TepSearchButton)) searchHost.Children.RemoveAt(i);
                 }
                 foreach (var child in childElements)
                 {
@@ -206,6 +210,10 @@ public sealed partial class TepWinUIRenderer
             case TepPageHost pages:
                 if (childElements.FirstOrDefault() is { } shownPage && !ReferenceEquals(pages.Page, shownPage)) DetachFromParent(shownPage);
                 pages.Page = childElements.FirstOrDefault();
+                break;
+
+            case TepInspectorLayout inspector:
+                inspector.SetParts(childElements, DetachFromParent);
                 break;
 
             case Panel panel:
@@ -295,6 +303,7 @@ public sealed partial class TepWinUIRenderer
     {
         _greedyMemo.Clear();
         SyncDividers();
+        SyncInspectors();
         SyncRatios();
         foreach (var node in _store.Nodes.Values)
         {
@@ -309,6 +318,7 @@ public sealed partial class TepWinUIRenderer
         SyncWindowToolbar();
         SyncWindowTabs();
         SyncListRows();
+        SyncTitleParts();
         SyncPageToolbars();
         SyncNavigationTitles();
         SyncNativeSidebars();
@@ -324,6 +334,17 @@ public sealed partial class TepWinUIRenderer
         PerformScrolls();
         FinishAnimatedBatch();
         _changed.Clear();
+    }
+
+    /// <summary>The width of an inspector is set on what it shows.</summary>
+    private void SyncInspectors()
+    {
+        foreach (var node in _store.Nodes.Values)
+        {
+            if (node.Kind != "inspector" || !TryGetContentElement(node.Handle, out var element) || element is not TepInspectorLayout inspector) continue;
+            inspector.Rule.Background = DividerBrush();
+            inspector.SetPanelWidth(node.SafeChildren.Skip(1).Select(c => _store.Nodes.GetValueOrDefault(c)?.SidebarWidth).FirstOrDefault());
+        }
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
@@ -537,6 +558,8 @@ public sealed partial class TepWinUIRenderer
     private bool ContentIsGreedy(TepWinUIWidgetNode node, bool horizontal, int depth)
     {
         if (node.Kind is "progress" or "gauge") return horizontal && IsBar(node); // or a spinner
+        // With its panel, a view with an inspector takes all the room; without it, what the view takes.
+        if (node.Kind == "inspector" && node.SafeChildren.Count > 0) return node.SafeChildren.Count > 1 || IsGreedy(node.SafeChildren[0], horizontal, depth + 1);
         if (node.Kind == "divider") return horizontal != _uprightDividers.Contains(node.Handle);
         // A horizontal ScrollView is as tall as its content, as in SwiftUI; only its scrolling axis fills.
         if (node.Kind == "scrollView" && node.ScrollAxes == "horizontal" && !horizontal) return false;
@@ -667,12 +690,30 @@ public sealed partial class TepWinUIRenderer
     private static VerticalAlignment FillVertical(TepWinUIWidgetNode? node, FrameworkElement element) =>
         element is TextBlock or RichTextBlock && node is { FillMaxHeight: true } ? ToVertical(node.FrameVerticalAlignment) : VerticalAlignment.Stretch;
 
+    // Every element is aligned after every batch, nearly always as it is, and writing that takes much longer than reading
+    // it. A new one is written to all the same: the style that it gets when it is shown can have another alignment.
+    private void Align(FrameworkElement element, HorizontalAlignment alignment, bool isNew)
+    {
+        if (!isNew && element.HorizontalAlignment == alignment) return;
+        element.HorizontalAlignment = alignment;
+        AlignmentWrites++;
+    }
+
+    private void Align(FrameworkElement element, VerticalAlignment alignment, bool isNew)
+    {
+        if (!isNew && element.VerticalAlignment == alignment) return;
+        element.VerticalAlignment = alignment;
+        AlignmentWrites++;
+    }
+
     /// <summary>
     /// Mirrors SwiftUI stack layout: children sit at the stack's alignment on the cross axis
     /// (default center), except views that take all offered space, which stretch.
     /// </summary>
     private void ApplyChildAlignment(TepWinUIWidgetNode parent, IReadOnlyList<ulong> childHandles)
     {
+        var hasChanged = _changed.Has(parent.Handle);
+        bool IsNew(ulong child) => hasChanged || _changed.Has(child);
         // A button's label is offered the button's size: one that takes all the width (or
         // height) fills the button, as in SwiftUI, instead of sitting centered at its own size.
         if (LabelOf(parent) is ulong labelHandle &&
@@ -683,8 +724,8 @@ public sealed partial class TepWinUIRenderer
         }
         var wraps = parent.Kind is "group" or "searchBar" or "contextMenu" or "swipeActions" || IsPresentationKind(parent.Kind); // child fills the wrapper
         // A split view's columns center their content like a window, unless it takes all the space.
-        var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" || wraps;
-        var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" || wraps;
+        var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" or "inspector" || wraps;
+        var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" or "inspector" || wraps;
         if (parent.Kind == "navigationStack")
         {
             foreach (var childHandle in childHandles)
@@ -705,9 +746,9 @@ public sealed partial class TepWinUIRenderer
             {
                 if (!_elements.TryGetValue(childHandle, out var scrolled) || scrolled is not FrameworkElement content) continue;
                 if (parent.ScrollAxes is "horizontal" or "both")
-                    content.HorizontalAlignment = parent.ScrollAlignmentX switch { > 0.75 => HorizontalAlignment.Right, > 0.25 => HorizontalAlignment.Center, _ => HorizontalAlignment.Left };
+                    Align(content, parent.ScrollAlignmentX switch { > 0.75 => HorizontalAlignment.Right, > 0.25 => HorizontalAlignment.Center, _ => HorizontalAlignment.Left }, IsNew(childHandle));
                 if (parent.ScrollAxes is not "horizontal")
-                    content.VerticalAlignment = parent.ScrollAlignmentY switch { > 0.75 => VerticalAlignment.Bottom, > 0.25 => VerticalAlignment.Center, _ => VerticalAlignment.Top };
+                    Align(content, parent.ScrollAlignmentY switch { > 0.75 => VerticalAlignment.Bottom, > 0.25 => VerticalAlignment.Center, _ => VerticalAlignment.Top }, IsNew(childHandle));
             }
         }
         if (parent.Kind == "tabView")
@@ -738,8 +779,8 @@ public sealed partial class TepWinUIRenderer
                 // is Left) would otherwise keep it at its natural length inside that share.
                 if (greedyAlongAxis && childEl is FrameworkElement flexibleChild)
                 {
-                    if (horizontalStack) flexibleChild.HorizontalAlignment = FillHorizontal(childNode, flexibleChild);
-                    else flexibleChild.VerticalAlignment = FillVertical(childNode, flexibleChild);
+                    if (horizontalStack) Align(flexibleChild, FillHorizontal(childNode, flexibleChild), IsNew(childHandle));
+                    else Align(flexibleChild, FillVertical(childNode, flexibleChild), IsNew(childHandle));
                 }
                 TepStackLayoutPanel.SetMinLength(childEl, isSpacer ? childNode.MinLength ?? 0 : 0);
             }
@@ -757,15 +798,15 @@ public sealed partial class TepWinUIRenderer
             if (!_elements.TryGetValue(childHandle, out var childEl) || childEl is not FrameworkElement fe) continue;
             if (alignX)
             {
-                fe.HorizontalAlignment = IsGreedy(childHandle, horizontal: true)
+                Align(fe, IsGreedy(childHandle, horizontal: true)
                     ? FillHorizontal(_store.Nodes.GetValueOrDefault(childHandle), fe)
-                    : wraps ? boxX ?? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment);
+                    : wraps ? boxX ?? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment), IsNew(childHandle));
             }
             if (alignY)
             {
-                fe.VerticalAlignment = IsGreedy(childHandle, horizontal: false)
+                Align(fe, IsGreedy(childHandle, horizontal: false)
                     ? FillVertical(_store.Nodes.GetValueOrDefault(childHandle), fe)
-                    : wraps ? boxY ?? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
+                    : wraps ? boxY ?? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment), IsNew(childHandle));
             }
         }
 
@@ -1264,6 +1305,7 @@ public sealed partial class TepWinUIRenderer
                 // Level with a page's title and a list's rows, which it filters.
                 var search = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find), Margin = new Thickness(16, 0, 16, 0) };
                 RedoWithShift(search);
+                SetUpSearchField(handle, search);
                 search.TextChanged += (_, e) =>
                 {
                     if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ReportText(handle, search, search.Text);
@@ -1432,8 +1474,10 @@ public sealed partial class TepWinUIRenderer
 
             case "gridRow":
             case "hSplitView":
-            case "inspector":
                 return new StackPanel { Orientation = Orientation.Horizontal };
+
+            case "inspector":
+                return new TepInspectorLayout();
 
             case "contentUnavailable":
                 return CreateContentUnavailable();
@@ -2121,10 +2165,13 @@ public sealed partial class TepWinUIRenderer
                     }
                     break;
 
-                case Grid { Children: [AutoSuggestBox search, ..] } when node.Kind == "searchBar":
-                    if (TextToShow(search, search.Text, node.Text) is { } query) search.Text = query;
+                case Grid { Children: [AutoSuggestBox search, ..] } searchHost when node.Kind == "searchBar":
+                    var query = TextToShow(search, search.Text, node.Text);
+                    if (query is not null) search.Text = query;
                     search.PlaceholderText = node.Placeholder ?? "Search";
                     SyncEnabled(search, node);
+                    FollowSearchField(node.Handle, search, hasNewText: query is not null);
+                    FoldSearchField(searchHost, search, node);
                     SyncFocus(search, node.IsFocused);
                     break;
 

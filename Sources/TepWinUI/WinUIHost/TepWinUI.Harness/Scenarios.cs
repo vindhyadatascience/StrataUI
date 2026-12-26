@@ -97,12 +97,21 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_tabsidebar_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_titlemenu_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_searchbutton_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_inspector_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_textpictures_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dialogs_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_windows_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_firstwindow_session();
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_appservices_session();
@@ -248,10 +257,14 @@ public static class Scenarios
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["windows"] = new Scenario("windows", tepui_demo_create_winui_windows_session, CheckWindowsAsync),
+        ["firstwindow"] = new Scenario("firstwindow", tepui_demo_create_winui_firstwindow_session, CheckFirstWindowAsync),
         ["dialogs"] = new Scenario("dialogs", tepui_demo_create_winui_dialogs_session, CheckDialogsAsync),
         ["appservices"] = new Scenario("appservices", tepui_demo_create_winui_appservices_session, CheckAppServicesAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
         ["tabsidebar"] = new Scenario("tabsidebar", tepui_demo_create_winui_tabsidebar_session, CheckTabSidebarAsync),
+        ["titlemenu"] = new Scenario("titlemenu", tepui_demo_create_winui_titlemenu_session, CheckTitleMenuAsync),
+        ["searchbutton"] = new Scenario("searchbutton", tepui_demo_create_winui_searchbutton_session, CheckSearchButtonAsync),
+        ["inspector"] = new Scenario("inspector", tepui_demo_create_winui_inspector_session, CheckInspectorAsync),
         ["textpictures"] = new Scenario("textpictures", tepui_demo_create_winui_textpictures_session, CheckTextPicturesAsync),
         ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
@@ -544,6 +557,14 @@ public static class Scenarios
         ctx.Expect(nav.MenuItems.Count == 0 && nav.PaneCustomContent is not null, "split.sidebar-native: a row that ends in -5 should show the list itself");
         await ctx.InvokeButtonAsync("Below zero");
         ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive", "split.sidebar-native: a count should bring the items back");
+
+        // split.sidebar-kept: NavigationView still uses items that were taken out, and throws once they're collected.
+        for (var i = 0; i < 12; i++)
+        {
+            GC.Collect();
+            await ctx.InvokeButtonAsync("Toggle previews");
+        }
+        ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive" && nav.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact, "split.sidebar-kept: the items should be back after each change");
 
         // A row with more than a label shows the list itself, with its buttons, and back again.
         await ctx.InvokeButtonAsync("Toggle previews");
@@ -1426,8 +1447,8 @@ public static class Scenarios
             return;
         }
         var titles = bar.Items.Select(i => i.Title).ToList();
-        ctx.Expect(titles.SequenceEqual(new[] { "File", "View", "Tools", "Help" }),
-            $"commands.menubar: menus should be File, View, Tools, Help (were {string.Join(", ", titles)})");
+        ctx.Expect(titles.SequenceEqual(new[] { "File", "Edit", "View", "Tools", "Help" }),
+            $"commands.menubar: menus should be File, Edit, View, Tools, Help (were {string.Join(", ", titles)})");
         var content = ctx.BoundsOfText("Last command: None");
         ctx.Expect(content is { } c && c.Top >= ctx.BoundsOf(bar).Bottom,
             "commands.menubar: the window content sits below the menu bar");
@@ -1448,6 +1469,9 @@ public static class Scenarios
             else ctx.Expect(false, $"commands: '{what}' can't be invoked");
             await Task.Delay(300);
         }
+
+        var undo = (Item("Edit", "Undo"), Item("Edit", "Redo"));
+        ctx.Expect(undo is ({ IsEnabled: false }, { IsEnabled: false }), "commands.menubar: every menu bar has Undo and Redo, off while there is nothing to undo");
 
         // commands.invoke: choosing an item runs its Button's action.
         await InvokeAsync(Item("Tools", "Run Tool") as MenuFlyoutItem, "Run Tool");
@@ -2583,8 +2607,12 @@ public static class Scenarios
         // onTapGesture through UI Automation (as Narrator would activate it).
         var tapHost = ctx.Find<TepWinUI.Host.TepTapGestureHost>(_ => true);
         ctx.Expect(tapHost is not null, "onTapGesture should render a TepTapGestureHost");
+        var writes = ctx.Renderer!.AlignmentWrites;
         if (tapHost is not null) await ctx.InvokeAsync(tapHost, "onTapGesture host");
         ctx.ExpectText("Taps: 1");
+        // layout.kept-alignment: another text in one view leaves the alignment of all others as it is.
+        writes = ctx.Renderer.AlignmentWrites - writes;
+        ctx.Expect(writes is > 0 and <= 10, $"layout.kept-alignment: only the changed views should be aligned anew, not all ({writes} written)");
 
         // Menu: opens as a drop-down, items run their actions, the menu closes afterwards.
         ctx.Expect(ctx.Find<DropDownButton>(_ => true) is not null, "Menu should render as a DropDownButton");
@@ -3402,6 +3430,87 @@ public static class Scenarios
         ctx.ExpectText("Resizing: none, starts, stops");
     }
 
+    /// <summary>TepFirstWindowDemoApp: the first window closes before the others, and the app goes on.</summary>
+    private static async Task CheckFirstWindowAsync(HarnessContext ctx)
+    {
+        var main = (TepWinUIWindow)ctx.Window;
+        static nint Handle(Window window) => WinRT.Interop.WindowNative.GetWindowHandle(window);
+        static bool IsShown(Window window) => TepWindows.IsVisible(Handle(window));
+        var failures = new List<string>();
+        async Task<HarnessContext?> OpenAsync(HarnessContext from, string button)
+        {
+            var before = TepWinUIApplication.OpenWindows.ToList();
+            await from.InvokeButtonAsync(button);
+            for (var i = 0; i < 40 && TepWinUIApplication.OpenWindows.Count == before.Count; i++) await Task.Delay(100);
+            await Task.Delay(700);
+            var opened = TepWinUIApplication.OpenWindows.Except(before).FirstOrDefault();
+            ctx.Expect(opened is not null, $"scenes.first-window: '{button}' should open a window");
+            return opened is null ? null : new HarnessContext(opened.RootHost, failures, window: opened);
+        }
+        static async Task PressCloseAsync(Window window)
+        {
+            PostMessageW(Handle(window), 0x0112, 0xF060, 0);
+            await Task.Delay(700);
+        }
+        // Restoring a window puts it in front, whatever had the keyboard.
+        static async Task BringForwardAsync(Window window)
+        {
+            var presenter = (Microsoft.UI.Windowing.OverlappedPresenter)window.AppWindow.Presenter;
+            presenter.Minimize();
+            await Task.Delay(500);
+            presenter.Restore(true);
+            await Task.Delay(700);
+        }
+        ctx.ExpectText("More windows can open");
+        main.SetMinimumSize(500, 400);
+        if (await OpenAsync(ctx, "New Page") is not { } second) return;
+        ctx.ExpectText("2 shown");
+
+        // scenes.minimum-size: another window of the scene has the same.
+        var scale = second.Root.XamlRoot.RasterizationScale;
+        second.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(200, 150));
+        await Task.Delay(300);
+        var size = second.Window.AppWindow.Size;
+        ctx.Expect(size.Width >= 500 * scale - 1 && size.Height >= 400 * scale - 1, $"scenes.minimum-size: another window of the scene should have the first one's ({size.Width}x{size.Height} at {scale})");
+
+        // scenes.several-windows
+        await BringForwardAsync(second.Window);
+        ctx.ExpectText("Page 1 is not active");
+        second.ExpectText("Page 2 is active");
+        ctx.Expect(TepWinUIApplication.WindowInFront() == second.Window, "scenes.single-instance: the window that was in front last comes forward");
+        TepWinUINativeBridge.DeliverOpenUrl("harness://page");
+        await Task.Delay(300);
+        ctx.ExpectText("The last link came to page 2");
+        await BringForwardAsync(main);
+        ctx.ExpectText("Page 1 is active");
+        second.ExpectText("Page 2 is not active");
+        ctx.Expect(TepWinUIApplication.WindowInFront() == main, "scenes.single-instance: the first window, now that it is in front");
+        await ctx.CaptureAsync("both");
+
+        // scenes.first-window: it leaves the screen, its views go, and the app stays.
+        var isClosed = false;
+        main.Closed += (_, _) => isClosed = true;
+        await PressCloseAsync(main);
+        ctx.Expect(!IsShown(main) && !isClosed, "scenes.first-window: it leaves the screen, and the app that is in it stays");
+        second.ExpectText("1 shown");
+        ctx.Expect(TepWinUIApplication.WindowInFront() == second.Window, "scenes.single-instance: one that was closed never comes forward");
+        if (await OpenAsync(second, "Open Notes") is not { } notes) return;
+        notes.ExpectText("Notes, pages: 1");
+        ctx.Expect(TepWinUIApplication.WindowInFront() == notes.Window, "scenes.single-instance: a window that the app opened for a link comes forward");
+        await PressCloseAsync(notes.Window);
+        ctx.Expect(TepWinUIApplication.WindowInFront() == second.Window, "scenes.single-instance: the one before it is next");
+        if (await OpenAsync(second, "New Page") is not { } third) return;
+        third.ExpectText("2 shown");
+        await PressCloseAsync(second.Window);
+        ctx.Expect(!isClosed && IsShown(third.Window), "scenes.first-window: the app goes on with the third window");
+
+        // It ends with the last one. Without this, this program would too, before it could say so.
+        Application.Current.DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
+        await PressCloseAsync(third.Window);
+        ctx.Expect(isClosed && TepWinUIApplication.OpenWindows.Count == 0, $"scenes.first-window: all windows should be gone ({TepWinUIApplication.OpenWindows.Count} left)");
+        foreach (var failure in failures) ctx.Expect(false, failure);
+    }
+
     /// <summary>TepAppServicesDemoView: the screen stays on while the app asks for it, and its last window stays when its delegate says so.</summary>
     private static async Task CheckAppServicesAsync(HarnessContext ctx)
     {
@@ -3487,6 +3596,144 @@ public static class Scenarios
     }
 
     /// <summary>TepTabSidebarDemoView: titles and views around the tabs of a sidebar, and hiding a tab.</summary>
+    private static async Task CheckInspectorAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        var window = ctx.Root.XamlRoot.Size;
+        void IsLaidOut(double panel, string when)
+        {
+            // Compared in the window: the root view can be smaller than it without the panel.
+            double? Left(string text) => ctx.TextBlockWith(text) is { } block ? block.TransformToVisual(null).TransformPoint(default).X : null;
+            var page = ctx.TextBlockWith("The page");
+            if (Left("The page") is not { } left || page is null) { ctx.Expect(false, $"containers.inspector-width: {when}: the page should show"); return; }
+            var middle = left + page.ActualWidth / 2;
+            var expected = (window.Width - (panel > 0 ? panel + 1 : 0)) / 2;
+            ctx.Expect(Math.Abs(middle - expected) < 1.5, $"containers.inspector-width: {when}: the page is in the middle of the rest ({middle:F0} vs {expected:F0})");
+            if (panel == 0) ctx.Expect(!ctx.HasText("The panel"), $"containers.inspector-width: {when}: no panel");
+            else ctx.Expect(Left("The panel") is { } at && Math.Abs(at - (window.Width - panel)) < 1.5, $"containers.inspector-width: {when}: the panel is {panel} wide, at the end ({Left("The panel"):F0} of {window.Width:F0})");
+        }
+        IsLaidOut(0, "at first");
+        await ctx.InvokeButtonAsync("Panel");
+        await Task.Delay(300);
+        IsLaidOut(220, "with its panel");
+        await ctx.CaptureAsync("panel");
+        await ctx.InvokeButtonAsync("Width");
+        await Task.Delay(300);
+        IsLaidOut(360, "with another width");
+        await ctx.InvokeButtonAsync("Panel");
+        await Task.Delay(300);
+        IsLaidOut(0, "with the panel gone");
+    }
+
+    private static async Task CheckSearchButtonAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("folded");
+        var search = ctx.Find<AutoSuggestBox>(_ => true);
+        var button = ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Search trees");
+        if (search is null || button is null) { ctx.Expect(false, $"search.minimized: no field or button ({search is not null}, {button is not null})"); return; }
+        void IsFolded(bool folded, string when) => ctx.Expect(IsShown(button) == folded && IsShown(search) != folded,
+            $"search.minimized: {when}: {(folded ? "only the button" : "only the field")} should show (button {IsShown(button)}, field {IsShown(search)})");
+        IsFolded(true, "before it is used");
+        ctx.ExpectText("Query '', selected nothing");
+        var top = ctx.BoundsOfText("Query '', selected nothing")?.Top;
+
+        await ctx.InvokeAsync(button, "the search button");
+        await Task.Delay(400);
+        IsFolded(false, "once pressed");
+        await ctx.CaptureAsync("open");
+        var opened = ctx.Find<TextBlock>(t => t.Text.StartsWith("Query '', selected", StringComparison.Ordinal)) is { } line ? ctx.BoundsOf(line).Top : (double?)null;
+        ctx.Expect(opened is { } now && top is { } then && Math.Abs(now - then) < 1, $"search.minimized: the page should stay where it is ({top} vs {opened}; button {button.ActualHeight}, field {search.ActualHeight})");
+        var field = VisualTreeDump.Walk(search).OfType<TextBox>().FirstOrDefault();
+        if (field is null) { ctx.Expect(false, "search.minimized: the box has no text field"); return; }
+        ctx.Expect(field.FocusState != FocusState.Unfocused, "search.minimized: the field should have the focus, to type at once");
+
+        // Left empty it is a button again; with a text it stays.
+        ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Fill")!.Focus(FocusState.Programmatic);
+        await Task.Delay(400);
+        IsFolded(true, "left empty");
+        await ctx.InvokeButtonAsync("Fill");
+        await Task.Delay(400);
+        IsFolded(false, "with a text from the app");
+        ctx.Expect(field.Text == "pear tree", $"search.minimized: the field should show the text (was '{field.Text}')");
+
+        field.Select(5, 4);
+        await ctx.ExpectSoonAsync("Query 'pear tree', selected 'tree'", "search.selection: the app should know what is selected");
+        await ctx.InvokeButtonAsync("Select");
+        await Task.Delay(300);
+        ctx.Expect(field.SelectedText == "pear", $"search.selection: the app can select (was '{field.SelectedText}')");
+        await ctx.CaptureAsync("selected");
+        await ctx.InvokeButtonAsync("Empty");
+        await Task.Delay(400);
+        IsFolded(true, "emptied by the app");
+    }
+
+    private static async Task CheckTitleMenuAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        TextBlock? Title(int renamed) => ctx.Find<TextBlock>(t => t.Text == $"Report {renamed}" && IsShown(t));
+        DropDownButton? Menu() => ctx.Find<DropDownButton>(IsShown);
+        for (var columns = 1; columns <= 3; columns++)
+        {
+            var before = columns - 1;
+            await ctx.CaptureAsync($"columns{columns}");
+            if (Title(before) is not { } title || Menu() is not { } menu)
+            {
+                ctx.Expect(false, $"nav.title-menu: {columns} columns should show the title and its menu ({Title(before) is not null}, {Menu() is not null})");
+                return;
+            }
+            void IsBeside(string when)
+            {
+                var (text, button) = (ctx.BoundsOf(title), ctx.BoundsOf(menu));
+                ctx.Expect(button.Left >= text.Right && button.Left - text.Right < 12 && button.Top < text.Bottom && text.Top < button.Bottom,
+                    $"nav.title-menu: {columns} columns, {when}: the menu is right after the title ({text} vs {button})");
+            }
+            IsBeside("at the start");
+            static bool IsPlain(DropDownButton button) => button.Background is SolidColorBrush { Color.A: 0 };
+            ctx.Expect(IsPlain(menu), $"nav.title-menu: {columns} columns: only an arrow, without a button's background");
+            var left = ctx.BoundsOf(title).Left;
+
+            await ctx.InvokeButtonAsync("Center");
+            await Task.Delay(300);
+            IsBeside("in the middle");
+            await ctx.CaptureAsync($"centered{columns}");
+            if (ctx.BoundsOfText($"Page {columns}, renamed {before}") is { } page)
+            {
+                // The page's text is in the middle of the page. A toolbar's button beside the title takes some of its room.
+                var middle = (ctx.BoundsOf(title).Left + ctx.BoundsOf(menu).Right) / 2;
+                ctx.Expect(Math.Abs(middle - (page.Left + page.Right) / 2) < (columns == 3 ? 60 : 4) && ctx.BoundsOf(title).Left > left + 40,
+                    $"nav.title-menu: {columns} columns: the title is in the middle ({middle:F0} vs {(page.Left + page.Right) / 2:F0})");
+            }
+            else ctx.Expect(false, "nav.title-menu: the page should show");
+            await ctx.InvokeButtonAsync("Center");
+            await Task.Delay(300);
+            ctx.Expect(Math.Abs(ctx.BoundsOf(title).Left - left) < 1, $"nav.title-menu: {columns} columns: and back at the start");
+
+            // Without a title the menu is still there, and it goes back to the title.
+            await ctx.InvokeButtonAsync("Title");
+            await Task.Delay(300);
+            ctx.Expect(Title(before) is null && Menu() is { } alone && !IsPlain(alone), $"nav.title-menu: {columns} columns: without a title the menu stays, as a button");
+            await ctx.InvokeButtonAsync("Title");
+            await Task.Delay(300);
+            if (Title(before) is { } again)
+            {
+                title = again;
+                IsBeside("with its title again");
+            }
+            else ctx.Expect(false, $"nav.title-menu: {columns} columns: the title should be back");
+
+            await ctx.InvokeAsync(menu, "the title's menu");
+            await Task.Delay(400);
+            await ctx.InvokePopupButtonAsync("Rename");
+            await ctx.ExpectSoonAsync($"Page {columns}, renamed {columns}", "nav.title-menu: the menu's button should run");
+            ctx.Expect(Title(columns) is not null, "nav.title-menu: and the title follow");
+            if (columns == 3) break;
+            await ctx.InvokeButtonAsync("More Columns");
+            await ctx.ExpectSoonAsync($"Page {columns + 1}, renamed {columns}", "nav.title-menu: the next layout");
+            await Task.Delay(300);
+        }
+    }
+
     private static async Task CheckTabSidebarAsync(HarnessContext ctx)
     {
         await Task.Delay(300);
@@ -4950,9 +5197,32 @@ public static class Scenarios
             await Task.Delay(700);
             if (Missing() is { Length: > 0 } missing) without.Add($"{step}: {missing}");
         }
+
+        // As in a drag, much sooner after each other than the harness presses a button. Only stand-ins have a number of pixels.
+        string Kinds()
+        {
+            var images = VisualTreeDump.Walk(Named("many")!).OfType<Image>().ToList();
+            var standIns = images.Count(i => i.Source is Microsoft.UI.Xaml.Media.Imaging.SvgImageSource svg && double.IsFinite(svg.RasterizePixelWidth));
+            return $"{standIns} stand-ins and {images.Count - standIns} pictures";
+        }
+        var size = (Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer
+            .CreatePeerForElement(ctx.All().OfType<Button>().First(b => VisualTreeDump.TextOf(b) == "Size"))
+            .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke);
+        var passing = new List<string>();
+        for (var quick = 0; quick < 13; quick++)
+        {
+            size.Invoke();
+            await Task.Delay(30);
+            passing.Add(Kinds());
+        }
+        await Task.Delay(900);
+        var atRest = Kinds();
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Watch;
         ctx.Expect(lacking.Count == 0, $"canvas.many: pictures were missing in {lacking.Count} of {seen} frames, {worst} at a time: {string.Join(" | ", lacking.Take(10))}");
         ctx.Expect(without.Count == 0, $"canvas.many: files whose pictures stayed away after a step: {string.Join("; ", without)}");
+        ctx.Expect(passing.Contains("49 stand-ins and 0 pictures"),
+            $"canvas.many: while the size keeps changing there should be only stand-ins, not {string.Join(", then ", passing)}");
+        ctx.Expect(atRest == "0 stand-ins and 49 pictures", $"canvas.many: at rest there should be only the pictures, not {atRest}");
     }
 
     /// <summary>TepLostFocusDemoView: focus.lost.</summary>
