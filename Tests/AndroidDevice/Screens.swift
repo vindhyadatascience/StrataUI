@@ -44,6 +44,8 @@ struct Screens: View {
         case "styles": StylesScreen()
         case "drawing": DrawingScreen()
         case "charts": ChartsScreen()
+        case "chartLabels": ChartLabelsScreen()
+        case "boxes": BoxesScreen()
         case "chartTouch": ChartTouchScreen()
         case "sliders": SlidersScreen()
         case "reorder": ReorderScreen()

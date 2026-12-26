@@ -1063,7 +1063,9 @@ def screens():
     expect("the find bar goes to the next", "2 of 2")
     stands_still()
     # The bar's fields come after the editor or before it.
-    picture = Picture({"editor": max((bounds(node) for node in nodes() if node.get("class") == "android.widget.EditText"), key=lambda place: place[3] - place[1])})
+    latest.clear()
+    control("EditText")
+    picture = Picture({"editor": max((bounds(node) for node in latest if node.get("class") == "android.widget.EditText"), key=lambda place: place[3] - place[1])})
     marked = {picture.color("editor", (x + 0.5) / 200, (y + 0.5) / 100) for x in range(200) for y in range(100)}
     check("what is found is marked in the text", (255, 230, 102) in marked, len(marked))
     tap("All")
@@ -1564,6 +1566,24 @@ def screens():
     left, top, right, bottom = bounds(find("fitted"))
     check("within its frame", abs((right - left) - 2 * (bottom - top)) <= 3, (left, top, right, bottom))
     check("and a canvas draws it", *all_about("inCanvas", (0.3, 0.45, red), (0.7, 0.45, red), (0.8, 0.45, white), (0.5, 0.55, white)))
+
+    show("boxes", "boxes")
+    for name, inside, outside in [("ownHeight", (0.1, 0.5), (0.5, 0.1)), ("ownSize", (0.4, 0.5), (0.1, 0.5)),
+                                  ("stack", (0.5, 0.5), (0.1, 0.5)), ("spread", (0.9, 0.5), (0.9, 0.1))]:
+        picture = Picture()
+        check(f"a color keeps to its view in a larger frame: {name}", *all_about(name, (*inside, (230, 51, 51)), (*outside, (255, 255, 255))))
+    for words in ("is 200 by 40", "has 200 by 40"):
+        check(f"a color reports the size it was given: {words}", find(words, seconds=5) is not None)
+
+    show("chartLabels", "chart labels")
+    legend, day, visits = (bounds(find(t)) for t in ("Our legend", "Weekday", "Visits"))
+    middle = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+    check("a chart's legend is above it at the end, and the title of its x axis below in the middle",
+          legend[3] < visits[1] and day[1] > visits[3] and middle(legend)[0] > middle(day)[0], (legend, day, visits))
+    check("a title at the side is read along it", visits[0] < day[0] and visits[3] - visits[1] > visits[2] - visits[0], visits)
+    picture = Picture()
+    check("a plot has its own height and background", *all_about(
+        "styled", (0.5, 0.1, (255, 255, 255)), (0.5, 0.35, (230, 51, 51)), (0.5, 0.9, (255, 255, 255))))
 
     show("modifierForms", "search false .*")
     picture = Picture()

@@ -928,6 +928,8 @@ struct ChartEdits {
     var overlays: [ChartLayer] = []
     var selection = ChartSelection()
     var scrolling = ChartScrolling()
+    var labels: [ChartLabel] = []
+    var styles = ChartStyles()
 }
 
 private struct ChartEditsKey: EnvironmentKey {
@@ -951,7 +953,7 @@ struct ChartLayer {
 public struct Chart<Content: ChartContent>: View {
     public let entries: [TepChartMarkEntry]
     public var configuration: TepChartConfiguration
-    private var own = ChartEdits()
+    var own = ChartEdits()
     @Environment(\.chartEdits) private var outer
     /// How far the plot is scrolled, where an overlay has to know.
     @State private var scrolled = CGPoint.zero
@@ -988,6 +990,23 @@ public struct Chart<Content: ChartContent>: View {
         var configuration = configuration
         for edit in outer.edits + own.edits { edit(&configuration) }
         let entries = TepChartRenderer.expanded(entries, configuration)
+        var labels = ChartLabel.shown(own.labels + outer.labels.reversed())
+        if labels.last?.kind == .legend {
+            let hasGroups = entries.contains { ($0.foregroundGroup ?? $0.series) != nil }
+            if !hasGroups || configuration.showLegend == false { labels.removeLast() }
+            configuration.showLegend = false
+        }
+        let styles = own.styles + outer.styles
+        let plain = chart(entries, configuration), shown = configuration
+        let chart = styles.isEmpty ? AnyView(plain) : AnyView(StyledChart(chart: AnyView(plain), styles: styles) {
+            TepChartRenderer.layout(entries: entries, configuration: shown, size: $0).viewport
+        })
+        return Group {
+            if labels.isEmpty { chart } else { LabeledChart(chart: chart, labels: labels) }
+        }
+    }
+
+    private func chart(_ entries: [TepChartMarkEntry], _ configuration: TepChartConfiguration) -> some View {
         let layers = outer.overlays + own.overlays, selection = outer.selection
         // A pie has no axes to scroll along.
         let scrolls = (configuration.scrollsX || configuration.scrollsY) && !entries.isEmpty && !entries.contains { $0.kind == .sector }
@@ -1111,24 +1130,6 @@ public struct Chart<Content: ChartContent>: View {
         return edited { $0.foregroundStyleMapping.merge(colors) { $1 } }
     }
 
-    public func chartXAxisLabel(_ labelKey: TepCore.LocalizedStringKey) -> Chart<Content> {
-        edited { $0.xAxisLabel = labelKey.stringValue }
-    }
-
-    public func chartYAxisLabel(_ labelKey: TepCore.LocalizedStringKey) -> Chart<Content> {
-        edited { $0.yAxisLabel = labelKey.stringValue }
-    }
-
-    @_disfavoredOverload
-    public func chartXAxisLabel<S: StringProtocol>(_ label: S) -> Chart<Content> {
-        edited { $0.xAxisLabel = String(label) }
-    }
-
-    @_disfavoredOverload
-    public func chartYAxisLabel<S: StringProtocol>(_ label: S) -> Chart<Content> {
-        edited { $0.yAxisLabel = String(label) }
-    }
-
     public func chartOverlay<V: View>(alignment: Alignment = .center, @ViewBuilder content: @escaping (ChartProxy) -> V) -> Chart<Content> {
         var copy = self
         copy.own.overlays.append(ChartLayer(isBehind: false, alignment: alignment) { AnyView(content($0)) })
@@ -1240,26 +1241,6 @@ public extension View {
         let colors = _chartColors(Array(zip(domain, range)))
         return editedCharts { $0.foregroundStyleMapping.merge(colors) { $1 } }
     }
-
-    func chartXAxisLabel(_ labelKey: TepCore.LocalizedStringKey) -> EnvironmentModifierView<Self> {
-        editedCharts { $0.xAxisLabel = labelKey.stringValue }
-    }
-
-    func chartYAxisLabel(_ labelKey: TepCore.LocalizedStringKey) -> EnvironmentModifierView<Self> {
-        editedCharts { $0.yAxisLabel = labelKey.stringValue }
-    }
-
-    @_disfavoredOverload
-    func chartXAxisLabel<S: StringProtocol>(_ label: S) -> EnvironmentModifierView<Self> {
-        editedCharts { $0.xAxisLabel = String(label) }
-    }
-
-    @_disfavoredOverload
-    func chartYAxisLabel<S: StringProtocol>(_ label: S) -> EnvironmentModifierView<Self> {
-        editedCharts { $0.yAxisLabel = String(label) }
-    }
-
-    func chartPlotStyle<V: View>(@ViewBuilder content: (Self) -> V) -> V { content(self) }
 
     func chartOverlay<V: View>(alignment: Alignment = .center, @ViewBuilder content: @escaping (ChartProxy) -> V) -> EnvironmentModifierView<Self> {
         nonisolated(unsafe) let layer = ChartLayer(isBehind: false, alignment: alignment) { AnyView(content($0)) }

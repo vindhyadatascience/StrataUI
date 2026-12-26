@@ -449,7 +449,9 @@ The `Charts` stand-in draws bars, lines, areas, points, rules, rectangles and se
 legends, annotations, overlays and `ChartProxy`. Labels and annotations show the texts in their views, but no images or
 views of your own. `LinePlot`, `BarPlot` and the others draw a collection, and `LinePlot` and `AreaPlot` a function. Axes can
 be logarithmic, bent or reversed. Numbers in `foregroundStyle(by:)` and `symbolSize(by:)` are scales, names take turns.
-3D charts, a legend or axis title from views of your own, and `chartXAxisStyle` are missing.
+A legend and axis titles can be views of your own, at any side of the chart. `chartPlotStyle` and the styles of the axes
+give the plot a size, a background and a border. All of it is drawn behind the marks, so an overlay there doesn't cover
+them and a clip shape doesn't cut them. 3D charts are missing.
 
 Charts scroll with `chartScrollableAxes`, `chartXVisibleDomain`, `chartScrollPosition` and `.valueAligned` stops, and select
 with `chartXSelection`, `chartYSelection` and `chartAngleSelection`. On Linux and Windows a value is selected by pointing at
