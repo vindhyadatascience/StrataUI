@@ -1446,6 +1446,7 @@ public struct ModifierContext {
         public var barBackground: ColorValue?
         public var sheetBackground: ColorValue?
         public var sheetCornerRadius: Double?
+        var sheetInteraction: PresentationBackgroundInteraction?
         public var hidesScrollBackground: Bool?
         var projection: ProjectionTransform?
         public var rotationX: Double?
@@ -1621,6 +1622,7 @@ public struct ModifierContext {
             if let barBackground { properties.barBackground = barBackground }
             if let sheetBackground { properties.sheetBackground = sheetBackground }
             if let sheetCornerRadius { properties.sheetCornerRadius = sheetCornerRadius }
+            if let sheetInteraction { properties.sheetInteraction = sheetInteraction }
             if let hidesScrollBackground { properties.hidesScrollBackground = hidesScrollBackground }
             if let projection { properties.projection = projection }
             if let rotationX { properties.rotationX = rotationX }

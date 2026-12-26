@@ -2822,10 +2822,11 @@ public extension View {
 
     nonisolated func presentationBackgroundInteraction(
         _ interaction: PresentationBackgroundInteraction
-    ) -> Self {
-        _ = interaction
+    ) -> ModifierView<Self> {
+        #if !os(Android)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.sheetInteraction = interaction }
     }
 
     nonisolated func presentationCompactAdaptation(

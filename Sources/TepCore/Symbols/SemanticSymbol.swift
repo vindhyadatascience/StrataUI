@@ -143,7 +143,7 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("square.and.arrow.down",              "\u{E896}", "document-save-symbolic", "download", fluent: 0x0F150, filled: 0x0F150),
         entry("trash",                              "\u{E74D}", "user-trash-symbolic", "delete", fluent: 0x0F34C, filled: 0x0F34C),
         entry("pencil",                             "\u{E70F}", "document-edit-symbolic", "edit", fluent: 0x0F3DD, filled: 0x0F3DC),
-        entry("square.and.pencil",                  "\u{E70F}", "document-edit-symbolic", "edit", fluent: 0x0F314, filled: 0x0F314),
+        entry("square.and.pencil",                  "\u{E70F}", "document-edit-symbolic", "edit_note", fluent: 0x0F314, filled: 0x0F314),
         entry("doc.on.doc",                         "\u{E8C8}", "edit-copy-symbolic", "content_copy", fluent: 0x0F32B, filled: 0x0F32B),
         entry("doc.on.clipboard",                   "\u{E77F}", "edit-paste-symbolic", "content_paste", fluent: 0x0F2D5, filled: 0x0F2D5),
         entry("scissors",                           "\u{E8C6}", "edit-cut-symbolic", "content_cut", fluent: 0x0F33A, filled: 0x0F33A),

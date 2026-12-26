@@ -246,6 +246,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var barBackground: ColorValue?
         public var sheetBackground: ColorValue?
         public var sheetCornerRadius: Double?
+        /// How high a sheet can be for the page behind it to be used.
+        public var sheetInteraction: PresentationBackgroundInteraction?
         /// For a list, form or text editor: it shows what is behind it.
         public var hidesScrollBackground: Bool?
         /// A `ButtonBorderShape`'s name.

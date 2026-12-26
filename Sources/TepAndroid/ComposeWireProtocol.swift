@@ -331,6 +331,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let barBackground: WireRGBA?
     public let sheetBackground: WireRGBA?
     public let sheetCornerRadius: Double?
+    /// Up to which height the page behind the sheet can be used: a part of the screen if at most 1, or dp.
+    public let sheetOpenThrough: Double?
     public let hidesScrollBackground: Bool?
     public let rotationX: Double?
     /// A matrix of three by three, row by row.
@@ -634,6 +636,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.barBackground = p.barBackground.map(WireRGBA.init)
         self.sheetBackground = p.sheetBackground.map(WireRGBA.init)
         self.sheetCornerRadius = p.sheetCornerRadius
+        self.sheetOpenThrough = switch p.sheetInteraction {
+        case .some(.enabled): 1e6
+        case let interaction?: interaction.detent.flatMap { $0.screenFraction ?? $0.fixedHeight }
+        case nil: nil
+        }
         self.hidesScrollBackground = p.hidesScrollBackground
         self.rotationX = p.rotationX
         self.projection = p.projection?.parts

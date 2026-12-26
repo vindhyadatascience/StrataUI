@@ -426,6 +426,7 @@ fun TepComposeHost(
     }
     val root = store.rootHandle
     TepSizedBox(modifier = modifier.fillMaxSize()) {
+        val openSheets = remember { mutableStateMapOf<Long, @Composable () -> Unit>() }
         val (horizontalRegular, verticalRegular) = resolveWindowSizeClasses(maxWidth.value, maxHeight.value)
         LaunchedEffect(bridge, horizontalRegular, verticalRegular) {
             bridge.setSizeClasses(horizontalRegular, verticalRegular)
@@ -440,6 +441,7 @@ fun TepComposeHost(
         CompositionLocalProvider(
             LocalTepWindowWidthDp provides maxWidth,
             LocalTepTextInputFocused provides textInputFocused,
+            LocalTepOpenSheets provides openSheets,
         ) {
             val rootNode = root?.let { store.nodes[it] }
             val rootHandlesSystemChrome = rootNode?.kind in setOf(
@@ -462,6 +464,7 @@ fun TepComposeHost(
                         TepRenderNode(handle = root, store = store, bridge = bridge)
                     }
                 }
+                openSheets.keys.sorted().forEach { sheet -> key(sheet) { openSheets[sheet]?.invoke() } }
             }
         }
     }
@@ -3008,7 +3011,26 @@ internal fun TepRenderNode(
                     val tallest = screenHeight - bars.calculateTopPadding().value - bars.calculateBottomPadding().value - 56.0
                     val heights = detents?.let { d -> d.detentHeights + d.detentFractions.map { it * screenHeight } }.orEmpty()
                         .map { it.coerceIn(1.0, maxOf(1.0, tallest)) }
-                    if (isWideWindow) {
+                    val openThrough = tepFind(sheetChild, store) { it.sheetOpenThrough != null }?.sheetOpenThrough
+                    val openSheets = LocalTepOpenSheets.current
+                    if (openThrough != null && openSheets != null && heights.isNotEmpty()) {
+                        val limit = if (openThrough <= 1f) openThrough * screenHeight else openThrough
+                        DisposableEffect(handle, sheetChild, heights, limit, isLocked, sheetColor, sheetRadius) {
+                            openSheets[handle] = {
+                                TepOpenSheet(
+                                    heights = heights.sorted().map { it.toFloat() },
+                                    openThrough = limit,
+                                    isLocked = isLocked,
+                                    shape = sheetRadius?.let { RoundedCornerShape(topStart = it.dp, topEnd = it.dp) } ?: BottomSheetDefaults.ExpandedShape,
+                                    color = sheetColor ?: BottomSheetDefaults.ContainerColor,
+                                    onDismiss = { bridge.onClick(handle) },
+                                ) {
+                                    CompositionLocalProvider(LocalTepInModal provides true) { TepRenderNode(sheetChild, store, bridge) }
+                                }
+                            }
+                            onDispose { openSheets.remove(handle) }
+                        }
+                    } else if (isWideWindow) {
                         Dialog(
                             onDismissRequest = { bridge.onClick(handle) },
                             properties = DialogProperties(
@@ -3029,7 +3051,7 @@ internal fun TepRenderNode(
                                     .then(detents?.detentHeights?.maxOrNull()?.let { Modifier.height(it.dp) } ?: Modifier),
                             ) {
                                 Box(modifier = Modifier.testTag("tepui.sheet").padding(16.dp)) {
-                                    CompositionLocalProvider(LocalTepInModal provides true) {
+                                    CompositionLocalProvider(LocalTepInModal provides true, LocalTepOpenSheets provides null) {
                                         TepRenderNode(sheetChild, store, bridge)
                                     }
                                 }
@@ -3059,7 +3081,7 @@ internal fun TepRenderNode(
                                 else -> Alignment.TopCenter
                             }
                             Box(modifier = escMod.testTag("tepui.sheet").then(heightMod), contentAlignment = alignment) {
-                                CompositionLocalProvider(LocalTepInModal provides true) {
+                                CompositionLocalProvider(LocalTepInModal provides true, LocalTepOpenSheets provides null) {
                                     TepRenderNode(sheetChild, store, bridge)
                                 }
                             }

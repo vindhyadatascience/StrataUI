@@ -83,6 +83,7 @@ struct Screens: View {
         case "narrow": NarrowScreen()
         case "phoneBars": PhoneBarsScreen()
         case "back": BackScreen()
+        case "openSheet": OpenSheetScreen()
         case "severalWindows": SeveralWindowsScreen()
         case "lostFocus": LostFocusScreen()
         case "ownLayout": OwnLayoutScreen()
